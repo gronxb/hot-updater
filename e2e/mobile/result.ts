@@ -6,9 +6,9 @@ import type { MobileContext } from "./context.ts";
 import { isIosLinkMaybeSent, isIosLinkNotSent } from "./ios-link-timeout.ts";
 
 export const RUNNER_VERSIONS = {
-  e2e: "0.18.0",
-  mobile: "0.10.0",
-  agentDevice: "0.21.22",
+  e2e: "0.25.0",
+  mobile: "0.12.9",
+  agentDevice: "0.21.42",
 } as const;
 
 export type CleanupStatus = "passed" | "failed" | "unknown";

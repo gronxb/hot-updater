@@ -17,11 +17,11 @@ import {
 const owner = {
   pid: 123,
   stateDir: "/owned",
-  processStartTime: "Sun Oct 4 10:00:00 2026",
+  processStartTime: "posix:1791108000000",
 };
 const registration = {
   ...owner,
-  version: "0.21.22",
+  version: "0.21.42",
   transport: "http",
   httpPort: 43123,
   token: "a".repeat(48),
@@ -160,8 +160,8 @@ describe("private agent-device daemon", () => {
       const response = await fetch(`${daemon.baseUrl}/health`);
       expect(await response.json()).toMatchObject({
         service: "agent-device-daemon",
-        version: "0.21.22",
-        rpcProtocolVersion: 2,
+        version: "0.21.42",
+        rpcProtocolVersion: 3,
       });
     } finally {
       await daemon.stop();

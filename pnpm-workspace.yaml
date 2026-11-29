@@ -106,6 +106,6 @@ onlyBuiltDependencies:
   - workerd
 
 minimumReleaseAgeExclude:
-  - '@e2e-dev/mobile@0.10.0'
-  - agent-device@0.21.22
-  - e2e@0.18.0
+  - '@e2e-dev/mobile@0.12.9'
+  - agent-device@0.21.42
+  - e2e@0.25.0
