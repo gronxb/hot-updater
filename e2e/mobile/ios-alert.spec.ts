@@ -45,6 +45,9 @@ describe("native iOS alert reader", () => {
   it.each([
     { runnerErrorCode: "ALERT_NOT_FOUND" },
     { reason: "alert-not-found" },
+    // A prompt the runner cannot read yet, or one with no button: 0.21.22
+    // reported it as not found.
+    { runnerErrorCode: "ALERT_UNRESOLVED" },
   ])(
     "handles the pinned native absent-alert error details: %j",
     async (details) => {
