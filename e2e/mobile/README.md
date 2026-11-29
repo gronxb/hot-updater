@@ -1,7 +1,7 @@
 # Mobile E2E runner
 
-The runner uses `e2e@0.18.0`, `@e2e-dev/mobile@0.10.0`, and
-`agent-device@0.21.22` to execute the 37 scenarios in
+The runner uses `e2e@0.25.0`, `@e2e-dev/mobile@0.12.9`, and
+`agent-device@0.21.42` to execute the 43 scenarios in
 [`../scenario-names.json`](../scenario-names.json), or the 37 of the
 brownfield target in
 [`../brownfield-scenario-names.json`](../brownfield-scenario-names.json). The shared control server
@@ -36,7 +36,9 @@ add `agent.*` steps.
   way. An iOS route that may ask to open the app waits with `expect.poll` over
   the route's own progress and the system alert, accepts only the expected
   app-open dialog once the poll ends, and fails at once on any other alert or
-  read error. Results the app publishes to the control server are read with
+  read error. A prompt agent-device cannot read yet (`ALERT_UNRESOLVED`)
+  counts as no alert, so the poll goes on and fails at its timeout if the
+  route never opens. Results the app publishes to the control server are read with
   the control client's screen-state wait.
 - The one direct agent-device call is [`ios-alert.ts`](ios-alert.ts). It reads
   the iOS system alert's title and buttons, which `device.alert()` cannot
@@ -45,8 +47,8 @@ add `agent.*` steps.
 `HOT_UPDATER_E2E_TEST_TIMEOUT_MS` sets the SDK `timeout` of one scenario
 attempt, the first install, bootstrap, and reset included (default one hour).
 Each run writes the SDK's `report.json`, `summary.md`, and one Markdown page
-per failed scenario to `e2e/results/mobile/<id>/runner/`, with failure
-screenshots and screen dumps under its `artifacts/`.
+per failed scenario to `e2e/results/mobile/<id>/runner/`, with each failed
+scenario's screenshots and screen dump under `results/<test>/attempt-<n>/`.
 
 Agents editing this suite should load the [`e2e` skill](../../.agents/skills/e2e/SKILL.md).
 It tracks the latest e2e release; `pnpm exec e2e guide <topic>` prints the guide
@@ -77,7 +79,7 @@ pnpm -w e2e -- --prepared --platform android --device <emulator-serial>
 ```
 
 `--list` lists the shared scenarios. `--scenario <name>` selects one and can
-be repeated; `--suite default` selects all 37. `--target <name>` selects the
+be repeated; `--suite default` selects all 43. `--target <name>` selects the
 app (see [targets](../README.md#targets)), and `--track brownfield` the
 brownfield host apps (see [the brownfield target](../README.md#brownfield-target))
 with the `brownfield` suite; both `e2e:build` and the run take them. `--dry-run` prints the selection
@@ -109,8 +111,11 @@ their normal location, so runs still require exclusive devices and provider
 profiles. The local runner leases its prepared profile and refuses overlapping
 ownership.
 
-The daemon uses the internal launcher shipped with agent-device 0.21.22, matching
-the entry used by that version's own SDK. This pinned compatibility contract is
+The daemon uses the internal launcher shipped with agent-device 0.21.42
+(`dist/src/internal/daemon.js`), the entry that version's own launcher spawns.
+Its registration names the process start time as agent-device records it
+(`posix:<ms>` from `ps` in UTC, or `linux:<boot id>:<ticks>`), and its health
+reports RPC protocol 3. This pinned compatibility contract is
 covered by a startup/health/shutdown test and must be revalidated when upgrading.
 Startup refuses legacy shared XCTestDevices symlinks/backups that upstream would
 otherwise migrate. Apple runner detachment is disabled. Teardown invokes the

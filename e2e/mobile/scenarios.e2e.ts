@@ -20,6 +20,7 @@ interface HotUpdaterAttempt {
   bootstrap: JsonObject;
   consoleInsights?: JsonObject;
   expectedLaunchFailures?: number;
+  expectedLinkTimeouts?: number;
 }
 
 async function finishAttempt(attempt: HotUpdaterAttempt) {
@@ -52,13 +53,15 @@ async function finishAttempt(attempt: HotUpdaterAttempt) {
       ? {
           consoleInsights: attempt.consoleInsights,
           expectedLaunchFailures: attempt.expectedLaunchFailures ?? 0,
+          expectedLinkTimeouts: attempt.expectedLinkTimeouts ?? 0,
         }
       : {}),
   });
 }
 
 const test = mobileTest.extend<{ hotUpdater: HotUpdaterAttempt }>({
-  hotUpdater: async (_fixtures, use) => {
+  // oxlint-disable-next-line no-empty-pattern -- e2e sets up only the fixtures a function destructures, and this one needs none.
+  hotUpdater: async ({}, use) => {
     // A timeout abandons the body; its next SDK step fails as CANCELLED, and
     // aborting here once it is torn down fences its control-plane calls.
     const controller = new AbortController();
@@ -122,5 +125,6 @@ for (const scenarioName of context.scenarioNames) {
     hotUpdater.consoleInsights =
       await app.verifyConsoleInsights(insightsStartedAtMs);
     hotUpdater.expectedLaunchFailures = app.expectedLaunchFailures;
+    hotUpdater.expectedLinkTimeouts = app.expectedLinkTimeouts;
   });
 }

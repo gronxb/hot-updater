@@ -7,7 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
-const pinnedVersion = "0.21.22";
+const pinnedVersion = "0.21.42";
 const startupTimeoutMs = 15_000;
 const shutdownTimeoutMs = 15_000;
 const require = createRequire(import.meta.url);
@@ -196,13 +196,42 @@ async function stopOwnedProcess(
     throw new Error("Owned agent-device daemon did not exit");
 }
 
-async function processStartTime(pid: number): Promise<string> {
-  return (
-    await execFileAsync("ps", ["-p", String(pid), "-o", "lstart="], {
+const lstartPattern =
+  /^[A-Za-z]{3} ([A-Za-z]{3}) +(\d{1,2}) (\d{2}):(\d{2}):(\d{2}) (\d{4})$/;
+const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+
+// The start time in the form the pinned agent-device writes to daemon.json:
+// on Linux the boot ID and /proc start ticks, elsewhere `ps` lstart read in
+// UTC as epoch milliseconds.
+export async function processStartTime(pid: number): Promise<string> {
+  if (process.platform === "linux") {
+    const [bootId, stat] = await Promise.all([
+      fs.readFile("/proc/sys/kernel/random/boot_id", "utf8"),
+      fs.readFile(`/proc/${pid}/stat`, "utf8"),
+    ]);
+    const ticks = stat
+      .slice(stat.lastIndexOf(")") + 1)
+      .trim()
+      .split(/\s+/)[19];
+    if (!bootId.trim() || !ticks || !/^\d+$/.test(ticks))
+      throw new Error(`Could not read the start time of process ${pid}`);
+    return `linux:${bootId.trim()}:${ticks}`;
+  }
+  const { stdout } = await execFileAsync(
+    "ps",
+    ["-p", String(pid), "-o", "lstart="],
+    {
       encoding: "utf8",
+      env: { ...process.env, LC_ALL: "C", TZ: "UTC" },
       timeout: 1000,
-    })
-  ).stdout.trim();
+    },
+  );
+  const match = lstartPattern.exec(stdout.trim());
+  const month = match ? months.indexOf(match[1]!) : -1;
+  if (!match || month < 0)
+    throw new Error(`Could not read the start time of process ${pid}`);
+  const [day, hours, minutes, seconds, year] = match.slice(2).map(Number);
+  return `posix:${Date.UTC(year!, month, day!, hours!, minutes!, seconds!)}`;
 }
 
 export async function startOwnedAgentDeviceDaemon(
@@ -261,7 +290,7 @@ export async function startOwnedAgentDeviceDaemon(
           !response.ok ||
           health.service !== "agent-device-daemon" ||
           health.version !== pinnedVersion ||
-          health.rpcProtocolVersion !== 2 ||
+          health.rpcProtocolVersion !== 3 ||
           typeof health.instanceId !== "string" ||
           !health.instanceId
         ) {
