@@ -34,7 +34,7 @@ describe("mobile suite collection", () => {
           resultsDir: path.join(dir, "results"),
           appPath: path.join(dir, "missing-app"),
           appId: "com.hotupdaterexample",
-          scenarioNames,
+          scenarioNames: [...scenarioNames],
           controlBaseUrl: "http://127.0.0.1:1",
           testTimeoutMs: 60_000,
           cleanupTimeoutMs: 120_000,
@@ -56,7 +56,10 @@ describe("mobile suite collection", () => {
           {
             cwd: repoDir,
             encoding: "utf8",
-            env: { ...process.env, HOT_UPDATER_E2E_MOBILE_CONTEXT: contextPath },
+            env: {
+              ...process.env,
+              HOT_UPDATER_E2E_MOBILE_CONTEXT: contextPath,
+            },
             timeout: 60_000,
           },
         );
