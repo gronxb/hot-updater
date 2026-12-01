@@ -3860,6 +3860,42 @@ struct BundleFileStorageServiceTests {
         #expect(back.getCrashHistory().contains("ota-bundle") == false)
     }
 
+    // MARK: - A newer build under the same isolation key
+
+    // https://github.com/gronxb/hot-updater/issues/2053: the appVersion
+    // strategy's key has no build in it, so a build installed over another of
+    // the same app version finds the other's bundles.
+    @Test(arguments: [false, true])
+    func aBuildNeverLaunchesAStoredBundleOlderThanTheOneItEmbeds(verificationPending: Bool) throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let bundle = try stageOtaBundle(root, verificationPending: verificationPending)
+
+        // Build B of the same app version embeds a bundle built after the OTA.
+        let buildB = makeStorageService(documentsDirectory: root, builtInBundleId: newerBuildBundleId)
+
+        #expect(buildB.peekLaunchBundleId() == nil)
+        #expect(buildB.prepareLaunch(bundle: .main, pendingRecovery: nil).launchedBundleId == nil)
+        #expect(FileManager.default.fileExists(atPath: bundle.path) == false)
+        #expect(buildB.getActiveUpdateState()["activeSelection"] is NSNull)
+        #expect(buildB.getActiveUpdateState()["stableSelection"] is NSNull)
+        // It did not fail, so nothing refuses it on a build it is newer than.
+        #expect(buildB.getCrashHistory().contains(otaBundleId) == false)
+    }
+
+    @Test
+    func aBuildKeepsAStoredBundleNewerThanTheOneItEmbeds() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let bundle = try stageOtaBundle(root)
+
+        // The build the OTA was deployed for, or a rebuild from before it.
+        let buildA = makeStorageService(documentsDirectory: root, builtInBundleId: olderBuildBundleId)
+
+        #expect(buildA.prepareLaunch(bundle: .main, pendingRecovery: nil).launchedBundleId == otaBundleId)
+        #expect(FileManager.default.fileExists(atPath: bundle.path))
+    }
+
     @Test
     func anIsolationKeyChangeClearsTheMetadataBeforeItDeletesTheBundles() throws {
         let root = try makeWorkingDirectory()
@@ -4130,6 +4166,25 @@ private func stageBundleUnderOriginalKey(
         stagingSelection: otaSelection,
         verificationPending: verificationPending
     ))
+    return bundle
+}
+
+// A build, an OTA bundle deployed after it, and a later build.
+private let olderBuildBundleId = "01a2089a-0000-7000-8000-000000000000"
+private let otaBundleId = "01a21b91-7c2e-7d3f-9a4b-5c6d7e8f9a0b"
+private let newerBuildBundleId = "01a22794-0000-7000-8000-000000000000"
+
+/// A downloaded OTA bundle under the test key: verified, or still pending.
+private func stageOtaBundle(
+    _ documentsDirectory: URL,
+    verificationPending: Bool = false
+) throws -> URL {
+    let bundle = try createBundleDirectory(documentsDirectory: documentsDirectory, bundleId: otaBundleId)
+    try writeBundle(in: bundle, bundleFileName: "index.ios.bundle")
+    try writeManifest(in: bundle, bundleId: otaBundleId)
+    try writeMetadata(documentsDirectory: documentsDirectory, verificationPending
+        ? BundleMetadata(isolationKey: testIsolationKey, stagingBundleId: otaBundleId, verificationPending: true)
+        : BundleMetadata(isolationKey: testIsolationKey, stableBundleId: otaBundleId))
     return bundle
 }
 

@@ -199,6 +199,55 @@ class BundleFileStorageServiceTest {
         assertNull(createService(rootDir).getActiveUpdateState()["activeSelection"])
     }
 
+    // https://github.com/gronxb/hot-updater/issues/2053: the appVersion
+    // strategy's key has no build in it, so a build installed over another of
+    // the same app version finds the other's bundles.
+    @Test
+    fun `a build never launches a verified bundle older than the one it embeds`() {
+        assertNewerBuildForgetsOlderBundle(verificationPending = false)
+    }
+
+    @Test
+    fun `a build never launches a pending bundle older than the one it embeds`() {
+        assertNewerBuildForgetsOlderBundle(verificationPending = true)
+    }
+
+    private fun assertNewerBuildForgetsOlderBundle(verificationPending: Boolean) {
+        val rootDir = temporaryFolder.newFolder()
+        val bundle = createCompleteBundle(rootDir, OTA_BUNDLE_ID, "ota")
+        writeMetadata(
+            rootDir,
+            if (verificationPending) {
+                BundleMetadata(isolationKey = TEST_ISOLATION_KEY, stagingBundleId = OTA_BUNDLE_ID, verificationPending = true)
+            } else {
+                BundleMetadata(isolationKey = TEST_ISOLATION_KEY, stableBundleId = OTA_BUNDLE_ID)
+            },
+        )
+
+        // Build B of the same app version embeds a bundle built after the OTA.
+        val buildB = createService(rootDir, minBundleId = NEWER_BUILD_BUNDLE_ID)
+
+        assertNull(buildB.prepareLaunch(null).launchedBundleId)
+        assertFalse(bundle.exists())
+        assertNull(buildB.getActiveUpdateState()["activeSelection"])
+        assertNull(buildB.getActiveUpdateState()["stableSelection"])
+        // It did not fail, so nothing refuses it on a build it is newer than.
+        assertFalse(buildB.getCrashHistory().contains(OTA_BUNDLE_ID))
+    }
+
+    @Test
+    fun `a build keeps a stored bundle newer than the one it embeds`() {
+        val rootDir = temporaryFolder.newFolder()
+        val bundle = createCompleteBundle(rootDir, OTA_BUNDLE_ID, "ota")
+        writeMetadata(rootDir, BundleMetadata(isolationKey = TEST_ISOLATION_KEY, stableBundleId = OTA_BUNDLE_ID))
+
+        // The build the OTA was deployed for, or a rebuild from before it.
+        val buildA = createService(rootDir, minBundleId = OLDER_BUILD_BUNDLE_ID)
+
+        assertEquals(OTA_BUNDLE_ID, buildA.prepareLaunch(null).launchedBundleId)
+        assertTrue(bundle.exists())
+    }
+
     // The state a released version's cleanup left behind, under the same key:
     // an appVersion build of the same version, or the deprecated verbatim key.
     @Test
@@ -4113,6 +4162,11 @@ class BundleFileStorageServiceTest {
     companion object {
         private const val TEST_ISOLATION_KEY = "test-isolation-key"
         private const val MIN_BUNDLE_ID = "0190a1b2-c3d4-7000-8000-000000000000"
+
+        // A build, an OTA bundle deployed after it, and a later build.
+        private const val OLDER_BUILD_BUNDLE_ID = "01a2089a-0000-7000-8000-000000000000"
+        private const val OTA_BUNDLE_ID = "01a21b91-7c2e-7d3f-9a4b-5c6d7e8f9a0b"
+        private const val NEWER_BUILD_BUNDLE_ID = "01a22794-0000-7000-8000-000000000000"
         private const val MANIFEST_URL = "https://example.com/manifest.json"
         private const val ARCHIVE_URL = "https://example.com/bundle.tar.br"
         private const val BUNDLE_URL = "https://example.com/index.android.bundle"
