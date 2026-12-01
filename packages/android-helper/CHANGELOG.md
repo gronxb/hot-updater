@@ -1,5 +1,13 @@
 # @hot-updater/android-helper
 
+## 1.1.23
+
+### Patch Changes
+
+- @hot-updater/cli-tools@1.1.23
+  - @hot-updater/protocol@1.1.23
+  - @hot-updater/plugin-core@1.1.23
+
 ## 1.1.22
 
 ### Patch Changes
