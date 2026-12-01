@@ -887,6 +887,7 @@ class BundleFileStorageService: BundleStorageService {
 
         // Clean up old bundles if isolationKey format changed
         checkAndCleanupIfIsolationKeyChanged()
+        discardBundlesOlderThanBuiltIn()
         recoverInterruptedPromotions()
     }
 
@@ -1334,6 +1335,66 @@ class BundleFileStorageService: BundleStorageService {
             }
         } catch {
             NSLog("[BundleStorage] Error checking isolationKey: \(error.localizedDescription)")
+        }
+    }
+
+    /// A build never runs a stored bundle older than the one it embeds. The
+    /// appVersion strategy's isolation key has no build in it, so a build
+    /// installed over another of the same app version finds the other's
+    /// bundles. One deployed before this build was made would run JavaScript
+    /// older than the binary's own, and the Release selector, which treats a
+    /// bundle at or below the built-in one as the built-in bundle, would never
+    /// move the app off it. Bundle IDs order by time only as UUIDv7, so any
+    /// other ID is left alone, as under a Debug build's nil built-in ID.
+    ///
+    /// Only the older slots go: a staged bundle newer than the built-in one
+    /// stays, with its verification state, over a stable slot that is dropped.
+    /// The catalog high-water marks stay too, since the scope is the same.
+    private func discardBundlesOlderThanBuiltIn() {
+        guard let builtInBundleId = resolveBuiltInBundleId(),
+              isUUIDv7(builtInBundleId),
+              let metadata = loadMetadataOrNull() else {
+            return
+        }
+        func isOlder(_ bundleId: String?) -> Bool {
+            guard let bundleId else { return false }
+            return isUUIDv7(bundleId) && bundleId.jsLess(builtInBundleId)
+        }
+        let stagingIsOlder = isOlder(metadata.stagingBundleId)
+        let stableIsOlder = isOlder(metadata.stableBundleId)
+        guard stagingIsOlder || stableIsOlder else {
+            return
+        }
+
+        var updated: BundleMetadata
+        if stagingIsOlder || metadata.stagingBundleId == nil {
+            // The bundle that would launch is older: start from the built-in one.
+            updated = createInitialMetadata()
+            updated.highestSeenCatalogs = metadata.highestSeenCatalogs
+        } else {
+            updated = metadata
+            updated.stableBundleId = nil
+            updated.stableSelection = nil
+            updated.updatedAt = Date().timeIntervalSince1970 * 1000
+        }
+        let discarded = [metadata.stagingBundleId, metadata.stableBundleId]
+            .compactMap { $0 }
+            .filter { $0 != updated.stagingBundleId && isUUIDv7($0) }
+        NSLog("[BundleStorage] Discarding stored bundles older than the built-in bundle \(builtInBundleId): \(discarded)")
+
+        // Saved before anything is deleted, as in cleanupAllBundlesForMigration.
+        guard saveMetadata(updated), case .success(let storeDir) = bundleStoreDir() else {
+            NSLog("[BundleStorage] Failed to save metadata; keeping bundles until the next start")
+            return
+        }
+        for bundleId in discarded {
+            let directory = (storeDir as NSString).appendingPathComponent(bundleId)
+            guard fileSystem.fileExists(atPath: directory) else { continue }
+            do {
+                try fileSystem.removeItem(atPath: directory)
+            } catch {
+                NSLog("[BundleStorage] Failed to remove bundle \(bundleId): \(error.localizedDescription)")
+            }
         }
     }
 

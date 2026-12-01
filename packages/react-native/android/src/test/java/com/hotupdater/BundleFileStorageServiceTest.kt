@@ -218,9 +218,14 @@ class BundleFileStorageServiceTest {
         writeMetadata(
             rootDir,
             if (verificationPending) {
-                BundleMetadata(isolationKey = TEST_ISOLATION_KEY, stagingBundleId = OTA_BUNDLE_ID, verificationPending = true)
+                BundleMetadata(
+                    isolationKey = TEST_ISOLATION_KEY,
+                    stagingBundleId = OTA_BUNDLE_ID,
+                    verificationPending = true,
+                    highestSeenCatalogs = OTA_HIGH_WATER,
+                )
             } else {
-                BundleMetadata(isolationKey = TEST_ISOLATION_KEY, stableBundleId = OTA_BUNDLE_ID)
+                BundleMetadata(isolationKey = TEST_ISOLATION_KEY, stableBundleId = OTA_BUNDLE_ID, highestSeenCatalogs = OTA_HIGH_WATER)
             },
         )
 
@@ -233,6 +238,35 @@ class BundleFileStorageServiceTest {
         assertNull(buildB.getActiveUpdateState()["stableSelection"])
         // It did not fail, so nothing refuses it on a build it is newer than.
         assertFalse(buildB.getCrashHistory().contains(OTA_BUNDLE_ID))
+        // The scope is the same, so an older catalog is still refused.
+        assertEquals(OTA_HIGH_WATER, loadMetadata(rootDir)?.highestSeenCatalogs)
+    }
+
+    @Test
+    fun `a build keeps a newer staged bundle over an older stable one`() {
+        val rootDir = temporaryFolder.newFolder()
+        val stable = createCompleteBundle(rootDir, OTA_BUNDLE_ID, "ota")
+        val staged = createCompleteBundle(rootDir, NEWER_OTA_BUNDLE_ID, "newer ota")
+        writeMetadata(
+            rootDir,
+            BundleMetadata(
+                isolationKey = TEST_ISOLATION_KEY,
+                stableBundleId = OTA_BUNDLE_ID,
+                stagingBundleId = NEWER_OTA_BUNDLE_ID,
+                verificationPending = true,
+                highestSeenCatalogs = OTA_HIGH_WATER,
+            ),
+        )
+
+        val buildB = createService(rootDir, minBundleId = NEWER_BUILD_BUNDLE_ID)
+
+        val launch = buildB.prepareLaunch(null)
+        assertEquals(NEWER_OTA_BUNDLE_ID, launch.launchedBundleId)
+        assertTrue(launch.shouldRollbackOnCrash)
+        assertTrue(staged.exists())
+        assertFalse(stable.exists())
+        assertNull(loadMetadata(rootDir)?.stableBundleId)
+        assertEquals(OTA_HIGH_WATER, loadMetadata(rootDir)?.highestSeenCatalogs)
     }
 
     @Test
@@ -4167,6 +4201,8 @@ class BundleFileStorageServiceTest {
         private const val OLDER_BUILD_BUNDLE_ID = "01a2089a-0000-7000-8000-000000000000"
         private const val OTA_BUNDLE_ID = "01a21b91-7c2e-7d3f-9a4b-5c6d7e8f9a0b"
         private const val NEWER_BUILD_BUNDLE_ID = "01a22794-0000-7000-8000-000000000000"
+        private const val NEWER_OTA_BUNDLE_ID = "01a23000-1111-7222-8333-444444444444"
+        private val OTA_HIGH_WATER = mapOf("project-a|scope-production" to CatalogHighWater(generation = 2, catalogHash = "hash-2"))
         private const val MANIFEST_URL = "https://example.com/manifest.json"
         private const val ARCHIVE_URL = "https://example.com/bundle.tar.br"
         private const val BUNDLE_URL = "https://example.com/index.android.bundle"

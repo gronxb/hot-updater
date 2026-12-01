@@ -123,7 +123,9 @@ internal class HotUpdaterInstanceEnvironment private constructor(
      * artifact keeps its downloads, while a new build, whose embedded bundle
      * is newer, starts from it. Without one, the app version takes the
      * fingerprint's and the build's place, as the appVersion strategy's
-     * releases are keyed by it.
+     * releases are keyed by it: a new build of the same version keeps the
+     * stored bundles newer than its embedded one, and
+     * [BundleFileStorageService] discards the older ones.
      */
     fun isolationKey(
         context: Context,
