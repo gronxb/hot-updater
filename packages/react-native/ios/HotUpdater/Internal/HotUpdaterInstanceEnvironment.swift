@@ -316,7 +316,9 @@ struct HotUpdaterInstanceEnvironment {
     /// app's version: a host release that ships the same artifact keeps its
     /// downloads, and a new build, which has a new `minBundleId`, starts from
     /// its newer embedded bundle. A key written before this format differs,
-    /// so the stored bundles are discarded once.
+    /// so the stored bundles are discarded once. An appVersion build of the
+    /// same version keeps the stored bundles newer than its embedded one, and
+    /// `BundleFileStorageService` discards the older ones.
     func isolationKey(appVersion: String?, minBundleId: String) -> String {
         // One read of main's values, so the key's fields agree.
         let main = isMain ? mainValues() : nil
