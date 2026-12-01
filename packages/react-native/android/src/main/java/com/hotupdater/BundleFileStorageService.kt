@@ -1171,7 +1171,21 @@ class BundleFileStorageService(
                 // The bundle that would launch is older: start from the built-in one.
                 createInitialMetadata().copy(highestSeenCatalogs = metadata.highestSeenCatalogs)
             } else {
-                metadata.copy(stableBundleId = null, stableSelection = null, updatedAt = System.currentTimeMillis())
+                metadata.copy(
+                    stableBundleId = null,
+                    stableSelection = null,
+                    // The staged bundle now follows the built-in one, which is
+                    // what a rollback returns to and what its reports name.
+                    pendingTransition =
+                        metadata.pendingTransition?.let { transition ->
+                            if (transition.fromBundleId == metadata.stableBundleId) {
+                                transition.copy(fromReleaseId = null, fromBundleId = builtInBundleId)
+                            } else {
+                                transition
+                            }
+                        },
+                    updatedAt = System.currentTimeMillis(),
+                )
             }
         val discarded =
             listOfNotNull(metadata.stagingBundleId, metadata.stableBundleId)
@@ -1186,6 +1200,8 @@ class BundleFileStorageService(
         discarded.forEach { bundleId ->
             try {
                 File(getBundleStoreDir(), bundleId).deleteRecursively()
+                // An interrupted install's backup would bring the directory back.
+                installBackupDir(bundleId).deleteRecursively()
             } catch (e: Exception) {
                 Log.e(TAG, "Error removing bundle $bundleId: ${e.message}")
             }

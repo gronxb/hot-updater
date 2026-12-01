@@ -3900,6 +3900,11 @@ struct BundleFileStorageServiceTests {
             stableBundleId: otaBundleId,
             stagingBundleId: newerOtaBundleId,
             verificationPending: true,
+            pendingTransition: PendingBundleTransition(
+                fromBundleId: otaBundleId,
+                toBundleId: newerOtaBundleId,
+                updateStrategy: .appVersion
+            ),
             highestSeenCatalogs: otaHighWater
         ))
 
@@ -3913,6 +3918,9 @@ struct BundleFileStorageServiceTests {
         let metadata = try #require(loadMetadata(documentsDirectory: root))
         #expect(metadata.stableBundleId == nil)
         #expect(metadata.highestSeenCatalogs == otaHighWater)
+        // A rollback of the staged bundle returns to the built-in one.
+        #expect(metadata.pendingTransition?.fromBundleId == newerBuildBundleId)
+        #expect(metadata.pendingTransition?.toBundleId == newerOtaBundleId)
     }
 
     @Test

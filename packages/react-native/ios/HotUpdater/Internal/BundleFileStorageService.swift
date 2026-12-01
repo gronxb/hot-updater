@@ -1375,6 +1375,25 @@ class BundleFileStorageService: BundleStorageService {
             updated = metadata
             updated.stableBundleId = nil
             updated.stableSelection = nil
+            // The staged bundle now follows the built-in one, which is what a
+            // rollback returns to and what its reports name.
+            if let transition = metadata.pendingTransition,
+               transition.fromBundleId == metadata.stableBundleId {
+                updated.pendingTransition = PendingBundleTransition(
+                    fromBundleId: builtInBundleId,
+                    toBundleId: transition.toBundleId,
+                    updateStrategy: transition.updateStrategy
+                )
+            }
+            if let transition = metadata.pendingSelectionTransition,
+               transition.fromBundleId == metadata.stableBundleId {
+                updated.pendingSelectionTransition = PendingSelectionTransition(
+                    fromReleaseId: nil,
+                    fromBundleId: builtInBundleId,
+                    toReleaseId: transition.toReleaseId,
+                    toBundleId: transition.toBundleId
+                )
+            }
             updated.updatedAt = Date().timeIntervalSince1970 * 1000
         }
         let discarded = [metadata.stagingBundleId, metadata.stableBundleId]
@@ -1389,11 +1408,13 @@ class BundleFileStorageService: BundleStorageService {
         }
         for bundleId in discarded {
             let directory = (storeDir as NSString).appendingPathComponent(bundleId)
-            guard fileSystem.fileExists(atPath: directory) else { continue }
-            do {
-                try fileSystem.removeItem(atPath: directory)
-            } catch {
-                NSLog("[BundleStorage] Failed to remove bundle \(bundleId): \(error.localizedDescription)")
+            // An interrupted install's backup would bring the directory back.
+            for path in [directory, directory + ".install-backup"] where fileSystem.fileExists(atPath: path) {
+                do {
+                    try fileSystem.removeItem(atPath: path)
+                } catch {
+                    NSLog("[BundleStorage] Failed to remove bundle \(bundleId): \(error.localizedDescription)")
+                }
             }
         }
     }

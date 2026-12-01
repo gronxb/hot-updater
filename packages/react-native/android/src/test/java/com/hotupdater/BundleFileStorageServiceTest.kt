@@ -253,10 +253,18 @@ class BundleFileStorageServiceTest {
                 isolationKey = TEST_ISOLATION_KEY,
                 stableBundleId = OTA_BUNDLE_ID,
                 stagingBundleId = NEWER_OTA_BUNDLE_ID,
+                pendingTransition =
+                    PendingSelectionTransition(
+                        fromReleaseId = null,
+                        fromBundleId = OTA_BUNDLE_ID,
+                        toReleaseId = null,
+                        toBundleId = NEWER_OTA_BUNDLE_ID,
+                    ),
                 verificationPending = true,
                 highestSeenCatalogs = OTA_HIGH_WATER,
             ),
         )
+        File(bundleStoreDir(rootDir), "$OTA_BUNDLE_ID.install-backup").mkdirs()
 
         val buildB = createService(rootDir, minBundleId = NEWER_BUILD_BUNDLE_ID)
 
@@ -265,8 +273,11 @@ class BundleFileStorageServiceTest {
         assertTrue(launch.shouldRollbackOnCrash)
         assertTrue(staged.exists())
         assertFalse(stable.exists())
+        assertFalse(File(bundleStoreDir(rootDir), "$OTA_BUNDLE_ID.install-backup").exists())
         assertNull(loadMetadata(rootDir)?.stableBundleId)
         assertEquals(OTA_HIGH_WATER, loadMetadata(rootDir)?.highestSeenCatalogs)
+        // A rollback of the staged bundle returns to the built-in one.
+        assertEquals(NEWER_BUILD_BUNDLE_ID, loadMetadata(rootDir)?.pendingTransition?.fromBundleId)
     }
 
     @Test
