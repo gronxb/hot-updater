@@ -648,6 +648,7 @@ class BundleFileStorageService(
 
         // Clean up old bundles if isolationKey format changed
         checkAndCleanupIfIsolationKeyChanged()
+        discardBundlesOlderThanBuiltIn()
 
         recoverInterruptedPromotions()
     }
@@ -1138,6 +1139,72 @@ class BundleFileStorageService(
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error checking isolationKey: ${e.message}")
+        }
+    }
+
+    /**
+     * A build never runs a stored bundle older than the one it embeds. The
+     * appVersion strategy's isolation key has no build in it, so a build
+     * installed over another of the same app version finds the other's
+     * bundles. One deployed before this build was made would run JavaScript
+     * older than the binary's own, and the Release selector, which treats a
+     * bundle at or below the built-in one as the built-in bundle, would never
+     * move the app off it. Bundle IDs order by time only as UUIDv7, so any
+     * other ID is left alone, as under a Debug build's nil built-in ID.
+     *
+     * Only the older slots go: a staged bundle newer than the built-in one
+     * stays, with its verification state, over a stable slot that is dropped.
+     * The catalog high-water marks stay too, since the scope is the same.
+     */
+    private fun discardBundlesOlderThanBuiltIn() {
+        val builtInBundleId = minBundleIdProvider()
+        if (!ReleaseCatalogs.isUuidV7(builtInBundleId)) return
+        val metadata = loadMetadataOrNull() ?: return
+
+        fun isOlder(bundleId: String?): Boolean = bundleId != null && ReleaseCatalogs.isUuidV7(bundleId) && bundleId < builtInBundleId
+        val stagingIsOlder = isOlder(metadata.stagingBundleId)
+        val stableIsOlder = isOlder(metadata.stableBundleId)
+        if (!stagingIsOlder && !stableIsOlder) return
+
+        val updated =
+            if (stagingIsOlder || metadata.stagingBundleId == null) {
+                // The bundle that would launch is older: start from the built-in one.
+                createInitialMetadata().copy(highestSeenCatalogs = metadata.highestSeenCatalogs)
+            } else {
+                metadata.copy(
+                    stableBundleId = null,
+                    stableSelection = null,
+                    // The staged bundle now follows the built-in one, which is
+                    // what a rollback returns to and what its reports name.
+                    pendingTransition =
+                        metadata.pendingTransition?.let { transition ->
+                            if (transition.fromBundleId == metadata.stableBundleId) {
+                                transition.copy(fromReleaseId = null, fromBundleId = builtInBundleId)
+                            } else {
+                                transition
+                            }
+                        },
+                    updatedAt = System.currentTimeMillis(),
+                )
+            }
+        val discarded =
+            listOfNotNull(metadata.stagingBundleId, metadata.stableBundleId)
+                .filter { it != updated.stagingBundleId && ReleaseCatalogs.isUuidV7(it) }
+        Log.d(TAG, "Discarding stored bundles older than the built-in bundle $builtInBundleId: $discarded")
+
+        // Saved before anything is deleted, as in cleanupAllBundlesForMigration.
+        if (!saveMetadata(updated)) {
+            Log.e(TAG, "Failed to save metadata; keeping bundles until the next start")
+            return
+        }
+        discarded.forEach { bundleId ->
+            try {
+                File(getBundleStoreDir(), bundleId).deleteRecursively()
+                // An interrupted install's backup would bring the directory back.
+                installBackupDir(bundleId).deleteRecursively()
+            } catch (e: Exception) {
+                Log.e(TAG, "Error removing bundle $bundleId: ${e.message}")
+            }
         }
     }
 

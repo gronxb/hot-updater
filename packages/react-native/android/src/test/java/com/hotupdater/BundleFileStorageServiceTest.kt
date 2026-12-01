@@ -199,6 +199,100 @@ class BundleFileStorageServiceTest {
         assertNull(createService(rootDir).getActiveUpdateState()["activeSelection"])
     }
 
+    // https://github.com/gronxb/hot-updater/issues/2053: the appVersion
+    // strategy's key has no build in it, so a build installed over another of
+    // the same app version finds the other's bundles.
+    @Test
+    fun `a build never launches a verified bundle older than the one it embeds`() {
+        assertNewerBuildForgetsOlderBundle(verificationPending = false)
+    }
+
+    @Test
+    fun `a build never launches a pending bundle older than the one it embeds`() {
+        assertNewerBuildForgetsOlderBundle(verificationPending = true)
+    }
+
+    private fun assertNewerBuildForgetsOlderBundle(verificationPending: Boolean) {
+        val rootDir = temporaryFolder.newFolder()
+        val bundle = createCompleteBundle(rootDir, OTA_BUNDLE_ID, "ota")
+        writeMetadata(
+            rootDir,
+            if (verificationPending) {
+                BundleMetadata(
+                    isolationKey = TEST_ISOLATION_KEY,
+                    stagingBundleId = OTA_BUNDLE_ID,
+                    verificationPending = true,
+                    highestSeenCatalogs = OTA_HIGH_WATER,
+                )
+            } else {
+                BundleMetadata(isolationKey = TEST_ISOLATION_KEY, stableBundleId = OTA_BUNDLE_ID, highestSeenCatalogs = OTA_HIGH_WATER)
+            },
+        )
+
+        // Build B of the same app version embeds a bundle built after the OTA.
+        val buildB = createService(rootDir, minBundleId = NEWER_BUILD_BUNDLE_ID)
+
+        assertNull(buildB.prepareLaunch(null).launchedBundleId)
+        assertFalse(bundle.exists())
+        assertNull(buildB.getActiveUpdateState()["activeSelection"])
+        assertNull(buildB.getActiveUpdateState()["stableSelection"])
+        // It did not fail, so nothing refuses it on a build it is newer than.
+        assertFalse(buildB.getCrashHistory().contains(OTA_BUNDLE_ID))
+        // The scope is the same, so an older catalog is still refused.
+        assertEquals(OTA_HIGH_WATER, loadMetadata(rootDir)?.highestSeenCatalogs)
+    }
+
+    @Test
+    fun `a build keeps a newer staged bundle over an older stable one`() {
+        val rootDir = temporaryFolder.newFolder()
+        val stable = createCompleteBundle(rootDir, OTA_BUNDLE_ID, "ota")
+        val staged = createCompleteBundle(rootDir, NEWER_OTA_BUNDLE_ID, "newer ota")
+        writeMetadata(
+            rootDir,
+            BundleMetadata(
+                isolationKey = TEST_ISOLATION_KEY,
+                stableBundleId = OTA_BUNDLE_ID,
+                stagingBundleId = NEWER_OTA_BUNDLE_ID,
+                pendingTransition =
+                    PendingSelectionTransition(
+                        fromReleaseId = null,
+                        fromBundleId = OTA_BUNDLE_ID,
+                        toReleaseId = null,
+                        toBundleId = NEWER_OTA_BUNDLE_ID,
+                    ),
+                verificationPending = true,
+                highestSeenCatalogs = OTA_HIGH_WATER,
+            ),
+        )
+        File(bundleStoreDir(rootDir), "$OTA_BUNDLE_ID.install-backup").mkdirs()
+
+        val buildB = createService(rootDir, minBundleId = NEWER_BUILD_BUNDLE_ID)
+
+        val launch = buildB.prepareLaunch(null)
+        assertEquals(NEWER_OTA_BUNDLE_ID, launch.launchedBundleId)
+        assertTrue(launch.shouldRollbackOnCrash)
+        assertTrue(staged.exists())
+        assertFalse(stable.exists())
+        assertFalse(File(bundleStoreDir(rootDir), "$OTA_BUNDLE_ID.install-backup").exists())
+        assertNull(loadMetadata(rootDir)?.stableBundleId)
+        assertEquals(OTA_HIGH_WATER, loadMetadata(rootDir)?.highestSeenCatalogs)
+        // A rollback of the staged bundle returns to the built-in one.
+        assertEquals(NEWER_BUILD_BUNDLE_ID, loadMetadata(rootDir)?.pendingTransition?.fromBundleId)
+    }
+
+    @Test
+    fun `a build keeps a stored bundle newer than the one it embeds`() {
+        val rootDir = temporaryFolder.newFolder()
+        val bundle = createCompleteBundle(rootDir, OTA_BUNDLE_ID, "ota")
+        writeMetadata(rootDir, BundleMetadata(isolationKey = TEST_ISOLATION_KEY, stableBundleId = OTA_BUNDLE_ID))
+
+        // The build the OTA was deployed for, or a rebuild from before it.
+        val buildA = createService(rootDir, minBundleId = OLDER_BUILD_BUNDLE_ID)
+
+        assertEquals(OTA_BUNDLE_ID, buildA.prepareLaunch(null).launchedBundleId)
+        assertTrue(bundle.exists())
+    }
+
     // The state a released version's cleanup left behind, under the same key:
     // an appVersion build of the same version, or the deprecated verbatim key.
     @Test
@@ -4113,6 +4207,13 @@ class BundleFileStorageServiceTest {
     companion object {
         private const val TEST_ISOLATION_KEY = "test-isolation-key"
         private const val MIN_BUNDLE_ID = "0190a1b2-c3d4-7000-8000-000000000000"
+
+        // A build, an OTA bundle deployed after it, and a later build.
+        private const val OLDER_BUILD_BUNDLE_ID = "01a2089a-0000-7000-8000-000000000000"
+        private const val OTA_BUNDLE_ID = "01a21b91-7c2e-7d3f-9a4b-5c6d7e8f9a0b"
+        private const val NEWER_BUILD_BUNDLE_ID = "01a22794-0000-7000-8000-000000000000"
+        private const val NEWER_OTA_BUNDLE_ID = "01a23000-1111-7222-8333-444444444444"
+        private val OTA_HIGH_WATER = mapOf("project-a|scope-production" to CatalogHighWater(generation = 2, catalogHash = "hash-2"))
         private const val MANIFEST_URL = "https://example.com/manifest.json"
         private const val ARCHIVE_URL = "https://example.com/bundle.tar.br"
         private const val BUNDLE_URL = "https://example.com/index.android.bundle"
