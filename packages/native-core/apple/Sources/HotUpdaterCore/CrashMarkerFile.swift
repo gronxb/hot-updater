@@ -14,6 +14,13 @@ enum HotUpdaterCrashMarker {
             .appendingPathComponent(filename)
     }
 
+    /// Bundle staging prunes files inside the store while the old runtime can
+    /// still crash. Keep its complete candidate beside the store on the same volume.
+    static func candidateURL(for marker: URL) -> URL {
+        marker.deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("hot-updater-recovery-launch.json")
+    }
+
     /// Reads and deletes the marker; nil when there is none.
     static func consume(at url: URL, forBuild build: String? = nil) -> PendingCrashRecovery? {
         guard FileManager.default.fileExists(atPath: url.path) else {

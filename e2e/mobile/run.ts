@@ -97,23 +97,13 @@ export function parseMobileOptions(
   const target = loadE2eTarget(
     resolveE2eTargetName({ target: values.target, track: values.track }, env),
   );
-  if (target.runtime === "nitro-ui") {
-    const preparedProfile = env.HOT_UPDATER_E2E_PROFILE;
-    if (
-      preparedProfile &&
-      values.profile &&
-      preparedProfile !== values.profile
-    ) {
-      throw new Error(
-        "The requested Nitro UI profile differs from the bot's prepared profile",
-      );
-    }
-    if (preparedProfile) values.profile ??= preparedProfile;
-  }
-  if (values.profile === "nitro-ui")
+  const preparedProfile = env.HOT_UPDATER_E2E_PROFILE;
+  if (preparedProfile && values.profile && preparedProfile !== values.profile) {
     throw new Error(
-      "Choose an infrastructure profile. For the local Nitro UI smoke test, use --target nitro-ui --scenario nitro-ui-next-launch without --profile.",
+      "The requested profile differs from the bot's prepared profile",
     );
+  }
+  if (preparedProfile) values.profile ??= preparedProfile;
   if (flags.has("--list"))
     return {
       values,

@@ -165,8 +165,8 @@ describe("MobileAppDriver", () => {
     await f.app.tap("install", "action-install-current-channel-update");
     expect(f.calls).toEqual([
       "/e2e/screen-state",
-      "open",
       "node Diagnostics",
+      "node Open control",
       "tap",
       "fill",
       "node Open control",

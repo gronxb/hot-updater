@@ -11,7 +11,6 @@ import { iosDerivedDataDir, otherNativeAppPath } from "../shared/targets.ts";
 import {
   prepareNitroProvider,
   readNitroProvider,
-  usesExternalNitroProvider,
 } from "./provider.ts";
 
 /** Each build/deploy gets its own Bun install, Nitrogen outputs and native build tree. */
@@ -73,7 +72,7 @@ export async function buildNitro(
   const { platform, target } = options;
   const device = options.deviceId ?? env.HOT_UPDATER_E2E_DEVICE_ID;
   const now = Date.now();
-  const external = usesExternalNitroProvider(env.HOT_UPDATER_E2E_PROFILE);
+  const external = Boolean(env.HOT_UPDATER_E2E_PROFILE);
   const sharedAppVersion = fixtures || external;
   const command = platform === "ios" ? "xcodebuild" : "./gradlew";
   const argsFor = (minId: string, fingerprint?: string) =>

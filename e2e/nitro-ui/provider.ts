@@ -11,16 +11,6 @@ import { REPOSITORY_ROOT } from "../shared/targets.ts";
 
 export const smokeScenario = "nitro-ui-next-launch";
 
-export function usesExternalNitroProvider(
-  profile: string | undefined,
-): boolean {
-  if (profile === "nitro-ui")
-    throw new Error(
-      "Nitro UI is an example target. Select an infrastructure profile or run the explicit local smoke scenario.",
-    );
-  return Boolean(profile);
-}
-
 export async function readNitroProvider(env: NodeJS.ProcessEnv) {
   const file = env.HOT_UPDATER_E2E_ENV_TARGET_PATH;
   if (!file)

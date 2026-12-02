@@ -88,6 +88,7 @@ export class MobileAppDriver implements ScenarioAppDriver {
   private readonly options: DriverOptions;
   private readonly values: JsonObject;
   private activeScreenPath?: string;
+  private nitroNeedsForeground = false;
   private pendingRecovery?: "crash" | "reload";
   private pendingLaunchFailure = false;
   private verifiedLaunchFailures = 0;
@@ -151,6 +152,7 @@ export class MobileAppDriver implements ScenarioAppDriver {
     await this.runStage(stage, async () => {
       this.options.signal.throwIfAborted();
       await this.options.device.home();
+      this.nitroNeedsForeground = true;
       // The next screen opens its route again, which brings the app forward.
       this.activeScreenPath = undefined;
     });
@@ -350,8 +352,23 @@ export class MobileAppDriver implements ScenarioAppDriver {
     ensureForeground: boolean,
   ) {
     if (ensureForeground && this.activeScreenPath !== testID) {
-      await this.openApp({ relaunch: false });
-      await nitro.getByText("Diagnostics", { exact: true }).tap();
+      if (this.nitroNeedsForeground) await this.openApp({ relaunch: false });
+      const diagnostics = nitro.getByText("Diagnostics", { exact: true });
+      const select = nitro.getByText("Open control", { exact: true });
+      await diagnostics.tap();
+      // Opening the selector is idempotent. A focus change can consume the
+      // first tap while Android dismisses the previous field's keyboard.
+      await expect
+        .poll(
+          async () => {
+            if (await select.isVisible()) return true;
+            this.options.signal.throwIfAborted();
+            await diagnostics.tap();
+            return select.isVisible();
+          },
+          { timeout: 30_000 },
+        )
+        .toBe(true);
       await nitro.getByRole("textbox").fill(testID);
       await nitro.getByText("Open control", { exact: true }).tap();
       this.activeScreenPath = testID;
@@ -525,6 +542,7 @@ export class MobileAppDriver implements ScenarioAppDriver {
     if (options.relaunch) this.activeScreenPath = undefined;
     // A relaunch of the pinned app carries the target's launchArguments.
     await this.options.device.openApp(this.options.appId, options);
+    this.nitroNeedsForeground = false;
   }
 
   private resolve(value: unknown): unknown {

@@ -146,6 +146,23 @@ struct PostCrashUpdateCheckTests {
     }
 
     @Test
+    func replacingTheBundleStoreKeepsTheRunningRuntimeCrashCandidate() throws {
+        let scene = try CheckScene()
+        defer { scene.cleanUp() }
+        let marker = scene.markerURL
+        let directory = marker.deletingLastPathComponent()
+        let candidate = HotUpdaterCrashMarker.candidateURL(for: marker)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        #expect(HotUpdaterCrashMarker.write(bundleId: "running", shouldRollback: false, to: candidate, build: "current"))
+        try FileManager.default.removeItem(at: directory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.linkItem(at: candidate, to: marker)
+        let crash = try #require(HotUpdaterCrashMarker.consume(at: marker, forBuild: "current"))
+        #expect(crash.launchedBundleId == "running")
+        #expect(!crash.shouldRollback)
+    }
+
+    @Test
     func anotherNativeBuildCannotChargeItsOldCrashOrStartItsPendingCheck() throws {
         let scene = try CheckScene()
         defer { scene.cleanUp() }

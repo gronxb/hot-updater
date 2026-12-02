@@ -41,6 +41,9 @@ public final class HotUpdaterClient: @unchecked Sendable {
         host.launchURL(embedded: embedded, newRuntime: true, verifiesContent: verifiesContent)
     }
 
+    /// Release crash attribution when the host permanently disposes this runtime.
+    @MainActor public func endRuntime() { host.endRuntime() }
+
     /// Call only when the native loader failed to run this file. A true result
     /// permits one fresh runtime to load the release selected by the next beginRuntime.
     @MainActor public func rejectFailedLaunch(_ failedURL: URL) -> Bool {
@@ -175,6 +178,18 @@ private final class RuntimeUpdateHost: QueuedNativeUpdateHost {
         }
         if verifiesContent { recovery?.startIfNeeded() }
         return result
+    }
+
+    func endRuntime() {
+        lock.withLock {
+            if visibleLaunch, !firstContentShown, let launch {
+                _ = storage.clearLaunchStarted(bundleId: launch.launchedBundleId)
+            }
+            crashWatch.disarm()
+            visibleLaunch = false
+            firstContentShown = false
+            launch = nil
+        }
     }
 
     func rejectFailedLaunch(_ url: URL) -> Bool {

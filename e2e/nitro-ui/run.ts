@@ -23,7 +23,6 @@ import {
   prepareNitroProvider,
   nitroRunChannels,
   readNitroProvider,
-  usesExternalNitroProvider,
 } from "./provider.ts";
 
 /** Port zero makes the OS allocate an exclusive loopback listener for this device run. */
@@ -249,8 +248,9 @@ export async function runNitro(
         signal,
       );
     await fs.access(context.appPath);
-    const external = usesExternalNitroProvider(options.values.profile);
-    const provider = external ? await readNitroProvider(env) : undefined;
+    const provider = options.values.profile
+      ? await readNitroProvider(env)
+      : undefined;
     await withNitroExample(
       REPOSITORY_ROOT,
       provider?.env ?? env,

@@ -43,6 +43,9 @@ class HotUpdaterClient
         @JvmOverloads
         fun beginRuntime(verifiesContent: Boolean = true): File? = host.launchFile(newRuntime = true, verifiesContent = verifiesContent)
 
+        /** Release crash attribution when the host permanently disposes this runtime. */
+        fun endRuntime() = host.endRuntime()
+
         /** One retry after the native loader failed to evaluate this unverified file. */
         fun rejectFailedLaunch(file: File) = host.rejectFailedLaunch(file)
 
@@ -185,6 +188,15 @@ private class RuntimeUpdateHost(
             recovery.startIfPending()
         }
         return selected.launchedBundleId?.let { File(selected.bundleUrl) }
+    }
+
+    @Synchronized
+    fun endRuntime() {
+        if (visibleLaunch && !firstContentShown) launch?.let { storage.clearLaunchStarted(it.launchedBundleId) }
+        crashWatch.disarm()
+        visibleLaunch = false
+        firstContentShown = false
+        launch = null
     }
 
     @Synchronized

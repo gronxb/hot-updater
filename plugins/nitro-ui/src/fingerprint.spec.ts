@@ -35,7 +35,22 @@ it("keeps a JavaScript OTA eligible and isolates changes to native hosts, linked
       path.join(root, "android/AndroidManifest.xml"),
       manifest("production"),
     );
+    const swiftLock = (originHash: string, revision: string) =>
+      writeFile(
+        path.join(root, "ios/Package.resolved"),
+        JSON.stringify({
+          version: 3,
+          originHash,
+          pins: [{ identity: "native-module", state: { revision } }],
+        }),
+      );
+    await swiftLock("checkout-one", "native-commit");
     const embedded = await fingerprint("ios");
+    await swiftLock("another-checkout", "native-commit");
+    expect(await fingerprint("ios")).toBe(embedded);
+    await swiftLock("another-checkout", "changed-native-commit");
+    expect(await fingerprint("ios")).not.toBe(embedded);
+    await swiftLock("another-checkout", "native-commit");
     const android = await fingerprint("android");
     await writeFile(path.join(root, "ios/Info.plist"), plist("pr-42"));
     await writeFile(

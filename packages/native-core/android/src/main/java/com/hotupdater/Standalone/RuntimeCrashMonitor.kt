@@ -7,11 +7,13 @@ import java.io.File
 
 /** Publish a complete candidate before installing the signal and Java exception observers. */
 internal class RuntimeCrashWatch(
-    directory: File,
+    private val directory: File,
     private val build: String,
 ) {
     private val marker = File(directory, "recovery-crash-marker.json")
-    private val candidate = AtomicFile(File(directory, "recovery-launch-candidate.json"))
+
+    // Staging may clean the whole bundle store while this runtime is still running.
+    private val candidate = AtomicFile(File(directory.parentFile, "hot-updater-recovery-launch.json"))
     private val slot = RuntimeCrashMonitor.registerPaths(candidate.baseFile.absolutePath, marker.absolutePath)
 
     fun consume(): PendingCrashRecovery? {
@@ -33,7 +35,11 @@ internal class RuntimeCrashWatch(
         bundleId: String?,
         shouldRollback: Boolean,
     ) {
-        if (write(candidate, bundleId, shouldRollback)) RuntimeCrashMonitor.watch(slot) else disarm()
+        if ((directory.isDirectory || directory.mkdirs()) && write(candidate, bundleId, shouldRollback)) {
+            RuntimeCrashMonitor.watch(slot)
+        } else {
+            disarm()
+        }
     }
 
     fun reject(bundleId: String) = write(AtomicFile(marker), bundleId, true)
@@ -45,7 +51,8 @@ internal class RuntimeCrashWatch(
     ): Boolean =
         try {
             val bytes =
-                JSONObject().put("build", build)
+                JSONObject()
+                    .put("build", build)
                     .put("bundleId", bundleId ?: JSONObject.NULL)
                     .put("shouldRollback", shouldRollback)
                     .toString()

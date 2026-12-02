@@ -103,43 +103,36 @@ describe("shared contributor and bot entry", () => {
     expect(local).toHaveBeenCalledOnce();
   });
 
-  it("rejects the memory profile for a React Native target", async () => {
-    await expect(
-      runE2e(
-        [
-          "--prepared",
-          "--platform",
-          "android",
-          "--device",
-          "emulator-5556",
-          "--target",
-          "v0.85.0",
-          "--profile",
-          "nitro-ui",
-        ],
-        {},
-        { mobile: vi.fn(), local: vi.fn() },
-      ),
-    ).rejects.toThrow("Choose an infrastructure profile");
-  });
-
-  it("lists the same greenfield scenario universe for either runtime and every provider", async () => {
+  it("selects the same greenfield suite for every infrastructure and either app", async () => {
     const output = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
-      for (const args of [
-        ["--target", "v0.85.0"],
-        ["--target", "nitro-ui"],
-        ["--target", "nitro-ui", "--profile", "standalone-kysely"],
+      await runE2e(["--list", "--target", "v0.85.0"], {});
+      const expected = output.mock.calls[0]![0];
+      expect(expected.split("\n")).toContain("release-ota-recovery");
+      expect(expected.split("\n")).not.toContain("nitro-ui-next-launch");
+      for (const profile of [
+        "standalone-kysely",
+        "standalone-drizzle",
+        "standalone-prisma",
+        "standalone-mongodb",
+        "standalone-dynamodb",
+        "aws",
+        "azure",
+        "cloudflare",
+        "firebase",
+        "supabase",
+        "vercel",
+        // A user may give an infrastructure profile the same name as an app.
+        "nitro-ui",
       ]) {
-        await runE2e([...args, "--list"]);
+        for (const target of ["v0.85.0", "nitro-ui"]) {
+          await runE2e(
+            ["--list", "--profile", profile, "--target", target],
+            {},
+          );
+          expect(output.mock.calls.at(-1)?.[0]).toBe(expected);
+        }
       }
-      const [rn, nitro, provider] = output.mock.calls.map(([list]) =>
-        list.split("\n"),
-      );
-      expect(nitro).toEqual(rn);
-      expect(provider).toEqual(rn);
-      expect(nitro).toContain("release-ota-recovery");
-      expect(nitro).not.toContain("nitro-ui-next-launch");
     } finally {
       output.mockRestore();
     }

@@ -6484,6 +6484,24 @@ async function waitForAppExit(
         running: isFixtureAppRunning(),
       });
       if (isAppExitProved(state, E2E_STOPPED_OBSERVATIONS_BEFORE_RELAUNCH)) {
+        if (nitro) {
+          const { crashMarker } = readCrashRecoveryDiagnostics(
+            "main",
+            createCrashRecoveryArtifactNames({
+              crashedBundleId: input.bundleId,
+              stableBundleId: "post-content",
+            }),
+          );
+          if (
+            crashMarker.value?.bundleId !== input.bundleId ||
+            crashMarker.value.shouldRollback !== false
+          ) {
+            throw createEndpointError(
+              "Post-content fatal did not persist a recovery marker for the running bundle.",
+              { bundleId: input.bundleId, crashMarker },
+            );
+          }
+        }
         // An uncaught fatal may leave the system's "app has stopped" dialog.
         if (!ios) closeAndroidSystemDialogs();
         logE2eFixture("post-content crash exit observed", {

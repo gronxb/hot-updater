@@ -12,7 +12,7 @@ final class RuntimeCrashMonitor {
     init(marker: URL, build: String) {
         self.build = build
         self.marker = marker
-        candidate = marker.deletingLastPathComponent().appendingPathComponent("recovery-launch-candidate.json")
+        candidate = HotUpdaterCrashMarker.candidateURL(for: marker)
         slot = hu_crash_watch_register(candidate.path, marker.path)
     }
 
@@ -21,6 +21,12 @@ final class RuntimeCrashMonitor {
     func consume() -> PendingCrashRecovery? { HotUpdaterCrashMarker.consume(at: marker, forBuild: build) }
 
     func arm(_ bundleId: String?, shouldRollback: Bool) {
+        do {
+            try FileManager.default.createDirectory(at: marker.deletingLastPathComponent(), withIntermediateDirectories: true)
+        } catch {
+            disarm()
+            return
+        }
         if HotUpdaterCrashMarker.write(bundleId: bundleId, shouldRollback: shouldRollback, to: candidate, build: build) {
             hu_crash_watch_arm(slot)
         } else {

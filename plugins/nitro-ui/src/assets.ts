@@ -31,6 +31,7 @@ function validPath(value: string) {
       .every((part) => part !== "" && part !== "." && part !== "..")
   );
 }
+const keepFile = "hot_updater_nitro_resource_keep.xml";
 const resource =
   /^(?:drawable(?:-[a-z0-9-]+)?|font|raw)\/[a-z0-9_]+(?:\.9)?\.[a-z0-9]+$/u;
 
@@ -50,6 +51,7 @@ async function assetFiles(
     if (
       !validPath(from) ||
       !validPath(to) ||
+      to === `raw/${keepFile}` ||
       !(
         to.startsWith("assets/") ||
         (platform === "android" && resource.test(to))
@@ -130,7 +132,7 @@ export async function copyNitroUIAssets(
       const raw = path.join(output, "res/raw");
       await mkdir(raw, { recursive: true });
       await writeFile(
-        path.join(raw, "com.hotupdater.nitro.keep.xml"),
+        path.join(raw, keepFile),
         `<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="${[...keep].sort().join(",")}" />\n`,
       );
     }

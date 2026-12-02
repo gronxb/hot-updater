@@ -1,10 +1,14 @@
 import { HotUpdater } from "@hot-updater/nitro-ui";
-import { Image, Text } from "nitro-ui-renderer";
+import { Platform } from "nitro-ui-core";
+import { Image, Text, type FontAsset } from "nitro-ui-renderer";
 import {
+  Fonts,
   ImageFactory,
   type Image as NativeImage,
 } from "nitro-ui-renderer/hybrids";
 import { useEffect, useState } from "react";
+
+const fixtureFont = "qaFixtureH" as FontAsset;
 
 export function OtaImage() {
   const [image, setImage] = useState<NativeImage | null>(null);
@@ -16,6 +20,11 @@ export function OtaImage() {
         "assets/src/test/_fixture-multi-asset-a.bmp",
       );
       const decoded = await ImageFactory.loadFromEncodedImageDataAsync(bytes);
+      const fontPath = Platform.select({
+        ios: "assets/src/test/builtin_reuse.ttf",
+        android: "font/src_test_builtin_reuse.ttf",
+      });
+      Fonts.registerFont(fixtureFont, await HotUpdater.readAsset(fontPath));
       if (mounted) setImage(decoded);
     }
     void decode().catch((error) => {
@@ -28,7 +37,10 @@ export function OtaImage() {
   return (
     <>
       {image ? (
-        <Image image={image} layout={{ width: 64, height: 64 }} />
+        <>
+          <Image image={image} layout={{ width: 64, height: 64 }} />
+          <Text font={fixtureFont}>H</Text>
+        </>
       ) : null}
       <Text>{`runtime-ota-image: ${image ? `${image.width}x${image.height}` : failure || "decoding"}`}</Text>
     </>
