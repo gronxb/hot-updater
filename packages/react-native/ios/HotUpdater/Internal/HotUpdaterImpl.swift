@@ -845,7 +845,7 @@ private func hotUpdaterGetMinBundleId() -> String {
             reject("INVALID_SELECTION", error.localizedDescription, error)
             return
         }
-        // A built-in commit deletes every downloaded bundle, so it runs under
+        // A built-in commit removes unused bundle directories, so it runs under
         // the launch lock as a channel reset does.
         resolve(launchPreparationLock.commitReleaseSelection(selection, in: bundleStorage) {
             self.currentLaunchSelection = nil
@@ -948,8 +948,8 @@ private func hotUpdaterGetMinBundleId() -> String {
      * @return Base URL string (e.g., "file:///var/.../bundle-store/abc123/") or nil
      */
     public func getBaseURL() -> String? {
-        if let currentLaunchSelection {
-            let baseURL = bundleStorage.getBaseURL(forBundleId: currentLaunchSelection.launchedBundleId)
+        if let launch = runningLaunchSelection {
+            let baseURL = bundleStorage.getBaseURL(forBundleId: launch.launchedBundleId)
             return baseURL.isEmpty ? nil : baseURL
         }
 
@@ -980,8 +980,8 @@ private func hotUpdaterGetMinBundleId() -> String {
      * Gets the current manifest from bundle storage.
      */
     public func getManifest() -> ManifestAssets {
-        if let currentLaunchSelection {
-            return bundleStorage.getManifest(forBundleId: currentLaunchSelection.launchedBundleId)
+        if let launch = runningLaunchSelection {
+            return bundleStorage.getManifest(forBundleId: launch.launchedBundleId)
         }
 
         return [:]
