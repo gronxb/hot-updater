@@ -10,14 +10,14 @@ Hot Updater delivers JavaScript updates to **React Native and Nitro UI** apps on
 
 ## Choose your app runtime
 
-| Runtime | In the app | In the deployment config | Setup |
-| --- | --- | --- | --- |
-| React Native | `@hot-updater/react-native` | `reactNativeCli()` from `@hot-updater/react-native/adapter`, or the Expo, Rock or One adapter | [Connect React Native](/docs/get-started/app-setup) |
-| Nitro UI 0.2.1 | `@hot-updater/nitro-ui` | `nitroUI()` from `@hot-updater/nitro-ui/adapter` | [Connect Nitro UI](/docs/get-started/nitro-ui) |
+Choose the app you already build. Each guide covers installation, hosting, the native loader, the JavaScript client, and a first update and rollback on the same Release binary.
 
-The build adapter runs on the deployment machine. The app SDK checks for a compatible release and stages it on the device. See the [React Native API](/docs/react-native-api) or [Nitro UI API](/docs/nitro-ui-api) for the methods your app can call.
+| Your app | Start here | SDK reference |
+| --- | --- | --- |
+| React Native CLI, Expo, Rock or One | [Set up React Native](/docs/get-started/installation) | [React Native API](/docs/react-native-api) |
+| Nitro UI 0.2.1 on iOS or Android | [Set up Nitro UI](/docs/get-started/nitro/installation) | [Nitro UI API](/docs/nitro-ui-api) |
 
-When incompatible apps share a backend, give them disjoint channels. The server groups releases by platform, channel and compatibility target. For example, use separate channels for React Native and Nitro UI binaries that both report iOS app version `1.0.0`.
+Use disjoint channels when incompatible apps share a server. Catalog selection uses platform, channel and compatibility target. Two apps on the same platform with overlapping version ranges and the same channel can receive the same artifact.
 
 <a id="why-hot-updater" />
 
@@ -27,15 +27,14 @@ When incompatible apps share a backend, give them disjoint channels. The server 
 | ----------------------------------------------------- | ---------------------------------------------------------------- |
 | Let a coding agent inspect and set up your project    | [Set up with an agent](/docs/guides/ai-agents)                   |
 | Choose a provider or connect custom infrastructure    | [Choose infrastructure](/docs/get-started/choose-provider)       |
-| Configure the app and server from your terminal       | [Set up manually](/docs/get-started/basic-usage)                 |
+| Connect an app to a server you already operate | [React Native configuration](/docs/get-started/basic-usage) or [Nitro UI configuration](/docs/get-started/nitro/configure) |
 | Move an existing v0 app to v1                         | [Move from v0 to v1](/docs/guides/upgrade-to-v1)                 |
 | Move an app from expo-updates                         | [Move from expo-updates](/docs/guides/migrate-from-expo-updates) |
-| Prove that an integrated app receives updates         | [Test an OTA update](/docs/get-started/test-ota)                 |
+| Verify OTA and rollback on an installed app | [React Native device test](/docs/get-started/test-ota) or [Nitro UI device test](/docs/get-started/nitro/test-ota) |
 
 ## Install compatible packages
 
-[Install packages](/docs/get-started/installation) lists the CLI, SDK, required
-build adapter and provider packages and runtime prerequisites.
+These v1.2 walkthroughs use the published `1.2.0-rc.64` release candidate. Install the versions shown in the guide for your runtime and commit the lockfile. The CLI and existing SDK packages have a separate `rc` tag; an unqualified install can select an earlier stable version.
 
 For an existing v0 app, follow the
 [migration guide](/docs/guides/upgrade-to-v1) before changing the SDK or server.

@@ -24,23 +24,22 @@ Install the adapter in the app workspace. The CLI provides the official
 plugin factories through `hot-updater/plugins`:
 
 ```package-install
-npm install @hot-updater/standalone --save-dev
+npm install @hot-updater/standalone@1.2.0-rc.64 --save-dev
 ```
 
 ## Usage
 
-Configure your CLI to connect to your self-hosted server:
+In `hot-updater.config.ts`, spread `...providerSettings` into your existing
+`defineConfig` call. Keep the app's `build`, `updateStrategy` and secrets adapter.
 
-```typescript title="hot-updater.config.ts (excerpt)"
+```typescript title="hot-updater.config.ts (provider settings)"
 import { apiKeys, insights } from "hot-updater/plugins"; // [!code ++]
 import { standaloneRepository } from "@hot-updater/standalone"; // [!code ++]
-import { defineConfig, secret } from "hot-updater";
+import { secret } from "hot-updater";
 
 const adminToken = secret("HOT_UPDATER_ADMIN_TOKEN");
 
-export default defineConfig({
-  build, // Your existing build adapter
-  storage, // Your existing storage adapter
+const providerSettings = {
   database: standaloneRepository({
     // [!code ++]
     baseUrl: "http://localhost:3000/hot-updater/admin", // [!code ++]
@@ -50,8 +49,7 @@ export default defineConfig({
     }, // [!code ++]
   }), // [!code ++]
   plugins: [insights(), apiKeys()], // The plugins the server runs // [!code ++]
-  updateStrategy: "fingerprint",
-});
+};
 ```
 
 ## Remote storage adapter
@@ -95,10 +93,15 @@ configuration. `createHotUpdater` needs the server's own database and throws
 
 ### Secure example
 
-```typescript title="hot-updater.config.ts"
+Use the following `database` value in your deployment configuration.
+
+```typescript title="hot-updater.config.ts (admin authentication)"
+import { standaloneRepository } from "@hot-updater/standalone";
+import { secret } from "hot-updater";
+
 const adminToken = secret("HOT_UPDATER_ADMIN_TOKEN");
 
-database: standaloneRepository({
+const database = standaloneRepository({
   baseUrl: "http://localhost:3000/hot-updater/admin",
   commonHeaders: {
     // [!code ++]
@@ -113,8 +116,11 @@ the server setup.
 
 ### Alternate authentication
 
-```typescript title="hot-updater.config.ts"
-database: standaloneRepository({
+```typescript title="hot-updater.config.ts (admin authentication)"
+import { standaloneRepository } from "@hot-updater/standalone";
+import { secret } from "hot-updater";
+
+const database = standaloneRepository({
   baseUrl: process.env.HOT_UPDATER_ADMIN_URL!,
   commonHeaders: {
     "X-Internal-Service-Key": secret("INTERNAL_SERVICE_KEY"), // [!code ++]
@@ -315,7 +321,7 @@ With the `insights()` plugin, the admin handler also serves `GET /overview`,
 `/events`, `/installations`, `/installations/:installId` and
 `/installations/:installId/events`. Without it, the server has no such routes,
 and each answers `404`. These routes read the reports that apps
-send with the [Insights client plugin](/docs/react-native-api/insights).
+send with the [Insights client plugin](/docs/guides/insights#add-the-client-plugin).
 
 `GET /failures?platform=ios&channel=production&releaseId=<id>` answers a
 release's update failures since its first report; add `start` and `end`, in
@@ -356,8 +362,8 @@ opt-in; there is no built-in admin authenticator.
   keys; manage them with [`hot-updater
   api-key`](/docs/custom/api-key-authentication) against the server's
   `createHotUpdater` module. A hosted Console must protect its browser session
-  separately and keep the admin bearer token in server-side `commonHeaders`. Do
-  not put that token in browser or React Native code.
+  separately and keep the admin bearer token in server-side `commonHeaders`. Keep that token out
+  of browser and mobile app code.
 </Callout>
 
 ## Next steps

@@ -1,6 +1,6 @@
 ---
-title: "Install packages"
-description: "Install the CLI, SDK, build adapter and provider package before setup."
+title: "Install React Native packages"
+description: "Install the v1.2 React Native SDK, CLI and adapters for React Native CLI, Expo, Rock or One."
 icon: Download
 ---
 
@@ -8,8 +8,7 @@ import { Tabs, Tab } from "fumadocs-ui/components/tabs";
 
 ## Use compatible packages
 
-Install matching versions of the CLI, app SDK and provider package. Commit the resulting lockfile to
-reproduce the installed versions.
+This React Native walkthrough uses Hot Updater **1.2.0-rc.64**. Use exact versions for the CLI, SDK and official adapter packages, and commit the lockfile. Install your provider and build adapter before running `init`: it installs missing packages by name, so an unqualified install during this release candidate can pull an earlier version.
 
 <Callout type="warn">
   For an existing v0 installation, start with [Move from v0 to
@@ -18,7 +17,7 @@ reproduce the installed versions.
 
 ## Prerequisites
 
-- A React Native app (React Native CLI, Expo, Rock or One) or a Nitro UI 0.2.1 app. Nitro UI uses Bun.
+- An existing React Native app using React Native CLI, Expo, Rock or One.
 - Run package commands in the app's workspace directory, using its package
   manager and lockfile.
 - The CLI and its generated infrastructure/client-key helpers require
@@ -31,36 +30,21 @@ then perform the installation below with the project's package manager.
 
 ## Install the CLI and SDK
 
-Choose the SDK for your app. Nitro UI links the shared native core from the app workspace.
-
-<Tabs items={["React Native", "Nitro UI"]}>
-  <Tab value="React Native">
+From the React Native app workspace:
 
 ```package-install
-npm install @hot-updater/react-native
+npm install --save-exact @hot-updater/react-native@1.2.0-rc.64
 ```
-
-  </Tab>
-  <Tab value="Nitro UI">
-
-```sh
-bun add @hot-updater/nitro-ui @hot-updater/native-core
-```
-
-  </Tab>
-</Tabs>
-
-Install the deployment CLI as a development dependency:
 
 ```package-install
-npm install hot-updater --save-dev
+npm install --save-dev --save-exact hot-updater@1.2.0-rc.64
 ```
 
 ## Install your build adapter
 
 Choose the app's build system:
 
-<Tabs items={["Bare (React Native CLI)", "Rock", "Expo", "One", "Nitro UI"]}>
+<Tabs items={["Bare (React Native CLI)", "Rock", "Expo", "One"]}>
   <Tab value="Bare (React Native CLI)">
 
 The React Native SDK includes the adapter at `@hot-updater/react-native/adapter`.
@@ -69,14 +53,14 @@ The React Native SDK includes the adapter at `@hot-updater/react-native/adapter`
   <Tab value="Rock">
 
 ```package-install
-npm install @hot-updater/rock --save-dev
+npm install --save-dev --save-exact @hot-updater/rock@1.2.0-rc.64
 ```
 
   </Tab>
   <Tab value="Expo">
 
 ```package-install
-npm install @hot-updater/expo --save-dev
+npm install --save-dev --save-exact @hot-updater/expo@1.2.0-rc.64
 ```
 
 `@hot-updater/expo` needs Expo SDK 55 or later. Keep
@@ -88,18 +72,13 @@ build and native config plugins; configure it during
   <Tab value="One">
 
 ```package-install
-npm install @hot-updater/one --save-dev
+npm install --save-dev --save-exact @hot-updater/one@1.2.0-rc.64
 ```
 
 `@hot-updater/one` needs One 2.15 or later. Keep `@hot-updater/react-native` as
 the runtime SDK. `@hot-updater/one` supplies the build adapter and the patches
 `one prebuild` applies; configure it during
 [app setup](/docs/get-started/app-setup#build-configuration).
-
-  </Tab>
-  <Tab value="Nitro UI">
-
-The Nitro UI SDK includes `nitroUI()` at `@hot-updater/nitro-ui/adapter`. Follow [Connect Nitro UI](/docs/get-started/nitro-ui) to prepare the native bindings and release loader.
 
   </Tab>
 </Tabs>
@@ -112,42 +91,42 @@ For a managed provider, install the package for your selected infrastructure:
   <Tab value="Cloudflare">
 
 ```package-install
-npm install @hot-updater/cloudflare --save-dev
+npm install --save-dev --save-exact @hot-updater/cloudflare@1.2.0-rc.64
 ```
 
   </Tab>
   <Tab value="Supabase">
 
 ```package-install
-npm install @hot-updater/supabase --save-dev
+npm install --save-dev --save-exact @hot-updater/supabase@1.2.0-rc.64
 ```
 
   </Tab>
   <Tab value="AWS">
 
 ```package-install
-npm install @hot-updater/aws --save-dev
+npm install --save-dev --save-exact @hot-updater/aws@1.2.0-rc.64
 ```
 
   </Tab>
   <Tab value="Firebase">
 
 ```package-install
-npm install @hot-updater/firebase --save-dev
+npm install --save-dev --save-exact @hot-updater/firebase@1.2.0-rc.64
 ```
 
   </Tab>
   <Tab value="Vercel">
 
 ```package-install
-npm install @hot-updater/vercel --save-dev
+npm install --save-dev --save-exact @hot-updater/vercel@1.2.0-rc.64
 ```
 
   </Tab>
   <Tab value="Azure">
 
 ```package-install
-npm install @hot-updater/azure --save-dev
+npm install --save-dev --save-exact @hot-updater/azure@1.2.0-rc.64
 ```
 
   </Tab>
@@ -178,5 +157,4 @@ npx --no-install hot-updater agent infra setup --help
 The help must expose the commands used by your chosen workflow. Installing the
 agent skill does not add commands to an older CLI.
 
-Continue with [agent setup](/docs/guides/ai-agents) or
-[manual setup](/docs/get-started/basic-usage#step-2-initialize-your-provider).
+Continue with [Configure hosting for React Native](/docs/get-started/basic-usage).

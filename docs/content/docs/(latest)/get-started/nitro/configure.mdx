@@ -1,0 +1,47 @@
+---
+title: "Configure Nitro UI hosting"
+description: "Provision a provider or connect your own update server and configure the Nitro UI build adapter."
+icon: Server
+---
+
+## Configure the project
+
+Start in the [Nitro UI app workspace where you installed the packages](/docs/get-started/nitro/installation). Deployment needs a storage adapter and a database or repository adapter. The installed app needs the server’s client URL and its client API key when authentication is enabled.
+
+## Provision a managed provider
+
+Run the initializer with the Nitro UI build choice and the provider you installed. For Cloudflare:
+
+```sh
+bunx hot-updater init --build nitro-ui --provider cloudflare
+```
+
+Use the [provider guide](/docs/get-started/choose-provider) for its login, resource and deployment steps. The initializer writes `hot-updater.config.ts` with `build: nitroUI()` and defaults a new Nitro UI config to `updateStrategy: "appVersion"`. Managed servers provide the client URL and a registered `x-api-key`. Keep any provider-specific path in the URL.
+
+For agent-assisted provisioning, select `--build nitro-ui` with `hot-updater agent infra setup`. The [agent guide](/docs/guides/agent-infrastructure) covers generating, applying and verifying the server scaffold. The native host integration is the next step for either provisioning path.
+
+## Connect an existing server
+
+If your server is already deployed, use its [CLI configuration](/docs/custom/cli-configuration) for `database`, `storage`, server `plugins` and credentials. Select the [Nitro UI build adapter](/docs/build-adapters/nitro-ui) in the same config:
+
+```ts title="hot-updater.config.ts (excerpt)"
+import { nitroUI } from "@hot-updater/nitro-ui/adapter";
+import { defineConfig } from "hot-updater";
+
+// storage and database are your existing provider adapters.
+export default defineConfig({
+  build: nitroUI(),
+  updateStrategy: "appVersion",
+  storage,
+  database,
+  // Keep the server plugins and credentials configured for this backend.
+});
+```
+
+Use `appVersion` for the [first OTA](/docs/get-started/nitro/test-ota) in this guide. Fingerprint targeting is also supported; it requires embedding and deploying the [same native fingerprint](/docs/build-adapters/nitro-ui).
+
+## Prepare the test channel
+
+Use a new, empty channel such as `nitro-qa`. Keep all app versions that share a channel compatible with the releases they can select. Incompatible apps on a shared server need disjoint channels, including any explicit channel switches from JS.
+
+Keep the server URL and **client** API key for the native client. Administrative and storage credentials belong in the CLI/server environment. Next, [connect the release loader and JavaScript SDK](/docs/get-started/nitro-ui).

@@ -4,6 +4,8 @@ description: "See whether updates reach devices, launch, or crash, why updates f
 icon: ChartNoAxesCombined
 ---
 
+import { Tabs, Tab } from "fumadocs-ui/components/tabs";
+
 Insights answers the questions you have after shipping an update:
 
 | Question                                         | Where to look                                                          |
@@ -51,42 +53,52 @@ passed since the `404`.
 
 ### Add the client plugin
 
-Add `insights()` to `plugins` in [`HotUpdater.init`](/docs/react-native-api/init).
-It reports to the `baseURL` with the headers you already pass:
+Register the client plugin once when the app starts. Both SDKs send reports to the same server plugin and Console.
 
-```tsx title="src/hotUpdater.ts"
+<Tabs items={["React Native", "Nitro UI"]}>
+<Tab value="React Native">
+
+Pass the update server URL and client headers to [`HotUpdater.init`](/docs/react-native-api/init).
+
+```ts title="src/hotUpdater.ts"
 import { HotUpdater, insights } from "@hot-updater/react-native";
 
 export const hotUpdater = HotUpdater.init({
   baseURL: "<your-update-server-url>",
   requestHeaders: { "x-api-key": "<client-api-key>" },
-  plugins: [insights()], // [!code ++]
+  plugins: [insights()],
 });
 ```
+
+</Tab>
+<Tab value="Nitro UI">
+
+Configure the server URL and client request headers in the [native host](/docs/get-started/nitro-ui#connect-the-native-host). The JS plugin uses those settings.
+
+```ts title="src/hotUpdater.ts"
+import { HotUpdater, insights } from "@hot-updater/nitro-ui";
+
+export const hotUpdater = HotUpdater.init({ plugins: [insights()] });
+```
+
+</Tab>
+</Tabs>
 
 - Debug builds report nothing unless you pass `insights({ debug: true })`, so
   development stays out of production numbers.
 - To find a user's device later, attach your user ID at sign-in with
-  [`hotUpdater.insights.setUser({ userId })`](/docs/react-native-api/insights#set-the-user),
+  `hotUpdater.insights.setUser({ userId })`,
   and clear it with `setUser(null)` at sign-out. Reports then carry that ID,
   so choose one that fits your data policy; see [Security](/docs/policy/security).
 - Reporting never delays startup or an update, and never triggers a rollback.
 
 ## Verify reporting
 
-1. Launch a release build (or a debug build with `insights({ debug: true })`)
-   and note its [`hotUpdater.getInstallId()`](/docs/react-native-api/getInstallId).
-2. In the Console, open **Insights → All events**, search that installation ID,
-   and open it. Its latest report shows the app version, channel, and
-   platform.
-3. [Deploy and apply a test update](/docs/get-started/test-ota). After the app
-   restarts into it, the installation shows a **Launched** event.
+1. Choose an identifier you can search. In React Native, read [`hotUpdater.getInstallId()`](/docs/react-native-api/getInstallId). In Nitro UI, use `hotUpdater.insights.setUser({ userId: "qa-device-42" })` on your test device. The ID is attached to subsequent reports.
+2. Launch the Release app, stage an OTA, and relaunch into it. The verification steps show how to confirm the change in [React Native](/docs/get-started/test-ota) and [Nitro UI](/docs/get-started/nitro/test-ota).
+3. In the Console, open **Insights → All events** and search for the installation or user ID. Check the channel and release on its **Launched** event. **Downloaded** means the OTA was staged.
 
-A device reports a plain launch once per UTC day, so relaunching the same build
-sends nothing new; look the installation up by ID instead of waiting. A bundle
-ID in the app is not proof either: [`getBundleId()`](/docs/react-native-api/getBundleId)
-can name a staged bundle before it runs, so confirm the visible change and the
-**Launched** event.
+A device reports an unchanged launch once per UTC day. To check a relaunch of the same build, open the existing installation record.
 
 **No report?** Check that the app passes `insights()` to `init`, the server
 runs `insights()`, and the `baseURL` and client key match the server. After a
@@ -246,8 +258,7 @@ the failure rate. App usage and Release health charts stay in the Console.
   **First seen**, **App updated**, **Launched** (another bundle without an
   `UPDATE_APPLIED` report), **Release adopted**, or **Channel changed**.
 
-The [plugin reference](/docs/react-native-api/insights#what-it-reports) has
-the exact rules and the report format.
+See the [React Native Insights reference](/docs/react-native-api/insights#what-it-reports) for the report format and the [Nitro UI SDK reference](/docs/nitro-ui-api#insights) for its client setup.
 
 ## How long Insights keeps data
 

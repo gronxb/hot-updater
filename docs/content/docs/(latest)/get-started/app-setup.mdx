@@ -6,9 +6,9 @@ icon: Smartphone
 
 import { Tabs, Tab } from "fumadocs-ui/components/tabs";
 
-This page covers React Native CLI, Expo, Rock and One apps. For a Nitro UI app, follow [Connect Nitro UI](/docs/get-started/nitro-ui).
-
 ## Before connecting
+
+This page covers React Native CLI, Expo, Rock and One apps.
 
 Use this page after [agent setup](/docs/guides/ai-agents),
 [manual setup](/docs/get-started/basic-usage), or connecting an existing server.
@@ -209,7 +209,7 @@ plugins settings.
 <Tabs items={['Bare (React Native CLI)', 'Rock', 'Expo', 'One']}>
   <Tab value="Bare (React Native CLI)">
 
-Use the Bare build adapter for standard React Native CLI projects:
+Use `reactNativeCli()` from the React Native SDK’s deployment entry point:
 
 ```ts title="hot-updater.config.ts"
 import { reactNativeCli } from "@hot-updater/react-native/adapter"; // [!code ++]

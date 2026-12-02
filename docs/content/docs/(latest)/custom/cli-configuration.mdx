@@ -6,8 +6,8 @@ icon: Settings
 
 ## Overview
 
-Your CLI configuration (`hot-updater.config.ts`) connects your React Native
-project to your self-hosted Hot Updater server. This file defines how bundles
+Your CLI configuration (`hot-updater.config.ts`) connects the deployment workspace
+to your self-hosted Hot Updater server. This file defines how bundles
 are built, stored, and tracked, and it mirrors the server:
 
 - `storage` is the storage adapter the CLI uploads bundles with, one of the
@@ -19,24 +19,24 @@ are built, stored, and tracked, and it mirrors the server:
 
 ## Basic configuration
 
-Install the CLI dependencies in your React Native project. The config imports
-the official server plugins from `hot-updater/plugins`:
+Install these CLI and provider packages in the deployment workspace. Match the Hot Updater versions to the CLI already in that workspace.
 
 ```package-install
-npm install --save-dev @hot-updater/aws @hot-updater/standalone hot-updater
+npm install --save-dev @hot-updater/aws@1.2.0-rc.64 @hot-updater/standalone@1.2.0-rc.64 hot-updater@1.2.0-rc.64
 ```
 
 Create `.env.hotupdater` in that project with the server's `R2_*` storage values
-and `HOT_UPDATER_ADMIN_TOKEN`, and add it to `.gitignore`. Then create
-`hot-updater.config.ts` in the same project root:
+and `HOT_UPDATER_ADMIN_TOKEN`, and add it to `.gitignore`.
 
-```typescript title="hot-updater.config.ts"
+In `hot-updater.config.ts`, spread `...providerSettings` into your existing
+`defineConfig` call. Keep the app's `build`, `updateStrategy` and secrets adapter.
+
+```typescript title="hot-updater.config.ts (provider settings)"
 import { existsSync } from "node:fs";
 
 import { s3Storage } from "@hot-updater/aws";
-import { reactNativeCli } from "@hot-updater/react-native/adapter";
 import { standaloneRepository } from "@hot-updater/standalone"; // [!code ++]
-import { defineConfig, localSecrets, secret } from "hot-updater";
+import { secret } from "hot-updater";
 import { apiKeys, insights } from "hot-updater/plugins"; // [!code ++]
 
 if (existsSync(".env.hotupdater")) {
@@ -45,8 +45,7 @@ if (existsSync(".env.hotupdater")) {
 
 const adminToken = secret("HOT_UPDATER_ADMIN_TOKEN");
 
-export default defineConfig({
-  build: reactNativeCli(),
+const providerSettings = {
   storage: s3Storage({
     region: "auto",
     endpoint: process.env.R2_ENDPOINT,
@@ -65,9 +64,7 @@ export default defineConfig({
     }, // [!code ++]
   }), // [!code ++]
   plugins: [insights(), apiKeys()], // [!code ++]
-  secrets: localSecrets(), // keys from apple login and secrets put
-  updateStrategy: "fingerprint",
-});
+};
 ```
 
 <Callout type="warn">
@@ -88,7 +85,7 @@ List the same server plugins in `plugins` as the server's
 or drops one. The CLI and the Console learn the server's plugins from it:
 
 - [`hot-updater doctor`](/docs/guides/doctor#check-client-plugins) checks that
-  the app adds the client plugins they name.
+  the app imports the client plugins they name for its runtime.
 - The Console shows the features of the official plugins listed: through
   `standaloneRepository`, the server's Insights overview, events,
   installations, update failures, and retention periods, and its
@@ -102,7 +99,7 @@ or drops one. The CLI and the Console learn the server's plugins from it:
 With `standaloneRepository`, the server runs each change on its own database,
 with its own plugins.
 
-When the React Native project can reach the server's database, such as a deploy
+When the deployment workspace can reach the server's database, such as a deploy
 job with the database's credentials, set `database` to the server's database
 adapter instead, such as `kyselyAdapter(...)`. The CLI then assembles core over
 `database` and `plugins` as `createHotUpdater` does, and its commands write
@@ -212,7 +209,7 @@ when using that server. Protect the admin mount with framework middleware.
 
 ## Verify the connection
 
-Run a read-only command from the React Native project:
+Run a read-only command from the deployment workspace:
 
 ```bash
 npx hot-updater bundle list
@@ -226,5 +223,4 @@ database is configured. A message to upgrade `@hot-updater/server` means the
 server does not speak the admin API protocol this CLI needs. A successful list
 does not verify the mobile client path.
 
-Then [set up your app](/docs/get-started/app-setup) with the client URL and API
-key, and [test an OTA update](/docs/get-started/test-ota) in a release build.
+Use the client URL and registered API key to connect [React Native](/docs/get-started/app-setup) or [Nitro UI](/docs/get-started/nitro-ui). Follow the OTA test for that runtime on an installed Release build.

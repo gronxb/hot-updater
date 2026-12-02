@@ -1,16 +1,107 @@
 ---
-title: "Pull Request Previews"
-description: "Install one sandbox build, then scan each pull request's QR code to open its bundle, with a GitHub Action that builds, deploys, comments, and cleans up."
+title: "Pull request previews for React Native and Nitro UI"
+description: "Preview pull requests in React Native or Nitro UI builds. Use a per-PR channel for a regular build or scan a QR code in the React Native sandbox."
 icon: GitPullRequest
 ---
 
 import { Callout } from "fumadocs-ui/components/callout";
 import { Step, Steps } from "fumadocs-ui/components/steps";
 
+Choose a regular per-PR build for React Native or Nitro UI. React Native also supports a shared sandbox build with QR links.
+
+<span id="without-a-sandbox-build" />
+
+## Regular preview builds
+
+A regular React Native or Nitro UI preview embeds the pull request’s channel in a Release build. The first launch runs the embedded JavaScript. The app checks that channel, stages the selected update, and loads it on the next runtime launch.
+
+Give each incompatible app its own preview channel. If a React Native app and a Nitro UI app share a backend, run the action separately for each, using names such as `rn-pr-12` and `nitro-pr-12`. The catalog uses platform, channel and compatibility target. A React Native app and a Nitro UI app can both declare version `1.0.0`. Use the same per-app channel input for that app’s build, deploy, comment and cleanup jobs.
+
+For React Native, configure [automatic checks with `HotUpdater.wrap`](/docs/react-native-api/wrap) or use the [manual update check](/docs/react-native-api/checkForUpdate). For Nitro UI, register the release loader and first-window callbacks in the [native host](/docs/get-started/nitro-ui#connect-the-native-host). Keep the native channel in the project metadata so the action can set it for each build. Run the update check from your app, for example on an explicit **Check for updates** action:
+
+```ts title="Nitro UI preview app"
+import { HotUpdater } from "@hot-updater/nitro-ui";
+
+export async function checkPreview() {
+  const update = await HotUpdater.checkForUpdate({ updateStrategy: "appVersion" });
+  if (!update) return "Up to date";
+  if (!(await update.updateBundle())) return "Check again";
+  if (update.transitionKind === "ADOPT_RELEASE") return "Up to date";
+  return "Close and reopen the app to load the preview";
+}
+```
+
+Pass the same strategy as the deployment config. Nitro UI also supports `fingerprint` with the [native fingerprint setup](/docs/get-started/nitro-ui#ios). Omit the JS `channel` option so the check uses the channel embedded in this PR’s binary.
+
+Use a Release APK for Android, signed with a `secret()` keystore, and a scheme
+with `simulator: true` for iOS, which builds a Simulator `.app` that needs no
+signing:
+
+```ts title="hot-updater.config.ts"
+import { defineConfig, secret } from "hot-updater";
+
+export default defineConfig({
+  nativeBuild: {
+    android: {
+      previewApk: {
+        packageName: "com.example.app",
+        aab: false,
+        signing: { keystore: secret("release-keystore") },
+      },
+    },
+    ios: {
+      previewSimulator: {
+        bundleIdentifier: "com.example.app",
+        scheme: "ExampleApp",
+        configuration: "Release",
+        simulator: true,
+      },
+    },
+  },
+  // Keep the app’s existing build, storage, database, plugins and OTA signing configuration.
+});
+```
+
+For example, a Nitro UI Simulator job can use this step after checking out the PR, setting up Node and Bun on macOS, and running `bun install --frozen-lockfile` in the app. Use the app’s own Xcode scheme (the Nitro UI template names it `NitroUI`) in `nativeBuild.ios.previewSimulator`. Supply the deploy credentials from the project’s secrets adapter.
+
+```yaml
+- uses: gronxb/hot-updater/actions/preview@6f40610e28ffa96c3b1d329f07db6c722be41a6a
+  env:
+    # Supply the credentials used by your configured adapters and signing setup.
+    # For example, for a Cloudflare D1 adapter with this environment variable:
+    HOT_UPDATER_CLOUDFLARE_API_TOKEN: ${{ secrets.HOT_UPDATER_CLOUDFLARE_API_TOKEN }}
+  with:
+    console-url: ${{ vars.CONSOLE_URL }}
+    working-directory: apps/nitro # Use . if the app is at the repository root.
+    platforms: ios
+    ios-scheme: previewSimulator
+    channel: nitro-pr-${{ github.event.pull_request.number }}
+```
+
+Use [the workflow](#add-the-workflow) without the `ios-adhoc` job, its lines
+in the `results` of `ios-deploy` and `comment`, and `ios-adhoc` in their
+`needs`.
+Set `android-scheme: previewApk` in the `android` job, and
+`ios-scheme: previewSimulator` in the `ios-simulator` and `ios-deploy` jobs.
+
+A pull request's first run builds each platform's native build, since the
+build embeds the pull request's channel: an Android APK on an Ubuntu runner,
+and the Simulator app on a macOS runner. Later pushes reuse the PR’s build if it matches the configured compatibility target. A native change requires a new fingerprint or app version. Closing the PR removes its regular builds and releases from the Hot Updater server.
+
+The comment says **Install this pull request's build**, with no QR code. A
+Simulator app installs with the `native-build install` command under the
+comment.
+
+For a regular Nitro UI preview distributed through TestFlight, build and upload a signed device scheme on the PR’s channel before deploying its OTA. For example, `bunx hot-updater native-build ios --scheme release --channel nitro-pr-12 --submit testflight` embeds `nitro-pr-12`. Deploy the PR’s bundle to that same channel and use the check above in the installed app. See [TestFlight](/docs/native-builds/testflight) for signing and App Store Connect setup.
+
+A scheme that sets the app version at build time, such as in an `xcconfig`,
+builds a version the project doesn't declare, so its preview builds again on
+every run.
+
 ## Open a pull request in a sandbox build
 
 The sandbox launcher and its QR codes require the React Native SDK.
-For Nitro UI previews, use a regular native scheme with an app-version target.
+For a regular build on either runtime, see [Regular preview builds](#regular-preview-builds).
 
 Testers check a pull request on their own phone. They install one
 [sandbox build](/docs/native-builds/sandbox) and scan a QR code for each pull
@@ -212,9 +303,9 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: npm ci
-      # The tag of the hot-updater release your project installs.
+      # Action revision for the Hot Updater CLI used by this workflow.
       - id: preview
-        uses: gronxb/hot-updater/actions/preview@v1.2.0
+        uses: gronxb/hot-updater/actions/preview@6f40610e28ffa96c3b1d329f07db6c722be41a6a
         env:
           HOT_UPDATER_RELEASE_KEYSTORE: ${{ secrets.HOT_UPDATER_RELEASE_KEYSTORE }}
           HOT_UPDATER_BUNDLE_SIGNING_KEY: ${{ secrets.HOT_UPDATER_BUNDLE_SIGNING_KEY }}
@@ -246,7 +337,7 @@ jobs:
           working-directory: . # the Gemfile's directory
       - run: npm ci
       - id: preview
-        uses: gronxb/hot-updater/actions/preview@v1.2.0
+        uses: gronxb/hot-updater/actions/preview@6f40610e28ffa96c3b1d329f07db6c722be41a6a
         env:
           HOT_UPDATER_ASC_API_KEY: ${{ secrets.HOT_UPDATER_ASC_API_KEY }}
           HOT_UPDATER_BUNDLE_SIGNING_KEY: ${{ secrets.HOT_UPDATER_BUNDLE_SIGNING_KEY }}
@@ -281,7 +372,7 @@ jobs:
           working-directory: . # the Gemfile's directory
       - run: npm ci
       - id: preview
-        uses: gronxb/hot-updater/actions/preview@v1.2.0
+        uses: gronxb/hot-updater/actions/preview@6f40610e28ffa96c3b1d329f07db6c722be41a6a
         env:
           HOT_UPDATER_ASC_API_KEY: ${{ secrets.HOT_UPDATER_ASC_API_KEY }}
           HOT_UPDATER_BUNDLE_SIGNING_KEY: ${{ secrets.HOT_UPDATER_BUNDLE_SIGNING_KEY }}
@@ -311,7 +402,7 @@ jobs:
           cache: npm
       - run: npm ci
       - id: preview
-        uses: gronxb/hot-updater/actions/preview@v1.2.0
+        uses: gronxb/hot-updater/actions/preview@6f40610e28ffa96c3b1d329f07db6c722be41a6a
         env:
           HOT_UPDATER_BUNDLE_SIGNING_KEY: ${{ secrets.HOT_UPDATER_BUNDLE_SIGNING_KEY }}
           # ...and the deploy variables your config reads with secret()
@@ -332,7 +423,7 @@ jobs:
     if: ${{ !cancelled() && github.event.action != 'closed' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: gronxb/hot-updater/actions/preview@v1.2.0
+      - uses: gronxb/hot-updater/actions/preview@6f40610e28ffa96c3b1d329f07db6c722be41a6a
         with:
           console-url: ${{ vars.CONSOLE_URL }}
           mode: comment
@@ -355,7 +446,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - uses: gronxb/hot-updater/actions/preview@v1.2.0
+      - uses: gronxb/hot-updater/actions/preview@6f40610e28ffa96c3b1d329f07db6c722be41a6a
         env:
           HOT_UPDATER_BUNDLE_SIGNING_KEY: ${{ secrets.HOT_UPDATER_BUNDLE_SIGNING_KEY }}
           # ...and the deploy variables your config reads with secret()
@@ -387,8 +478,7 @@ jobs:
   still show the older comment until its own run replaces it.
 - **The cleanup job** runs when the pull request closes.
 
-The action runs your project's CLI, and needs the one from the same
-hot-updater release as its tag. When the app has a `Gemfile`, as React Native
+The action runs the CLI installed in your project. These examples pin the action to the source revision for `hot-updater@1.2.0-rc.64`. Keep the action revision and CLI compatible when upgrading. When the app has a `Gemfile`, as React Native
 and Expo projects do, the CLI runs CocoaPods through Bundler, so
 `ruby/setup-ruby` runs in the directory of the `Gemfile`.
 
@@ -473,7 +563,7 @@ project, and pass its command. With pnpm:
       # ...setup-java or setup-ruby
       - run: pnpm install --frozen-lockfile
       - id: preview
-        uses: gronxb/hot-updater/actions/preview@v1.2.0
+        uses: gronxb/hot-updater/actions/preview@6f40610e28ffa96c3b1d329f07db6c722be41a6a
         env:
           # ...the variables above
         with:
@@ -523,6 +613,8 @@ scheme can't add, gets a note in the job's log instead. See
 
 ## Install through TestFlight or Google Play
 
+This preview-action workflow uses the React Native sandbox. For an ordinary signed React Native or Nitro UI archive, see [Upload to TestFlight](/docs/native-builds/testflight#upload-to-testflight).
+
 An iPhone that isn't registered installs through TestFlight, and a team that
 can't sideload an APK installs through Google Play. Point the action at a
 [sandbox](/docs/native-builds/sandbox) scheme and name the store. This scheme
@@ -556,7 +648,7 @@ In the `android` job:
 
 ```yaml
       - id: preview
-        uses: gronxb/hot-updater/actions/preview@v1.2.0
+        uses: gronxb/hot-updater/actions/preview@6f40610e28ffa96c3b1d329f07db6c722be41a6a
         env:
           HOT_UPDATER_RELEASE_KEYSTORE: ${{ secrets.HOT_UPDATER_RELEASE_KEYSTORE }}
           HOT_UPDATER_PLAY_SERVICE_ACCOUNT: ${{ secrets.HOT_UPDATER_PLAY_SERVICE_ACCOUNT }}
@@ -573,7 +665,7 @@ In the `ios-adhoc` job:
 
 ```yaml
       - id: preview
-        uses: gronxb/hot-updater/actions/preview@v1.2.0
+        uses: gronxb/hot-updater/actions/preview@6f40610e28ffa96c3b1d329f07db6c722be41a6a
         env:
           HOT_UPDATER_ASC_API_KEY: ${{ secrets.HOT_UPDATER_ASC_API_KEY }}
           # ...the variables above
@@ -773,64 +865,6 @@ it, whatever network the Console is on.
 The comment ends with "Preview by hot-updater". Set `credit: false` to leave
 it out.
 
-## Without a sandbox build
-
-A project without a sandbox scheme previews each pull request in a native build
-of its own, which embeds the pull request's channel, `pr-12`. An installed build
-opens the latest bundle on that channel on its first launch, with no code in the
-app. Each pull request installs its own build, and closing the pull request
-deletes it.
-
-Use a Release APK for Android, signed with a `secret()` keystore, and a scheme
-with `simulator: true` for iOS, which builds a Simulator `.app` that needs no
-signing:
-
-```ts title="hot-updater.config.ts"
-import { defineConfig, secret } from "hot-updater";
-
-export default defineConfig({
-  nativeBuild: {
-    android: {
-      previewApk: {
-        packageName: "com.example.app",
-        aab: false,
-        signing: { keystore: secret("release-keystore") },
-      },
-    },
-    ios: {
-      previewSimulator: {
-        bundleIdentifier: "com.example.app",
-        scheme: "ExampleApp",
-        configuration: "Release",
-        simulator: true,
-      },
-    },
-  },
-  signing: secret("bundle-signing-key"),
-  // ...build, storage, database, plugins
-});
-```
-
-Use [the workflow](#add-the-workflow) without the `ios-adhoc` job, its lines
-in the `results` of `ios-deploy` and `comment`, and `ios-adhoc` in their
-`needs`.
-Set `android-scheme: previewApk` in the `android` job, and
-`ios-scheme: previewSimulator` in the `ios-simulator` and `ios-deploy` jobs.
-
-A pull request's first run builds each platform's native build, since the
-build embeds the pull request's channel: an Android APK on an Ubuntu runner,
-and the Simulator app, whose build takes about 20–25 minutes on a GitHub-hosted
-macOS runner. Later pushes reuse the pull request's build while the native
-code doesn't change, so they only deploy the bundle.
-
-The comment says **Install this pull request's build**, with no QR code. A
-Simulator app installs with the `native-build install` command under the
-comment.
-
-A scheme that sets the app version at build time, such as in an `xcconfig`,
-builds a version the project doesn't declare, so its preview builds again on
-every run.
-
 ## Inputs
 
 | Input                  | Default                        | Description                                                                                                     |
@@ -883,7 +917,7 @@ variables as the action:
 
 ```yaml
       - id: preview
-        uses: gronxb/hot-updater/actions/preview@v1.2.0
+        uses: gronxb/hot-updater/actions/preview@6f40610e28ffa96c3b1d329f07db6c722be41a6a
         env:
           # ...the variables above
         with:

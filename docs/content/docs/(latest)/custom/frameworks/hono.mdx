@@ -95,7 +95,7 @@ export default defineConfig({
 With `insights()` in `plugins`, `handlers.client` accepts Insights events and
 `handlers.admin` serves Insights queries; without it, the server has no such
 routes, and they answer `404`. Apps send reports with the
-[Insights client plugin](/docs/react-native-api/insights).
+[Insights client plugin](/docs/guides/insights#add-the-client-plugin).
 [Server plugin](/docs/custom/server-plugins) endpoints mount on the same two
 handlers. The client API key protects catalog reads, artifact resolution,
 Insights ingestion, and plugin client routes; it does not protect or authorize
@@ -111,16 +111,15 @@ admin request without the expected token is rejected. Then use
 [CLI configuration](/docs/custom/cli-configuration#verify-the-connection) to
 verify authenticated management access.
 
-## React Native setup
+<span id="react-native-setup" />
+
+## Connect an app
 
 [Create a client API key](/docs/custom/api-key-authentication#bootstrap-a-self-hosted-client)
-against the prepared database, then follow [Set up your app](/docs/get-started/app-setup).
-Use the client root as `baseURL` and send the key through `x-api-key`. Never
-put the admin token in the app.
+against the prepared database. Connect [React Native](/docs/get-started/app-setup) or [Nitro UI](/docs/get-started/nitro-ui) with the client root as `baseURL` and send the key through `x-api-key`. Keep the admin token on the server and in the deployment CLI.
 
 For local connectivity checks, `localhost` reaches the host from the iOS
 Simulator on the same Mac and `10.0.2.2` does so from the Android Emulator.
 Before a release-build OTA test, expose the server through a reachable HTTPS
 endpoint and use it in the app; changing the host address does not enable
-cleartext HTTP. Complete [Test an OTA update](/docs/get-started/test-ota)
-against that HTTPS endpoint.
+cleartext HTTP. Run the [React Native OTA test](/docs/get-started/test-ota) or [Nitro UI OTA test](/docs/get-started/nitro/test-ota) against that HTTPS endpoint.

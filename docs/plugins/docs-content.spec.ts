@@ -204,10 +204,10 @@ describe("agent documentation", () => {
 
   it("keeps every latest page discoverable exactly once with valid links and anchors", () => {
     const documentation = readDocumentation("content/docs/(latest)");
-    const issues = validateDocumentation(documentation, "public");
+    const site = readDocumentation("content/docs");
+    const issues = validateDocumentation(documentation, "public", site);
     expect(issues).toEqual([]);
     const index = llmsIndex(documentation, "https://hot-updater.dev");
-    const site = readDocumentation("content/docs");
     expect(
       orderedPages(site)
         .filter(
@@ -236,5 +236,74 @@ describe("agent documentation", () => {
     expect(orderedPages(archive)[0]?.url).toBe(
       "/docs/v1.0/get-started/introduction",
     );
+  });
+
+  it("resolves setup links printed by released CLIs and packaged agent guides", () => {
+    const anchors = (page: string) =>
+      parseDocument(readFileSync(`content/docs/(latest)/${page}.mdx`, "utf8"))
+        .anchors;
+
+    for (const provider of [
+      "aws",
+      "azure",
+      "cloudflare",
+      "firebase",
+      "supabase",
+      "vercel",
+    ]) {
+      expect(anchors(`managed/${provider}`), provider).toContain(
+        "step-3-add-hotupdater-to-your-project",
+      );
+    }
+    expect(anchors("get-started/app-setup")).toEqual(
+      expect.arrayContaining([
+        "configure-the-update-client",
+        "native-code-setup",
+      ]),
+    );
+  });
+
+  it("lets each runtime reach its first OTA using its own SDK throughout", () => {
+    const start = "/docs/get-started/";
+    const read = (page: string) =>
+      parseDocument(
+        readFileSync(`content/docs/(latest)/get-started/${page}.mdx`, "utf8"),
+      );
+    const entryLinks = read("introduction").links.map(({ url }) => url);
+    const journeys = [
+      {
+        steps: ["installation", "basic-usage", "app-setup", "test-ota"],
+        sdk: "@hot-updater/react-native",
+        otherSdk: "@hot-updater/nitro-ui",
+      },
+      {
+        steps: [
+          "nitro/installation",
+          "nitro/configure",
+          "nitro-ui",
+          "nitro/test-ota",
+        ],
+        sdk: "@hot-updater/nitro-ui",
+        otherSdk: "@hot-updater/react-native",
+      },
+    ];
+    for (const { steps, sdk, otherSdk } of journeys) {
+      expect(entryLinks).toContain(start + steps[0]);
+      expect(read(steps[0]!).markdown).toContain(sdk);
+      for (const [index, step] of steps.entries()) {
+        const page = read(step);
+        const code = [...page.markdown.matchAll(/```[^\n]*\n([\s\S]*?)```/g)]
+          .map((match) => match[1])
+          .join("\n");
+        expect(code, step).not.toContain(otherSdk);
+        const next = steps[index + 1];
+        if (next) {
+          expect(
+            page.links.map(({ url }) => url.split("#")[0]),
+            step,
+          ).toContain(start + next);
+        }
+      }
+    }
   });
 });

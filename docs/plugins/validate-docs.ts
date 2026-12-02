@@ -6,10 +6,13 @@ import { type Documentation, orderedPages } from "./docs-content";
 export function validateDocumentation(
   documentation: Documentation,
   publicDir: string,
+  linkTargets: Documentation = documentation,
 ) {
   const issues: string[] = [];
   const pages = documentation.source.getPages();
-  const routes = new Map(pages.map((page) => [page.url, page]));
+  const routes = new Map(
+    linkTargets.source.getPages().map((page) => [page.url, page]),
+  );
   const counts = new Map<string, number>();
   for (const page of orderedPages(documentation)) {
     counts.set(page.url, (counts.get(page.url) ?? 0) + 1);

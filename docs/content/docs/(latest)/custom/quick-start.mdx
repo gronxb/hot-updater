@@ -1,48 +1,40 @@
 ---
 title: "Custom server quick start"
-description: Set up a self-hosted Hot Updater server and connect a React Native app.
+description: Set up a self-hosted Hot Updater server for React Native or Nitro UI.
 icon: Rocket
 ---
 
 ## What you will build
 
 This guide builds a server with Hono, SQLite and R2 storage,
-then connects a React Native app. For an existing backend, use the
+then connects your deployment CLI and app SDK. For an existing backend, use the
 [adapter and framework recipes](/docs/custom/overview).
 
 ## Before you start
 
-Use separate server and React Native project directories. Install a supported
-Node.js version from [Install packages](/docs/get-started/installation), and
-prepare an R2 bucket with S3-compatible credentials through your existing
+Use separate server and app workspaces. The CLI requires Node.js 22.23.4+,
+24.22.1+, or 26.12.1+. Prepare an R2 bucket with S3-compatible credentials through your existing
 Cloudflare tooling. An agent can discover or create these resources within
 your setup request. Keep credentials in ignored local configuration.
 
-The examples use Bare for the React Native build. For Expo, Rock or One, install
-and use the [matching build adapter](/docs/get-started/installation) in that
-project before running Hot Updater commands.
+The examples use Hot Updater 1.2.0-rc.64. Keep your server, CLI and app packages on matching versions.
 
 ## Installation
 
 Install the server dependencies in your server project.
 
 ```package-install
-npm install @hot-updater/server @hot-updater/aws hono @hono/node-server kysely better-sqlite3
+npm install @hot-updater/server@1.2.0-rc.64 @hot-updater/aws@1.2.0-rc.64 hono @hono/node-server kysely better-sqlite3
 ```
 
 ```package-install
-npm install --save-dev hot-updater @types/better-sqlite3 tsx
+npm install --save-dev hot-updater@1.2.0-rc.64 @types/better-sqlite3 tsx
 ```
 
-In your React Native project, install the client and CLI dependencies. The CLI
-configuration imports the server's plugins from `hot-updater/plugins`:
+In the workspace that runs `hot-updater deploy`, install the CLI and the adapters that connect it to this server.
 
 ```package-install
-npm install @hot-updater/react-native
-```
-
-```package-install
-npm install --save-dev @hot-updater/aws @hot-updater/standalone hot-updater
+npm install --save-dev @hot-updater/aws@1.2.0-rc.64 @hot-updater/standalone@1.2.0-rc.64 hot-updater@1.2.0-rc.64
 ```
 
 ## Database setup
@@ -105,8 +97,8 @@ export const hotUpdater = createHotUpdater({
   Insights ingestion, and plugin client routes; `/version` stays public, and
   devices download bundle files from the presigned URLs that artifact
   resolution returns. It stores each key's SHA-256 digest in the database.
-- `insights()` records the reports that React Native apps send with the
-  [Insights client plugin](/docs/react-native-api/insights) and serves the
+- `insights()` records the reports that apps send with the
+  [Insights client plugin](/docs/guides/insights#add-the-client-plugin) and serves the
   Insights reads on the admin handler. Without it, the server has no Insights
   routes, and they answer `404`.
 
@@ -199,9 +191,7 @@ npx hot-updater api-key create --name "Mobile app" src/hotUpdater.ts
 
 Copy the plaintext API key from the command output now. Hot Updater persists
 only its hash and cannot show the plaintext again. Store the key in your
-existing React Native build-time configuration, do not commit it to source,
-and do not reuse it as an admin credential. The server's `.env.hotupdater` file
-is not loaded into the React Native app automatically.
+app’s build-time configuration and send it in the client’s `x-api-key` header. Keep the admin credential in the deploy environment.
 
 ## Run server
 
@@ -217,18 +207,20 @@ The server runs at `http://localhost:3000/hot-updater`.
 
 Configure your Hot Updater CLI to connect to this self-hosted server.
 
-Create this configuration in the React Native project. It mirrors the server:
-the same storage adapter, the server's admin handler through
+The deployment configuration mirrors the server: it uses the same storage
+adapter, the server's admin handler through
 `standaloneRepository` as its `database`, and the server's plugins. Its
 `.env.hotupdater` must contain the same `R2_*` storage values and
 `HOT_UPDATER_ADMIN_TOKEN` as the server, and must also be excluded from Git.
 
-```typescript title="hot-updater.config.ts"
+In `hot-updater.config.ts`, spread `...providerSettings` into your existing
+`defineConfig` call. Keep the app's `build`, `updateStrategy` and secrets adapter.
+
+```typescript title="hot-updater.config.ts (provider settings)"
 import { existsSync } from "node:fs";
-import { reactNativeCli } from "@hot-updater/react-native/adapter";
 import { s3Storage } from "@hot-updater/aws";
 import { standaloneRepository } from "@hot-updater/standalone";
-import { defineConfig, localSecrets, secret } from "hot-updater";
+import { secret } from "hot-updater";
 import { apiKeys, insights } from "hot-updater/plugins";
 
 if (existsSync(".env.hotupdater")) {
@@ -237,8 +229,7 @@ if (existsSync(".env.hotupdater")) {
 
 const adminToken = secret("HOT_UPDATER_ADMIN_TOKEN");
 
-export default defineConfig({
-  build: reactNativeCli(),
+const providerSettings = {
   storage: s3Storage({
     region: "auto",
     endpoint: process.env.R2_ENDPOINT,
@@ -255,9 +246,7 @@ export default defineConfig({
     },
   }),
   plugins: [insights(), apiKeys()],
-  secrets: localSecrets(), // keys from apple login and secrets put
-  updateStrategy: "fingerprint",
-});
+};
 ```
 
 <Callout type="warn">
@@ -267,15 +256,16 @@ export default defineConfig({
   Configuration](/docs/custom/cli-configuration#mirror-the-server).
 </Callout>
 
-## React Native setup
+<span id="react-native-setup" />
+
+## Connect the app runtime
 
 Before a release-build OTA test, expose the server through a reachable HTTPS
 endpoint using your existing deployment or HTTPS development endpoint. The
 local HTTP URL above is suitable for server and CLI smoke checks; do not assume
 a mobile release binary permits cleartext HTTP.
 
-Then follow [Set up your app](/docs/get-started/app-setup) to configure the SDK
-and native bundle loaders with these values:
+Follow the SDK and native loader instructions for [React Native](/docs/get-started/app-setup) or [Nitro UI](/docs/get-started/nitro-ui) using these values.
 
 | Setting         | Value                                                                           |
 | --------------- | ------------------------------------------------------------------------------- |
@@ -306,9 +296,7 @@ export const hotUpdater = createHotUpdater({
 });
 ```
 
-Remove `apiKeys()` from `plugins` in the React Native project's
-`hot-updater.config.ts` too. Then omit `x-api-key` from React Native
-`requestHeaders`, and skip `api-key create`. This does not make the admin
+Remove `apiKeys()` from the deployment configuration’s `plugins` too. Omit `x-api-key` from the app's request headers and skip `api-key create`. This does not make the admin
 handler public; its framework authentication remains required.
 
 ## Verify and deploy
@@ -319,5 +307,4 @@ handler public; its framework authentication remains required.
    or [Vercel](/docs/custom/hosting/vercel) recipe, or expose your existing HTTPS
    development endpoint. Update the CLI and mobile app to their respective
    verified admin and client URLs.
-3. [Test an OTA update](/docs/get-started/test-ota) in a native release build
-   against that HTTPS endpoint, including application and restart of the changed code.
+3. Run the [React Native OTA test](/docs/get-started/test-ota) or [Nitro UI OTA test](/docs/get-started/nitro/test-ota) against the HTTPS endpoint. Confirm the changed code runs in the installed Release binary.

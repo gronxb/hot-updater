@@ -74,27 +74,11 @@ npx hot-updater api-key create --name "Mobile app" src/hotUpdater.ts
 through its `apiKeys()` plugin; a server without `apiKeys()` in its `plugins`
 stops the command with an error. The command prints the plaintext API key
 exactly once.
-Store it in your existing React Native build-time configuration without
-committing it to source, and send it using `x-api-key`. The server's
-`.env.hotupdater` file is not loaded into the React Native app automatically.
-The database receives only the key's SHA-256 digest and non-secret metadata,
-including its prefix, name, creation time, and revocation time.
+Keep the client key in the app's build-time configuration and send it in `x-api-key`.
+The database stores its SHA-256 digest and metadata, including the prefix, name, creation time and revocation time.
+Keep the admin token in the deploy workspace.
 
-```ts title="src/hotUpdater.ts (React Native app)"
-import { HotUpdater } from "@hot-updater/react-native";
-
-export const hotUpdater = HotUpdater.init({
-  baseURL: "https://example.com/hot-updater",
-  requestHeaders: {
-    // [!code ++]
-    "x-api-key": "<API key printed by api-key create>", // [!code ++]
-  }, // [!code ++]
-});
-```
-
-`HotUpdater.init` configures the client but does not start an update check.
-Check with [`hotUpdater.wrap`](/docs/react-native-api/wrap) or a
-[custom update flow](/docs/guides/custom-update).
+Configure the client URL and headers with [React Native](/docs/get-started/app-setup) or [Nitro UI](/docs/get-started/nitro-ui), then test an authenticated update on an installed Release build.
 
 ## Configure a self-hosted cache
 
@@ -195,6 +179,6 @@ ingestion, and plugin client routes live; Insights queries live on
 ## Unauthenticated alternative
 
 If you intentionally want client routes to be public, remove `apiKeys()`, set
-`clientAccess: "public"`, and omit `x-api-key` from the React Native request
+`clientAccess: "public"`, and omit `x-api-key` from the app’s request
 headers. Admin handler authentication remains a separate, required framework
 boundary.

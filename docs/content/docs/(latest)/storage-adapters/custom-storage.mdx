@@ -33,8 +33,8 @@ and `delete`. `listObjects` and `deleteObjects` add
 ## Install
 
 ```package-install
-npm install @hot-updater/plugin-core
-npm install @hot-updater/test-utils vitest --save-dev
+npm install @hot-updater/plugin-core@1.2.0-rc.64
+npm install @hot-updater/test-utils@1.2.0-rc.64 vitest --save-dev
 ```
 
 `@hot-updater/plugin-core` exports `createStorageAdapter`, the storage types,
@@ -371,7 +371,7 @@ function that deletes every object below a prefix. The
 runs the suite this way on LocalStack.
 
 Then deploy through it: point a test app's `hot-updater.config.ts` at the
-adapter, run `hot-updater deploy`, and [test an OTA update](/docs/get-started/test-ota)
+adapter, run `hot-updater deploy`, and complete the [React Native OTA test](/docs/get-started/test-ota) or [Nitro UI OTA test](/docs/get-started/nitro/test-ota)
 against a server that registers the same adapter.
 
 ## Storage contract

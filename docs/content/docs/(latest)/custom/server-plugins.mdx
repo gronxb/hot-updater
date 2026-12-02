@@ -39,11 +39,11 @@ server, and `@hot-updater/server` runs the plugin. The test harness is in
 `@hot-updater/test-utils`.
 
 ```package-install
-npm install @hot-updater/server @hot-updater/plugin-core
+npm install @hot-updater/server@1.2.0-rc.64 @hot-updater/plugin-core@1.2.0-rc.64
 ```
 
 ```package-install
-npm install --save-dev @hot-updater/test-utils vitest
+npm install --save-dev @hot-updater/test-utils@1.2.0-rc.64 vitest
 ```
 
 ## Declare the schema
@@ -764,10 +764,10 @@ returns it. `clientCredential` needs `provides: { clientAuth: true }`.
 
 A plugin that needs code in the app names that client plugin in
 `cli.clientPlugin`. `insights()` names the SDK's `insights()` client plugin,
-which sends it the app's events. Managed init adds it to the `HotUpdater.init`
-it prints, the agent scaffold asks for it, and
-[`hot-updater doctor`](/docs/guides/doctor#check-client-plugins) warns when the
-app doesn't add the client plugin of a plugin `hot-updater.config.ts` lists:
+which sends the app's events to the server. Register it with the factory
+exported by the app's SDK. [Configure Insights reporting](/docs/guides/insights#add-the-client-plugin).
+
+[`hot-updater doctor`](/docs/guides/doctor#check-client-plugins) warns when the app is missing a client plugin named by a server plugin in `hot-updater.config.ts`. A server plugin can declare its client factory as follows.
 
 ```ts
 cli: {

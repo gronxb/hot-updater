@@ -22,8 +22,8 @@
 
   Hot Updater delivers JavaScript updates to React Native and Nitro UI apps on iOS and Android. Both use the same self-hosted server, CLI and Console.
 
-  - [Connect React Native](https://hot-updater.dev/docs/get-started/app-setup) · [React Native SDK](https://hot-updater.dev/docs/react-native-api)
-  - [Connect Nitro UI](https://hot-updater.dev/docs/get-started/nitro-ui) · [Nitro UI SDK](https://hot-updater.dev/docs/nitro-ui-api)
+  - [Set up React Native](https://hot-updater.dev/docs/get-started/installation) · [React Native SDK](https://hot-updater.dev/docs/react-native-api)
+  - [Set up Nitro UI](https://hot-updater.dev/docs/get-started/nitro/installation) · [Nitro UI SDK](https://hot-updater.dev/docs/nitro-ui-api)
 
   ## AI Skills
 
@@ -57,8 +57,7 @@
   releases, applies the required changes, and verifies the server with doctor.
 
   See the [AI Agent Guide](https://hot-updater.dev/docs/guides/ai-agents) for
-  the full workflow, or use [interactive setup](https://hot-updater.dev/docs/get-started/basic-usage#step-2-initialize-your-provider)
-  with `npx hot-updater init` in your terminal.
+  the full workflow, or [choose your app runtime](https://hot-updater.dev/docs/get-started/introduction#choose-your-app-runtime) for the matching terminal setup.
 
   ## Key Features
 
@@ -102,7 +101,9 @@
   - **Storage Adapter**: Support for bundle storage like AWS S3, Supabase Storage, Cloudflare R2 Storage, Vercel Blob, Neon Object Storage, Azure Blob Storage
   - **Database Adapter**: Support for metadata storage like Supabase Database, PostgreSQL, Cloudflare D1, Azure Cosmos DB
 
-  ### Configuration Example
+  ### React Native CLI configuration examples
+
+  Nitro UI apps use the [Nitro UI adapter](https://hot-updater.dev/docs/build-adapters/nitro-ui) with their provider settings.
 
   * [Supabase](https://hot-updater.dev/docs/managed/supabase)
   ```tsx
@@ -202,7 +203,7 @@ export default defineConfig({
 * [Firebase](https://hot-updater.dev/docs/managed/firebase)
 ```tsx
 import { existsSync } from "node:fs";
-import { bare } from '@hot-updater/bare';
+import { reactNativeCli } from "@hot-updater/react-native/adapter";
 import { firebaseStorage, firebaseDatabase } from '@hot-updater/firebase';
 import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
 import { applicationDefault } from 'firebase-admin/app';
@@ -219,9 +220,7 @@ if (existsSync(".env.hotupdater")) {
 const credential = applicationDefault();
 
 export default defineConfig({
-  build: bare({
-    enableHermes: true,
-  }),
+  build: reactNativeCli(),
   updateStrategy: "appVersion",
   storage: firebaseStorage({
     projectId: process.env.HOT_UPDATER_FIREBASE_PROJECT_ID!,
@@ -265,7 +264,7 @@ export default defineConfig({
 ```tsx
 import { existsSync } from "node:fs";
 import { azureBlobStorage, cosmosDatabase } from '@hot-updater/azure';
-import { bare } from '@hot-updater/bare';
+import { reactNativeCli } from "@hot-updater/react-native/adapter";
 import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
 import { defineConfig, secret } from "hot-updater";
 
@@ -274,9 +273,7 @@ if (existsSync(".env.hotupdater")) {
 }
 
 export default defineConfig({
-  build: bare({
-    enableHermes: true,
-  }),
+  build: reactNativeCli(),
   updateStrategy: "appVersion",
   storage: azureBlobStorage({
     connectionString: secret("HOT_UPDATER_AZURE_STORAGE_CONNECTION_STRING"),

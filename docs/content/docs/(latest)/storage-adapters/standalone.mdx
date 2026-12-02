@@ -10,12 +10,10 @@ icon: Server
 Use it when you already operate, or will implement, the storage service
 described below. The adapter does not provision that service.
 
-Complete the [CLI and app installation](/docs/get-started/installation), then
-install the adapter in the app or deploy workspace. This example also uses the
-Bare build adapter; keep your existing build adapter if it differs.
+Install the storage adapter in the workspace that runs `hot-updater deploy`.
 
 ```package-install
-npm install @hot-updater/standalone --save-dev
+npm install @hot-updater/standalone@1.2.0-rc.64 --save-dev
 ```
 
 The server that serves mobile updates needs its own runtime storage adapter
@@ -32,16 +30,18 @@ appended directly.
 
 Load credentials from your local ignored environment file or deployment secret
 store. The admin and storage tokens authenticate their respective services;
-neither belongs in the React Native app.
+keep both in the deployment workspace.
 
-```typescript title="hot-updater.config.ts"
+In `hot-updater.config.ts`, spread `...providerSettings` into your existing
+`defineConfig` call. Keep the app's `build`, `updateStrategy` and secrets adapter.
+
+```typescript title="hot-updater.config.ts (provider settings)"
 import { existsSync } from "node:fs";
-import { reactNativeCli } from "@hot-updater/react-native/adapter";
 import {
   standaloneRepository,
   standaloneStorage, // [!code ++]
 } from "@hot-updater/standalone";
-import { defineConfig, secret } from "hot-updater";
+import { secret } from "hot-updater";
 
 if (existsSync(".env.hotupdater")) {
   process.loadEnvFile(".env.hotupdater");
@@ -50,8 +50,7 @@ if (existsSync(".env.hotupdater")) {
 const adminToken = secret("HOT_UPDATER_ADMIN_TOKEN");
 const storageToken = secret("HOT_UPDATER_STORAGE_TOKEN"); // [!code ++]
 
-export default defineConfig({
-  build: reactNativeCli(),
+const providerSettings = {
   database: standaloneRepository({
     baseUrl: "https://api.example.com/hot-updater/admin",
     commonHeaders: {
@@ -67,8 +66,7 @@ export default defineConfig({
       Authorization: async () => `Bearer ${await storageToken()}`, // [!code ++]
     }, // [!code ++]
   }), // [!code ++]
-  updateStrategy: "fingerprint",
-});
+};
 ```
 
 The [Standalone Repository](/docs/database-adapters/standalone) configures the

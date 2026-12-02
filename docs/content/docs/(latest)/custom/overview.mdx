@@ -18,7 +18,7 @@ backend, use the matching integration below and keep its established tooling.
 
 | Part                    | Runs in                            | Responsibility                                                                                                          |
 | ----------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `hot-updater.config.ts` | React Native project or deploy job | Build bundles, upload artifacts and send management requests through `standaloneRepository`, with the server's plugins. |
+| `hot-updater.config.ts` | App workspace or deploy job | Build bundles, upload artifacts and send management requests through `standaloneRepository`, with the server's plugins. |
 | `createHotUpdater`      | Server project                     | Compile Release Catalogs and serve client and admin handlers using a direct database provider.                          |
 | Database adapter        | Server project                     | Persist canonical rows, prepare the schema and commit changes atomically.                                               |
 | Server plugins          | Server project                     | Add Insights, API keys, or your own tables, APIs and routes to `createHotUpdater`.                                      |
@@ -74,9 +74,8 @@ ingestion and plugin client routes, or explicitly set `clientAccess: "public"`.
 | `handlers.client` | Public `/version`; Release Catalogs, artifacts, `POST /events` and plugin client routes follow the client policy. Devices download artifacts from the URLs the storage adapter returns, not through this handler. |
 | `handlers.admin`  | Bundle, Release, catalog and Channel routes, Insights queries and plugin admin routes. Your framework authenticates every request before mounting this handler.                                                   |
 
-Insights runs as the `insights()` plugin. React Native apps report to it when
-their `HotUpdater.init` options list the
-[Insights client plugin](/docs/react-native-api/insights) in `plugins`.
+The server’s `insights()` plugin receives reports from apps that register
+the [Insights client plugin](/docs/guides/insights#add-the-client-plugin).
 Without the server plugin, the server has no Insights routes, so they answer
 `404`. The client plugin stops reporting for that runtime. A later runtime
 can report once 24 hours have passed since the `404`. Client API keys do not grant admin or
@@ -105,7 +104,7 @@ used by the deployed server as runtime dependencies.
 
 ## CLI configuration
 
-After the server and schema are ready, [connect the React Native project's CLI](/docs/custom/cli-configuration).
+After the server and schema are ready, [connect your deployment CLI](/docs/custom/cli-configuration).
 Configure the exact admin mount URL, its authentication headers, the same
 storage location used by the server, and the server's plugins.
 
@@ -114,6 +113,4 @@ storage location used by the server, and the server's plugins.
 Use your existing hosting process or follow the
 [Docker](/docs/custom/hosting/docker) or [Vercel](/docs/custom/hosting/vercel)
 recipe. Verify that `/version` responds and unauthenticated admin requests are
-rejected, then [set up the mobile app](/docs/get-started/app-setup) with the
-verified client URL and key. Finish by [testing an OTA update](/docs/get-started/test-ota)
-in a release build.
+rejected. Use the verified client URL and key to connect [React Native](/docs/get-started/app-setup) or [Nitro UI](/docs/get-started/nitro-ui) and test an OTA on that runtime.

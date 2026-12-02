@@ -26,12 +26,12 @@ resources through its available provider tools.
 
 ## Step 1: Install required packages
 
-Complete [Install packages](/docs/get-started/installation) in the React
-Native project before running init or an agent scaffold. Install the CLI, React
-Native SDK, and the build adapter that matches your app, then install this provider:
+Install the CLI and provider adapter in the workspace where you run deployments.
+These commands use Hot Updater 1.2.0-rc.64. For another 1.2 release,
+match the adapter version to the installed CLI.
 
 ```package-install
-npm install @hot-updater/firebase --save-dev
+npm install --save-dev --save-exact hot-updater@1.2.0-rc.64 @hot-updater/firebase@1.2.0-rc.64
 ```
 
 An agent can perform these steps after inspecting the app's package manager
@@ -69,7 +69,7 @@ npx hot-updater init
 <Accordions type="single">
   <Accordion title="Interactive Setup Steps">
 
-1. Choose a build adapter for your project, such as Bare for React Native CLI projects.
+1. Select the build system used by your app. Nitro UI projects select **Nitro UI**.
 2. Select Firebase as the provider for handling updates.
 
 The initializer then prompts you to:
@@ -140,10 +140,7 @@ keys later, run `hot-updater api-key` from the app directory.
 
 <Callout type="warn">
 
-Provider credentials from `.env.hotupdater` are not included in your app bundle
-unless you explicitly configure that behavior. The API key is the exception:
-add `HOT_UPDATER_API_KEY` to your React Native build-time configuration as
-shown in [Set up your app](/docs/get-started/app-setup), but never add the Firebase service-account credential.
+Embed only the client URL and registered client API key in the app. Keep the provider credentials in the deploy environment.
 
 See [Security](/docs/policy/security#plugin-token-protection).
 
@@ -156,12 +153,11 @@ Managed Firebase init does not create or enable a signing key. Run
 `signing: secret("bundle-signing-key")`, then embed the public key in a
 native release before deploying signed bundles: see
 [Bundle Signing](/docs/guides/bundle-signing). Until then, `deploy` warns
-that bundles are unsigned. The signing key belongs in the deploy environment,
-never in the React Native app.
+that bundles are unsigned. Keep the private signing key in the deploy environment.
 
 ## Step 3: Add HotUpdater to your project
 
-After provisioning, record these outputs for [Set up your app](/docs/get-started/app-setup):
+Record the client connection details printed by deployment.
 
 | Output                | Value                                                                                 |
 | --------------------- | ------------------------------------------------------------------------------------- |
@@ -170,11 +166,10 @@ After provisioning, record these outputs for [Set up your app](/docs/get-started
 | Client API key        | The saved `HOT_UPDATER_API_KEY` in your ignored `.env.hotupdater`, or your team store |
 | Deploy configuration  | `hot-updater.config.ts` and the selected provider resources                           |
 
-Use the actual URL returned by deployment. Configure the SDK and native bundle
-loader through [Set up your app](/docs/get-started/app-setup), using the selected
-build adapter and the same update strategy as `hot-updater.config.ts`. Only the
-client API key belongs in the mobile app's build-time configuration; provider
-credentials stay in the deploy environment.
+<span id="step-4-if-you-use-expo-add-the-config-plugin" />
+<span id="step-5-add-native-code" />
+
+Use the deployed client URL and send the registered key in `x-api-key`. Follow the native loader and SDK setup for [React Native](/docs/get-started/app-setup) or [Nitro UI](/docs/get-started/nitro-ui).
 
 <Callout type="info">
   The managed Firebase runtime exposes `/version` publicly. OTA update checks,
@@ -199,8 +194,7 @@ The config names the project, bucket, and database init chose, and signs in
 with each person's own Google credentials, so it reads no secret.
 
 On a rerun, init updates `storage`, `database`, and `plugins` in the existing
-file and keeps your other settings, including a wrapped build such as
-`withSentry(reactNativeCli())` and the `credential` your config already sets. When it
+file and preserves your wrapped build adapter and existing `credential`. When it
 cannot edit `hot-updater.config.ts`, such as a config that a function returns,
 it leaves the file unchanged and prints the `storage`, `database`, and
 `plugins` lines to add.
@@ -222,11 +216,12 @@ HOT_UPDATER_API_KEY=your-api-key
 # GOOGLE_APPLICATION_CREDENTIALS=/private/path/your-credentials.json
 ```
 
-```ts title="hot-updater.config.ts"
-import { reactNativeCli } from "@hot-updater/react-native/adapter";
+In `hot-updater.config.ts`, spread `...providerSettings` into your existing
+`defineConfig` call. Keep the app's `build`, `updateStrategy` and secrets adapter.
+
+```ts title="hot-updater.config.ts (provider settings)"
 import { firebaseDatabase, firebaseStorage } from "@hot-updater/firebase";
 import { applicationDefault } from "firebase-admin/app";
-import { defineConfig, localSecrets } from "hot-updater";
 import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
 import { existsSync } from "node:fs";
 
@@ -240,8 +235,7 @@ if (existsSync(".env.hotupdater")) {
 // GOOGLE_APPLICATION_CREDENTIALS=./firebase-adminsdk-credentials.json
 const credential = applicationDefault();
 
-export default defineConfig({
-  build: reactNativeCli(),
+const providerSettings = {
   storage: firebaseStorage({
     projectId: "your-project-id",
     storageBucket: "your-project-id.firebasestorage.app",
@@ -253,22 +247,8 @@ export default defineConfig({
     credential,
   }),
   plugins: [apiKeys(), insights(), remoteConfig()],
-  secrets: localSecrets(), // keys from apple login and secrets put
-  updateStrategy: "fingerprint", // or "appVersion"
-});
+};
 ```
-
-## Step 4: If you use Expo, add the config plugin
-
-Follow the Expo path in [Set up your app](/docs/get-started/app-setup). It applies
-the config plugin and generates the native integration. For DOM components,
-continue with [Expo DOM components](/docs/build-adapters/expo#expo-dom-components-use-dom).
-
-## Step 5: Add native code
-
-For Bare or Rock, follow the Android and iOS instructions in
-[Set up your app](/docs/get-started/app-setup). Keep the integration appropriate
-to your React Native version and rebuild the native app after changing it.
 
 ## Upgrade infrastructure
 
@@ -304,17 +284,15 @@ For server templates to apply with your own deployment tooling, use
 ## Verifying the setup
 
 1. Confirm the selected Firebase resources and the deployed client base URL.
-2. From the React Native project, check the server and native integration:
+2. From the deployment workspace, run Doctor with the deployed client URL.
 
    ```bash
    npx hot-updater doctor --server-base-url <client-base-url> --json
    ```
 
-   Doctor checks the public `/version` endpoint. It does not prove an
-   authenticated update download or application.
+   Doctor checks the public `/version` endpoint.
 
-3. Complete [Test an OTA update](/docs/get-started/test-ota) on a release build.
-   Verify that the app downloads and runs the changed code, then survives a restart.
+3. Run the [React Native OTA test](/docs/get-started/test-ota) or [Nitro UI OTA test](/docs/get-started/nitro/test-ota) on a Release build to verify the authenticated download and launch.
    With default signed Storage URLs, an actual artifact download also verifies
    the Function's signing API and IAM access; an empty catalog does not.
 

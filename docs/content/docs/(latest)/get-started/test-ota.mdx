@@ -1,16 +1,14 @@
 ---
-title: "Test an OTA update"
+title: "Verify a React Native OTA and rollback"
 description: "Change an installed app without rebuilding it, then roll back the update."
 icon: TestTube
 ---
 
 import { Tabs, Tab } from "fumadocs-ui/components/tabs";
 
-Use a Release binary and a visible text change to prove the device runs downloaded code. For **Nitro UI**, follow [Verify the next launch](/docs/get-started/nitro-ui#verify-the-next-launch). Nitro UI packages imported images and fonts in its native build.
-
-The **React Native** walkthrough below changes text and an image through OTA, then restores the original screen. You only build the native app once.
-
 ## Before you start
+
+Install a React Native Release binary, change text and an image through an OTA, then restore the original screen on the same installation.
 
 - Complete [Connect your app](/docs/get-started/app-setup). This walkthrough
   uses its **Check and apply update** button.
@@ -198,6 +196,8 @@ If the app runs the [Insights plugin](/docs/react-native-api/insights),
 [verify its reports](/docs/guides/insights#verify-reporting) in the Console:
 confirm the application and rollback reports arrived for your test channel.
 Repeat the walkthrough for each platform you support.
+
+See the [React Native SDK reference](/docs/react-native-api) and the deployment adapter for your build system: [React Native CLI](/docs/build-adapters/bare), [Expo](/docs/build-adapters/expo), [Rock](/docs/build-adapters/rock) or [One](/docs/build-adapters/one). For app-store builds and preview distribution, follow [native builds](/docs/native-builds) and [sandbox builds](/docs/native-builds/sandbox).
 
 You can now explore [update timing](/docs/guides/custom-update),
 [required updates](/docs/guides/deploy#force-update) and

@@ -91,29 +91,8 @@ pointing at their respective configurations; never deploy a v1-built OTA to v0.
 
 ### 2. Install v1 and provision separate infrastructure
 
-After preserving the v0 checkout, install the runtime and CLI in the migration
-checkout using your existing package manager:
-
-```package-install
-npm install @hot-updater/react-native
-npm install --save-dev hot-updater
-```
-
-Upgrade the build adapter you already use (choose one):
-
-```package-install
-npm install --save-dev @hot-updater/bare
-```
-
-For Expo substitute `@hot-updater/expo`; for Rock use `@hot-updater/rock`.
-Upgrade your managed provider package in the same way (choose one):
-
-```package-install
-npm install --save-dev @hot-updater/cloudflare
-```
-
-Other provider choices are `@hot-updater/aws`, `@hot-updater/supabase` and
-`@hot-updater/firebase`. Update any signing or integration packages already in
+After preserving the v0 checkout, follow the [stable v1 installation guide](/docs/v1.0/get-started/installation) in the migration checkout. Select the SDK, CLI and build adapter for your existing app and install matching stable versions.
+Use the selected provider package version from the same installation guide, such as `@hot-updater/cloudflare`, `@hot-updater/aws`, `@hot-updater/supabase` or `@hot-updater/firebase`. Update any signing or integration packages already in
 use too. In a custom server workspace, upgrade `@hot-updater/server` and its
 provider packages as runtime dependencies, and `hot-updater` as a devDependency.
 In the app, update `@hot-updater/standalone` if it connects to that server.

@@ -8,7 +8,7 @@ icon: prisma
 
 Use this recipe in the server project from the [custom-server quick start](/docs/custom/quick-start)
 or your existing backend. Make the database and storage environment variables
-available to the server and schema commands. The React Native project's deploy
+available to the server and schema commands. The app workspace’s deploy
 configuration is a separate step.
 
 `prismaAdapter` supports PostgreSQL, MySQL 8.0.17 or later, and SQLite.
@@ -19,11 +19,11 @@ CockroachDB and SQL Server are not supported.
 Install Prisma and initialize your project.
 
 ```package-install
-npm install @hot-updater/server @hot-updater/aws @prisma/client@6.19.3
+npm install @hot-updater/server@1.2.0-rc.64 @hot-updater/aws@1.2.0-rc.64 @prisma/client@6.19.3
 ```
 
 ```package-install
-npm install --save-dev hot-updater prisma@6.19.3 dotenv
+npm install --save-dev hot-updater@1.2.0-rc.64 prisma@6.19.3 dotenv
 ```
 
 Initialize Prisma:
@@ -130,7 +130,7 @@ the same steps again after upgrading Hot Updater.
 
 After the schema is applied, [create the client API key](/docs/custom/api-key-authentication#bootstrap-a-self-hosted-client)
 using this same direct server configuration. Then
-[connect the React Native project's CLI](/docs/custom/cli-configuration) to the
+[connect your deployment CLI](/docs/custom/cli-configuration) to the
 protected admin mount. Its storage configuration must match a server entry,
 and its `plugins` must list the server's plugins.
 
@@ -143,5 +143,4 @@ or [Elysia](/docs/custom/frameworks/elysia) recipe. See the
 [repository contract](/docs/database-adapters/standalone#server-contract) for
 client and admin access.
 
-Finish with [Set up your app](/docs/get-started/app-setup) and
-[Test an OTA update](/docs/get-started/test-ota).
+Connect [React Native](/docs/get-started/app-setup) or [Nitro UI](/docs/get-started/nitro-ui) and verify an OTA on an installed Release build.
