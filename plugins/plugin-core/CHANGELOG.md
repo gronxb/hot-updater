@@ -1,5 +1,12 @@
 # @hot-updater/plugin-core
 
+## 0.36.20
+
+### Patch Changes
+
+- @hot-updater/core@0.36.20
+- @hot-updater/js@0.36.20
+
 ## 0.36.19
 
 ### Patch Changes

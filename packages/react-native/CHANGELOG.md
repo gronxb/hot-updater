@@ -1,5 +1,15 @@
 # @hot-updater/react-native
 
+## 0.36.20
+
+### Patch Changes
+
+- f5092be: Keep the running OTA bundle's assets readable until reload when installing an update, returning to the built-in bundle, or resetting the channel.
+  - @hot-updater/cli-tools@0.36.20
+  - @hot-updater/core@0.36.20
+  - @hot-updater/js@0.36.20
+  - @hot-updater/plugin-core@0.36.20
+
 ## 0.36.19
 
 ### Patch Changes
