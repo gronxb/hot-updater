@@ -26,8 +26,8 @@ export interface SignatureVerificationFailure {
  *
  * **IMPORTANT**: This function relies on specific error message patterns from native code.
  * If you change the error messages in the native implementations, update these patterns:
- * - iOS: `ios/HotUpdater/Internal/SignatureVerifier.swift` (SignatureVerificationError)
- * - Android: `android/src/main/java/com/hotupdater/SignatureVerifier.kt` (SignatureVerificationException)
+ * - iOS: `packages/native-core/apple/Sources/HotUpdaterCore/SignatureVerifier.swift` (SignatureVerificationError)
+ * - Android: `packages/native-core/android/src/main/java/com/hotupdater/SignatureVerifier.kt` (SignatureVerificationException)
  */
 export function isSignatureVerificationError(error: unknown): boolean {
   if (!(error instanceof Error)) {

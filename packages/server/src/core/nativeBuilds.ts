@@ -1,5 +1,6 @@
 import {
   DatabaseConstraintError,
+  isDatabaseMetadataObject,
   isUUIDv7,
   type HotUpdaterCoreApi,
   type KeysetInput,
@@ -312,8 +313,15 @@ const problemOf = ({
   exportMethod,
   nativeAppVersion,
   artifact,
+  embeddedBundle,
 }: NativeBuildRegistration): string | null => {
   if (!isUUIDv7(id)) return "id must be a UUIDv7";
+  if (
+    embeddedBundle.metadata !== undefined &&
+    !isDatabaseMetadataObject(embeddedBundle.metadata)
+  ) {
+    return "invalid embedded bundle metadata";
+  }
   // A debug build's nil UUID is no UUIDv7: it has no built-in bundle.
   if (!isUUIDv7(minBundleId)) {
     return "minBundleId must be the UUIDv7 a release build compiles in";

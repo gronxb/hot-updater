@@ -1,10 +1,27 @@
 import { getCwd, loadConfig, p } from "@hot-updater/cli-tools";
 import type {
+  BuildAdapter,
   FingerprintExtraSources,
   NativeFingerprint,
   NativeFingerprintProvider,
   NativeFingerprintSource,
 } from "@hot-updater/plugin-core";
+
+/** Resolves the provider for a fingerprint target; undefined selects the
+ * historical React Native CLI default for adapters that support it.
+ */
+export const getFingerprintProvider = (adapter: BuildAdapter) => {
+  const nativeBuild = adapter.nativeBuild;
+  if (
+    !nativeBuild?.fingerprint &&
+    nativeBuild?.allowDefaultFingerprint === false
+  ) {
+    throw new Error(
+      `The ${adapter.name} build adapter has no native fingerprint provider. Set updateStrategy to "appVersion" in hot-updater.config.ts.`,
+    );
+  }
+  return nativeBuild?.fingerprint;
+};
 
 export const appendFingerprintExtraSources = (
   extraSources: FingerprintExtraSources | undefined,
@@ -37,6 +54,7 @@ export const ensureFingerprintConfig = async (
     process.exit(1);
   }
   const buildAdapter = await config.build({ cwd: getCwd() });
+  const provider = getFingerprintProvider(buildAdapter);
   const nativeExtraSources =
     additionalExtraSources ??
     (await buildAdapter.nativeBuild?.getFingerprintExtraSources?.()) ??
@@ -49,7 +67,7 @@ export const ensureFingerprintConfig = async (
       nativeExtraSources,
     ),
     adapter: buildAdapter.name,
-    provider: buildAdapter.nativeBuild?.fingerprint,
+    provider,
   };
 };
 

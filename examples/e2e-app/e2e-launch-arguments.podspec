@@ -9,4 +9,5 @@ Pod::Spec.new do |s|
   s.source       = { :path => "." }
   s.source_files = "ios/**/*.{h,m}"
   s.dependency "React-Core"
+  s.dependency "HotUpdaterE2EWake"
 end

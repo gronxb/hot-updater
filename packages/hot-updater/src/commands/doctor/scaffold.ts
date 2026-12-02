@@ -12,6 +12,7 @@ import {
   findInfraTemplateChanges,
   getInfraFiles,
   INFRA_BUILDS,
+  isPackageForBuild,
   type InfraManifest,
   type InfraTemplate,
   readInfraTemplate,
@@ -199,23 +200,16 @@ export async function checkScaffold(infraDir: string): Promise<{
     ]);
     const asScaffold = (version: string) =>
       scaffoldVersions.get(version) ?? version;
+    const build = manifest.build!;
     const expectedPackages = Object.entries(template.packages).filter(
-      ([name]) =>
-        !INFRA_BUILDS.some(
-          (build) =>
-            build !== manifest.build && name === `@hot-updater/${build}`,
-        ),
+      ([name]) => isPackageForBuild(name, build),
     );
     if (
       !isObject(packages) ||
       expectedPackages.some(
         ([name, version]) => packages[name] !== asScaffold(version),
       ) ||
-      INFRA_BUILDS.some(
-        (build) =>
-          build !== manifest.build &&
-          packages[`@hot-updater/${build}`] !== undefined,
-      )
+      Object.keys(packages).some((name) => !isPackageForBuild(name, build))
     ) {
       fail(
         "INFRA_PACKAGE_TARGET_MISMATCH",

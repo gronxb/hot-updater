@@ -5,23 +5,36 @@ import UIKit
 /// as the E2E scenarios expect.
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
-  var window: UIWindow?
+  private var rootWindow: UIWindow?
+  private var launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   /// Whether the JavaScript bundle has loaded, so Linking can receive URLs.
   private var bundleLoaded = false
   /// Deep links that arrived before the JavaScript bundle loaded, when React
   /// Native's Linking cannot receive them: the first becomes the launch URL
   /// when React Native starts, and the rest open once the bundle has loaded.
-  private var urlsBeforeStart: [URL] = []
+  private var urlsBeforeStart: [UIOpenURLContext] = []
 
   func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    window = UIWindow(frame: UIScreen.main.bounds)
+    self.launchOptions = launchOptions
+    return true
+  }
+
+  /// Reconnect the same process-owned React Native runtime when UIKit reconnects its scene.
+  func show(in scene: UIWindowScene) -> UIWindow {
+    if let rootWindow {
+      rootWindow.windowScene = scene
+      rootWindow.makeKeyAndVisible()
+      return rootWindow
+    }
+    let window = UIWindow(windowScene: scene)
+    rootWindow = window
     let launchScreen = UIViewController()
     launchScreen.view.backgroundColor = .systemBackground
-    window?.rootViewController = launchScreen
-    window?.makeKeyAndVisible()
+    window.rootViewController = launchScreen
+    window.makeKeyAndVisible()
 
     Task { @MainActor in
       // E2E: a scenario can turn on a second Hot Updater instance, `widget`,
@@ -30,18 +43,20 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
       let example = ReactNativeViewController(moduleName: "HotUpdaterExample")
       let widgetHost = isHotUpdaterWidgetEnabled ? WidgetHostViewController(example: example) : nil
       await startReactNativeWithHotUpdater(launchOptions: {
-        var options = launchOptions ?? [:]
+        var options = self.launchOptions ?? [:]
+        self.launchOptions = nil
         if options[.url] == nil, !self.urlsBeforeStart.isEmpty {
-          options[.url] = self.urlsBeforeStart.removeFirst()
+          let first = self.urlsBeforeStart.removeFirst()
+          options[.url] = first.url
+          options[.sourceApplication] = first.options.sourceApplication
+          options[.annotation] = first.options.annotation
         }
         return options
       }, onBundleLoaded: {
         self.bundleLoaded = true
         let laterURLs = self.urlsBeforeStart
         self.urlsBeforeStart = []
-        for url in laterURLs {
-          _ = openReactNativeURL(application, url: url, options: [:])
-        }
+        for context in laterURLs { self.open(context) }
         // The widget's runtime starts after the example's bundle has loaded,
         // once its own native update check is done.
         if let widgetHost {
@@ -50,21 +65,20 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
           }
         }
       })
-      self.window?.rootViewController = widgetHost ?? example
+      window.rootViewController = widgetHost ?? example
     }
-    return true
+    return window
   }
 
-  func application(
-    _ app: UIApplication,
-    open url: URL,
-    options: [UIApplication.OpenURLOptionsKey: Any] = [:]
-  ) -> Bool {
+  func open(_ context: UIOpenURLContext) {
     guard bundleLoaded else {
-      urlsBeforeStart.append(url)
-      return true
+      urlsBeforeStart.append(context)
+      return
     }
-    return openReactNativeURL(app, url: url, options: options)
+    var options: [UIApplication.OpenURLOptionsKey: Any] = [.openInPlace: context.options.openInPlace]
+    options[.sourceApplication] = context.options.sourceApplication
+    options[.annotation] = context.options.annotation
+    _ = openReactNativeURL(UIApplication.shared, url: context.url, options: options)
   }
 }
 

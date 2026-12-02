@@ -27,7 +27,7 @@ server in `src/hotUpdater.ts` with `createHotUpdater`, as in the
 The recommended self-hosted setup runs the `apiKeys()` plugin, which requires
 an API key on update-check, Insights ingestion, and plugin client routes.
 Always protect admin routes with framework middleware scoped to the admin
-handler. Update-check routes are usually exposed for React Native clients, but
+handler. Update-check routes are usually exposed for app clients, but
 that is a deployment choice:
 
 - Client OTA: `/hot-updater/release-catalogs/*`, `/hot-updater/artifacts/*`

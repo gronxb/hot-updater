@@ -19,7 +19,7 @@ describe("Azure config scaffold", () => {
       }).text,
     ).toMatchInlineSnapshot(`
       "import { azureBlobStorage, cosmosDatabase } from "@hot-updater/azure";
-      import { bare } from "@hot-updater/bare";
+      import { reactNativeCli } from "@hot-updater/react-native/adapter";
       import { defineConfig, localSecrets, secret } from "hot-updater";
       import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
       import { existsSync } from "node:fs";
@@ -29,7 +29,7 @@ describe("Azure config scaffold", () => {
       }
 
       export default defineConfig({
-        build: bare({ enableHermes: true }),
+        build: reactNativeCli(),
         storage: azureBlobStorage({
           connectionString: secret("HOT_UPDATER_AZURE_STORAGE_CONNECTION_STRING"),
           containerName: "hot-updater",

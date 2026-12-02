@@ -11,7 +11,7 @@ operation-specific instructions and manifest.json before making changes.
   resources; the helper can run separately from the app's Node version. Check the app's
   package-manager setup.
 
-- Inspect the workspace to locate the target React Native app, package manager,
+- Inspect the workspace to locate the target app, package manager,
   build plugin, existing Hot Updater config and any prior deployment.json. Use
   those findings and authenticated provider discovery before asking questions.
   If multiple apps/accounts/projects remain plausible, ask only for that choice.
@@ -121,20 +121,33 @@ command or generated files alone do not prove that a remote step is complete.
 
 ## Local CLI and client credential
 
+<!-- runtime react-native -->
 1. Read manifest.json's package versions. Install the listed runtime dependency
    @hot-updater/react-native in the target app and the CLI/provider/build packages
    as development dependencies, using its package manager. Preserve unrelated
    dependencies. An MCP connection alone does not configure hot-updater deploy.
+<!-- endruntime -->
+<!-- runtime nitro-ui -->
+1. Install @hot-updater/nitro-ui and @hot-updater/native-core as app
+   dependencies at the versions in manifest.json. Install the CLI and selected
+   provider as development dependencies. Use the app's Bun workspace.
+<!-- endruntime -->
 2. Use app/hot-updater.config.ts as the merge source for the app's existing
    config: merge its storage, database, and plugins, which are the deployed
    server's, so the CLI and console agree with the server. Import built-in
    plugin factories from `hot-updater/plugins` and list the matching calls in
-   `plugins`. Keep custom settings and the existing update strategy. An app
-   without a config takes the scaffold's `updateStrategy: "fingerprint"`: run
-   `hot-updater fingerprint create` in the app and commit `fingerprint.json`,
-   which its native builds embed and deploy targets. Never
-   copy app/hotUpdater.ts into the app or add `server` to its config: the config
-   names no server code. Read ENVIRONMENT.md and fill only the applicable env.example
+   `plugins`. Keep custom settings and the existing update strategy.
+<!-- runtime react-native -->
+   An app without a config takes the scaffold's `updateStrategy: "fingerprint"`:
+   run `hot-updater fingerprint create` in the app and commit `fingerprint.json`,
+   which its native builds embed and deploy targets.
+<!-- endruntime -->
+<!-- runtime nitro-ui -->
+   New Nitro UI configs use `nitroUI()` from `@hot-updater/nitro-ui/adapter`
+   with `updateStrategy: "appVersion"`.
+<!-- endruntime -->
+   Keep app/hotUpdater.ts in the scaffold. The app config names the deployed
+   database, storage and plugins for the CLI and Console. Read ENVIRONMENT.md and fill only the applicable env.example
    settings in a local ignored .env.hotupdater, which the config loads
    before it reads them. Provider and signing credential values must not
    enter logs, manifests, instructions, browser URLs, or app bundles. Verify
@@ -176,6 +189,7 @@ command or generated files alone do not prove that a remote step is complete.
 
 ## App integration
 
+<!-- runtime react-native -->
 When the requested setup includes app integration, connect the verified base URL
 to the existing HotUpdater.init call.
 <!-- if credential -->
@@ -192,6 +206,22 @@ and [native setup](https://hot-updater.dev/docs/get-started/app-setup#native-cod
 to add initialization and an actual update-check entry point using the
 project's conventions. Inspect the final JS code as well as native
 wiring; doctor does not verify JS initialization or that checkForUpdate is called.
+<!-- endruntime -->
+<!-- runtime nitro-ui -->
+Follow [Connect Nitro UI](https://hot-updater.dev/docs/get-started/nitro-ui) to
+install the release loader hooks, register the process's native HotUpdaterClient
+and import HotUpdater from @hot-updater/nitro-ui in app JavaScript. Supply the
+verified server base URL to the native host on each platform.
+<!-- if credential -->
+Set the client's {{CREDENTIAL_HEADER}} request header to the registered
+{{CREDENTIAL_LABEL}} in the native host configuration.
+<!-- end -->
+For a shared backend, choose a channel reserved for this app's compatible
+binaries, configure it on both native hosts, and deploy to the same channel.
+Check and stage updates from JavaScript. Confirm the old screen stays visible
+after installation and that the next cold launch of the same binary shows the
+new code.
+<!-- endruntime -->
 For infrastructure-only requests, report these app integration steps as remaining
 work rather than claiming the app is ready. A native release OTA check is a
 separate validation result.
@@ -271,7 +301,9 @@ separate validation result.
   - Requires: common.verify and common.local.
   - Run: resolve and download an existing artifact when available; the server
     scope does not test download signing. Do not publish an OTA merely to pass
-    setup. Complete App integration above when requested: JS initialization and
+    setup. Complete App integration above when requested.
+<!-- runtime react-native -->
+    Check JS initialization and
     update checks, Expo prebuild or Bare/Rock native wiring, and expo-updates
     compatibility. A native release OTA check is a separate result.
   - For setup, finish with a ready-to-copy client configuration, like the final
@@ -324,6 +356,24 @@ separate validation result.
     `hotUpdater.checkForUpdate({ updateStrategy: "appVersion" })` in the
     app's own update flow. Preserve existing initialization options and
     plugins, and keep a single init call.
+<!-- endruntime -->
+<!-- runtime nitro-ui -->
+  - Report the native client's verified base URL, runtime channel and the SDK
+    connection in the target app.
+<!-- if credential -->
+    Include the actual registered client {{CREDENTIAL_LABEL}} under its
+    {{CREDENTIAL_HEADER}} request header for the native host.
+<!-- end -->
+    Show the app's JavaScript call and how it stages the selected update:
+
+    ```ts
+    import { HotUpdater } from "@hot-updater/nitro-ui";
+
+    const update = await HotUpdater.checkForUpdate({ updateStrategy: "appVersion" });
+    if (update) await update.updateBundle();
+    ```
+
+<!-- endruntime -->
     Include this handoff for infrastructure-only setup too, with app integration
     and native OTA checks identified as remaining work. If registration or
     verification is blocked, report that blocker instead of a completed setup.

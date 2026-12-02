@@ -1,7 +1,9 @@
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import { describe, expect, it, vi } from "vitest";
@@ -172,6 +174,45 @@ describe("private agent-device daemon", () => {
     });
   }, 30_000);
 
+  it("waits for the pinned daemon to complete a slow graceful teardown", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "slow-daemon-stop-"));
+    try {
+      const delay = path.join(dir, "delay.mjs");
+      // Model a slow CLI startup past the old 13s cutoff. The real daemon and
+      // its private ownership/cleanup protocol run unmodified.
+      await fs.writeFile(
+        delay,
+        [
+          'if (process.argv.slice(2, 4).join(" ") === "daemon stop") {',
+          "  await new Promise(resolve => setTimeout(resolve, 16_000));",
+          "}",
+        ].join("\n"),
+      );
+      const daemon = await startOwnedAgentDeviceDaemon(
+        {
+          ...process.env,
+          NODE_OPTIONS: [
+            process.env.NODE_OPTIONS,
+            `--import=${pathToFileURL(delay).href}`,
+          ]
+            .filter(Boolean)
+            .join(" "),
+        },
+        new AbortController().signal,
+      );
+      try {
+        await daemon.stop();
+        await expect(fs.stat(daemon.stateDir)).rejects.toMatchObject({
+          code: "ENOENT",
+        });
+      } finally {
+        await daemon.stop().catch(() => {});
+      }
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   it("keeps a second private daemon usable after its peer shuts down", async () => {
     const first = await startOwnedAgentDeviceDaemon(
       process.env,
@@ -265,7 +306,9 @@ describe("private agent-device daemon", () => {
         file,
         JSON.stringify({ ...metadata, pid: foreign.pid }),
       );
-      await expect(daemon.stop()).rejects.toThrow("cleanup is uncertain");
+      await expect(daemon.stop()).rejects.toThrow(
+        "cleanup is uncertain during registration verification",
+      );
       expect(foreign.exitCode).toBeNull();
       expect(foreign.signalCode).toBeNull();
     } finally {

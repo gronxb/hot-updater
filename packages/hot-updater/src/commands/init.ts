@@ -1,5 +1,7 @@
 import type { BuildType, RunInitOptions } from "@hot-updater/cli-tools";
 import {
+  BUILD_TYPES,
+  runtimePackages,
   getHotUpdaterEnvValue,
   getMissingInitInputs,
   getMissingInitProviderInputs,
@@ -34,49 +36,36 @@ import {
 } from "./initProviders";
 import { openInitTeamSecrets, storeInitTeamSecrets } from "./initSecrets";
 
-const BUILD_ADAPTER_KEYS = ["bare", "rock", "expo", "one"] as const;
-
-const REQUIRED_PACKAGES = {
-  dependencies: ["@hot-updater/react-native"],
-};
-
 interface BuildAdapterChoice {
   name: BuildType;
   label: string;
   hint?: string;
-  dependencies: string[];
   devDependencies: string[];
 }
 
-const BUILD_ADAPTERS: Record<
-  (typeof BUILD_ADAPTER_KEYS)[number],
-  BuildAdapterChoice
-> = {
+const BUILD_ADAPTERS: Record<BuildType, BuildAdapterChoice> = {
+  "nitro-ui": { name: "nitro-ui", label: "Nitro UI", devDependencies: [] },
   bare: {
     name: "bare",
     label: "Bare",
     hint: "React Native CLI",
-    dependencies: [],
-    devDependencies: ["@hot-updater/bare"],
+    devDependencies: [],
   },
   rock: {
     name: "rock",
     label: "Rock",
     hint: "React Native Enterprise Framework by Callstack",
-    dependencies: [],
     devDependencies: ["@hot-updater/rock"],
   },
   expo: {
     name: "expo",
     label: "Expo",
-    dependencies: [],
     devDependencies: ["@hot-updater/expo"],
   },
   one: {
     name: "one",
     label: "One",
     hint: "One, the React framework for web and native",
-    dependencies: [],
     devDependencies: ["@hot-updater/one"],
   },
 };
@@ -140,7 +129,7 @@ const collectInitChoices = async (
           ? Promise.resolve(build)
           : p.select<BuildAdapterKey>({
               message: "Select a build adapter",
-              options: BUILD_ADAPTER_KEYS.map((value) => ({
+              options: BUILD_TYPES.map((value) => ({
                 value,
                 label: BUILD_ADAPTERS[value].label,
                 hint: BUILD_ADAPTERS[value].hint,
@@ -226,10 +215,7 @@ export const init = async (options: InitOptions = {}) => {
 
   try {
     await ensureInstallPackages({
-      dependencies: [
-        ...buildAdapterPackage.dependencies,
-        ...REQUIRED_PACKAGES.dependencies,
-      ],
+      dependencies: runtimePackages(choices.build),
       devDependencies: [
         ...buildAdapterPackage.devDependencies,
         ...providerPackage.devDependencies,
@@ -285,7 +271,7 @@ export const init = async (options: InitOptions = {}) => {
     throw error;
   }
 
-  if (result !== null) await closeInit(result);
+  if (result !== null) await closeInit(result, choices.build);
 };
 
 /**
@@ -298,8 +284,10 @@ export const init = async (options: InitOptions = {}) => {
  */
 export const closeInit = async (
   result: NonNullable<RunInitResult> | undefined,
+  build?: BuildType,
 ): Promise<void> => {
-  const fingerprintSteps = await prepareInitFingerprint();
+  const fingerprintSteps =
+    build === "nitro-ui" ? [] : await prepareInitFingerprint();
   const steps = [...(result?.nextSteps ?? []), ...fingerprintSteps];
   for (const step of steps) {
     p.log.message(`Next step: ${step}`);

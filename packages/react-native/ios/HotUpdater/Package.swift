@@ -2,39 +2,21 @@
 import PackageDescription
 
 let coreSources = [
-    "ArtifactFileResolver.swift",
-    "FileUtilities.swift",
-    "BrotliFileDecompressor.swift",
-    "TarArchiveExtractor.swift",
-    "BundleFileStorageService.swift",
-    "BuiltInAssetResolver.swift",
-    "BundleMetadata.swift",
-    "FileManagerService.swift",
-    "HashUtils.swift",
-    "HotUpdaterConfig.swift",
-    "HotUpdaterInstanceEnvironment.swift",
+    "Core",
     "HotUpdaterInstanceRouter.swift",
     "HotUpdaterLaunchRecovery.swift",
+    "HotUpdaterMainBundle.swift",
+    "LaunchSelections.swift",
+    "HotUpdaterObjCAPI.swift",
+    "HotUpdaterConfig.swift",
     "JavaScriptBackgroundTasks.swift",
-    "KeyValueStorageService.swift",
-    "LaunchPreparationLock.swift",
-    "NativeUpdateCheck.swift",
     "NotificationExtension.swift",
-    "PostCrashUpdateCheck.swift",
-    "ReleaseCatalog.swift",
-    "ReleaseCatalogCacheService.swift",
-    "ReleaseSelection.swift",
-    "StrictJson.swift",
-    "SignatureVerifier.swift",
-    "UpdateFailure.swift",
-    "URLSessionDownloadService.swift",
-    "VersionedPreferencesService.swift",
 ]
 
 let coreExcludedFiles = [
+    "Bsdiff",
     "BsdiffPatchBridge.h",
     "BsdiffPatchBridge.mm",
-    "CohortService.swift",
     "HotUpdater-Bridging-Header.h",
     "HotUpdater.mm",
     "HotUpdaterAsync.swift",
@@ -44,11 +26,6 @@ let coreExcludedFiles = [
     "HotUpdaterFingerprintHash.m",
     "HotUpdaterNativeUpdates.swift",
 ]
-
-let bsdiffPatchBridgeExcludedFiles =
-    coreSources + coreExcludedFiles.filter {
-        $0 != "BsdiffPatchBridge.h" && $0 != "BsdiffPatchBridge.mm"
-    }
 
 let package = Package(
     name: "HotUpdater",
@@ -74,10 +51,8 @@ let package = Package(
         ),
         .target(
             name: "HotUpdaterBsdiffPatch",
-            path: "Internal",
-            exclude: bsdiffPatchBridgeExcludedFiles,
-            sources: ["BsdiffPatchBridge.mm"],
-            publicHeadersPath: ".",
+            path: "Internal/Bsdiff",
+            publicHeadersPath: "include",
             linkerSettings: [
                 .linkedFramework("Foundation"),
                 .linkedLibrary("bz2"),

@@ -264,6 +264,21 @@ afterEach(() => {
 });
 
 describe("computeNativeBuildKey", () => {
+  it("uses the selected runtime's linked native inputs when deciding whether to reuse a preview binary", async () => {
+    const previous = await key({
+      buildAdapter: "nitro-ui",
+      linkedNativeHash: async () => "first-runtime",
+    });
+    const next = await key({
+      buildAdapter: "nitro-ui",
+      linkedNativeHash: async () => "second-runtime",
+    });
+    expect(previous.components.autolinking).toEqual({
+      "nitro-ui": "first-runtime",
+    });
+    expect(next.key).not.toBe(previous.key);
+  });
+
   it.each([
     [
       "android",

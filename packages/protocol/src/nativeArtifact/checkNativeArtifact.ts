@@ -105,8 +105,7 @@ const isUnreadable = (value: unknown): value is UnreadableValue =>
 /**
  * Whether a read artifact can be imported as a native build, whose built-in
  * bundle OTAs patch from, and what it registers as. It refuses an artifact
- * that ships no built-in bundle, such as a debug build, which loads its
- * JavaScript from Metro, one built without the native SDK's build step (no MIN_BUNDLE_ID), and
+ * without the expected built-in bundle or a compiled MIN_BUNDLE_ID, and
  * one the project's update strategy can't place: no fingerprint under the
  * fingerprint strategy, or no app version a device compares under the
  * appVersion strategy. With `appIds`, the identifiers the project's
@@ -117,10 +116,12 @@ export const checkNativeArtifact = (
   {
     updateStrategy,
     appIds = [],
+    embeddedBundleFile,
     channel: channelOverride,
   }: {
     readonly updateStrategy: "fingerprint" | "appVersion";
     readonly appIds?: readonly string[];
+    readonly embeddedBundleFile?: string;
     /**
      * The channel the app reports, when it isn't the one the artifact
      * compiled in: one its code sets, such as `HotUpdaterOptions(channel)`,
@@ -137,14 +138,14 @@ export const checkNativeArtifact = (
   if (info.builtInBundle === null) {
     refuse(
       "NO_BUILT_IN_BUNDLE",
-      `The .${info.kind} has no ${builtInBundlePathOf(info.kind)}, so it ships no built-in bundle to patch from. A debug build loads its JavaScript from Metro, and a release build packs it there unless the project renames its bundle. Import a release build.`,
+      `The .${info.kind} has no ${builtInBundlePathOf(info.kind, undefined, embeddedBundleFile)}. Import a release build with this embedded bundle path.`,
     );
   }
   const [minBundleId, ...otherMinBundleIds] = info.minBundleIdCandidates;
   if (minBundleId === undefined) {
     refuse(
       "NO_MIN_BUNDLE_ID",
-      "The app's code holds no MIN_BUNDLE_ID: it was built without @hot-updater/react-native, or with a version of it that doesn't compile MIN_BUNDLE_ID in. Rebuild it with the @hot-updater/react-native this project uses.",
+      "The native artifact holds no MIN_BUNDLE_ID. Import requires the built-in bundle's UUIDv7 from the runtime's build configuration.",
     );
   } else if (otherMinBundleIds.length > 0) {
     refuse(
@@ -160,7 +161,7 @@ export const checkNativeArtifact = (
     if (fingerprint === undefined) {
       refuse(
         "NO_FINGERPRINT",
-        "The app's code holds no fingerprint, but hot-updater.config.ts updates by fingerprint: it was built without fingerprint.json, or with a @hot-updater/react-native that doesn't compile the fingerprint in, so its app can't check for fingerprint updates.",
+        "The native artifact holds no fingerprint for the configured update strategy. Embed the fingerprint from fingerprint.json in the release build.",
       );
     } else if (others.length > 0) {
       refuse(

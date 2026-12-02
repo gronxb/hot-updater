@@ -12,10 +12,10 @@ Use `hot-updater doctor` to check the parts that must agree for OTA updates to
 work:
 
 - All Hot Updater packages use compatible versions
-- React Native native files are connected to Hot Updater
+- The React Native bundle provider or Nitro UI release host is connected to Hot Updater
 - `fingerprint.json` still matches the project, for the fingerprint update
   strategy
-- The app adds the client plugins that the server's plugins need
+- A React Native app adds the client plugins that the server's plugins need
 - The server's database has run the migrations its core and plugins need
 - The server's release catalogs match their Releases
 - Your deployed infrastructure server is not outdated
@@ -149,6 +149,26 @@ directories exist, `doctor` checks:
 - If `updateStrategy` is `fingerprint`, `fingerprint.json` exists, native
   fingerprint hashes match it, and it matches the project's fingerprint now
 - Signing settings match native public key entries
+
+For a [Nitro UI app](/docs/get-started/nitro-ui), doctor reads the native host
+sources and reports `details.native.runtime: "nitro-ui"`. It looks for these
+connections in the conventional `ios/` and `android/` projects:
+
+- An iOS `NitroUIAppDelegate` overrides `releaseBundleURL()` and selects the
+  file with `launchURL(embedded:)`. An Android `NitroActivity` overrides
+  `releaseBundleFile()` and selects it with `launchFile()`.
+- The host registers its client with `HotUpdaterBridge.configure` and calls
+  `markLaunchCompleted()` after mounting the release window.
+- The app declares `@hot-updater/nitro-ui` as a runtime dependency so
+  `nitro-ui prepare` can discover the module. Server, version, fingerprint
+  and native signing checks still apply. Client-plugin import checks apply
+  to React Native.
+
+A custom host that doctor cannot identify is reported as
+`NITRO_UI_HOST_UNCHECKED`. Source checks cannot verify which client runs,
+callback timing, the patch in the installed binary or an actual OTA. Complete
+the [Nitro UI cold-launch check](/docs/get-started/nitro-ui#verify-the-next-launch)
+on the built app.
 
 An Expo project below SDK 55 fails with `EXPO_SDK_UNSUPPORTED`, with or without
 native directories. The `fingerprint.json` checks run without native

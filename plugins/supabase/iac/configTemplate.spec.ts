@@ -19,7 +19,7 @@ describe("Supabase config scaffold", () => {
         bucketName: "bundles",
       }).text,
     ).toMatchInlineSnapshot(`
-      "import { bare } from "@hot-updater/bare";
+      "import { reactNativeCli } from "@hot-updater/react-native/adapter";
       import { supabaseDatabase, supabaseStorage } from "@hot-updater/supabase";
       import { defineConfig, localSecrets, secret } from "hot-updater";
       import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
@@ -30,7 +30,7 @@ describe("Supabase config scaffold", () => {
       }
 
       export default defineConfig({
-        build: bare({ enableHermes: true }),
+        build: reactNativeCli(),
         storage: supabaseStorage({
           supabaseUrl: "https://abcd.supabase.co",
           supabaseServiceRoleKey: secret("HOT_UPDATER_SUPABASE_SERVICE_ROLE_KEY"),

@@ -542,6 +542,28 @@ export default defineConfig({
     expect(updatedConfig).toContain("debug: true");
   });
 
+  it("moves a Nitro preview build import to the SDK's adapter subpath without dropping its options", async () => {
+    const file = path.join(await createTempDir(), "hot-updater.config.ts");
+    await fs.writeFile(
+      file,
+      `import { nitroUI } from "@hot-updater/nitro-ui";
+import { defineConfig } from "hot-updater";
+export default defineConfig({ build: nitroUI({ outDir: "releases" }), updateStrategy: "appVersion" });
+`,
+    );
+    const result = await writeHotUpdaterConfig(
+      createSupabaseScaffold("nitro-ui"),
+      file,
+    );
+    expect(result.status).toBe("merged");
+    const config = await fs.readFile(file, "utf8");
+    expect(config).toContain(
+      'import { nitroUI } from "@hot-updater/nitro-ui/adapter";',
+    );
+    expect(config).not.toContain('from "@hot-updater/nitro-ui";');
+    expect(config).toContain('nitroUI({ outDir: "releases" })');
+  });
+
   it("keeps a build that wraps a build adapter, with its imports", async () => {
     const configPath = path.join(
       await createTempDir(),

@@ -1,4 +1,11 @@
 #import <React/RCTBridgeModule.h>
+@import HotUpdaterE2EWake;
+#import "HUE2EBackgroundWake.h"
+
+BOOL HUE2EHandleBackgroundSession(NSString *identifier, void (^completion)(void), BOOL (^run)(void))
+{
+  return [[HUE2EBackgroundTransfer shared] handleSession:identifier completion:completion run:run];
+}
 
 /// Exposes `-KEY value` process arguments, as `simctl launch` passes them, as
 /// the constant `value`.
@@ -8,6 +15,21 @@
 @implementation E2ELaunchArguments
 
 RCT_EXPORT_MODULE()
+
+RCT_EXPORT_METHOD(armBackgroundTransfer:(NSString *)value
+                  resolve:(RCTPromiseResolveBlock)resolve
+                  reject:(RCTPromiseRejectBlock)reject)
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    NSURL *url = [NSURL URLWithString:value];
+    NSError *error = nil;
+    if (url && [[HUE2EBackgroundTransfer shared] armWithURL:url error:&error]) {
+      resolve(@YES);
+    } else {
+      reject(@"E2E_BACKGROUND_TRANSFER", @"Unable to schedule the background download", error);
+    }
+  });
+}
 
 + (BOOL)requiresMainQueueSetup
 {

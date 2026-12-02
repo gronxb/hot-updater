@@ -14,6 +14,7 @@ export type DatabaseJsonObject = {
 
 export type DatabaseBundleMetadata = DatabaseJsonObject & {
   readonly app_version?: string;
+  readonly build_adapter?: string;
 };
 
 export interface BundleRow {

@@ -217,6 +217,7 @@ export async function runLocal(
     ),
     root,
   );
+  const nitro = target.runtime === "nitro-ui";
   const cancellation = new AbortController();
   const interrupt = () =>
     cancellation.abort(new Error("Local E2E interrupted"));
@@ -259,7 +260,7 @@ export async function runLocal(
     );
     if (platform === "ios") {
       await command("xcodebuild", ["-version"], root, env, true);
-      await command("bundle", ["--version"], root, env, true);
+      if (!nitro) await command("bundle", ["--version"], root, env, true);
     } else await command("java", ["-version"], root, env, true);
 
     await fs.mkdir(runRoot, { recursive: true });
@@ -302,7 +303,20 @@ export async function runLocal(
     });
     console.log(`Local E2E: ${platform} ${device}; results: ${runDir}`);
     await command("pnpm", ["-w", "build"]);
-    const cli = publishedBin("hot-updater", "hot-updater", profile.appDir);
+    if (nitro) {
+      // The Bun example is built in disposable copies. Only the local profile
+      // config, env and signing pair need a directory for those copies to read.
+      profile.appDir = path.join(runDir, "provider-app");
+      await fs.mkdir(profile.appDir, { mode: 0o700 });
+      profile.env.HOT_UPDATER_E2E_ENV_TARGET_PATH = path.join(
+        profile.appDir,
+        ".env.hotupdater",
+      );
+      profile.env.HOT_UPDATER_E2E_PROFILE = "standalone-kysely";
+    }
+    const cli = nitro
+      ? path.join(root, "packages/hot-updater/dist/index.mjs")
+      : publishedBin("hot-updater", "hot-updater", profile.appDir);
     restoreFiles = await preserveFiles(
       profile.appDir,
       localMutableFiles,
@@ -335,30 +349,41 @@ export async function runLocal(
       await fs.rm(file, { force: true });
       await fs.writeFile(file, contents, { mode });
     }
-    await cliCommand(["keys", "export-public", "--yes"]);
-    const builds = createNativeBuildPlan(
-      {
-        platform,
-        target,
-        deviceId: device,
-        dryRun: false,
-      },
-      root,
-      profile.env,
-    );
-    const runBuild = (build: (typeof builds)[number]) =>
-      command(build.command, build.args, build.cwd, {
-        ...profile!.env,
-        ...build.env,
-      });
-    // Pods update native inputs. Fingerprint only after dependencies and the
-    // signing key have reached their final state, before compiling the binary.
-    for (const build of builds.filter((build) => build.command === "bundle"))
-      await runBuild(build);
-    await cliCommand(["fingerprint", "create"]);
-    await fs.writeFile(config, localAppConfig("appVersion", target));
-    for (const build of builds.filter((build) => build.command !== "bundle"))
-      await runBuild(build);
+    if (nitro) {
+      await fs.writeFile(config, localAppConfig("appVersion", target));
+      const { buildNitro } = await import("../nitro-ui/build.ts");
+      await buildNitro(
+        { platform, deviceId: device, target, dryRun: false },
+        root,
+        profile.env,
+        signal,
+      );
+    } else {
+      await cliCommand(["keys", "export-public", "--yes"]);
+      const builds = createNativeBuildPlan(
+        {
+          platform,
+          target,
+          deviceId: device,
+          dryRun: false,
+        },
+        root,
+        profile.env,
+      );
+      const runBuild = (build: (typeof builds)[number]) =>
+        command(build.command, build.args, build.cwd, {
+          ...profile!.env,
+          ...build.env,
+        });
+      // Pods update native inputs. Fingerprint only after dependencies and the
+      // signing key have reached their final state, before compiling the binary.
+      for (const build of builds.filter((build) => build.command === "bundle"))
+        await runBuild(build);
+      await cliCommand(["fingerprint", "create"]);
+      await fs.writeFile(config, localAppConfig("appVersion", target));
+      for (const build of builds.filter((build) => build.command !== "bundle"))
+        await runBuild(build);
+    }
 
     const image = siloImage(
       await fs.readFile(
@@ -410,7 +435,17 @@ export async function runLocal(
       mobileArgs.push("--profile", "standalone-kysely");
     if (!mobileArgs.includes("--results-dir"))
       mobileArgs.push("--results-dir", path.join(runDir, "results"));
-    result = await runMobile(mobileArgs, profile.env);
+    if (nitro) {
+      const { runNitroProviderScenarios, runNitro } =
+        await import("../nitro-ui/run.ts");
+      const { parseMobileOptions } = await import("../mobile/run.ts");
+      const selected = parseMobileOptions(mobileArgs, profile.env);
+      result = selected.scenarios.includes("nitro-ui-next-launch")
+        ? await runNitro(selected, true, profile.env)
+        : await runNitroProviderScenarios(mobileArgs, profile.env, runMobile);
+    } else {
+      result = await runMobile(mobileArgs, profile.env);
+    }
   } catch (error) {
     failure = error;
   } finally {

@@ -26,7 +26,7 @@ Use `withBugsnag()` to wrap any compatible build adapter such as bare.
 
 ```ts title="hot-updater.config.ts"
 import { existsSync } from "node:fs";
-import { bare } from "@hot-updater/bare";
+import { reactNativeCli } from "@hot-updater/react-native/adapter";
 import { withBugsnag } from "@hot-updater/bugsnag-plugin"; // [!code ++]
 import { defineConfig } from "hot-updater";
 
@@ -37,7 +37,7 @@ if (existsSync(".env.hotupdater")) {
 export default defineConfig({
   build: withBugsnag(
     // [!code ++]
-    bare({
+    reactNativeCli({
       enableHermes: false, // or true, depending if you want to use it
       // Required for sourcemap upload
       sourcemap: true, // [!code ++]

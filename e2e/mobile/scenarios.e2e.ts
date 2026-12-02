@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
 
 import { test as mobileTest } from "@e2e-dev/mobile";
 
@@ -64,6 +66,18 @@ const test = mobileTest.extend<{ hotUpdater: HotUpdaterAttempt }>({
   hotUpdater: async ({}, use) => {
     // A timeout abandons the body; its next SDK step fails as CANCELLED, and
     // aborting here once it is torn down fences its control-plane calls.
+    // A later scenario may reuse this device only after the previous attempt
+    // drained its controller and terminated its app. The file survives an
+    // SDK worker crash or timeout during teardown.
+    const active = path.join(context.resultsDir, ".active-device-attempt");
+    try {
+      writeFileSync(active, "", { flag: "wx" });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+        throw new Error("The previous device attempt did not finish cleanup.");
+      }
+      throw error;
+    }
     const controller = new AbortController();
     const attempt: HotUpdaterAttempt = {
       client: createControlClient({
@@ -79,14 +93,17 @@ const test = mobileTest.extend<{ hotUpdater: HotUpdaterAttempt }>({
     // Runs after the hooks and the body, whether or not they failed.
     controller.abort(new Error("Scenario attempt finished"));
     await finishAttempt(attempt);
+    rmSync(active);
   },
 });
 
 test.beforeEach(async ({ device, hotUpdater }) => {
   // The engine installs nothing on its own: the run's build goes on the device
-  // once, before any bootstrap, reset, or app launch.
+  // once. iOS needs a fresh install if a previous run stopped on a same-version fixture.
   if (!installed) {
-    await device.installApp();
+    await device.installApp(undefined, {
+      reinstall: context.platform === "ios",
+    });
     installed = true;
   }
   hotUpdater.bootstrap = await hotUpdater.client.runJob(
@@ -118,10 +135,22 @@ for (const scenarioName of context.scenarioNames) {
       initialValues: hotUpdater.bootstrap,
       platform: context.platform,
       screen,
+      nitroScreen: context.target === "nitro-ui" ? screen : undefined,
       signal: hotUpdater.signal,
     });
     const insightsStartedAtMs = Date.now() - 5_000;
     await scenario.run(app);
+    if (
+      context.target === "nitro-ui" &&
+      scenario.name === "multi-asset-replacement"
+    ) {
+      await app.assertText(
+        "decode the replaced OTA image in Nitro UI",
+        "runtime-ota-image",
+        "64x64",
+        { exactText: true },
+      );
+    }
     hotUpdater.consoleInsights =
       await app.verifyConsoleInsights(insightsStartedAtMs);
     hotUpdater.expectedLaunchFailures = app.expectedLaunchFailures;

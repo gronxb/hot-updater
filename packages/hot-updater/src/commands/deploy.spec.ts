@@ -10,8 +10,9 @@ const { mockBuildAdapter, mockCli, mockServer, mockStorageAdapter } =
       name: "mock-build",
       nativeBuild: undefined as
         | {
-            getBundleSigningPublicKey: ReturnType<typeof vi.fn>;
+            getBundleSigningPublicKey?: ReturnType<typeof vi.fn>;
             getFingerprintExtraSources?: ReturnType<typeof vi.fn>;
+            allowDefaultFingerprint?: boolean;
           }
         | undefined,
     };
@@ -192,7 +193,9 @@ vi.mock("@/utils/bundleManifest", () => ({
   writeBundleManifestFile: vi.fn(),
 }));
 
-vi.mock("@/utils/fingerprint", () => ({
+vi.mock("@/utils/fingerprint", async () => ({
+  getFingerprintProvider: (await import("../utils/fingerprint/common"))
+    .getFingerprintProvider,
   appendFingerprintExtraSources: vi.fn((extraSources, additions) =>
     additions.length > 0
       ? [...(Array.isArray(extraSources) ? extraSources : []), ...additions]
@@ -1209,9 +1212,26 @@ describe("deploy rollout wiring", () => {
       assetBaseStorageUri: "s3://bundles/assets",
       manifestFileHash: TRANSFER_FILE_HASH,
       manifestStorageUri: "s3://bundles/bundles/bundle-123/manifest.json",
-      metadata: expect.objectContaining({
+      metadata: {
         app_version: "1.0",
-      }),
+        build_adapter: mockBuildAdapter.name,
+      },
+    });
+  });
+
+  it("keeps the build adapter when a bundle has no native app version", async () => {
+    vi.mocked(getNativeAppVersion).mockResolvedValue(null);
+
+    await deploy({
+      channel: "production",
+      forceUpdate: false,
+      interactive: false,
+      platform: "android",
+      targetAppVersion: "1.0.x",
+    });
+
+    expect((await databaseHarness.bundles())[0]?.metadata).toEqual({
+      build_adapter: mockBuildAdapter.name,
     });
   });
 
@@ -1578,6 +1598,9 @@ describe("deploy rollout wiring", () => {
     });
 
     expect(signFileHash).toHaveBeenCalledWith(TRANSFER_FILE_HASH);
+    expect((await databaseHarness.bundles())[0]?.metadata?.build_adapter).toBe(
+      mockBuildAdapter.name,
+    );
     expect(validateSigningConfig).toHaveBeenCalledWith(expect.anything(), {
       expectedPublicKey: "public-key",
       platform: "ios",
@@ -1897,6 +1920,44 @@ describe("deploy rollout wiring", () => {
     expect(
       mockServer.createBundleDiff.mock.calls.map(([ids]) => ids.baseBundleId),
     ).toEqual([fixtureBundleId(122), fixtureBundleId(121)]);
+  });
+
+  it("refuses a fingerprint deployment before building or uploading when the adapter opts out", async () => {
+    mockBuildAdapter.nativeBuild = { allowDefaultFingerprint: false };
+    mockCli.loadConfig.mockResolvedValue({
+      build: () => mockBuildAdapter,
+      fingerprint: {},
+      patch: { enabled: false },
+      updateStrategy: "fingerprint",
+    });
+    await expect(
+      deploy({
+        channel: "production",
+        forceUpdate: false,
+        interactive: false,
+        platform: "ios",
+      }),
+    ).rejects.toThrow(/mock-build.*appVersion/);
+    expect(nativeFingerprint).not.toHaveBeenCalled();
+    expect(mockBuildAdapter.build).not.toHaveBeenCalled();
+    expect(mockStorageAdapter.put).not.toHaveBeenCalled();
+    expect(await databaseHarness.releases()).toEqual([]);
+  });
+
+  it("deploys an app version target for an adapter without fingerprint support", async () => {
+    mockBuildAdapter.nativeBuild = { allowDefaultFingerprint: false };
+    await deploy({
+      channel: "production",
+      forceUpdate: false,
+      interactive: false,
+      platform: "ios",
+      targetAppVersion: "1.0.0",
+    });
+    expect(nativeFingerprint).not.toHaveBeenCalled();
+    expect((await databaseHarness.releases())[0]).toMatchObject({
+      target_app_version: "1.0.0",
+      fingerprint_hash: null,
+    });
   });
 
   it("finds automatic patch bases by fingerprint", async () => {

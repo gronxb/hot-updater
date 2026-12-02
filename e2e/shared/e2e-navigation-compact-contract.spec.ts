@@ -471,6 +471,7 @@ describe("E2E navigation compact surface contract", () => {
 
     expect(routeFiles).toEqual([
       "action-screen-routes.js",
+      "background-screen-routes.js",
       "index.js",
       "input-screen-routes.js",
       "ready-screen-routes.js",

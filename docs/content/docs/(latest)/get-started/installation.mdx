@@ -8,8 +8,7 @@ import { Tabs, Tab } from "fumadocs-ui/components/tabs";
 
 ## Use compatible packages
 
-These pages target the latest stable release. Install the CLI, SDK and
-required plugins using the commands below. Commit the resulting lockfile to
+Install matching versions of the CLI, app SDK and provider package. Commit the resulting lockfile to
 reproduce the installed versions.
 
 <Callout type="warn">
@@ -19,24 +18,37 @@ reproduce the installed versions.
 
 ## Prerequisites
 
-- An existing React Native app using the React Native CLI, Rock or Expo.
+- A React Native app (React Native CLI, Expo, Rock or One) or a Nitro UI 0.2.1 app. Nitro UI uses Bun.
 - Run package commands in the app's workspace directory, using its package
   manager and lockfile.
 - The CLI and its generated infrastructure/client-key helpers require
   Node.js 22.23.4+, 24.22.1+, or 26.12.1+, the releases with the fix for CVE-2026-111497.
 - To complete a device test, have the iOS or Android native toolchain installed.
-  OTA testing needs a native Release build with Hot Updater's native module.
+  OTA testing needs a native Release build with the runtime's native loader connected.
 
 An agent should inspect the app, installed packages and existing provider first,
 then perform the installation below with the project's package manager.
 
 ## Install the CLI and SDK
 
-Install the runtime SDK as an app dependency:
+Choose the SDK for your app. Nitro UI links the shared native core from the app workspace.
+
+<Tabs items={["React Native", "Nitro UI"]}>
+  <Tab value="React Native">
 
 ```package-install
 npm install @hot-updater/react-native
 ```
+
+  </Tab>
+  <Tab value="Nitro UI">
+
+```sh
+bun add @hot-updater/nitro-ui @hot-updater/native-core
+```
+
+  </Tab>
+</Tabs>
 
 Install the deployment CLI as a development dependency:
 
@@ -48,12 +60,10 @@ npm install hot-updater --save-dev
 
 Choose the app's build system:
 
-<Tabs items={["Bare (React Native CLI)", "Rock", "Expo", "One"]}>
+<Tabs items={["Bare (React Native CLI)", "Rock", "Expo", "One", "Nitro UI"]}>
   <Tab value="Bare (React Native CLI)">
 
-```package-install
-npm install @hot-updater/bare --save-dev
-```
+The React Native SDK includes the adapter at `@hot-updater/react-native/adapter`.
 
   </Tab>
   <Tab value="Rock">
@@ -85,6 +95,11 @@ npm install @hot-updater/one --save-dev
 the runtime SDK. `@hot-updater/one` supplies the build adapter and the patches
 `one prebuild` applies; configure it during
 [app setup](/docs/get-started/app-setup#build-configuration).
+
+  </Tab>
+  <Tab value="Nitro UI">
+
+The Nitro UI SDK includes `nitroUI()` at `@hot-updater/nitro-ui/adapter`. Follow [Connect Nitro UI](/docs/get-started/nitro-ui) to prepare the native bindings and release loader.
 
   </Tab>
 </Tabs>

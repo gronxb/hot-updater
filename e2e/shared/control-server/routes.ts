@@ -47,7 +47,10 @@ import {
   handleWaitForCrashRecovery,
   handleWaitForMetadata,
   handleWriteSummary,
-  ProxyAssertionError,
+  FixtureAssertionError,
+  prepareHeadlessTransfer,
+  headlessDownload,
+  waitForHeadlessDownload,
   startAcquireRemoteConfigLockJob,
   startBootstrapJob,
   startCreateRepublishedReleaseJob,
@@ -97,7 +100,7 @@ app.onError((error, c) => {
       details,
       error: message,
     },
-    error instanceof ProxyAssertionError ? 422 : 500,
+    error instanceof FixtureAssertionError ? 422 : 500,
   );
 });
 
@@ -184,6 +187,25 @@ app.post("/e2e/mismatch-patch-base-file-hash", async (c) => {
       bundleId: payload.bundleId,
     }),
   );
+});
+
+app.get("/e2e/headless-transfer/:nonce", (c) =>
+  headlessDownload(
+    c.req.param("nonce"),
+    c.req.header("x-hot-updater-e2e-source-pid") ?? null,
+  ),
+);
+app.post("/e2e/prepare-headless-transfer", async (c) => {
+  const { bundleId } = await c.req.json();
+  if (typeof bundleId !== "string" || !bundleId)
+    return c.json({ error: "bundleId required" }, 400);
+  return c.json(prepareHeadlessTransfer(bundleId));
+});
+app.post("/e2e/wait-for-headless-transfer", async (c) => {
+  const { bundleId } = await c.req.json();
+  if (typeof bundleId !== "string" || !bundleId)
+    return c.json({ error: "bundleId required" }, 400);
+  return c.json(await waitForHeadlessDownload(bundleId));
 });
 
 app.get("/e2e/runtime-config", (c) => {

@@ -24,7 +24,7 @@ export function LandingHero() {
                 </div>
               </h1>
               <p className="text-lg sm:text-xl lg:text-2xl text-fd-muted-foreground max-w-xl">
-                Self-hosted over-the-air updates for React Native
+                Self-hosted over-the-air updates for React Native and Nitro UI
               </p>
             </div>
 
@@ -54,7 +54,7 @@ export function LandingHero() {
                 </div>
                 <div className="space-y-1.5">
                   <p className="text-xs text-fd-muted-foreground">
-                    Terminal, without an agent
+                    React Native CLI setup
                   </p>
                   <code className="block text-xs sm:text-sm font-mono text-fd-foreground break-words">
                     npx hot-updater init

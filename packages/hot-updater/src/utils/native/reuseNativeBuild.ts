@@ -177,6 +177,7 @@ export const reuseNativeBuild = async ({
   credentials,
   noCache,
   buildAdapter,
+  linkedNativeHash,
   channel: channelOption,
 }: {
   platform: Platform;
@@ -193,6 +194,7 @@ export const reuseNativeBuild = async ({
   channel?: string;
   /** The config's build adapter's name, whose autolinking the key reads. */
   buildAdapter?: string;
+  linkedNativeHash?: (platform: Platform) => Promise<string>;
 }): Promise<NativeBuildCache> => {
   const cwd = getCwd();
   const resolvedCacheDir =
@@ -223,6 +225,7 @@ export const reuseNativeBuild = async ({
     ),
     hotUpdaterVersion: version ?? "unknown",
     buildAdapter,
+    linkedNativeHash,
   }).catch((error: unknown) => ({
     key: null,
     components: null,

@@ -3,6 +3,7 @@ export * from "./baseURL";
 export * from "./bundleArtifacts";
 export * from "./clientPlugin";
 export * from "./createPluginHost";
+export * from "./nativeUpdateEvents";
 export * from "./releaseCatalog";
 export * from "./releaseCatalogScope";
 export * from "./releaseCatalogWire";

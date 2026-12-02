@@ -24,6 +24,7 @@ PODS:
     - SwiftyRSA (~> 1.7)
     - Yoga
   - e2e-launch-arguments (0.0.0):
+    - HotUpdaterE2EWake
     - React-Core
   - FBLazyVector (0.85.2)
   - hermes-engine (250829098.0.10):
@@ -51,6 +52,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
+  - HotUpdaterE2EWake (0.0.0)
   - JWTDecode (3.0.1)
   - RCTDeprecation (0.85.2)
   - RCTRequired (0.85.2)
@@ -1943,10 +1945,11 @@ PODS:
 
 DEPENDENCIES:
   - "callstack-repack (from `../node_modules/@callstack/repack`)"
-  - e2e-launch-arguments (from `../node_modules/e2e-launch-arguments`)
+  - "e2e-launch-arguments (from `../node_modules/@examples/e2e-app`)"
   - FBLazyVector (from `../node_modules/react-native/Libraries/FBLazyVector`)
   - hermes-engine (from `../node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec`)
   - "HotUpdater (from `../node_modules/@hot-updater/react-native`)"
+  - HotUpdaterE2EWake (from `../../e2e-app/ios`)
   - RCTDeprecation (from `../node_modules/react-native/ReactApple/Libraries/RCTFoundation/RCTDeprecation`)
   - RCTRequired (from `../node_modules/react-native/Libraries/Required`)
   - RCTSwiftUI (from `../node_modules/react-native/ReactApple/RCTSwiftUI`)
@@ -2032,7 +2035,7 @@ EXTERNAL SOURCES:
   callstack-repack:
     :path: "../node_modules/@callstack/repack"
   e2e-launch-arguments:
-    :path: "../node_modules/e2e-launch-arguments"
+    :path: "../node_modules/@examples/e2e-app"
   FBLazyVector:
     :path: "../node_modules/react-native/Libraries/FBLazyVector"
   hermes-engine:
@@ -2040,6 +2043,8 @@ EXTERNAL SOURCES:
     :tag: hermes-v250829098.0.10
   HotUpdater:
     :path: "../node_modules/@hot-updater/react-native"
+  HotUpdaterE2EWake:
+    :path: "../../e2e-app/ios"
   RCTDeprecation:
     :path: "../node_modules/react-native/ReactApple/Libraries/RCTFoundation/RCTDeprecation"
   RCTRequired:
@@ -2191,10 +2196,11 @@ EXTERNAL SOURCES:
 
 SPEC CHECKSUMS:
   callstack-repack: 2d0e744d37013ccc33451e4c797d5dd67eae6e56
-  e2e-launch-arguments: fe84da5c90765d4729c40bfad9a52772203f1ccf
+  e2e-launch-arguments: 8607d5e0fd6e6dde008a721a0a140f7a8f91d8aa
   FBLazyVector: 26fd21c75314e101f280d401e97f27d54f3f7064
   hermes-engine: 80dc1f27fe07b847c909932261540e6a97e99116
   HotUpdater: bab4da2ebf4cf9f9e9b26b9e36d80e1942ac35e6
+  HotUpdaterE2EWake: 39e15860ed013315ae3fefde63174e1535e55393
   JWTDecode: 2eed97c2fa46ccaf3049a787004eedf0be474a87
   RCTDeprecation: c7a2768f905d76ca6d2cfefb26e4349eacbdfca3
   RCTRequired: 5e502c3553cfbed090a991c444448da452fb752e
@@ -2272,6 +2278,6 @@ SPEC CHECKSUMS:
   SwiftyRSA: 8c6dd1ea7db1b8dc4fb517a202f88bb1354bc2c6
   Yoga: 04bb4bfeb02c0000b940c1e6e89e856cd8de5a71
 
-PODFILE CHECKSUM: f3e46abf127305275c611658d6d4195bd15aba20
+PODFILE CHECKSUM: 543c8a44153d9b8a64ea69c18b033e464166515e
 
 COCOAPODS: 1.15.2

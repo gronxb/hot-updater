@@ -5,7 +5,7 @@ import { hotUpdater } from "./e2eApp/runtime";
 
 // A launch without UI runs the staged bundle but renders nothing. Android
 // runs a headless task through HeadlessTaskService. iOS passes isHeadless when
-// a silent push launches the app in the background, as React Native Firebase
+// the system can launch the app in the background, as React Native Firebase
 // does.
 const logHeadlessLaunch = () => {
   console.log(`HotUpdaterE2EHeadlessTask:${hotUpdater.getManifest().bundleId}`);

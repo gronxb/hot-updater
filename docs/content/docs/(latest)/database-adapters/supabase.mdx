@@ -147,7 +147,7 @@ Supabase, with Storage, the Postgres database, and the plugins the managed Edge
 Function runs:
 
 ```typescript title="hot-updater.config.ts"
-import { bare } from "@hot-updater/bare";
+import { reactNativeCli } from "@hot-updater/react-native/adapter";
 import { supabaseDatabase, supabaseStorage } from "@hot-updater/supabase";
 import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
 import { defineConfig, secret } from "hot-updater";
@@ -158,7 +158,7 @@ if (existsSync(".env.hotupdater")) {
 }
 
 export default defineConfig({
-  build: bare({ enableHermes: true }),
+  build: reactNativeCli(),
   storage: supabaseStorage({
     supabaseUrl: process.env.HOT_UPDATER_SUPABASE_URL!,
     supabaseServiceRoleKey: secret("HOT_UPDATER_SUPABASE_SERVICE_ROLE_KEY"),

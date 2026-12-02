@@ -2,6 +2,9 @@ PODS:
   - BitByteData (2.0.4)
   - boost (1.83.0)
   - DoubleConversion (1.1.6)
+  - e2e-launch-arguments (0.0.0):
+    - HotUpdaterE2EWake
+    - React-Core
   - FBLazyVector (0.74.1)
   - fmt (9.1.0)
   - glog (0.3.5)
@@ -30,6 +33,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - SWCompression (~> 4.8.0)
     - Yoga
+  - HotUpdaterE2EWake (0.0.0)
   - RCT-Folly (2024.01.01.00):
     - boost
     - DoubleConversion
@@ -1234,11 +1238,13 @@ PODS:
 DEPENDENCIES:
   - boost (from `../node_modules/react-native/third-party-podspecs/boost.podspec`)
   - DoubleConversion (from `../node_modules/react-native/third-party-podspecs/DoubleConversion.podspec`)
+  - "e2e-launch-arguments (from `../node_modules/@examples/e2e-app`)"
   - FBLazyVector (from `../node_modules/react-native/Libraries/FBLazyVector`)
   - fmt (from `../node_modules/react-native/third-party-podspecs/fmt.podspec`)
   - glog (from `../node_modules/react-native/third-party-podspecs/glog.podspec`)
   - hermes-engine (from `../node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec`)
   - "HotUpdater (from `../node_modules/@hot-updater/react-native`)"
+  - HotUpdaterE2EWake (from `../../e2e-app/ios`)
   - RCT-Folly (from `../node_modules/react-native/third-party-podspecs/RCT-Folly.podspec`)
   - RCT-Folly/Fabric (from `../node_modules/react-native/third-party-podspecs/RCT-Folly.podspec`)
   - RCTDeprecation (from `../node_modules/react-native/ReactApple/Libraries/RCTFoundation/RCTDeprecation`)
@@ -1301,6 +1307,8 @@ EXTERNAL SOURCES:
     :podspec: "../node_modules/react-native/third-party-podspecs/boost.podspec"
   DoubleConversion:
     :podspec: "../node_modules/react-native/third-party-podspecs/DoubleConversion.podspec"
+  e2e-launch-arguments:
+    :path: "../node_modules/@examples/e2e-app"
   FBLazyVector:
     :path: "../node_modules/react-native/Libraries/FBLazyVector"
   fmt:
@@ -1312,6 +1320,8 @@ EXTERNAL SOURCES:
     :tag: hermes-2024-04-25-RNv0.74.1-b54a3a01c531f4f5f1904cb0770033e8b7153dff
   HotUpdater:
     :path: "../node_modules/@hot-updater/react-native"
+  HotUpdaterE2EWake:
+    :path: "../../e2e-app/ios"
   RCT-Folly:
     :podspec: "../node_modules/react-native/third-party-podspecs/RCT-Folly.podspec"
   RCTDeprecation:
@@ -1413,11 +1423,13 @@ SPEC CHECKSUMS:
   BitByteData: 2422ed269fcddc44976d97f171a183d25ef535ce
   boost: d3f49c53809116a5d38da093a8aa78bf551aed09
   DoubleConversion: 76ab83afb40bddeeee456813d9c04f67f78771b5
+  e2e-launch-arguments: cf654a0f65906e298407eed5524f28b1390aba2d
   FBLazyVector: 898d14d17bf19e2435cafd9ea2a1033efe445709
   fmt: 4c2741a687cc09f0634a2e2c72a838b99f1ff120
   glog: c5d68082e772fa1c511173d6b30a9de2c05a69a2
   hermes-engine: 16b8530de1b383cdada1476cf52d1b52f0692cbc
   HotUpdater: 6345e8fdb67d2b5246a12373a81c67ed5a0ae2b1
+  HotUpdaterE2EWake: 39e15860ed013315ae3fefde63174e1535e55393
   RCT-Folly: 5dc73daec3476616d19e8a53f0156176f7b55461
   RCTDeprecation: efb313d8126259e9294dc4ee0002f44a6f676aba
   RCTRequired: f49ea29cece52aee20db633ae7edc4b271435562
@@ -1469,6 +1481,6 @@ SPEC CHECKSUMS:
   SWCompression: 9379873ad5e9f25b31db88c441649b59a4c2bab7
   Yoga: 348f8b538c3ed4423eb58a8e5730feec50bce372
 
-PODFILE CHECKSUM: cc55395e59b150551f4a637b217582fe65682d08
+PODFILE CHECKSUM: c9f02ff85c88ceca54cc6661ff5d5a9fde91c638
 
 COCOAPODS: 1.16.2

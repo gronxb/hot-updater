@@ -17,6 +17,7 @@ import {
   readBundleSigningState,
   readLoadedHotUpdaterEnv,
   readPackageUp,
+  resolvePackageVersion,
   nonInteractiveReason,
   UNSIGNED_BUNDLES_NEXT_STEP,
   UNSIGNED_BUNDLES_WARNING,
@@ -26,7 +27,6 @@ import {
   type ConfiguredDatabase,
   type PluginClientPlugin,
 } from "@hot-updater/plugin-core";
-import { merge } from "es-toolkit";
 import fg from "fast-glob";
 import {
   findMinimumForRange,
@@ -71,6 +71,7 @@ import {
   type ReleaseCatalogStatus,
   type SchemaStatus,
 } from "./doctor/issues";
+import { inspectNitroHost, nitroHostFiles } from "./doctor/nitroUi";
 import { checkSandboxSchemes } from "./doctor/sandbox";
 import {
   findScaffoldDeployments,
@@ -121,6 +122,7 @@ export {
 interface PackageJson {
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
 }
 
 interface VersionMismatch {
@@ -128,6 +130,8 @@ interface VersionMismatch {
   currentVersion: string;
   expectedVersion: string;
 }
+
+type Runtime = "react-native" | "nitro-ui";
 
 interface NativePlatformStatus {
   detected: boolean;
@@ -139,6 +143,7 @@ interface NativePlatformStatus {
 }
 
 interface NativeStatus {
+  runtime?: Runtime;
   updateStrategy: ConfigResponse["updateStrategy"];
   fingerprintJsonPath?: string;
   ios?: NativePlatformStatus;
@@ -224,6 +229,21 @@ const EXPORT_PUBLIC_KEY_COMMANDS = [
 ] as const;
 
 const REMOVE_PUBLIC_KEY_COMMANDS = ["npx hot-updater keys remove"] as const;
+
+/** Compare the installed version for a PR preview or a packed local SDK. */
+function versionForDoctor(name: string, spec: string, cwd: string): string {
+  if (
+    path.isAbsolute(spec) ||
+    /^(?:https?:|file:|link:|\.{1,2}\/)/u.test(spec)
+  ) {
+    try {
+      return resolvePackageVersion(name, { searchFrom: cwd });
+    } catch {
+      // The declared source still identifies a missing or unreadable package.
+    }
+  }
+  return spec;
+}
 
 /**
  * Checks if two versions (or version and range) are compatible.
@@ -717,19 +737,52 @@ async function checkProjectFingerprint(
   };
 }
 
+async function checkNitroPlatform(
+  cwd: string,
+  platform: NativePlatform,
+): Promise<{
+  status?: NativePlatformStatus;
+  issues: NativeCheckIssue[];
+}> {
+  if (!fs.existsSync(path.join(cwd, platform))) return { issues: [] };
+  const files = findNativeFiles({
+    cwd,
+    platform,
+    pattern: nitroHostFiles(platform),
+  });
+  const { bundleProviderConfigured, issues } = await inspectNitroHost(
+    cwd,
+    platform,
+    files,
+  );
+  const appVersion = await readNativeAppVersion(platform);
+  return {
+    status: {
+      detected: true,
+      files,
+      bundleProviderConfigured,
+      ...(appVersion === null ? {} : { appVersion }),
+    },
+    issues,
+  };
+}
+
 async function checkNativeStatus({
   cwd,
   context,
+  runtime,
+  config,
 }: {
   cwd: string;
   context: DoctorContext;
+  runtime: Runtime;
+  config: ConfigResponse;
 }): Promise<NativeStatus | undefined> {
   const hasNativeDirectories =
     fs.existsSync(path.join(cwd, "ios")) ||
     fs.existsSync(path.join(cwd, "android"));
 
-  if (!hasNativeDirectories) {
-    const config = await loadConfig(null);
+  if (!hasNativeDirectories && runtime === "react-native") {
     const buildAdapter = await config.build({ cwd });
     const getNativeSigningPublicKey =
       buildAdapter.nativeBuild?.getBundleSigningPublicKey;
@@ -785,19 +838,22 @@ async function checkNativeStatus({
     };
   }
 
-  const config = await loadConfig(null);
   const expectedSigningPublicKey = await readSigningPublicKey(config, cwd);
 
   const [ios, android, signing] = await Promise.all([
-    checkIosNativeStatus({ cwd, config }),
-    checkAndroidNativeStatus({ cwd, config }),
+    runtime === "nitro-ui"
+      ? checkNitroPlatform(cwd, "ios")
+      : checkIosNativeStatus({ cwd, config }),
+    runtime === "nitro-ui"
+      ? checkNitroPlatform(cwd, "android")
+      : checkAndroidNativeStatus({ cwd, config }),
     validateSigningConfig(config, {
       expectedPublicKey: expectedSigningPublicKey.publicKey,
     }),
   ]);
 
   const issues = [
-    ...(await checkExpoSdk(config, cwd)),
+    ...(runtime === "react-native" ? await checkExpoSdk(config, cwd) : []),
     ...ios.issues,
     ...android.issues,
     ...expectedSigningPublicKey.issues,
@@ -805,7 +861,7 @@ async function checkNativeStatus({
       ? signing.issues.map(toNativeIssue)
       : []),
     ...checkUnusedFingerprintJson(cwd, config.updateStrategy),
-    ...(await checkSandboxSchemes(config, cwd)),
+    ...(await checkSandboxSchemes(config, cwd, runtime)),
     ...(await checkTestFlightCompliance(config, cwd)),
   ];
   const fingerprint = await checkProjectFingerprint(
@@ -814,8 +870,20 @@ async function checkNativeStatus({
     context,
   );
   issues.push(...fingerprint.issues);
+  if (runtime === "nitro-ui" && !ios.status && !android.status) {
+    issues.push({
+      type: "warning",
+      platform: "project",
+      code: "NITRO_UI_HOST_UNCHECKED",
+      message:
+        "No ios or android source directory was found for the Nitro UI app.",
+      resolution:
+        "Check the release loader and bridge registration in the app's native projects.",
+    });
+  }
 
   return {
+    ...(runtime === "nitro-ui" ? { runtime } : {}),
     updateStrategy: config.updateStrategy,
     fingerprintJsonPath: fingerprint.fingerprintJsonPath,
     ios: ios.status,
@@ -894,9 +962,11 @@ const labelSchemaRepair = async (
 async function checkClientPlugins({
   cwd,
   context,
+  runtime,
 }: {
   cwd: string;
   context: DoctorContext;
+  runtime: Runtime;
 }): Promise<NativeCheckIssue[]> {
   let missing: readonly PluginClientPlugin[];
   try {
@@ -905,6 +975,7 @@ async function checkClientPlugins({
     missing = await findMissingClientPlugins({
       clientPlugins: server.clientPlugins,
       cwd,
+      runtime,
     });
   } catch (error) {
     return [
@@ -959,15 +1030,16 @@ async function checkProject(
     const packageJsonPath = packageResult.path;
 
     // Merge all dependencies
-    const allDependencies = merge(
-      packageJson.dependencies ?? {},
-      packageJson.devDependencies ?? {},
-    );
+    const allDependencies = {
+      ...packageJson.optionalDependencies,
+      ...packageJson.dependencies,
+      ...packageJson.devDependencies,
+    };
 
     // Check hot-updater version
-    const hotUpdaterVersion = allDependencies["hot-updater"];
+    const cliSpec = allDependencies["hot-updater"];
 
-    if (!hotUpdaterVersion) {
+    if (!cliSpec) {
       const packageManager = getPackageManager();
       return {
         success: false,
@@ -980,6 +1052,8 @@ async function checkProject(
       };
     }
 
+    const hotUpdaterVersion = versionForDoctor("hot-updater", cliSpec, cwd);
+
     // Find all @hot-updater packages
     const hotUpdaterPackages = Object.keys(allDependencies).filter((key) =>
       key.startsWith("@hot-updater/"),
@@ -991,12 +1065,10 @@ async function checkProject(
     const versionMismatches: VersionMismatch[] = [];
 
     for (const packageName of hotUpdaterPackages) {
-      const currentVersion = allDependencies[packageName];
-      if (
-        hotUpdaterVersion &&
-        currentVersion &&
-        !areVersionsCompatible(currentVersion, hotUpdaterVersion)
-      ) {
+      const spec = allDependencies[packageName];
+      if (!spec) continue;
+      const currentVersion = versionForDoctor(packageName, spec, cwd);
+      if (!areVersionsCompatible(currentVersion, hotUpdaterVersion)) {
         versionMismatches.push({
           packageName,
           currentVersion,
@@ -1043,26 +1115,58 @@ async function checkProject(
             ? "The server's version was not checked: doctor was given no --server-base-url, and no agent infrastructure scaffold in hot-updater-infra/ records the server."
             : `The server's version was not checked: the agent infrastructure scaffolds in hot-updater-infra/ record more than one server (${recorded.join(", ")}).`,
         resolution:
-          "Run doctor with --server-base-url and the baseURL the app passes to HotUpdater.init, to check that the server runs the release this CLI needs.",
+          "Run doctor with --server-base-url and the update server URL configured in the app, to check that the server runs the release this CLI needs.",
         commands: ["npx hot-updater doctor --server-base-url <url>"],
       };
     }
 
-    if (hasReactNativePackage) {
-      details.native = await checkNativeStatus({ cwd, context });
-      const clientPluginIssues = await checkClientPlugins({ cwd, context });
-      if (clientPluginIssues.length > 0) {
+    const nitroSdk = "@hot-updater/nitro-ui";
+    const nitroRuntimeDependency =
+      packageJson.dependencies?.[nitroSdk] !== undefined ||
+      packageJson.optionalDependencies?.[nitroSdk] !== undefined;
+    const hasNitroUiPackage =
+      nitroRuntimeDependency ||
+      packageJson.devDependencies?.[nitroSdk] !== undefined;
+    let nativeConfig: ConfigResponse | undefined;
+    if (hasReactNativePackage || hasNitroUiPackage) {
+      nativeConfig = await loadConfig(null);
+      // When both SDKs are present the app's build adapter identifies the runtime.
+      const usesNitro =
+        hasNitroUiPackage &&
+        (!hasReactNativePackage ||
+          (await nativeConfig.build({ cwd })).name === "nitro-ui");
+      const runtime = usesNitro ? "nitro-ui" : "react-native";
+      details.native = await checkNativeStatus({
+        cwd,
+        context,
+        runtime,
+        config: nativeConfig,
+      });
+      const appIssues = await checkClientPlugins({ cwd, context, runtime });
+      if (usesNitro && !nitroRuntimeDependency) {
+        appIssues.push({
+          type: "error",
+          platform: "project",
+          code: "NITRO_UI_SDK_DEV_DEPENDENCY",
+          message:
+            "The Nitro UI SDK is installed only as a development dependency.",
+          resolution:
+            "Move @hot-updater/nitro-ui to the app's dependencies so nitro-ui prepare discovers its native module.",
+        });
+      }
+      if (appIssues.length > 0) {
         details.native = {
-          updateStrategy: (await loadConfig(null)).updateStrategy,
+          updateStrategy: nativeConfig.updateStrategy,
           ...details.native,
-          issues: [...(details.native?.issues ?? []), ...clientPluginIssues],
+          issues: [...(details.native?.issues ?? []), ...appIssues],
         };
       }
     }
 
     // Rows to read, never a failure: a config that doesn't load is reported
     // by the checks that need it, and an adapter that can't be read is a row.
-    const config = await loadConfig(null).catch(() => undefined);
+    const config =
+      nativeConfig ?? (await loadConfig(null).catch(() => undefined));
     if (config) {
       const signing = checkSigning(config);
       if (signing) details.signing = signing;
@@ -1488,7 +1592,12 @@ export const handleDoctor = async ({
     ): MaybeRow[] =>
       platform?.detected
         ? [
-            ui.kv(label, ui.status(platform.bundleProviderConfigured === true)),
+            ui.kv(
+              label,
+              platform.bundleProviderConfigured === undefined
+                ? "unchecked"
+                : ui.status(platform.bundleProviderConfigured),
+            ),
             platform.appVersion &&
               ui.kv(`${label} app version`, ui.version(platform.appVersion)),
             platform.channel &&
@@ -1497,6 +1606,7 @@ export const handleDoctor = async ({
         : [];
     p.log.step(
       ui.block("Native", [
+        native.runtime === "nitro-ui" && ui.kv("Runtime", "Nitro UI"),
         ui.kv("Strategy", native.updateStrategy),
         ...platformRows("iOS", native.ios),
         ...platformRows("Android", native.android),

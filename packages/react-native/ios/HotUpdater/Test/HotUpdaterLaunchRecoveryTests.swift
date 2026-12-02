@@ -2344,6 +2344,7 @@ private final class Scene {
             isolationKey: isolationKey(name),
             instance: environments[name]!,
             builtInBundleIdProvider: { "builtin-bundle" },
+            artifactEntry: .reactNative,
             downloadRetryDelay: 0
         )
     }

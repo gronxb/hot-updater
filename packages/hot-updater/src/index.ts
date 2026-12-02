@@ -5,7 +5,12 @@ import {
   InvalidArgumentError,
   Option,
 } from "@commander-js/extra-typings";
-import { banner, CREDENTIAL_LOGIN_GROUPS, p } from "@hot-updater/cli-tools";
+import {
+  banner,
+  BUILD_TYPES,
+  CREDENTIAL_LOGIN_GROUPS,
+  p,
+} from "@hot-updater/cli-tools";
 import isPortReachable from "is-port-reachable";
 import { normalizeRange } from "verkit";
 
@@ -193,11 +198,7 @@ for (const operation of ["setup", "upgrade"] as const) {
       ),
     )
     .addOption(
-      new Option("--build <adapter>", "app build adapter").choices([
-        "bare",
-        "rock",
-        "expo",
-      ]),
+      new Option("--build <adapter>", "app build adapter").choices(BUILD_TYPES),
     )
     .option(
       "--output <directory>",
@@ -220,7 +221,7 @@ program
     new Option(
       "--build <adapter>",
       "build adapter to use; skips the prompt",
-    ).choices(["bare", "rock", "expo", "one"]),
+    ).choices(BUILD_TYPES),
   )
   .option(
     "--from-env-file <path>",

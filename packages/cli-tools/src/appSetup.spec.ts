@@ -49,6 +49,32 @@ describe("renderAppSetup", () => {
     expect(source).not.toMatch(/HotUpdater\.(?!init\()/);
   });
 
+  it("registers the Nitro host with the authenticated endpoint and stages the selection from JavaScript", () => {
+    const source = renderAppSetup({
+      build: "nitro-ui",
+      baseURL: "https://updates.example.com/api",
+      credential: {
+        label: "client key",
+        header: "x-client-key",
+        value: "registered-key",
+      },
+      clientPlugins: [
+        { module: "@hot-updater/react-native", name: "insights" },
+      ],
+      updateStrategy: "appVersion",
+    });
+    expect(source).toContain('baseURL: "https://updates.example.com/api"');
+    expect(source).toContain('"x-client-key":"registered-key"');
+    expect(source).toContain(
+      'import { HotUpdater } from "@hot-updater/nitro-ui";',
+    );
+    expect(source).toContain(
+      'HotUpdater.checkForUpdate({ updateStrategy: "appVersion" })',
+    );
+    expect(source).toContain("update.updateBundle()");
+    expect(source).not.toMatch(/react-native|\.init\(|\.wrap\(|insights\(\)/);
+  });
+
   it("checks with the strategy it is given, or says to match the config", () => {
     expect(
       renderAppSetup({

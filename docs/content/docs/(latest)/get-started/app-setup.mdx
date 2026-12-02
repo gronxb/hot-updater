@@ -1,10 +1,12 @@
 ---
-title: "Connect your app"
+title: "Connect React Native"
 description: "Configure the authenticated update client, build adapter and native bundle loading before testing an OTA update."
 icon: Smartphone
 ---
 
 import { Tabs, Tab } from "fumadocs-ui/components/tabs";
+
+This page covers React Native CLI, Expo, Rock and One apps. For a Nitro UI app, follow [Connect Nitro UI](/docs/get-started/nitro-ui).
 
 ## Before connecting
 
@@ -210,11 +212,11 @@ plugins settings.
 Use the Bare build adapter for standard React Native CLI projects:
 
 ```ts title="hot-updater.config.ts"
-import { bare } from "@hot-updater/bare"; // [!code ++]
+import { reactNativeCli } from "@hot-updater/react-native/adapter"; // [!code ++]
 import { defineConfig } from "hot-updater";
 
 export default defineConfig({
-  build: bare({
+  build: reactNativeCli({
     // [!code ++:3]
     enableHermes: true,
   }),

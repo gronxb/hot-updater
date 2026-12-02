@@ -72,8 +72,8 @@ export default defineConfig({
 describe("Cloudflare config scaffold", () => {
   it("names the resources init set up and reads the token and R2 keys with secret()", () => {
     expect(getConfigScaffold("bare", RESOURCES).text).toMatchInlineSnapshot(`
-      "import { bare } from "@hot-updater/bare";
-      import { d1Database, r2Storage } from "@hot-updater/cloudflare";
+      "import { d1Database, r2Storage } from "@hot-updater/cloudflare";
+      import { reactNativeCli } from "@hot-updater/react-native/adapter";
       import { defineConfig, localSecrets, secret } from "hot-updater";
       import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
       import { existsSync } from "node:fs";
@@ -83,7 +83,7 @@ describe("Cloudflare config scaffold", () => {
       }
 
       export default defineConfig({
-        build: bare({ enableHermes: true }),
+        build: reactNativeCli(),
         storage: r2Storage({
           bucketName: "bundles",
           accountId: "account-id",
@@ -143,9 +143,9 @@ describe("Cloudflare config scaffold", () => {
     );
 
     expect(await fs.readFile(configPath, "utf8")).toMatchInlineSnapshot(`
-      "import { existsSync } from "node:fs";
+      "import { bare } from "@hot-updater/bare";
+      import { existsSync } from "node:fs";
       import { teamStore } from "./secrets/teamStore";
-      import { bare } from "@hot-updater/bare";
       import { d1Database, r2Storage } from "@hot-updater/cloudflare";
       import { defineConfig, secret } from "hot-updater";
       import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";

@@ -12,6 +12,7 @@ import {
   makeEnv,
   p,
   printAppSetup,
+  appSetupUrl,
   provisionClientCredential,
   type ProvisionedClientCredential,
   readHotUpdaterInitEnv,
@@ -394,6 +395,7 @@ const deployFunctions = async (
 };
 
 const printTemplate = async (
+  build: RunInitOptions["build"],
   credential: ProvisionedClientCredential | undefined,
   projectId: string,
   region: string,
@@ -429,6 +431,7 @@ const printTemplate = async (
     }
 
     printAppSetup({
+      build,
       baseURL: functionUrl,
       ...(credential === undefined ? {} : { credential }),
       clientPlugins,
@@ -753,6 +756,7 @@ export const runInit = async ({
     await Promise.all(getApps().map((app) => deleteApp(app)));
   }
   await printTemplate(
+    build,
     clientCredential,
     initializeVariable.projectId,
     currentRegion,
@@ -764,7 +768,10 @@ export const runInit = async ({
   return {
     nextSteps: [
       link(
-        "https://hot-updater.dev/docs/managed/firebase#step-3-add-hotupdater-to-your-project",
+        appSetupUrl(
+          "https://hot-updater.dev/docs/managed/firebase#step-3-add-hotupdater-to-your-project",
+          build,
+        ),
       ),
       ...(applicationCredentials
         ? []

@@ -5,14 +5,32 @@ import Testing
 
 @testable import HotUpdaterCore
 
-@_silgen_name("HotUpdaterApplyBsdiffPatch")
-private func hotUpdaterApplyBsdiffPatchForTest(
-    _ patchPath: NSString,
-    _ basePath: NSString,
-    _ outputPath: NSString
-) -> ObjCBool
-
 struct BundleFileStorageServiceTests {
+    @Test
+    func previousInstallCleanupCannotRemoveTheNextManifest() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let firstService = makeStorageService(documentsDirectory: root)
+        let scratch = URL(fileURLWithPath: try firstService.tempDir().get())
+        let abandoned = scratch.appendingPathComponent("manifest.json")
+        try Data("old".utf8).write(to: abandoned)
+        let first = try firstService.createInstallDirectory().get()
+        #expect(!FileManager.default.fileExists(atPath: abandoned.path))
+
+        let secondService = makeStorageService(documentsDirectory: root)
+        let second = try secondService.createInstallDirectory().get()
+        defer { second.remove() }
+        #expect(first.path != second.path)
+        #expect(FileManager.default.fileExists(atPath: first.path))
+        let manifest = URL(fileURLWithPath: second.path).appendingPathComponent("manifest.json")
+        try Data("second".utf8).write(to: manifest)
+
+        // Force the ordering that failed: A cleans up after B's download.
+        first.remove()
+        #expect(!FileManager.default.fileExists(atPath: first.path))
+        #expect(try Data(contentsOf: manifest) == Data("second".utf8))
+    }
+
 
     @Test(arguments: ["missing", "corrupt", "invalid-format"])
     func failedPatchDownloadsOriginalInSameInstall(failure: String) throws {
@@ -1558,7 +1576,7 @@ struct BundleFileStorageServiceTests {
             version: "1",
             assetData: firstData
         )
-        let resolver = IOSBuiltInAssetResolver(cacheURL: cacheURL)
+        let resolver = IOSBuiltInAssetResolver(cacheURL: cacheURL, artifactEntryPath: ArtifactEntry.reactNative.path)
         resolver.use(bundle: firstBundle)
         let firstDestination = workingDirectory.appendingPathComponent("first.png")
 
@@ -1611,7 +1629,7 @@ struct BundleFileStorageServiceTests {
         )
         let resolver = IOSBuiltInAssetResolver(
             cacheURL: workingDirectory.appendingPathComponent("builtin-index-v1.json"),
-            defaultBundle: { frameworkBundle }
+            defaultBundle: { frameworkBundle }, artifactEntryPath: ArtifactEntry.reactNative.path
         )
         let destination = workingDirectory.appendingPathComponent("destination.png")
 
@@ -1621,6 +1639,21 @@ struct BundleFileStorageServiceTests {
             destination: destination.path
         ))
         #expect(try Data(contentsOf: destination) == assetData)
+    }
+
+    @Test
+    func diffCanReuseTheEmbeddedFileRegisteredAtLaunchUnderItsManifestEntry() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let data = Data("embedded runtime bytes".utf8)
+        let bundle = try makeFixtureBundle(in: root, name: "Host.bundle", version: "1", assetData: data)
+        let embedded = try #require(bundle.url(forResource: "main", withExtension: "jsbundle"))
+        let resolver = IOSBuiltInAssetResolver(cacheURL: root.appendingPathComponent("index.json"), artifactEntryPath: "runtime.bin")
+        resolver.use(bundle: bundle, embedded: embedded)
+        let destination = root.appendingPathComponent("staged.bin")
+        let bytes = try Data(contentsOf: embedded)
+        #expect(resolver.copyIfMatches(assetPath: "runtime.bin", expectedHash: try #require(sha256(bytes, in: root)), destination: destination.path))
+        #expect(try Data(contentsOf: destination) == bytes)
     }
 
     @Test
@@ -1634,7 +1667,7 @@ struct BundleFileStorageServiceTests {
             assetData: Data("image".utf8)
         )
         let resolver = IOSBuiltInAssetResolver(
-            cacheURL: workingDirectory.appendingPathComponent("builtin-index-v1.json")
+            cacheURL: workingDirectory.appendingPathComponent("builtin-index-v1.json"), artifactEntryPath: ArtifactEntry.reactNative.path
         )
         resolver.use(bundle: fixtureBundle)
 
@@ -1684,6 +1717,42 @@ struct BundleFileStorageServiceTests {
 
         #expect(selection.launchedBundleId == "stable-bundle")
         #expect(FileManager.default.fileExists(atPath: stagingDirectory.path) == false)
+    }
+
+    @Test
+    func readingAnOtaAssetUsesTheRunningManifestsFiles() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let service = makeStorageService(documentsDirectory: root)
+        for (id, bytes) in [("running", "old"), ("staged", "new")] {
+            let directory = try createBundleDirectory(documentsDirectory: root, bundleId: id)
+            let assets = directory.appendingPathComponent("assets")
+            try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
+            try Data(bytes.utf8).write(to: assets.appendingPathComponent("image.bmp"))
+            try Data("unlisted".utf8).write(to: assets.appendingPathComponent("extra.bmp"))
+            try writeManifest(in: directory, bundleId: id, assetPaths: ["assets/image.bmp"])
+        }
+        #expect(try service.readAsset(path: "assets/image.bmp", bundleId: "running", embedded: .main) == Data("old".utf8))
+        #expect(try service.readAsset(path: "assets/image.bmp", bundleId: "staged", embedded: .main) == Data("new".utf8))
+        #expect(throws: (any Error).self) { try service.readAsset(path: "assets/extra.bmp", bundleId: "running", embedded: .main) }
+        #expect(throws: (any Error).self) { try service.readAsset(path: "assets/../image.bmp", bundleId: "running", embedded: .main) }
+    }
+
+    @Test
+    func coldLaunchUsesTheConfiguredArtifactEntryAlongsideAnotherBundleAsset() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let entry = ArtifactEntry(path: "runtime.bin")
+        let directory = try createBundleDirectory(documentsDirectory: root, bundleId: otaBundleId)
+        try writeBundle(in: directory, bundleFileName: entry.path)
+        try writeBundle(in: directory, bundleFileName: "resources.bundle")
+        try writeManifest(in: directory, bundleId: otaBundleId, assetPaths: [entry.path, "resources.bundle"])
+        try writeMetadata(documentsDirectory: root, BundleMetadata(isolationKey: testIsolationKey, stableBundleId: otaBundleId))
+
+        let service = makeStorageService(documentsDirectory: root, artifactEntry: entry)
+        let launch = service.prepareLaunch(bundle: .main, pendingRecovery: nil)
+        #expect(launch.launchedBundleId == otaBundleId)
+        #expect(launch.bundleURL?.lastPathComponent == entry.path)
     }
 
     @Test
@@ -2144,13 +2213,13 @@ struct BundleFileStorageServiceTests {
         try base.write(to: baseURL)
         try patch.write(to: patchURL)
 
-        let applied = hotUpdaterApplyBsdiffPatchForTest(
-            patchURL.path as NSString,
-            baseURL.path as NSString,
-            outputURL.path as NSString
+        let applied = hotUpdaterApplyBsdiffPatch(
+            patchPath: patchURL.path,
+            basePath: baseURL.path,
+            outputPath: outputURL.path
         )
 
-        #expect(applied.boolValue)
+        #expect(applied)
         #expect(try Data(contentsOf: outputURL) == expected)
         let expectedHash = try #require(HashUtils.calculateSHA256(fileURL: outputURL))
         let baseHash = try #require(HashUtils.calculateSHA256(fileURL: baseURL))
@@ -2172,13 +2241,13 @@ struct BundleFileStorageServiceTests {
         try Data("console.log(\"base bundle\");\n".utf8).write(to: baseURL)
         try Data("not-a-bsdiff-patch".utf8).write(to: patchURL)
 
-        let applied = hotUpdaterApplyBsdiffPatchForTest(
-            patchURL.path as NSString,
-            baseURL.path as NSString,
-            outputURL.path as NSString
+        let applied = hotUpdaterApplyBsdiffPatch(
+            patchPath: patchURL.path,
+            basePath: baseURL.path,
+            outputPath: outputURL.path
         )
 
-        #expect(applied.boolValue == false)
+        #expect(applied == false)
         #expect(FileManager.default.fileExists(atPath: outputURL.path) == false)
     }
     @Test(arguments: ["missing", "mismatch", "extra", "missing-original"])
@@ -4785,6 +4854,26 @@ struct BundleFileStorageServiceTests {
         #expect(widgetService.peekLaunchBundleId() == (resetMain ? "widget-bundle" : nil))
     }
 
+    @Test
+    func deferredInstallCleanupKeepsNewerPromotedBundleAndRollbackTarget() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let ids = ["old-target", "obsolete", "rollback", "latest"]
+        for id in ids {
+            let bundle = try createBundleDirectory(documentsDirectory: root, bundleId: id)
+            try writeBundle(in: bundle, bundleFileName: "index.ios.bundle")
+            try writeManifest(in: bundle, bundleId: id)
+        }
+        try writeMetadata(documentsDirectory: root, BundleMetadata(
+            isolationKey: testIsolationKey, stableBundleId: "rollback", stagingBundleId: "latest", verificationPending: true
+        ))
+        let service = makeStorageService(documentsDirectory: root)
+        try service.cleanupAfterInstall(keeping: ["old-target"]).get()
+        #expect(service.prepareLaunch(bundle: .main, pendingRecovery: nil).launchedBundleId == "latest")
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("bundle-store/rollback/index.ios.bundle").path))
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("bundle-store/obsolete").path))
+    }
+
     @Test(arguments: [true, false])
     func cleaningOldBundlesLeavesTheOtherInstancesBundles(cleanMain: Bool) throws {
         let root = try makeWorkingDirectory()
@@ -4957,6 +5046,8 @@ private func makeInstanceStorageService(
         isolationKey: isolationKey,
         instance: instance,
         builtInBundleIdProvider: { "builtin-bundle" },
+        artifactEntry: .reactNative,
+        embeddedURL: { $0.url(forResource: "main", withExtension: "jsbundle") },
         builtInAssetResolver: builtInAssetResolver,
         downloadRetryDelay: 0,
         metadataWriter: metadataWriter
@@ -5082,6 +5173,7 @@ private func makeStorageService(
     downloadService: DownloadService = UnusedDownloadService(),
     builtInAssetResolver: BuiltInAssetResolver? = nil,
     builtInBundleId: String = "builtin-bundle",
+    artifactEntry: ArtifactEntry = .reactNative,
     metadataWriter: @escaping (BundleMetadata, URL) -> Bool = { metadata, file in metadata.save(to: file) },
     now: @escaping () -> Date = Date.init,
     backgroundExecution: BackgroundExecution = SystemBackgroundExecution()
@@ -5094,6 +5186,8 @@ private func makeStorageService(
         preferences: preferences,
         isolationKey: testIsolationKey,
         builtInBundleIdProvider: { builtInBundleId },
+        artifactEntry: artifactEntry,
+        embeddedURL: { $0.url(forResource: "main", withExtension: "jsbundle") },
         builtInAssetResolver: builtInAssetResolver,
         downloadRetryDelay: 0,
         metadataWriter: metadataWriter,
@@ -5811,7 +5905,7 @@ private final class MappingBuiltInAssetResolver: BuiltInAssetResolver {
         self.contents = contents
     }
 
-    func use(bundle _: Bundle) {}
+    func use(bundle _: Bundle, embedded _: URL?) {}
 
     func copyIfMatches(
         assetPath: String,

@@ -1078,6 +1078,36 @@ class BundleFileStorageServiceTest {
     }
 
     @Test
+    fun `reading an asset keeps the running release's own bytes until relaunch`() {
+        val root = temporaryFolder.newFolder()
+        val service = createService(root)
+        for ((id, bytes) in mapOf("running" to "old", "staged" to "new")) {
+            val directory = createBundleDir(root, id)
+            writeFile(directory, "assets/image.bmp", bytes)
+            writeFile(directory, "assets/unlisted.bmp", bytes)
+            writeManifest(directory, listOf("assets/image.bmp"))
+        }
+        assertEquals("old", service.readAsset("running", "assets/image.bmp").decodeToString())
+        assertEquals("new", service.readAsset("staged", "assets/image.bmp").decodeToString())
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { service.readAsset("running", "assets/unlisted.bmp") }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { service.readAsset("running", "../staged/assets/image.bmp") }
+    }
+
+    @Test
+    fun `cold launch uses the host entry alongside another bundle asset`() {
+        val root = temporaryFolder.newFolder()
+        val directory = createBundleDir(root, OTA_BUNDLE_ID)
+        val entry = writeFile(directory, "runtime.bin")
+        writeFile(directory, "resources.android.bundle")
+        writeManifest(directory, listOf("runtime.bin", "resources.android.bundle"))
+        writeMetadata(root, BundleMetadata(isolationKey = TEST_ISOLATION_KEY, stableBundleId = OTA_BUNDLE_ID))
+
+        val launch = createService(root, artifactEntry = ArtifactEntry("runtime.bin")).prepareLaunch(null)
+        assertEquals(OTA_BUNDLE_ID, launch.launchedBundleId)
+        assertEquals(entry.canonicalFile, File(launch.bundleUrl).canonicalFile)
+    }
+
+    @Test
     fun `resolveBundleFile uses single nested manifest bundle`() {
         val rootDir = temporaryFolder.newFolder("nested-manifest-bundle")
         val service = createService(rootDir)
@@ -4367,6 +4397,7 @@ class BundleFileStorageServiceTest {
         isolationKey: String = TEST_ISOLATION_KEY,
         publicKey: String? = null,
         fallbackBundleURL: String = "assets://index.android.bundle",
+        artifactEntry: ArtifactEntry = reactNativeArtifactEntry,
         minBundleId: String = HotUpdaterImpl.getMinBundleId(),
         currentTimeMillis: () -> Long = { System.currentTimeMillis() },
     ): BundleFileStorageService =
@@ -4382,6 +4413,7 @@ class BundleFileStorageServiceTest {
             minBundleIdProvider = { minBundleId },
             publicKeyProvider = { publicKey ?: SignatureVerifier.getPublicKeyFromConfig(ContextWrapper(null)) },
             fallbackBundleURL = fallbackBundleURL,
+            artifactEntry = artifactEntry,
             builtInAssetResolver = builtInAssetResolver,
             metadataWriter = metadataWriter,
             directoryRenamer = directoryRenamer,

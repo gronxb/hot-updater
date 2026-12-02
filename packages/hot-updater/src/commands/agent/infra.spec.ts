@@ -31,7 +31,7 @@ const providers = [
   "vercel",
   "azure",
 ] as const;
-const builds = ["bare", "rock", "expo"] as const;
+const builds = ["bare", "rock", "expo", "one", "nitro-ui"] as const;
 const repoRoot = path.resolve(import.meta.dirname, "../../../../..");
 const oxfmt = path.join(repoRoot, "node_modules/.bin/oxfmt");
 const oxfmtConfig = path.join(repoRoot, ".oxfmtrc.json");
@@ -125,7 +125,33 @@ describe("published agent infrastructure commands", () => {
           schemaVersion: 1,
           infrastructureGeneration: 1,
         });
-        expect(manifest.packages[`@hot-updater/${build}`]).toBeTruthy();
+        const packageName =
+          build === "bare"
+            ? "@hot-updater/react-native"
+            : `@hot-updater/${build}`;
+        const adapter =
+          build === "bare" || build === "nitro-ui"
+            ? `${packageName}/adapter`
+            : packageName;
+        expect(manifest.packages[packageName]).toBeTruthy();
+        if (build === "nitro-ui") {
+          expect(manifest.packages["@hot-updater/native-core"]).toBeTruthy();
+          expect(
+            manifest.packages["@hot-updater/react-native"],
+          ).toBeUndefined();
+          expect(manifest.clientPlugins).toEqual([]);
+          const common = await readFile(result.data.commonInstructions, "utf8");
+          expect(common).toContain(
+            'import { HotUpdater } from "@hot-updater/nitro-ui";',
+          );
+          expect(common).not.toMatch(
+            /HotUpdater\.init|@hot-updater\/react-native|fingerprint create|<!-- runtime/,
+          );
+        } else {
+          expect(manifest.packages["@hot-updater/react-native"]).toBeTruthy();
+          expect(manifest.packages["@hot-updater/native-core"]).toBeUndefined();
+        }
+        expect(manifest.packages["@hot-updater/bare"]).toBeUndefined();
         expect(manifest.packages).not.toHaveProperty("dotenv");
         for (const other of builds.filter((candidate) => candidate !== build)) {
           expect(manifest.packages[`@hot-updater/${other}`]).toBeUndefined();
@@ -175,7 +201,11 @@ describe("published agent infrastructure commands", () => {
         // The deployed server's storage, database, and plugins, and no
         // server code.
         const config = await appFile("hot-updater.config.ts");
-        expect(config).toContain(`@hot-updater/${build}`);
+        expect(config).toContain(adapter);
+        if (build === "nitro-ui") {
+          expect(config).toContain("build: nitroUI()");
+          expect(config).toContain('updateStrategy: "appVersion"');
+        }
         expect(config).toContain(
           'import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";',
         );
@@ -203,7 +233,7 @@ describe("published agent infrastructure commands", () => {
         expect(definition).toContain(
           "  plugins: [apiKeys(), insights(), remoteConfig()],\n",
         );
-        expect(definition).not.toContain(`@hot-updater/${build}`);
+        expect(definition).not.toContain(adapter);
         expect(definition).not.toContain("process.loadEnvFile");
         const sources = [
           config,

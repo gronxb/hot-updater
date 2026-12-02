@@ -37,6 +37,7 @@ import {
   PAX_LONG_ASSET_REQUIRE_PATH,
 } from "../pax-long-path-fixture.ts";
 import { importPublished, publishedBin } from "../published.ts";
+import { runtimeLaunchArguments } from "../scripts/runtime-launch-arguments.ts";
 import {
   currentE2eTarget,
   nativeAppPath,
@@ -47,6 +48,7 @@ import {
   readWithRetries,
   waitSync,
 } from "./android-file-read.ts";
+import { startAndroidLauncher } from "./android-launcher.ts";
 import {
   advanceAndroidRestartWait,
   hasNativeRestartEvidenceAfterMarker,
@@ -96,6 +98,8 @@ import {
   withForeignSigning,
   withSecretSigning,
 } from "./foreign-signing.ts";
+import { HeadlessTransfer } from "./headless-transfer.ts";
+import { installIosNativeBuild } from "./ios-native-build.ts";
 import { headersForApp } from "./loopback-connections.ts";
 import {
   assertDependenciesInCheckout,
@@ -118,6 +122,7 @@ import {
   readE2eScreenStateSnapshot,
   resetE2eScreenState,
 } from "./screen-state.ts";
+import { isRejectedSimulatedPush } from "./simulated-push.ts";
 import { terminateApp } from "./terminate-app.ts";
 import {
   shouldProbeUpdateCheckVisibility,
@@ -280,8 +285,12 @@ const REPO_DIR = path.resolve(__dirname, "../../..");
 // The CLI the example app installs, as `npx hot-updater` runs it there.
 const HOT_UPDATER_CLI_PATH = publishedBin("hot-updater");
 const COMMAND_STDIO_DRAIN_GRACE_MS = 500;
-// The React Native app of this run's E2E target (examples/<target>/e2e.json).
-const EXAMPLE_DIR = path.join(REPO_DIR, currentE2eTarget().appDir);
+// Prepared runs can install a standalone example in their own writable checkout.
+const targetApp = currentE2eTarget();
+const nitro = targetApp.runtime === "nitro-ui";
+const EXAMPLE_DIR =
+  process.env.HOT_UPDATER_E2E_EXAMPLE_DIR ??
+  path.join(REPO_DIR, targetApp.appDir);
 const E2E_PATCH_SOURCE_FILE = path.join(
   EXAMPLE_DIR,
   "src/e2eApp/patchSurface.ts",
@@ -818,8 +827,10 @@ function captureCommand(
   }
 
   if (result.status !== 0 && !options.allowFailure) {
+    const message = `${command} ${args.join(" ")} failed with code ${result.status}\n${result.stderr}`;
+    const apiKey = process.env.NITRO_QA_CLIENT_KEY;
     throw new Error(
-      `${command} ${args.join(" ")} failed with code ${result.status}\n${result.stderr}`,
+      apiKey ? message.replaceAll(apiKey, "[redacted]") : message,
     );
   }
 
@@ -1333,6 +1344,33 @@ async function ensureSizeAwareLargeAsset(marker: string) {
   });
 }
 
+// Nitro packages matching files on disk even when the entry point doesn't
+// import them. Reconcile the inputs under the same lock as the build so that
+// a prior deployment (successful or interrupted) cannot add files to this one.
+export async function prepareDeployFixtureAssets(
+  profile: BundleProfile,
+  marker: string,
+) {
+  if (profile === "multiAssetReplacement") {
+    await ensureMultiAssetFixtures(marker);
+  } else {
+    await restoreMultiAssetFixtures();
+  }
+  if (profile === "sizeAwareLargeDiff") {
+    await ensureSizeAwareLargeAsset(marker);
+  } else if (fixtureSession.sizeAwareLargeAssetBackupCaptured) {
+    await restoreFile(
+      fixtureSession.sizeAwareLargeAssetBackupPath,
+      fixtureSession.sizeAwareLargeAssetPath,
+    );
+  }
+  if (profile === "assetHeavy") {
+    await ensureAssetHeavyFixtures(marker);
+  } else {
+    await removeAssetHeavyFixtures();
+  }
+}
+
 function resolveBundleProfile(value: BundleProfile | undefined): BundleProfile {
   return value ?? "default";
 }
@@ -1382,7 +1420,9 @@ async function renderAppScenario({
           CRASH_GUARD_START,
           `  const E2E_SAFE_BUNDLE_IDS = new Set(${JSON.stringify(safeBundleIds, null, 2)});`,
           `  const E2E_BUILT_IN_MIN_BUNDLE_ID_SUFFIX = ${JSON.stringify(BUILT_IN_MIN_BUNDLE_ID_SUFFIX)};`,
-          "  const E2E_CURRENT_BUNDLE_ID = hotUpdater.getManifest().bundleId;",
+          nitro
+            ? "  const E2E_CURRENT_BUNDLE_ID = runningBundleId;"
+            : "  const E2E_CURRENT_BUNDLE_ID = hotUpdater.getManifest().bundleId;",
           "  const E2E_IS_BUILT_IN_BUNDLE =",
           '    typeof E2E_CURRENT_BUNDLE_ID === "string" &&',
           "    E2E_CURRENT_BUNDLE_ID.endsWith(E2E_BUILT_IN_MIN_BUNDLE_ID_SUFFIX);",
@@ -1394,44 +1434,52 @@ async function renderAppScenario({
                 `    const hangUntil = Date.now() + ${mode === "hang" ? 600_000 : SLOW_START_HOLD_MS};`,
                 "    while (Date.now() < hangUntil) {}",
               ]
-            : mode === "crash-after-content"
+            : mode === "crash-after-content" && nitro
               ? [
-                  // Its own update check fails, as a bundle whose update flow
-                  // is broken: a fix reaches it only through a native check.
-                  // The SDK sends it with `fetch`, or on Android with
-                  // XMLHttpRequest, so both refuse the catalog request.
-                  "    const E2E_FETCH = globalThis.fetch;",
-                  "    globalThis.fetch = (input, init) => {",
-                  '      const url = typeof input === "string" ? input : String(input && input.url ? input.url : input);',
-                  '      if (url.includes("/release-catalogs/")) {',
-                  '        return Promise.reject(new Error("hot-updater e2e broken update check"));',
-                  "      }",
-                  "      return E2E_FETCH(input, init);",
-                  "    };",
-                  '    if (typeof globalThis.XMLHttpRequest === "function") {',
-                  "      const E2E_XHR_OPEN = globalThis.XMLHttpRequest.prototype.open;",
-                  "      globalThis.XMLHttpRequest.prototype.open = function (method, url, ...rest) {",
-                  '        if (String(url).includes("/release-catalogs/")) {',
-                  '          throw new Error("hot-updater e2e broken update check");',
-                  "        }",
-                  "        return E2E_XHR_OPEN.call(this, method, url, ...rest);",
-                  "      };",
-                  "    }",
-                  // A timer's fatal leaves React and promises; the log line
-                  // goes out first, so the exit wait can tell it apart.
-                  "    setTimeout(() => {",
-                  `      console.log(${JSON.stringify(POST_CONTENT_CRASH_LOG_PREFIX)} + E2E_CURRENT_BUNDLE_ID);`,
-                  "      setTimeout(() => {",
-                  '        throw new Error("hot-updater e2e post-content crash bundle");',
-                  "      }, 500);",
-                  `    }, ${POST_CONTENT_CRASH_DELAY_MS});`,
+                  `    crashAfterContent(E2E_CURRENT_BUNDLE_ID, ${POST_CONTENT_CRASH_DELAY_MS});`,
                 ]
-              : ['    throw new Error("hot-updater e2e crash bundle");']),
+              : mode === "crash-after-content"
+                ? [
+                    // Its own update check fails, as a bundle whose update flow
+                    // is broken: a fix reaches it only through a native check.
+                    // The SDK sends it with `fetch`, or on Android with
+                    // XMLHttpRequest, so both refuse the catalog request.
+                    "    const E2E_FETCH = globalThis.fetch;",
+                    "    globalThis.fetch = (input, init) => {",
+                    '      const url = typeof input === "string" ? input : String(input && input.url ? input.url : input);',
+                    '      if (url.includes("/release-catalogs/")) {',
+                    '        return Promise.reject(new Error("hot-updater e2e broken update check"));',
+                    "      }",
+                    "      return E2E_FETCH(input, init);",
+                    "    };",
+                    '    if (typeof globalThis.XMLHttpRequest === "function") {',
+                    "      const E2E_XHR_OPEN = globalThis.XMLHttpRequest.prototype.open;",
+                    "      globalThis.XMLHttpRequest.prototype.open = function (method, url, ...rest) {",
+                    '        if (String(url).includes("/release-catalogs/")) {',
+                    '          throw new Error("hot-updater e2e broken update check");',
+                    "        }",
+                    "        return E2E_XHR_OPEN.call(this, method, url, ...rest);",
+                    "      };",
+                    "    }",
+                    // A timer's fatal leaves React and promises; the log line
+                    // goes out first, so the exit wait can tell it apart.
+                    "    setTimeout(() => {",
+                    `      console.log(${JSON.stringify(POST_CONTENT_CRASH_LOG_PREFIX)} + E2E_CURRENT_BUNDLE_ID);`,
+                    "      setTimeout(() => {",
+                    '        throw new Error("hot-updater e2e post-content crash bundle");',
+                    "      }, 500);",
+                    `    }, ${POST_CONTENT_CRASH_DELAY_MS});`,
+                  ]
+                : ['    throw new Error("hot-updater e2e crash bundle");']),
           "  }",
           `  ${CRASH_GUARD_END}`,
         ].join("\n")
       : `${CRASH_GUARD_START}\n  ${CRASH_GUARD_END}`;
   const deployAssetSource = (() => {
+    // Nitro UI's configured asset globs ship the files at their project paths.
+    // Metro discovers them through JS imports and rewrites their native names.
+    if (nitro)
+      return `${DEPLOY_ASSET_GUARD_START}\n  ${DEPLOY_ASSET_GUARD_END}`;
     if (bundleProfile === "multiAssetReplacement") {
       return [
         DEPLOY_ASSET_GUARD_START,
@@ -2978,7 +3026,7 @@ function getManifestAssetFileHash(manifest: JsonSnapshot, assetPath: string) {
 }
 
 function resolveManifestAssetPath(assetPath: string) {
-  if (fixtureSession.platform === "ios") {
+  if (nitro || fixtureSession.platform === "ios") {
     return assetPath;
   }
 
@@ -3285,7 +3333,8 @@ function getAppReachableControlBaseUrl() {
     fixtureSession.platform === "android"
       ? getAndroidControlDevicePort()
       : getControlServerHostPort();
-  return `http://localhost:${port}`;
+  const hostname = nitro ? "127.0.0.1" : "localhost";
+  return `http://${hostname}:${port}`;
 }
 
 function getRuntimeConfigUrl() {
@@ -3588,10 +3637,51 @@ function rewriteProxiedUpdatePath(pathname: string) {
   return `${targetBasePath}/${segments.join("/")}`;
 }
 
+let headlessTransfer: HeadlessTransfer | undefined;
+
+export function prepareHeadlessTransfer(bundleId: string) {
+  const pid = iosAppPid();
+  if (fixtureSession.platform !== "ios" || !pid)
+    throw new Error("Arm a headless transfer while the iOS app is running");
+  headlessTransfer?.cancel();
+  headlessTransfer = new HeadlessTransfer(bundleId, pid);
+  return { nonce: headlessTransfer.nonce };
+}
+
+export function headlessDownload(
+  nonce: string,
+  sourcePid: string | null,
+): Response {
+  return (
+    headlessTransfer?.download(nonce, sourcePid) ??
+    new Response(null, { status: 404 })
+  );
+}
+
+export async function waitForHeadlessDownload(bundleId: string) {
+  const transfer = headlessTransfer;
+  if (!transfer || transfer.bundleId !== bundleId)
+    throw new FixtureAssertionError(
+      "No background transfer was armed for the staged bundle",
+    );
+  const deadline = Date.now() + 45_000;
+  while (!transfer.requested && Date.now() < deadline) await sleep(150);
+  if (!transfer.requested)
+    throw new FixtureAssertionError(
+      "The foreground app never scheduled its background URLSession download",
+    );
+  return { nonce: transfer.nonce, originalPid: transfer.originalPid };
+}
+
 export function handleRuntimeConfig() {
   return {
     baseURL: `${getAppReachableControlBaseUrl()}/hot-updater`,
     channelNamespace,
+    ...(headlessTransfer
+      ? {
+          headlessTransferURL: `${getAppReachableControlBaseUrl()}/e2e/headless-transfer/${headlessTransfer.nonce}`,
+        }
+      : {}),
     screenState: readE2eScreenStateSnapshot(),
     updateServerBaseURL: fixtureSession.appBaseUrl,
   };
@@ -4344,7 +4434,7 @@ function readChangedManifestAssetPaths(
   targetBundleId: string,
 ): string[] {
   if (currentBundleId === undefined) {
-    throw new ProxyAssertionError(
+    throw new FixtureAssertionError(
       "changed-assets needs the current Bundle to compare manifests",
       { targetBundleId },
     );
@@ -4352,7 +4442,7 @@ function readChangedManifestAssetPaths(
   const current = readBundleManifestSnapshot(currentBundleId);
   const target = readBundleManifestSnapshot(targetBundleId);
   if (current.value === null || target.value === null) {
-    throw new ProxyAssertionError("A Bundle manifest to compare is missing", {
+    throw new FixtureAssertionError("A Bundle manifest to compare is missing", {
       current,
       target,
     });
@@ -4403,10 +4493,13 @@ export function handleAssertBundleArtifactTransfers(input: {
       entry.targetBundleId === input.targetBundleId,
   );
   if (!artifact) {
-    throw new ProxyAssertionError("Bundle artifact request was not observed", {
-      expected: input,
-      observed: [...capturedArtifactSelections],
-    });
+    throw new FixtureAssertionError(
+      "Bundle artifact request was not observed",
+      {
+        expected: input,
+        observed: [...capturedArtifactSelections],
+      },
+    );
   }
 
   const archive = getRemoteTransfer(artifact.archiveUrl);
@@ -4540,7 +4633,7 @@ export function handleAssertBundleArtifactTransfers(input: {
         2,
       ),
     );
-    throw new ProxyAssertionError("Unexpected Bundle artifact transfers", {
+    throw new FixtureAssertionError("Unexpected Bundle artifact transfers", {
       expected: input,
       observed,
     });
@@ -4570,12 +4663,12 @@ export function handleAssertBundleArtifactTransfers(input: {
   return observed;
 }
 
-export class ProxyAssertionError extends Error {
+export class FixtureAssertionError extends Error {
   readonly details: unknown;
 
-  constructor(message: string, details: unknown) {
+  constructor(message: string, details?: unknown) {
     super(message);
-    this.name = "ProxyAssertionError";
+    this.name = "FixtureAssertionError";
     this.details = details;
   }
 }
@@ -4623,7 +4716,7 @@ export function handleAssertProxy(input: {
     input.minCatalogRequests !== undefined &&
     proxyRequestCounts.catalog < input.minCatalogRequests
   ) {
-    throw new ProxyAssertionError("Too few catalog requests", {
+    throw new FixtureAssertionError("Too few catalog requests", {
       expectedMinimum: input.minCatalogRequests,
       observed,
     });
@@ -4632,7 +4725,7 @@ export function handleAssertProxy(input: {
     input.minArtifactRequests !== undefined &&
     proxyRequestCounts.artifact < input.minArtifactRequests
   ) {
-    throw new ProxyAssertionError("The app requested no artifact", {
+    throw new FixtureAssertionError("The app requested no artifact", {
       expectedMinimum: input.minArtifactRequests,
       observed,
     });
@@ -4641,7 +4734,7 @@ export function handleAssertProxy(input: {
     input.minDownloadedBytes !== undefined &&
     downloadedBytes < input.minDownloadedBytes
   ) {
-    throw new ProxyAssertionError("The app downloaded no bundle file", {
+    throw new FixtureAssertionError("The app downloaded no bundle file", {
       expectedMinimum: input.minDownloadedBytes,
       observed,
     });
@@ -4650,7 +4743,7 @@ export function handleAssertProxy(input: {
     input.artifactFailuresRemaining !== undefined &&
     artifactFailuresRemaining !== input.artifactFailuresRemaining
   ) {
-    throw new ProxyAssertionError("Unexpected remaining artifact failures", {
+    throw new FixtureAssertionError("Unexpected remaining artifact failures", {
       expected: input.artifactFailuresRemaining,
       observed,
     });
@@ -4659,7 +4752,7 @@ export function handleAssertProxy(input: {
     input.artifactRequests !== undefined &&
     proxyRequestCounts.artifact !== input.artifactRequests
   ) {
-    throw new ProxyAssertionError("Unexpected artifact request count", {
+    throw new FixtureAssertionError("Unexpected artifact request count", {
       expected: input.artifactRequests,
       observed,
     });
@@ -4668,16 +4761,19 @@ export function handleAssertProxy(input: {
     input.platformBundleRequests !== undefined &&
     platformBundleRequests !== input.platformBundleRequests
   ) {
-    throw new ProxyAssertionError("Unexpected platform bundle request count", {
-      expected: input.platformBundleRequests,
-      observed,
-    });
+    throw new FixtureAssertionError(
+      "Unexpected platform bundle request count",
+      {
+        expected: input.platformBundleRequests,
+        observed,
+      },
+    );
   }
   if (
     input.catalogRequests !== undefined &&
     proxyRequestCounts.catalog !== input.catalogRequests
   ) {
-    throw new ProxyAssertionError("Unexpected catalog request count", {
+    throw new FixtureAssertionError("Unexpected catalog request count", {
       expected: input.catalogRequests,
       observed,
     });
@@ -4686,7 +4782,7 @@ export function handleAssertProxy(input: {
     input.maxPathCardinality !== undefined &&
     proxyPathCounts.size > input.maxPathCardinality
   ) {
-    throw new ProxyAssertionError("Proxy path cardinality exceeded", {
+    throw new FixtureAssertionError("Proxy path cardinality exceeded", {
       expectedMaximum: input.maxPathCardinality,
       observed,
     });
@@ -5734,18 +5830,11 @@ function readAndroidRecoveryDiagnostics(
   };
 }
 
-function launchAndroidApp({
-  explicitActivity = false,
-  forceStop = true,
-}: {
-  explicitActivity?: boolean;
-  forceStop?: boolean;
-} = {}) {
+function launchAndroidApp({ forceStop = true }: { forceStop?: boolean } = {}) {
   logE2eFixture("android recovery relaunch", {
     appId: fixtureSession.appId,
     coldStart: true,
     deviceId,
-    explicitActivity,
     forceStop,
   });
   if (forceStop) {
@@ -5766,31 +5855,14 @@ function launchAndroidApp({
     );
   }
 
-  const launchArgs = explicitActivity
-    ? [
-        "-s",
-        deviceId as string,
-        "shell",
-        "am",
-        "start",
-        "-W",
-        "-n",
-        `${fixtureSession.appId}/.MainActivity`,
-      ]
-    : [
-        "-s",
-        deviceId as string,
-        "shell",
-        "monkey",
-        "-p",
-        fixtureSession.appId,
-        "-c",
-        "android.intent.category.LAUNCHER",
-        "1",
-      ];
-  const launchOutput = captureCommand("adb", launchArgs, {
-    cwd: REPO_DIR,
-  });
+  const launchOutput = startAndroidLauncher(
+    fixtureSession.appId,
+    nitro ? runtimeLaunchArguments("android") : [],
+    (args) =>
+      captureCommand("adb", ["-s", deviceId as string, "shell", ...args], {
+        cwd: REPO_DIR,
+      }),
+  );
   const pid = captureCommand(
     "adb",
     ["-s", deviceId as string, "shell", "pidof", fixtureSession.appId],
@@ -5802,7 +5874,6 @@ function launchAndroidApp({
   logE2eFixture("android recovery relaunch started", {
     appId: fixtureSession.appId,
     deviceId,
-    explicitActivity,
     launchOutput,
     pid: pid || null,
   });
@@ -5815,7 +5886,13 @@ function launchIosApp() {
   });
   captureCommand(
     "xcrun",
-    ["simctl", "launch", deviceId as string, fixtureSession.appId],
+    [
+      "simctl",
+      "launch",
+      deviceId as string,
+      fixtureSession.appId,
+      ...(nitro ? runtimeLaunchArguments("ios") : []),
+    ],
     {
       allowFailure: true,
     },
@@ -5876,6 +5953,7 @@ function readAndroidAutomaticRestartLogs() {
       "HotUpdaterE2E:I",
       "HotUpdaterImpl:I",
       "HotUpdaterRecovery:I",
+      ...(nitro ? ["NitroUI:I"] : []),
       "*:S",
     ],
     { allowFailure: true, maxBuffer: 1024 * 1024 },
@@ -5924,6 +6002,7 @@ async function waitForAndroidRestart(
     lastHasNativeRestartEvidence = hasNativeRestartEvidenceAfterMarker(
       lastNativeLogs,
       launchLogMarker,
+      nitro ? "reloaded" : undefined,
     );
     waitState = advanceAndroidRestartWait(waitState, {
       hasNativeRestartEvidence: lastHasNativeRestartEvidence,
@@ -6252,7 +6331,7 @@ async function waitForAndroidMetadataState(
   });
 }
 
-function isIosAppRunning() {
+function iosAppPid(): string | undefined {
   const jobs = captureCommand(
     "xcrun",
     ["simctl", "spawn", deviceId as string, "launchctl", "list"],
@@ -6260,13 +6339,18 @@ function isIosAppRunning() {
   );
   // `<pid>\t<status>\tUIKitApplication:<bundle ID>[...]`; a stopped app has
   // no pid, or no job at all.
-  return jobs
+  const line = jobs
     .split("\n")
-    .some(
+    .find(
       (line) =>
         line.includes(`\tUIKitApplication:${fixtureSession.appId}[`) &&
         /^\d+\t/.test(line),
     );
+  return line?.split("\t")[0];
+}
+
+function isIosAppRunning() {
+  return iosAppPid() !== undefined;
 }
 
 function isFixtureAppRunning() {
@@ -6432,7 +6516,7 @@ async function waitForAppExit(
             "-v",
             "brief",
             "HotUpdaterE2E:I",
-            "ReactNativeJS:I",
+            nitro ? "NitroUI:I" : "ReactNativeJS:I",
             "*:S",
           ],
           { allowFailure: true, maxBuffer: 1024 * 1024 },
@@ -6456,6 +6540,24 @@ async function waitForAppExit(
         running: isFixtureAppRunning(),
       });
       if (isAppExitProved(state, E2E_STOPPED_OBSERVATIONS_BEFORE_RELAUNCH)) {
+        if (nitro) {
+          const { crashMarker } = readCrashRecoveryDiagnostics(
+            "main",
+            createCrashRecoveryArtifactNames({
+              crashedBundleId: input.bundleId,
+              stableBundleId: "post-content",
+            }),
+          );
+          if (
+            crashMarker.value?.bundleId !== input.bundleId ||
+            crashMarker.value.shouldRollback !== false
+          ) {
+            throw createEndpointError(
+              "Post-content fatal did not persist a recovery marker for the running bundle.",
+              { bundleId: input.bundleId, crashMarker },
+            );
+          }
+        }
         // An uncaught fatal may leave the system's "app has stopped" dialog.
         if (!ios) closeAndroidSystemDialogs();
         logE2eFixture("post-content crash exit observed", {
@@ -6566,6 +6668,7 @@ async function waitForCrashRecovery(
           hasNativeRestartEvidenceAfterMarker(
             readAndroidAutomaticRestartLogs(),
             launchLogMarker as string,
+            nitro ? "recovered" : undefined,
           ),
         processId: getAndroidProcessId(),
       });
@@ -6854,18 +6957,8 @@ async function deployFixtureBundle(
     "deploy",
     signal,
     async () => {
-      if (bundleProfile === "multiAssetReplacement") {
-        throwIfAborted(signal);
-        await ensureMultiAssetFixtures(request.marker);
-      }
-      if (bundleProfile === "sizeAwareLargeDiff") {
-        throwIfAborted(signal);
-        await ensureSizeAwareLargeAsset(request.marker);
-      }
-      if (bundleProfile === "assetHeavy") {
-        throwIfAborted(signal);
-        await ensureAssetHeavyFixtures(request.marker);
-      }
+      throwIfAborted(signal);
+      await prepareDeployFixtureAssets(bundleProfile, request.marker);
       throwIfAborted(signal);
       await applyDeployConfig(deployConfig);
       await applyAppScenario(appScenario);
@@ -7377,7 +7470,7 @@ function readHotUpdaterNativeLogs() {
       "SignatureVerifier:D",
       "HotUpdaterRecovery:D",
       "DecompressService:D",
-      "ReactNativeJS:E",
+      nitro ? "NitroUI:E" : "ReactNativeJS:E",
       "*:S",
     ],
     { allowFailure: true, maxBuffer: 8 * 1024 * 1024 },
@@ -7923,10 +8016,14 @@ async function registerNativeBuildFixture(input: {
   build?: "run" | "other";
   channel?: string;
 }) {
-  await assertDependenciesInCheckout({
-    checkoutDir: REPO_DIR,
-    projectDir: EXAMPLE_DIR,
-  });
+  // Metro derives asset names from its modules' real paths in the checkout.
+  // Nitro generates its native resources in the prepared Bun example.
+  if (!nitro) {
+    await assertDependenciesInCheckout({
+      checkoutDir: REPO_DIR,
+      projectDir: EXAMPLE_DIR,
+    });
+  }
   const platform = fixtureSession.platform;
   const build = input.build ?? "run";
   const artifactPath = (build === "run" ? nativeAppPath : otherNativeAppPath)(
@@ -7935,7 +8032,11 @@ async function registerNativeBuildFixture(input: {
     REPO_DIR,
     process.env,
   );
-  const minBundleId = await readArtifactMinBundleId(artifactPath, platform);
+  const minBundleId = await readArtifactMinBundleId(
+    artifactPath,
+    platform,
+    targetApp.runtime,
+  );
   const channel = input.channel ?? nativeBuildChannel(minBundleId);
   const logPath = path.join(
     fixtureSession.resultsDir,
@@ -8132,9 +8233,11 @@ async function mismatchPatchBaseFileHash(input: {
 }
 
 async function resetLocalAppState() {
+  headlessTransfer?.cancel();
+  headlessTransfer = undefined;
   // What an earlier scenario that stopped midway left behind.
   updateServerUnreachable = false;
-  if (alternateNativeBuildInstalled) installNativeBuild("run");
+  if (alternateNativeBuildInstalled) installNativeBuild("run", true);
   resetE2eScreenState();
   fixtureSession.observedInsightsEvents = [];
   if (fixtureSession.platform === "ios") {
@@ -8519,6 +8622,8 @@ async function withSecretSigningKey(
 }
 
 async function cleanup() {
+  headlessTransfer?.cancel();
+  headlessTransfer = undefined;
   remoteAssetProxyTargets.clear();
   if (!fixtureSession.appBackupPath) {
     return {};
@@ -8630,8 +8735,16 @@ async function readNativeBuilds() {
       `Missing native build: ${missing.join(", ")}. \`pnpm -w e2e:build\` writes both, and a binary cache must keep both.`,
     );
   }
-  const run = await readArtifactMinBundleId(paths.run, platform);
-  const other = await readArtifactMinBundleId(paths.other, platform);
+  const run = await readArtifactMinBundleId(
+    paths.run,
+    platform,
+    target.runtime,
+  );
+  const other = await readArtifactMinBundleId(
+    paths.other,
+    platform,
+    target.runtime,
+  );
   if (run === other) {
     throw new Error(`Both native builds have MIN_BUNDLE_ID ${run}`);
   }
@@ -8647,11 +8760,11 @@ type NativeBuildFixture =
   | "app-version-previous"
   | "app-version-upgraded";
 
-/** Whether a scenario left an alternate build on the device. */
+/** Set until a verified install restores the run's baseline. */
 let alternateNativeBuildInstalled = false;
 
 /** Installs over the app, as an update does: its data stays. */
-function installNativeBuild(build: NativeBuildFixture) {
+function installNativeBuild(build: NativeBuildFixture, clean = false) {
   const { platform, appId } = fixtureSession;
   const target = currentE2eTarget();
   const files: Record<NativeBuildFixture, string | undefined> = {
@@ -8667,14 +8780,15 @@ function installNativeBuild(build: NativeBuildFixture) {
   // Set first: if the install fails, the next reset installs the run's build.
   alternateNativeBuildInstalled = true;
   if (platform === "ios") {
-    captureCommand(
-      "xcrun",
-      ["simctl", "terminate", deviceId as string, appId],
-      {
-        allowFailure: true,
-      },
+    // A clean installation gives the simulator app a new data container.
+    fixtureSession.storePath = null;
+    installIosNativeBuild(
+      file,
+      deviceId as string,
+      appId,
+      clean,
+      captureCommand,
     );
-    captureCommand("xcrun", ["simctl", "install", deviceId as string, file]);
   } else {
     captureCommand("adb", [
       "-s",
@@ -8769,7 +8883,7 @@ async function waitForArchiveResume(signal?: AbortSignal) {
       return { archiveInterruptions: observed };
     }
     if (Date.now() >= deadline) {
-      throw new ProxyAssertionError(
+      throw new FixtureAssertionError(
         "The interrupted archive download was not resumed",
         { observed },
       );
@@ -9009,9 +9123,10 @@ export async function handleLaunchUninstrumentedApp() {
       "launch",
       deviceId as string,
       fixtureSession.appId,
+      ...(nitro ? runtimeLaunchArguments("ios") : []),
     ]);
   } else {
-    launchAndroidApp({ explicitActivity: true });
+    launchAndroidApp();
   }
   return {};
 }
@@ -9041,10 +9156,13 @@ export async function handleLaunchStartupHang(bundleId: string) {
           "logcat",
           "-v",
           "brief",
-          "ReactNativeJS:I",
+          nitro ? "NitroUI:I" : "ReactNativeJS:I",
           "*:S",
         ],
     { stdio: ["ignore", "pipe", "pipe"] },
+  );
+  const readerClosed = new Promise<void>((resolve) =>
+    logs.once("close", () => resolve()),
   );
   let output = "";
   let logError: Error | undefined;
@@ -9065,7 +9183,9 @@ export async function handleLaunchStartupHang(bundleId: string) {
     }
     if (logError) throw logError;
     if (!output.includes(marker)) {
-      throw new Error(`Startup hang was not reached for ${bundleId}`);
+      throw new FixtureAssertionError(
+        `Startup hang was not reached for ${bundleId}`,
+      );
     }
     const diagnostics = ios
       ? readIosRecoveryDiagnostics()
@@ -9084,7 +9204,7 @@ export async function handleLaunchStartupHang(bundleId: string) {
       crashHistoryHolds(diagnostics.crashHistory.value, bundleId) ||
       diagnostics.launchReport.exists
     ) {
-      throw createEndpointError(
+      throw new FixtureAssertionError(
         "Expected an unverified startup hang without crash recovery",
         diagnostics,
       );
@@ -9093,6 +9213,7 @@ export async function handleLaunchStartupHang(bundleId: string) {
     return {};
   } finally {
     logs.kill();
+    await readerClosed;
     await fsPromises.writeFile(
       path.join(fixtureSession.resultsDir, "startup-hang.log"),
       output,
@@ -9102,10 +9223,11 @@ export async function handleLaunchStartupHang(bundleId: string) {
 
 // Run the staged bundle in a launch that never shows UI, as a background push
 // does. Android runs a headless JS task through HeadlessJsTaskService while the
-// app has no activity. On iOS a silent push launches the app in the
-// background, and the example renders nothing for that launch.
+// app has no activity. On iOS the background URLSession daemon completes
+// the held download after the app stops. The new process must render no UI.
 export async function handleLaunchHeadlessTask(bundleId: string) {
   const ios = fixtureSession.platform === "ios";
+  const transfer = ios ? headlessTransfer : undefined;
   const marker = `HotUpdaterE2EHeadlessTask:${bundleId}`;
   const adb = (...args: string[]) =>
     captureCommand("adb", ["-s", deviceId as string, ...args]);
@@ -9123,7 +9245,7 @@ export async function handleLaunchHeadlessTask(bundleId: string) {
           "--style",
           "compact",
           "--predicate",
-          'eventMessage CONTAINS "HotUpdaterE2EHeadlessTask:"',
+          'eventMessage CONTAINS "HotUpdaterE2EHeadlessTask:" OR eventMessage CONTAINS "HotUpdaterE2EBackgroundTransfer:"',
         ]
       : [
           "-s",
@@ -9132,10 +9254,13 @@ export async function handleLaunchHeadlessTask(bundleId: string) {
           "-v",
           "brief",
           "HotUpdaterE2E:I",
-          "ReactNativeJS:I",
+          nitro ? "NitroUI:I" : "ReactNativeJS:I",
           "*:S",
         ],
     { stdio: ["ignore", "pipe", "pipe"] },
+  );
+  const readerClosed = new Promise<void>((resolve) =>
+    logs.once("close", () => resolve()),
   );
   let output = "";
   let logError: Error | undefined;
@@ -9168,17 +9293,33 @@ export async function handleLaunchHeadlessTask(bundleId: string) {
         () => (output.includes("Filtering the log data") ? output : ""),
         Date.now() + 10_000,
       );
-      const payloadPath = writeResultDiagnosticFile(
-        "headless-task-push.json",
-        JSON.stringify({ aps: { "content-available": 1 } }),
-      );
-      captureCommand("xcrun", [
-        "simctl",
-        "push",
-        deviceId as string,
-        fixtureSession.appId,
-        payloadPath,
-      ]);
+      if (transfer) {
+        if (transfer.bundleId !== bundleId || isIosAppRunning())
+          throw new FixtureAssertionError(
+            "The foreground app must have stopped before releasing the matching background transfer",
+          );
+        transfer.release();
+      } else {
+        const payloadPath = writeResultDiagnosticFile(
+          "headless-task-push.json",
+          JSON.stringify({ aps: { "content-available": 1 } }),
+        );
+        try {
+          captureCommand("xcrun", [
+            "simctl",
+            "push",
+            deviceId as string,
+            fixtureSession.appId,
+            payloadPath,
+          ]);
+        } catch (error) {
+          // These simulator verdicts reject delivery before an app can receive
+          // the notification. Other failures leave the outcome unknown.
+          if (isRejectedSimulatedPush(error))
+            throw new FixtureAssertionError(error.message, { bundleId });
+          throw error;
+        }
+      }
     } else {
       ensureAndroidReverse();
       ensureAndroidControlReverse();
@@ -9209,9 +9350,22 @@ export async function handleLaunchHeadlessTask(bundleId: string) {
       () => (currentRun().includes(marker) ? currentRun() : ""),
       Date.now() + 60_000,
     );
+    if (transfer) {
+      await waitForOutput(
+        () =>
+          transfer.completedInBackground(currentRun(), nitro) ? "verified" : "",
+        Date.now() + 30_000,
+      );
+      if (!transfer.completedInBackground(currentRun(), nitro))
+        throw new FixtureAssertionError(
+          "No cold iOS background URLSession launch verified the held payload",
+        );
+    }
     const run = currentRun();
     if (!run.includes(marker)) {
-      throw new Error(`Headless task did not run bundle ${bundleId}`);
+      throw new FixtureAssertionError(
+        `Headless task did not run bundle ${bundleId}`,
+      );
     }
     // The Android process that ran the task must not have started the app.
     const pid = ios
@@ -9233,7 +9387,7 @@ export async function handleLaunchHeadlessTask(bundleId: string) {
       diagnostics.crashMarker.exists ||
       diagnostics.crashHistory.exists
     ) {
-      throw createEndpointError(
+      throw new FixtureAssertionError(
         "Expected a launch without UI and without crash recovery",
         diagnostics,
       );
@@ -9241,7 +9395,12 @@ export async function handleLaunchHeadlessTask(bundleId: string) {
     await captureState("headless-task");
     return {};
   } finally {
+    if (transfer) {
+      transfer.cancel();
+      if (headlessTransfer === transfer) headlessTransfer = undefined;
+    }
     logs.kill();
+    await readerClosed;
     await fsPromises.writeFile(
       path.join(fixtureSession.resultsDir, "headless-task.log"),
       output,

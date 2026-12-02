@@ -6,10 +6,18 @@ icon: Rocket
 
 ## What is Hot Updater?
 
-Hot Updater delivers JavaScript and asset updates to React Native apps over the
-air. You host the update infrastructure in your own account, using Cloudflare,
-Supabase, AWS, Firebase, Vercel, Azure or a custom server. Native code changes require a new
-native app build.
+Hot Updater delivers JavaScript updates to **React Native and Nitro UI** apps on iOS and Android. You host the server and storage in your own account. Both runtimes use the same CLI, catalog protocol and Console. Native code changes require a new app build.
+
+## Choose your app runtime
+
+| Runtime | In the app | In the deployment config | Setup |
+| --- | --- | --- | --- |
+| React Native | `@hot-updater/react-native` | `reactNativeCli()` from `@hot-updater/react-native/adapter`, or the Expo, Rock or One adapter | [Connect React Native](/docs/get-started/app-setup) |
+| Nitro UI 0.2.1 | `@hot-updater/nitro-ui` | `nitroUI()` from `@hot-updater/nitro-ui/adapter` | [Connect Nitro UI](/docs/get-started/nitro-ui) |
+
+The build adapter runs on the deployment machine. The app SDK checks for a compatible release and stages it on the device. See the [React Native API](/docs/react-native-api) or [Nitro UI API](/docs/nitro-ui-api) for the methods your app can call.
+
+When incompatible apps share a backend, give them disjoint channels. The server groups releases by platform, channel and compatibility target. For example, use separate channels for React Native and Nitro UI binaries that both report iOS app version `1.0.0`.
 
 <a id="why-hot-updater" />
 
@@ -22,10 +30,9 @@ native app build.
 | Configure the app and server from your terminal       | [Set up manually](/docs/get-started/basic-usage)                 |
 | Move an existing v0 app to v1                         | [Move from v0 to v1](/docs/guides/upgrade-to-v1)                 |
 | Move an app from expo-updates                         | [Move from expo-updates](/docs/guides/migrate-from-expo-updates) |
-| Connect an app to infrastructure you already prepared | [Connect your app](/docs/get-started/app-setup)                  |
 | Prove that an integrated app receives updates         | [Test an OTA update](/docs/get-started/test-ota)                 |
 
-## Install the latest stable release
+## Install compatible packages
 
 [Install packages](/docs/get-started/installation) lists the CLI, SDK, required
 build adapter and provider packages and runtime prerequisites.
@@ -43,7 +50,7 @@ Both the agent and manual paths lead to the same verified result:
 2. The deployed server has a known base URL and working client authentication.
 3. A native Release build loads Hot Updater and uses the intended channel and
    compatibility target.
-4. A JavaScript and asset change arrives through OTA and is visible after the
+4. A JavaScript change arrives through OTA and is visible after the
    app applies it.
 5. You can inspect that update in the Console and verify its rollback behavior
    and, when the app runs the Insights plugin, its

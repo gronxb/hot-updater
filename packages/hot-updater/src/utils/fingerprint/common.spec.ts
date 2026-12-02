@@ -26,6 +26,35 @@ describe("ensureFingerprintConfig", () => {
 
     expect(vi.mocked(loadConfig).mock.calls).toEqual([[null]]);
   });
+
+  it("refuses to record a React Native fingerprint for an adapter that opts out", async () => {
+    vi.mocked(loadConfig).mockResolvedValue({
+      updateStrategy: "fingerprint",
+      build: () => ({
+        name: "nitro-ui",
+        nativeBuild: { allowDefaultFingerprint: false },
+      }),
+      fingerprint: {},
+    } as never);
+    await expect(ensureFingerprintConfig()).rejects.toThrow(
+      /nitro-ui.*appVersion/,
+    );
+  });
+
+  it("records an explicit native fingerprint provider even when the fallback is disabled", async () => {
+    const fingerprint = vi.fn();
+    vi.mocked(loadConfig).mockResolvedValue({
+      updateStrategy: "fingerprint",
+      build: () => ({
+        name: "custom",
+        nativeBuild: { allowDefaultFingerprint: false, fingerprint },
+      }),
+      fingerprint: {},
+    } as never);
+    const options = await ensureFingerprintConfig();
+    expect(options.provider).toBe(fingerprint);
+    expect(getFingerprintInputs(options).adapter).toBe("custom");
+  });
 });
 
 const SHARED_SOURCE = "keys/public-key.pem";

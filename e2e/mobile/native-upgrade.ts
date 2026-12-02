@@ -2,6 +2,7 @@ import { constants, existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import { buildNitro } from "../nitro-ui/build.ts";
 import {
   previousBuildBundleId,
   upgradedBuildBundleId,
@@ -23,6 +24,17 @@ export async function buildAppVersionUpgrade(
   if (options.target.brownfield) {
     throw new Error("The native upgrade fixture requires a greenfield target");
   }
+  if (options.target.runtime === "nitro-ui") {
+    const basename =
+      options.platform === "ios" ? "NitroUI.app" : "app-release.apk";
+    const previous = path.join(destination, "previous", basename);
+    const upgraded = path.join(destination, "upgraded", basename);
+    await buildNitro(options, repositoryRoot, env, signal, [
+      { output: previous, minBundleId: previousBuildBundleId },
+      { output: upgraded, minBundleId: upgradedBuildBundleId },
+    ]);
+    return { previous, upgraded };
+  }
   const appRoot = path.join(destination, "app-version");
   // The native fingerprint generators use appVersion isolation when the
   // supplied app root has no fingerprint.json.
@@ -43,6 +55,9 @@ export async function buildAppVersionUpgrade(
   const copyOptions = {
     recursive: true,
     verbatimSymlinks: true,
+    // CoreSimulator delta installs compare size and mtime even for different
+    // same-version executables. Preserve each genuine build's own timestamp.
+    preserveTimestamps: true,
     mode: constants.COPYFILE_FICLONE,
   };
   const hadPreparedApp = existsSync(builtApp);
@@ -52,26 +67,23 @@ export async function buildAppVersionUpgrade(
   }
   try {
     await fs.rm(builtApp, { recursive: true, force: true });
-    const build = async (name: string, minBundleId: string) => {
+    const build = async (
+      name: "previous" | "upgraded",
+      minBundleId: string,
+    ) => {
       const plan = createNativeBuildPlan(
         { ...options, appVersionRoot: appRoot },
         repositoryRoot,
         env,
         minBundleId,
       );
-      // A prepared run can use a cached app without a Pods installation.
-      const needsPods =
-        options.platform === "ios" &&
-        !existsSync(
-          path.join(
-            repositoryRoot,
-            options.target.ios.podsDir,
-            "Pods/Manifest.lock",
-          ),
-        );
-      const dependencies = needsPods
-        ? plan.filter(({ command }) => command === "bundle")
-        : [];
+      // The split checkout can contain Pods/Manifest.lock while ios/build/generated
+      // was excluded from the copy. Pod install regenerates those Xcode inputs
+      // here. Both app versions use the same Pods and generated sources.
+      const dependencies =
+        options.platform === "ios" && name === "previous"
+          ? plan.filter(({ command }) => command === "bundle")
+          : [];
       for (const command of [...dependencies, plan.at(-1)!]) {
         const code = await runStep(command, destination, env, signal);
         if (code !== 0)

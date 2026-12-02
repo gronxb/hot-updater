@@ -6,6 +6,7 @@ export const actionScreenPaths = {
   ApplyCohortInputAction: "e2e/action/apply-cohort-input",
   CaptureCurrentChannelUpdateAction:
     "e2e/action/capture-current-channel-update",
+  ArmHeadlessTransferAction: "e2e/action/arm-headless-transfer",
   ClearCrashHistoryAction: "e2e/action/clear-crash-history",
   FetchAndActivateRemoteConfigAction:
     "e2e/action/fetch-and-activate-remote-config",

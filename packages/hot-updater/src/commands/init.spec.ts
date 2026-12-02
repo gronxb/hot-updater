@@ -118,10 +118,7 @@ describe("init choices", () => {
     // Then
     expect(mocks.ensureInstallPackages).toHaveBeenCalledWith({
       dependencies: ["@hot-updater/react-native"],
-      devDependencies: expect.arrayContaining([
-        "@hot-updater/bare",
-        "@hot-updater/aws",
-      ]),
+      devDependencies: expect.arrayContaining(["@hot-updater/aws"]),
     });
     // The config init writes imports the provider package only.
     expect(
@@ -151,6 +148,20 @@ describe("init choices", () => {
     expect(mocks.runAwsInit.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.prepareInitFingerprint.mock.invocationCallOrder[0] ?? -Infinity,
     );
+  });
+
+  it("installs the Nitro runtime packages, forwards the adapter, and skips RN fingerprint setup", async () => {
+    mocks.readHotUpdaterInitEnv.mockResolvedValue({ env: {} });
+    await init({ build: "nitro-ui", provider: "aws" });
+    expect(mocks.ensureInstallPackages).toHaveBeenCalledWith({
+      dependencies: ["@hot-updater/nitro-ui", "@hot-updater/native-core"],
+      devDependencies: expect.arrayContaining(["@hot-updater/aws"]),
+    });
+    expect(mocks.runAwsInit).toHaveBeenCalledWith({
+      build: "nitro-ui",
+      envFile: undefined,
+    });
+    expect(mocks.prepareInitFingerprint).not.toHaveBeenCalled();
   });
 
   it("collects missing build and provider in one prompt group", async () => {

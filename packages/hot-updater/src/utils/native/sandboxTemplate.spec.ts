@@ -410,6 +410,7 @@ describe("the sandbox template", () => {
   it("isn't named by any normal source, so nothing needs it to compile", () => {
     const normal = [
       ...sourcesOf("ios", [
+        "ios/HotUpdater/.build/",
         "ios/HotUpdater/Sandbox",
         "ios/HotUpdater/Test/Sandbox",
         // Runs the tests above; the podspec and the published package leave it out.

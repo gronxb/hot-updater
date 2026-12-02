@@ -198,6 +198,25 @@ describe("handleNativeBuildFind", () => {
       });
     });
 
+    it("refuses a Nitro UI sandbox preview before looking up or reusing a build", async () => {
+      loadConfig.mockResolvedValue({
+        updateStrategy: "appVersion",
+        nativeBuild: sandboxSchemes,
+        build: () => ({
+          name: "nitro-ui",
+          nativeBuild: { getNativeProjectValues, prebuild },
+        }),
+      });
+      await expect(find("ios")).rejects.toThrow("process.exit");
+      expect(log.error).toHaveBeenCalledWith(
+        expect.stringContaining(
+          "Nitro UI does not support the sandbox launcher",
+        ),
+      );
+      expect(getNativeProjectValues).not.toHaveBeenCalled();
+      expect(loadServer).not.toHaveBeenCalled();
+    });
+
     it("takes the channel a new build would embed", async () => {
       expect(await find("android", "sandbox", "pr-140")).toMatchObject({
         channel: "pr-140",

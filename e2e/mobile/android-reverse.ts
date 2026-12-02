@@ -4,7 +4,10 @@ import { promisify } from "node:util";
 import type { MobileContext } from "./context.ts";
 
 type ReverseMapping = { device: string; host: string };
-export type ExecuteAdb = (args: string[], env: NodeJS.ProcessEnv) => Promise<string>;
+export type ExecuteAdb = (
+  args: string[],
+  env: NodeJS.ProcessEnv,
+) => Promise<string>;
 const execFileAsync = promisify(execFile);
 
 export const executeAdb: ExecuteAdb = async (args, env) => {
@@ -23,7 +26,10 @@ function tcpPort(value: string): string {
   return `tcp:${Number(value)}`;
 }
 
-export function planAndroidReverses(env: NodeJS.ProcessEnv): ReverseMapping[] {
+export function planAndroidReverses(
+  env: NodeJS.ProcessEnv,
+  includeController = true,
+): ReverseMapping[] {
   const expected = new Map<string, string>();
   const appUrl = new URL(
     env.HOT_UPDATER_E2E_APP_BASE_URL ?? "http://localhost:3007/hot-updater",
@@ -49,21 +55,23 @@ export function planAndroidReverses(env: NodeJS.ProcessEnv): ReverseMapping[] {
       expected.set(storagePort, storagePort);
     }
   }
-  const controlDevice = tcpPort(
-    env.HOT_UPDATER_E2E_ANDROID_CONTROL_DEVICE_PORT ?? "3107",
-  );
-  const controlHost = tcpPort(
-    env.PORT || env.HOT_UPDATER_E2E_CONTROL_PORT || "3107",
-  );
-  if (
-    expected.has(controlDevice) &&
-    expected.get(controlDevice) !== controlHost
-  ) {
-    throw new Error(
-      `App and control Android reverse mappings conflict on ${controlDevice}`,
+  if (includeController) {
+    const controlDevice = tcpPort(
+      env.HOT_UPDATER_E2E_ANDROID_CONTROL_DEVICE_PORT ?? "3107",
     );
+    const controlHost = tcpPort(
+      env.PORT || env.HOT_UPDATER_E2E_CONTROL_PORT || "3107",
+    );
+    if (
+      expected.has(controlDevice) &&
+      expected.get(controlDevice) !== controlHost
+    ) {
+      throw new Error(
+        `App and control Android reverse mappings conflict on ${controlDevice}`,
+      );
+    }
+    expected.set(controlDevice, controlHost);
   }
-  expected.set(controlDevice, controlHost);
   return [...expected].map(([device, host]) => ({ device, host }));
 }
 
@@ -87,12 +95,14 @@ export async function acquireAndroidReverses(
   context: MobileContext,
   env: NodeJS.ProcessEnv,
   execute: ExecuteAdb = executeAdb,
+  includeController = true,
 ): Promise<() => Promise<void>> {
   if (context.platform !== "android") return async () => {};
   if (!context.deviceId || context.deviceId.includes("*")) {
     throw new Error("Android reverse requires an explicit leased device ID");
   }
-  const expected = planAndroidReverses(env);
+  const expected = planAndroidReverses(env, includeController);
+  if (!expected.length) return async () => {};
   const command = (args: string[]) =>
     execute(["-s", context.deviceId, "reverse", ...args], env);
   const existing = readReverses(await command(["--list"]));

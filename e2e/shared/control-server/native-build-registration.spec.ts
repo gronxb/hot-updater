@@ -55,6 +55,26 @@ describe("the installed E2E app's native build", () => {
     ).resolves.toBe(MIN_BUNDLE_ID);
   });
 
+  it.skipIf(process.platform !== "darwin")(
+    "reads the Nitro UI binary's embedded Info.plist identity",
+    async () => {
+      const app = await fs.mkdtemp(path.join(os.tmpdir(), "nitro-install-"));
+      roots.push(app);
+      const plist = path.join(app, "Info.plist");
+      execFileSync("plutil", ["-create", "binary1", plist]);
+      execFileSync("plutil", [
+        "-insert",
+        "HOT_UPDATER_MIN_BUNDLE_ID",
+        "-string",
+        MIN_BUNDLE_ID,
+        plist,
+      ]);
+      await expect(
+        readArtifactMinBundleId(app, "ios", "nitro-ui"),
+      ).resolves.toBe(MIN_BUNDLE_ID);
+    },
+  );
+
   it("names the channel a binary registers under by its build time", () => {
     expect(nativeBuildChannel(MIN_BUNDLE_ID)).toBe(
       "e2e-native-build-019a0b1c2d3e",
@@ -90,9 +110,11 @@ describe("the store build mark", () => {
     const nativeBuild = { id: "build", is_store_build: true };
     expect(
       parseNativeBuildMarkOutput(
-        ["◆  warning", JSON.stringify({ nativeBuild, previous: null }), ""].join(
-          "\n",
-        ),
+        [
+          "◆  warning",
+          JSON.stringify({ nativeBuild, previous: null }),
+          "",
+        ].join("\n"),
       ),
     ).toEqual({ nativeBuild, previous: null });
     expect(() => parseNativeBuildMarkOutput("■  failed\n")).toThrow(

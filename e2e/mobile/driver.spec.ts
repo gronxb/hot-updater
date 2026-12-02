@@ -26,7 +26,7 @@ vi.mock("e2e", () => ({
   }),
 }));
 
-function fixture(platform: "ios" | "android" = "ios") {
+function fixture(platform: "ios" | "android" = "ios", nitro = false) {
   const calls: string[] = [];
   const controller = new AbortController();
   const locator = {
@@ -133,6 +133,15 @@ function fixture(platform: "ios" | "android" = "ios") {
     initialValues: { builtInBundleId: "builtin" },
     platform,
     screen,
+    nitroScreen: nitro
+      ? {
+          getByText: vi.fn((text: unknown) => {
+            calls.push(`node ${String(text)}`);
+            return locator as unknown as Locator;
+          }),
+          getByRole: vi.fn(() => locator as unknown as Locator),
+        }
+      : undefined,
     signal: controller.signal,
   });
   return {
@@ -151,6 +160,39 @@ function fixture(platform: "ios" | "android" = "ios") {
 }
 
 describe("MobileAppDriver", () => {
+  it("taps the Nitro UI diagnostic control and verifies the corresponding labeled value", async () => {
+    const f = fixture("android", true);
+    await f.app.tap("install", "action-install-current-channel-update");
+    expect(f.calls).toEqual([
+      "/e2e/screen-state",
+      "node Diagnostics",
+      "node Open control",
+      "tap",
+      "fill",
+      "node Open control",
+      "tap",
+      "node action-install-current-channel-update",
+      "tap",
+      "wait-result",
+    ]);
+    f.locator.text = "update-action-result: current-channel -> no-update";
+    await f.app.assertText(
+      "result",
+      "update-action-result",
+      "current-channel -> no-update",
+      { exactText: true },
+    );
+    f.locator.text = "channel-action-result: current-channel -> no-update";
+    await expect(
+      f.app.assertText(
+        "wrong field",
+        "update-action-result",
+        "current-channel -> no-update",
+        { exactText: true },
+      ),
+    ).rejects.toThrow("expected text");
+  });
+
   it("resets stale action output, opens its route once and waits without a duplicate tap", async () => {
     const f = fixture();
     await f.app.tap("install", "action-install-current-channel-update");
@@ -645,6 +687,17 @@ describe("MobileAppDriver", () => {
     await expect(
       f.app.control("missing", "/e2e/screen-state", { value: "$missing" }),
     ).rejects.toThrow("Missing scenario value: missing");
+  });
+
+  it("waits for the Nitro application's native text change without writing the expected value", async () => {
+    const f = fixture("ios", true);
+    await f.app.typeText("edit cohort", "cohort-input", "777");
+    expect(f.client.waitForScreenStateField).toHaveBeenCalledWith(
+      "edit cohort: wait for app input",
+      "cohortInput",
+      { expectedValue: "777" },
+    );
+    expect(f.client.postJson).not.toHaveBeenCalled();
   });
 
   it("fills text and persists the input patch used by action routes", async () => {

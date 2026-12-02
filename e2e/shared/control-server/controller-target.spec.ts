@@ -1,3 +1,7 @@
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const jobs = vi.hoisted(() => ({
@@ -42,6 +46,49 @@ describe("control-server target ownership", () => {
     expect(process.env.NODE_ENV).toBe("development");
     expect(process.env.BABEL_ENV).toBe("development");
     expect(jobs.start).not.toHaveBeenCalled();
+  });
+
+  it("packages only the active profile's assets across consecutive deploys", async () => {
+    const root = await fs.mkdtemp(
+      path.join(os.tmpdir(), "ota-asset-sequence-"),
+    );
+    try {
+      vi.stubEnv("HOT_UPDATER_E2E_EXAMPLE_DIR", root);
+      vi.stubEnv("HOT_UPDATER_E2E_PLATFORM", "android");
+      vi.stubEnv("HOT_UPDATER_E2E_APP_ID", "app.example");
+      vi.stubEnv("HOT_UPDATER_E2E_DEVICE_ID", "leased-device");
+      vi.stubEnv("HOT_UPDATER_E2E_RESULTS_DIR", path.join(root, "results"));
+      const { prepareDeployFixtureAssets } = await import("./controller.ts");
+      const directory = path.join(root, "src/test");
+      await fs.mkdir(directory, { recursive: true });
+      const original = "builtin_reuse.png";
+      await fs.writeFile(path.join(directory, original), "embedded");
+      const files = () => fs.readdir(directory);
+
+      await prepareDeployFixtureAssets("multiAssetReplacement", "multi");
+      expect(
+        (await files()).filter((name) => name.endsWith(".bmp")),
+      ).toHaveLength(4);
+      await prepareDeployFixtureAssets("default", "store-update");
+      expect(await files()).toEqual([original]);
+
+      await prepareDeployFixtureAssets("sizeAwareLargeDiff", "large");
+      expect(await files()).toContain(
+        "_fixture-size-aware-large-compressible.bmp",
+      );
+      await prepareDeployFixtureAssets("assetHeavy", "archive");
+      expect((await files()).sort()).toEqual([
+        "_fixture-asset-heavy",
+        original,
+      ]);
+      await prepareDeployFixtureAssets("default", "store-update");
+      expect(await files()).toEqual([original]);
+      expect(await fs.readFile(path.join(directory, original), "utf8")).toBe(
+        "embedded",
+      );
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
   });
 
   it("rejects another device before bootstrap and after the configured target owns a job", async () => {

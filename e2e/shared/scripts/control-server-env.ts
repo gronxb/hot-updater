@@ -111,13 +111,14 @@ function resolveRuntimeConfigUrl(
   controlPort: string,
   env: NodeJS.ProcessEnv,
 ): string {
-  if (env.HOT_UPDATER_E2E_RUNTIME_CONFIG_URL) {
-    return env.HOT_UPDATER_E2E_RUNTIME_CONFIG_URL;
-  }
-  if (platform === "android") {
-    return `http://localhost:${androidRuntimeConfigDevicePort}/e2e/runtime-config`;
-  }
-  return `http://localhost:${controlPort}/e2e/runtime-config`;
+  const port =
+    platform === "android" ? androidRuntimeConfigDevicePort : controlPort;
+  const hostname =
+    env.HOT_UPDATER_E2E_TARGET === "nitro-ui" ? "127.0.0.1" : "localhost";
+  return (
+    env.HOT_UPDATER_E2E_RUNTIME_CONFIG_URL ??
+    `http://${hostname}:${port}/e2e/runtime-config`
+  );
 }
 
 function readRecord(value: unknown): Record<string, unknown> | null {

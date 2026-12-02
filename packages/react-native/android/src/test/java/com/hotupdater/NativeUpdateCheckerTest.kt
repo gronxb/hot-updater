@@ -102,7 +102,7 @@ class NativeUpdateCheckerTest {
         }
     }
 
-    private class FakeState : UpdateCheckState {
+    private class FakeState : QueuedUpdateCheckState {
         var appVersionName: String? = "1.2.0"
         var launchedBundleId: String? = null
         var bundleIdSource: (() -> String?)? = null

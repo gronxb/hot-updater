@@ -142,6 +142,13 @@ export const readE2eRuntimeConfig = async () => {
 
   return {
     baseURL: baseURL ? baseURL : null,
+    headlessTransferURL:
+      payload &&
+      typeof payload === "object" &&
+      "headlessTransferURL" in payload &&
+      typeof payload.headlessTransferURL === "string"
+        ? payload.headlessTransferURL
+        : null,
     screenState,
   };
 };

@@ -1,0 +1,101 @@
+---
+title: "Nitro UI API"
+description: "Check for a release and stage it for the next launch from Nitro UI JavaScript."
+icon: Smartphone
+---
+
+Import `HotUpdater` from `@hot-updater/nitro-ui` in the app. The native host registers the update server, credentials and storage before starting JavaScript. Follow [Connect Nitro UI](/docs/get-started/nitro-ui) to configure it.
+
+```ts
+import { HotUpdater } from "@hot-updater/nitro-ui";
+
+const update = await HotUpdater.checkForUpdate({
+  updateStrategy: "appVersion",
+});
+if (update && await update.updateBundle()) {
+  console.log("Ready for the next launch", update.id);
+}
+```
+
+## checkForUpdate
+
+`HotUpdater.checkForUpdate(options)` returns a promise. It resolves to `null` when the current selection needs no change, or to a `HotUpdaterUpdate` for the selected update or rollback. A failed check rejects by default. Supply `onError(error)` to handle a rejected native check, such as an unavailable server. When the handler returns, the check resolves to `null`. A missing native binding and an error thrown by the handler still reject.
+
+| Option | Meaning |
+| --- | --- |
+| `updateStrategy` | Required. Use the strategy selected in the Nitro UI build configuration, `"appVersion"` or `"fingerprint"`. |
+| `channel` | Optional channel to check. A switch takes effect after successfully staging the selection. Call `resetChannel()` before checking a different channel again. |
+
+## HotUpdaterUpdate
+
+| Member | Meaning |
+| --- | --- |
+| `id` | The selected release ID, or the bundle ID for a selection without a release. |
+| `releaseId` | The release ID when present. |
+| `status` | `"UPDATE"` or `"ROLLBACK"`. |
+| `message` | Optional release message. |
+| `shouldForceUpdate` | Whether the release was marked as required. The app chooses when to act. |
+| `transitionKind` | `"INSTALL"` stages artifact files, `"ADOPT_RELEASE"` commits a receipt for files already on the device, and `"USE_BUILTIN"` selects the embedded bundle. Older native bindings can omit this field. |
+| `updateBundle()` | Applies the transition selected by this particular check. Resolves to `true` when staged and `false` if another selection superseded it. Installation errors reject the promise. |
+
+A receipt-only selection can appear on the first check after starting a staged bundle. Apply it with `updateBundle()` to record the current selection without downloading the same artifact again.
+
+A successful install leaves the current JS runtime active. The native loader selects the staged file on the next cold launch. To apply it immediately, connect the [release loader and first-window callbacks](/docs/get-started/nitro-ui#connect-the-native-host), then call `Application.reloadRuntime()` from `nitro-ui-renderer` after installation.
+
+## Client plugins
+
+Configure plugins once per JavaScript runtime. They use the update server URL, request headers and timeout configured in the native host. Plugin storage and the installation ID persist across launches on the device.
+
+```ts
+import { HotUpdater, insights, remoteConfig } from "@hot-updater/nitro-ui";
+
+const updater = HotUpdater.init({
+  plugins: [insights(), remoteConfig({ defaults: { greeting: "Hello" } })],
+});
+updater.insights.setUser({ userId: "example-user" });
+await updater.remoteConfig.fetchAndActivate();
+const greeting = updater.remoteConfig.getString("greeting");
+```
+
+Install the matching server plugins to collect Insights events and publish Remote Config values. Insights receives the native launch result and replays recorded update checks, HTTP responses, downloads and failures. When delivering JavaScript to an older binary, check `HotUpdater.supportsClientPlugins()` before configuring plugins. The static update methods continue to work with the original native bridge.
+
+## resetChannel
+
+`await HotUpdater.resetChannel()` clears the selected OTA and any runtime channel override, even on the default channel. It waits for an in-progress check or install and resolves to `true` when the reset succeeds. A native SDK without the reset method returns `false`. The next runtime starts from the embedded bundle unless the app stages another selection first.
+
+Use this when leaving a preview channel. After the reset succeeds, omit `channel` in the next check to use the channel configured in the installed binary.
+
+## Read the running release
+
+`await HotUpdater.getRuntimeState()` reads the runtime's native state, including its running artifact ID (`bundleId`), built-in artifact ID (`minBundleId`), optional running `releaseId` and numeric `releaseLabel`, and the selected `activeReleaseId`. A staged update can change `activeReleaseId` while the current runtime continues to report its own release. A fresh launch reads its receipt offline. The snapshot also includes the native app version and optional fingerprint, the current and default channel, the cohort, the launch status and the crashed artifact IDs.
+
+`HotUpdater.getRunningBundleId()` reads the current artifact ID synchronously, including during JS startup. Both readers return `null` on a native binding that predates their method.
+
+## Set the rollout cohort
+
+`await HotUpdater.setCohort("qa")` persists the app-wide cohort used for subsequent checks. Pass a numeric cohort from 1 to 1000 or a valid custom slug. Invalid values reject the promise. The method resolves to `true` on success and to `false` on an older native binding. To restore the device's previous cohort, save `(await HotUpdater.getRuntimeState())?.cohort` before changing it.
+
+
+## Read a bundled asset
+
+`await HotUpdater.readAsset(path)` returns an `ArrayBuffer` from the running installation. The path is the asset’s name in the OTA manifest. A staged release's bytes become visible on the next launch. A missing file rejects the promise.
+
+For a bitmap, pass the bytes to Nitro UI's `ImageLoader`. For a font, pass them to `Fonts.registerFont(name, bytes)` from `nitro-ui-renderer/hybrids`.
+
+```ts
+import { HotUpdater } from "@hot-updater/nitro-ui";
+import { ImageLoader } from "nitro-ui-renderer/hybrids";
+
+const illustration = new ImageLoader(() => HotUpdater.readAsset("assets/media/illustration.png"));
+```
+
+
+## Recover a release
+
+On iOS and Android the native loader can retry once when it fails to evaluate an unverified release. Connect the loader's failure hook to `rejectFailedLaunch` as shown in [Connect Nitro UI](/docs/get-started/nitro-ui). The core checks the failed file against the running selection before it rolls back.
+
+A foreground runtime records fatal process failures against its selected bundle. Before first content, a fatal crash allows the next launch to roll back the staged bundle. After first content, a crash leaves the verified bundle in place. If a previous check reached the update server, the next foreground launch checks the current channel natively and stages an eligible fix or rollback for the following launch. It uses the previous check's strategy and the credentials configured in the current native host. A host starting without UI calls `beginRuntime` with `verifiesContent: false` and defers launch confirmation until it shows content.
+
+A host managing multiple runtimes calls `endRuntime()` when it disposes one. Each client keeps its own recovery record. When a process fails with multiple foreground runtimes, the native observer cannot attribute the failure to a particular bundle.
+
+Nitro UI 0.2.1 handles exceptions from JavaScript timers internally in Release. Crash recovery observes native loader failures and fatal process exits.

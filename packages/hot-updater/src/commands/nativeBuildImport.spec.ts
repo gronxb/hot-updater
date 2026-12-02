@@ -191,6 +191,9 @@ describe("native-build import", () => {
       }),
     ).resolves.toEqual(nativeBuild);
 
+    const imported = await harness.core.getBundle(MIN_BUNDLE_ID);
+    expect(imported?.bundle.metadata).toEqual({});
+
     // The artifact byte for byte, and the built-in bundle as deploy stores
     // a JavaScript bundle.
     expect(

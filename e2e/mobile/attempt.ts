@@ -114,20 +114,4 @@ export function collectAttemptEvidence(resultsDir: string) {
   };
 }
 
-export function runtimeLaunchArguments(
-  platform: "ios" | "android",
-  env: NodeJS.ProcessEnv = process.env,
-): string[] {
-  const values = {
-    HOT_UPDATER_E2E_RUNTIME_CONFIG_URL: env.HOT_UPDATER_E2E_RUNTIME_CONFIG_URL,
-    HOT_UPDATER_APP_BASE_URL:
-      env.HOT_UPDATER_E2E_APP_BASE_URL || env.HOT_UPDATER_APP_BASE_URL,
-  };
-  return Object.entries(values).flatMap(([key, value]) =>
-    value
-      ? platform === "ios"
-        ? [`-${key}`, value]
-        : ["--es", key, value]
-      : [],
-  );
-}
+export { runtimeLaunchArguments } from "../shared/scripts/runtime-launch-arguments.ts";

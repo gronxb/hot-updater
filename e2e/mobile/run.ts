@@ -8,10 +8,8 @@ import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import {
-  listScenarioNames,
-  resolveSuiteScenarioNames,
-} from "../shared/scenarios.ts";
+import { smokeScenario } from "../nitro-ui/provider.ts";
+import { listScenarioNames } from "../shared/scenarios.ts";
 import { sameVersionNativeUpgradeScenario } from "../shared/scenarios/same-version-native-upgrade.ts";
 import {
   buildControlServerEnv,
@@ -38,9 +36,27 @@ const repoDir = path.resolve(
 const require = createRequire(import.meta.url);
 const shutdownGraceMs = 150_000;
 
+function targetScenarios(
+  target: ReturnType<typeof loadE2eTarget>,
+  suite?: string,
+): readonly string[] {
+  if (target.runtime === "nitro-ui" && suite === "nitro-ui") {
+    return JSON.parse(
+      readFileSync(
+        new URL("../nitro-ui/scenario-names.json", import.meta.url),
+        "utf8",
+      ),
+    );
+  }
+  if (target.runtime === "nitro-ui" && suite && suite !== "default")
+    throw new Error(`Unknown E2E suite for ${target.name}: ${suite}`);
+  return listScenarioNames(suite ?? target.suite);
+}
+
 export function parseMobileOptions(
   argv: readonly string[],
   env: NodeJS.ProcessEnv = process.env,
+  requireDevice = true,
 ) {
   const values: Record<string, string> = {};
   const scenarios = (env.HOT_UPDATER_E2E_SCENARIOS ?? "")
@@ -81,17 +97,38 @@ export function parseMobileOptions(
   const target = loadE2eTarget(
     resolveE2eTargetName({ target: values.target, track: values.track }, env),
   );
-  if (flags.has("--help") || flags.has("--list"))
-    return { values, flags, scenarios, target };
+  const preparedProfile = env.HOT_UPDATER_E2E_PROFILE;
+  if (preparedProfile && values.profile && preparedProfile !== values.profile) {
+    throw new Error(
+      "The requested profile differs from the bot's prepared profile",
+    );
+  }
+  if (preparedProfile) values.profile ??= preparedProfile;
+  if (flags.has("--list"))
+    return {
+      values,
+      flags,
+      scenarios: [...targetScenarios(target, values.suite)],
+      target,
+    };
+  if (flags.has("--help")) return { values, flags, scenarios, target };
   if (values.platform !== "ios" && values.platform !== "android")
     throw new Error("--platform must be ios or android");
   if (scenarios.length && values.suite)
     throw new Error("Use either --suite or --scenario, not both");
   const selected = scenarios.length
     ? scenarios
-    : [...resolveSuiteScenarioNames(values.suite ?? target.suite)];
+    : [...targetScenarios(target, values.suite)];
   // A target runs only the scenarios its suite lists.
-  const known = new Set(listScenarioNames(target.suite));
+  const known = new Set(targetScenarios(target, values.suite));
+  if (target.runtime === "nitro-ui") {
+    known.add(smokeScenario);
+    if (selected.includes(smokeScenario) && selected.length !== 1) {
+      throw new Error(
+        "Run Nitro UI cold-launch smoke separately from the shared provider scenarios.",
+      );
+    }
+  }
   if (new Set(selected).size !== selected.length)
     throw new Error("Duplicate scenarios are not allowed");
   for (const name of selected)
@@ -106,8 +143,9 @@ export function parseMobileOptions(
       : undefined) ??
     "";
   if (
-    !values.device ||
-    (values.platform === "ios" &&
+    (!values.device && requireDevice) ||
+    (values.device &&
+      values.platform === "ios" &&
       !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(
         values.device,
       ))
@@ -221,11 +259,7 @@ export async function runMobile(
     return 0;
   }
   if (options.flags.has("--list")) {
-    console.log(
-      listScenarioNames(options.values.suite ?? options.target.suite).join(
-        "\n",
-      ),
-    );
+    console.log(options.scenarios.join("\n"));
     return 0;
   }
   if (options.flags.has("--dry-run")) {
@@ -351,8 +385,10 @@ export async function runMobile(
         "1",
         "--retries",
         "0",
+        // Independent failures must not hide the other selected scenarios.
+        // The fixture fences the device when a previous cleanup failed.
         "--max-failures",
-        "1",
+        String(options.scenarios.length),
         "--output",
         path.join(internalDir, "runner"),
       ],

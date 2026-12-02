@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.13)
+project(hotupdater_runtime_recovery C)
+set(marker "${CMAKE_CURRENT_SOURCE_DIR}/../../../../apple/Sources/HotUpdaterCrashMarker")
+add_library(hotupdater_runtime_recovery SHARED CrashMonitor.c "${marker}/HotUpdaterCrashMarker.c")
+target_include_directories(hotupdater_runtime_recovery PRIVATE "${marker}/include")
+target_compile_features(hotupdater_runtime_recovery PRIVATE c_std_11)
+target_link_options(hotupdater_runtime_recovery PRIVATE "-Wl,-z,max-page-size=16384")

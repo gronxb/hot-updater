@@ -254,6 +254,7 @@ describe("AWS init", () => {
       { cwd: process.cwd(), settings: "AWS" },
     );
     expect(mocks.printAppSetup).toHaveBeenCalledWith({
+      build: "bare",
       baseURL: "https://d111111abcdef8.cloudfront.net",
       clientPlugins: [
         expect.objectContaining({ module: "@hot-updater/react-native" }),

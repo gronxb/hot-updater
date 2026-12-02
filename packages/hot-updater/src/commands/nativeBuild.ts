@@ -17,6 +17,7 @@ import {
 } from "@hot-updater/apple-helper";
 import {
   fitText,
+  getCwd,
   loadConfig,
   nonInteractiveReason,
   p,
@@ -53,6 +54,7 @@ import {
   readIosDeviceCoverage,
 } from "../utils/native/iosDeviceCoverage";
 import { resolveNativeBuildScope } from "../utils/native/nativeBuildScope";
+import { assertSandboxRuntimeAllowed } from "../utils/native/sandbox";
 import { readSchemeAppleDevices } from "../utils/native/schemeAppleDevices";
 import { findMissingStorePatch } from "../utils/native/storeBuildPatch";
 import {
@@ -396,6 +398,8 @@ export const handleNativeBuildTestFlightGroup = async (
         `testflight-group takes a sandbox scheme, and ${options.scheme} isn't one.\nSet sandbox: true on it, or add the build to ${group} in TestFlight.`,
       );
     }
+    const adapter = await config.build({ cwd: getCwd() });
+    assertSandboxRuntimeAllowed(adapter.name, options.scheme);
     const server = await loadServer(await loadConfig(null));
     let build: NativeBuildRow;
     try {

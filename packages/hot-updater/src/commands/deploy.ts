@@ -56,6 +56,7 @@ import {
   assertNativeSdkEmbedsFingerprint,
   describeFingerprintEngineChange,
   getFingerprintEngineChange,
+  getFingerprintProvider,
   isFingerprintEquals,
   nativeFingerprint,
   readLocalFingerprint,
@@ -685,7 +686,10 @@ const deployPlatform = async ({
       config.fingerprint.extraSources,
       nativeFingerprintExtraSources,
     ),
-    provider: buildAdapter.nativeBuild?.fingerprint,
+    provider:
+      config.updateStrategy === "fingerprint"
+        ? getFingerprintProvider(buildAdapter)
+        : undefined,
   };
 
   // Validate signing configuration and the native key pinned by the app.
@@ -1094,7 +1098,10 @@ const deployPlatform = async ({
                 platform,
                 gitCommitHash,
                 id: bundleId,
-                metadata: appVersion ? { app_version: appVersion } : {},
+                metadata: {
+                  ...(appVersion ? { app_version: appVersion } : {}),
+                  build_adapter: buildAdapter.name,
+                },
                 assetBaseStorageUri: taskRef.assetBaseStorageUri!,
                 manifestFileHash,
                 manifestStorageUri: taskRef.manifestStorageUri!,

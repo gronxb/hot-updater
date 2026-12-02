@@ -17,11 +17,17 @@ import os from "node:os";
 import path from "node:path";
 
 import type { BuildType } from "@hot-updater/cli-tools";
-import { fitText, withProviderMessages } from "@hot-updater/cli-tools";
+import {
+  BUILD_TYPES,
+  fitText,
+  runtimePackages,
+  withProviderMessages,
+} from "@hot-updater/cli-tools";
 
 import { ui } from "../../utils/cli-ui";
 import type { InitProvider } from "../initProviders";
 import {
+  renderAgentInstructions,
   CLIENT_CREDENTIAL_FILE,
   CLIENT_CREDENTIAL_SCRIPT,
   type InfraClientAuth,
@@ -29,7 +35,20 @@ import {
 } from "./clientAuth";
 
 const require = createRequire(import.meta.url);
-export const INFRA_BUILDS = ["bare", "rock", "expo", "one"] as const;
+export const INFRA_BUILDS = BUILD_TYPES;
+
+const runtimeAndBuildPackages = new Set<string>([
+  ...runtimePackages("bare"),
+  ...runtimePackages("nitro-ui"),
+  ...BUILD_TYPES.map((build) => `@hot-updater/${build}`),
+]);
+
+/** Each manifest pins only the selected app SDK and build adapter. */
+export const isPackageForBuild = (name: string, build: BuildType) =>
+  !runtimeAndBuildPackages.has(name) ||
+  runtimePackages(build).includes(name) ||
+  name === `@hot-updater/${build}`;
+
 export type InfraOperation = "scaffold" | "setup" | "upgrade";
 
 export interface InfraOptions {
@@ -185,6 +204,15 @@ export async function renderInfraScaffold(
   const appDir = path.join(staging, "app");
   await cp(source, staging, { recursive: true });
   if (forAgent) {
+    const common = path.join(staging, "COMMON.md");
+    await writeFile(
+      common,
+      renderAgentInstructions(await readFile(common, "utf8"), {
+        clientAuth: template.clientAuth,
+        clientPlugins: build === "nitro-ui" ? [] : template.clientPlugins,
+        runtime: build === "nitro-ui" ? "nitro-ui" : "react-native",
+      }),
+    );
     for (const choice of INFRA_BUILDS) {
       const file = path.join(appDir, `hot-updater.config.${choice}.ts`);
       if (choice === build)
@@ -481,17 +509,15 @@ export async function scaffoldInfra(
       operation,
       build,
       files,
-      packages: forAgent
-        ? Object.fromEntries(
-            Object.entries(template.packages).filter(
-              ([name]) =>
-                !INFRA_BUILDS.some(
-                  (choice) =>
-                    choice !== build && name === `@hot-updater/${choice}`,
-                ),
-            ),
-          )
-        : undefined,
+      clientPlugins: build === "nitro-ui" ? [] : template.clientPlugins,
+      packages:
+        forAgent && build
+          ? Object.fromEntries(
+              Object.entries(template.packages).filter(([name]) =>
+                isPackageForBuild(name, build),
+              ),
+            )
+          : undefined,
     };
     await writeFile(
       path.join(staging, "manifest.json"),

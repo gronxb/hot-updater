@@ -422,6 +422,16 @@ describe("the native build registry", () => {
     await expect(core.listNativeBuilds({ limit: 10 })).resolves.toHaveLength(1);
   });
 
+  it("refuses malformed build-adapter metadata before registering the native build", async () => {
+    const core = setup();
+    const input = registration(1);
+    Reflect.set(input.embeddedBundle, "metadata", { build_adapter: 42 });
+    await expect(core.registerNativeBuild(input)).rejects.toThrow(
+      "invalid embedded bundle metadata",
+    );
+    await expect(core.getNativeBuild(input.id)).resolves.toBeNull();
+  });
+
   it("refuses a debug build, which has no built-in bundle, and a scope without one target", async () => {
     const core = setup();
 

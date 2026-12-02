@@ -737,6 +737,7 @@ describe("Cloudflare init discovery", () => {
       "  plugins: [apiKeys(), insights(), remoteConfig()],\n",
     );
     expect(mocks.printAppSetup).toHaveBeenCalledWith({
+      build: "bare",
       baseURL: "https://hot-updater.example.workers.dev",
       credential,
       clientPlugins: [

@@ -15,7 +15,7 @@ of objects:
   has one adapter per slot; the server's `storage` takes a list so it can read
   Bundles that different adapters stored.
 - A **plugin** is one entry of a list: the `plugins` of `createHotUpdater`, of
-  `hot-updater.config.ts`, or of the app's `HotUpdater.init`, or an integration
+  `hot-updater.config.ts`, or of a React Native app's `HotUpdater.init`, or an integration
   that wraps a build adapter. A configuration can have any number.
 
 Both are plain objects that a factory function returns, such as
@@ -32,7 +32,7 @@ Plugins are configured in three places:
   `database` reach the server's bucket and database, or the server's admin API
   through `standaloneRepository`, and its `plugins` tell the CLI and the
   Console which plugins the server runs.
-- The app's **`HotUpdater.init({ plugins })`**, for client plugins.
+- A React Native app's **`HotUpdater.init({ plugins })`**, for client plugins. The [Nitro UI SDK](/docs/nitro-ui-api) uses its host's native update client.
 
 A managed project lists plugins in two places: `hot-updater.config.ts`, where
 init imports `apiKeys`, `insights`, and `remoteConfig` from
@@ -51,7 +51,7 @@ every project can reach.
 | [Database adapter](#database-adapter)      | Stores Bundles, Releases, Release Catalogs, Channels, and server plugins' tables           | CLI, Console, server                                                                                                                                                                         | Supabase, Cloudflare D1, DynamoDB, Firestore, PostgreSQL, Cosmos DB, Kysely, Drizzle, Prisma, MongoDB                                                                                                                                   | [Create a database adapter](/docs/database-adapters/custom-database) |
 | [Secrets adapter](#secrets-adapter)        | Reads the secrets a config names and stores issued keys                                    | CLI                                                                                                                                                                                          | [`localSecrets()`](/docs/guides/secrets-adapters/local-secrets), [Infisical](/docs/guides/secrets-adapters/infisical), [AWS Secrets Manager](/docs/guides/secrets-adapters/aws-secrets-manager), [Google Secret Manager](/docs/guides/secrets-adapters/google-secret-manager), [Azure Key Vault](/docs/guides/secrets-adapters/azure-key-vault) | `SecretsAdapter` from `@hot-updater/plugin-core`                     |
 | [Server plugin](#server-plugins)           | Adds tables, APIs, routes, and client authentication to the update server                  | Server, and the CLI and Console over a direct database; [its tables](/docs/custom/server-plugins#create-the-plugins-tables) come from managed init or `hot-updater db` in the server project | [`insights()`](/docs/guides/insights), [`apiKeys()`](/docs/custom/api-key-authentication), [`remoteConfig()`](/docs/guides/remote-config)                                                                                               | [Create a server plugin](/docs/custom/server-plugins)                |
-| [Client plugin](#client-plugins)           | Observes launches, update checks, downloads, and failures in the app, and calls the server | React Native app                                                                                                                                                                             | [Insights](/docs/react-native-api/insights), [Remote Config](/docs/react-native-api/remote-config)                                                                                                                                      | [Create a client plugin](/docs/react-native-api/client-plugins)      |
+| [Client plugin](#client-plugins)           | Observes launches, update checks, downloads, and failures in the app, and calls the server | React Native or Nitro UI app                                                                                                                                                                 | [Insights](/docs/react-native-api/insights), [Remote Config](/docs/react-native-api/remote-config)                                                                                                                                      | [Create a client plugin](/docs/react-native-api/client-plugins)      |
 | [Integration plugin](#integration-plugins) | Uploads source maps for the bundles a build adapter makes                                  | CLI                                                                                                                                                                                          | [Sentry](/docs/integration-plugins/sentry), [Datadog](/docs/integration-plugins/datadog), [BugSnag](/docs/integration-plugins/bugsnag)                                                                                                  | A function that wraps a build adapter                                |
 
 The managed Cloudflare, Supabase, AWS, Firebase, Vercel, and Azure servers are prebuilt with
@@ -118,8 +118,9 @@ yours here, open a pull request in the
 
 Build adapters generate JavaScript bundles when you run `hot-updater deploy`.
 
-- `@hot-updater/bare`: Runs the project's configured bundler through the
+- `@hot-updater/react-native/adapter`: Runs the project's configured bundler through the
   React Native CLI `bundle` command.
+- `@hot-updater/nitro-ui/adapter`: Runs Nitro UI’s release bundler and packages standalone Hermes bytecode.
 - `@hot-updater/rock`: Runs the project's configured bundler through the
   [Rock CLI](https://github.com/callstack/rock) `bundle` command.
 - `@hot-updater/expo`: Executes the bundle command through Expo.
@@ -243,7 +244,7 @@ reaches people through its API and its routes.
 
 ## Client plugins
 
-Client plugins run in the React Native app. They observe launches, update
+Client plugins run in React Native and Nitro UI apps. They observe launches, update
 checks, downloads, and update failures, and can send requests to the update
 server with the app's base URL and headers. Pass them to `plugins` in
 `HotUpdater.init`, which returns the app's HotUpdater instance with each
@@ -251,7 +252,7 @@ plugin's API under the plugin's id, as the server's `hotUpdater.api` holds
 server plugins' APIs. The
 [Insights plugin](/docs/react-native-api/insights) reports to the server's
 `insights()` plugin; it is `@hot-updater/plugin-insights/client`, which
-`@hot-updater/react-native` exports from its root. The
+both `@hot-updater/react-native` and `@hot-updater/nitro-ui` export from their roots. The
 [Remote Config plugin](/docs/react-native-api/remote-config), from
 `@hot-updater/plugin-remote-config/client`, fetches the values the server's
 `remoteConfig()` plugin picks and reads them synchronously. To write one, see

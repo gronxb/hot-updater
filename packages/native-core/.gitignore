@@ -1,0 +1,4 @@
+/apple/.build/
+/apple/.swiftpm/
+/android/build/
+/android/.gradle/

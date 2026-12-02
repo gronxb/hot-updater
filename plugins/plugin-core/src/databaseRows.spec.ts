@@ -38,11 +38,25 @@ describe("database rows", () => {
   it("round-trips nested JSON metadata without loss", () => {
     const metadata = {
       app_version: "1.0.0",
+      build_adapter: "custom-build",
       release: { flags: [true, null, 3, "stable"] },
     } as const;
-    const row = { ...toRow(createBundle("metadata")), metadata };
+    const row = toRow({ ...createBundle("metadata"), metadata });
 
     expect(rowToBundle(row).metadata).toEqual(metadata);
+  });
+
+  it("reads a legacy bundle without attributing its build to an adapter", () => {
+    const row = toRow(createBundle("legacy"));
+    expect(rowToBundle(row).metadata).toEqual({ app_version: "1.0.0" });
+  });
+
+  it("rejects a non-string build adapter in metadata", () => {
+    const bundle = createBundle("invalid");
+    Reflect.set(bundle.metadata!, "build_adapter", 10);
+    expect(() => toRow(bundle)).toThrowError(
+      expect.objectContaining({ code: "invalid-data" }),
+    );
   });
 
   it("round-trips multiple ordered patch artifacts", () => {

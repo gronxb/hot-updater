@@ -47,13 +47,13 @@ export type CreateHotUpdaterConfigScaffoldOptions = {
   plugins: ProviderConfig;
   extraImports?: ImportInfo[];
   helperStatements?: ManagedHelperStatement[];
-  /** The strategy the config sets: `fingerprint` unless one is chosen. */
+  /** Overrides the build adapter's default strategy. */
   updateStrategy?: UpdateStrategy;
 };
 
 export type CreateHotUpdaterConfigScaffoldFromBuilderOptions = {
   helperStatements?: ManagedHelperStatement[];
-  /** The strategy the config sets: `fingerprint` unless one is chosen. */
+  /** Overrides the build adapter's default strategy. */
   updateStrategy?: UpdateStrategy;
 };
 
@@ -102,6 +102,9 @@ const MANAGED_IMPORT_PACKAGES = new Set([
   "@hot-updater/aws",
   "@hot-updater/azure",
   "@hot-updater/bare",
+  "@hot-updater/react-native/adapter",
+  "@hot-updater/nitro-ui", // Early Nitro previews exported the build adapter from the root.
+  "@hot-updater/nitro-ui/adapter",
   "@hot-updater/cloudflare",
   "@hot-updater/expo",
   "@hot-updater/firebase",
@@ -122,11 +125,23 @@ const MANAGED_HELPER_NAMES = new Set([
   "storageSecrets",
 ]);
 
-const KNOWN_BUILD_CALLEES = new Set(["bare", "expo", "one", "rock"]);
+const KNOWN_BUILD_CALLEES = new Set([
+  "bare",
+  "reactNativeCli",
+  "nitroUI",
+  "expo",
+  "one",
+  "rock",
+]);
 /** Build adapter packages, whose imports a kept build still needs. */
-const BUILD_IMPORT_PACKAGES = new Set(
-  [...KNOWN_BUILD_CALLEES].map((callee) => `@hot-updater/${callee}`),
-);
+const BUILD_IMPORT_PACKAGES = new Set([
+  "@hot-updater/bare",
+  "@hot-updater/react-native/adapter",
+  "@hot-updater/nitro-ui/adapter",
+  "@hot-updater/expo",
+  "@hot-updater/one",
+  "@hot-updater/rock",
+]);
 
 type ConfigSource = {
   readonly program: Program;
@@ -875,7 +890,10 @@ const updateManagedObject = (
 
     let nextInitializerText = getNodeText(next.source, nextProperty.value);
     if (propertyName === "build") {
-      if (!KNOWN_BUILD_CALLEES.has(existingCallee)) {
+      if (
+        !KNOWN_BUILD_CALLEES.has(existingCallee) ||
+        (existingCallee === "bare" && nextCallee === "reactNativeCli")
+      ) {
         keptBuild = true;
         continue;
       }
@@ -1434,7 +1452,7 @@ export const createHotUpdaterConfigScaffold = ({
   plugins,
   extraImports = [],
   helperStatements = [],
-  updateStrategy = "fingerprint",
+  updateStrategy,
 }: CreateHotUpdaterConfigScaffoldOptions): HotUpdaterConfigScaffold => {
   const intermediateCode = helperStatements
     .map((statement) => statement.code.trim())
@@ -1465,10 +1483,11 @@ export const createHotUpdaterConfigScaffoldFromBuilder = (
   builder: ConfigBuilder,
   {
     helperStatements = [],
-    updateStrategy = "fingerprint",
+    updateStrategy,
   }: CreateHotUpdaterConfigScaffoldFromBuilderOptions = {},
 ): HotUpdaterConfigScaffold => {
-  const scaffold = builder.setUpdateStrategy(updateStrategy).getScaffold();
+  if (updateStrategy !== undefined) builder.setUpdateStrategy(updateStrategy);
+  const scaffold = builder.getScaffold();
   return {
     text: scaffold.text,
     imports: scaffold.imports,
@@ -1490,7 +1509,7 @@ export const createHotUpdaterConfigScaffoldFromBuilder = (
       initializer: scaffold.pluginsConfigString,
     },
     helperStatements,
-    updateStrategy: `"${updateStrategy}"`,
+    updateStrategy: `"${scaffold.updateStrategy}"`,
   };
 };
 

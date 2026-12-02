@@ -1,4 +1,9 @@
 #import "AppDelegate.h"
+#if __has_include(<e2e_launch_arguments/HUE2EBackgroundWake.h>)
+#import <e2e_launch_arguments/HUE2EBackgroundWake.h>
+#else
+#import "HUE2EBackgroundWake.h"
+#endif
 #import <HotUpdater/HotUpdater.h>
 #import <React/RCTBundleURLProvider.h>
 #import <React/RCTLinkingManager.h>
@@ -8,11 +13,22 @@
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions
 {
   self.moduleName = @"HotUpdaterExample";
-  // E2E: a silent push launches the app in the background. Like React Native
+  // E2E: the system can launch the app in the background. Like React Native
   // Firebase, tell the root so it renders nothing for that launch.
   self.initialProps = @{@"isHeadless" : @(application.applicationState == UIApplicationStateBackground)};
 
   return [super application:application didFinishLaunchingWithOptions:launchOptions];
+}
+
+- (void)application:(UIApplication *)application
+    handleEventsForBackgroundURLSession:(NSString *)identifier
+    completionHandler:(void (^)(void))completionHandler
+{
+  if (!HUE2EHandleBackgroundSession(identifier, completionHandler, ^BOOL {
+    return application.applicationState == UIApplicationStateBackground;
+  })) {
+    completionHandler();
+  }
 }
 
 // E2E: the scenarios drive the app through hotupdaterexample:// links.

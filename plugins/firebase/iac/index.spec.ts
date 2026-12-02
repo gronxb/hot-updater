@@ -434,6 +434,7 @@ describe("Firebase project creation", () => {
       expect.stringContaining("Next step"),
     );
     expect(printAppSetup).toHaveBeenCalledWith({
+      build: "bare",
       baseURL: "https://hot-updater.example.com",
       credential: {
         label: "API key",

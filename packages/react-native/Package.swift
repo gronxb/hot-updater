@@ -58,7 +58,7 @@ let package = Package(
                 "HotUpdaterSwift",
             ] + reactNativeDependencies,
             path: "ios/HotUpdater",
-            sources: ["Internal/HotUpdater.mm"],
+            sources: ["Internal/HotUpdater.mm", "Internal/BsdiffPatchBridge.mm"],
             publicHeadersPath: "Public",
             cxxSettings: reactNativeCxxSettings
         ),
@@ -71,6 +71,7 @@ let package = Package(
             ] + reactNativeDependencies,
             path: "ios/HotUpdater/Internal",
             exclude: [
+                "Bsdiff",
                 "BsdiffPatchBridge.h",
                 "BsdiffPatchBridge.mm",
                 "HotUpdater-Bridging-Header.h",
@@ -96,9 +97,8 @@ let package = Package(
         ),
         .target(
             name: "HotUpdaterBsdiffPatch",
-            path: "ios/HotUpdater/Internal",
-            sources: ["BsdiffPatchBridge.mm"],
-            publicHeadersPath: ".",
+            path: "ios/HotUpdater/Internal/Bsdiff",
+            publicHeadersPath: "include",
             linkerSettings: [.linkedLibrary("bz2")]
         ),
         // Writes this build's MIN_BUNDLE_ID before every build, as the

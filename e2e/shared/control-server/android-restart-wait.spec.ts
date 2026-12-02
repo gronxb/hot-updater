@@ -24,6 +24,29 @@ describe("Android automatic restart wait", () => {
     ).toBe(Object.keys(overrides).length === 0);
   });
 
+  it("distinguishes a Nitro UI fallback from an ordinary reload of the current launch", () => {
+    const recovered = "Started fallback Nitro UI runtime after failed bundle";
+    const reloaded = "Reloaded Nitro UI release runtime";
+    const logs = `${reloaded}\ncurrent-launch-marker\n${recovered}`;
+    expect(
+      hasNativeRestartEvidenceAfterMarker(
+        logs,
+        "current-launch-marker",
+        "recovered",
+      ),
+    ).toBe(true);
+    expect(
+      hasNativeRestartEvidenceAfterMarker(
+        logs,
+        "current-launch-marker",
+        "reloaded",
+      ),
+    ).toBe(false);
+    expect(
+      hasNativeRestartEvidenceAfterMarker(logs, "current-launch-marker"),
+    ).toBe(false);
+  });
+
   it("accepts a native watchdog restart only after the current launch marker", () => {
     const message = "Recovery watchdog detected crash marker, relaunching app";
     expect(

@@ -37,7 +37,18 @@ describe("E2E targets", () => {
     expect(targets).toContain("brownfield-host");
   });
 
-  describe.each(targets)("%s", (name) => {
+  it("resolves the Nitro UI Release app and the shared greenfield suite", () => {
+    const target = loadE2eTarget("nitro-ui");
+    expect(target.runtime).toBe("nitro-ui");
+    expect(target.suite).toBe("default");
+    expect(nativeAppPath(target, "ios", "/checkout", {})).toBe(
+      "/checkout/examples/nitro-ui/ios/build/Build/Products/Release-iphonesimulator/NitroUI.app",
+    );
+  });
+
+  describe.each(
+    targets.filter((name) => loadE2eTarget(name).runtime === "react-native"),
+  )("%s", (name) => {
     const target = loadE2eTarget(name);
 
     it("runs a known suite", () => {
@@ -193,6 +204,26 @@ describe("target selection", () => {
     expect(target.ios.projectDir).toBe("examples/brownfield-host/ios");
     expect(target.android.apk).toBe(
       "examples/brownfield-host/android/app/build/outputs/apk/release/app-release.apk",
+    );
+  });
+
+  it("registers a compiled window scene for the brownfield iOS OTA host", () => {
+    // UIKit terminates a host linked with the iOS 27 SDK before its JS can
+    // acknowledge the startup check if it has no window-scene configuration.
+    const ios = loadE2eTarget("brownfield-host").ios.projectDir;
+    const delegate = "$(PRODUCT_MODULE_NAME).SceneDelegate";
+    const info = read(`${ios}/HotUpdaterExampleHost/Info.plist`);
+    expect(info).toMatch(
+      /<key>UIApplicationSceneManifest<\/key>[\s\S]*<key>UIWindowSceneSessionRoleApplication<\/key>[\s\S]*<key>UISceneDelegateClassName<\/key>\s*<string>\$\(PRODUCT_MODULE_NAME\)\.SceneDelegate<\/string>/,
+    );
+    expect(read(`${ios}/project.yml`)).toContain(
+      `UISceneDelegateClassName: ${delegate}`,
+    );
+    expect(
+      read(`${ios}/HotUpdaterExampleHost.xcodeproj/project.pbxproj`),
+    ).toContain("SceneDelegate.swift in Sources");
+    expect(read(`${ios}/HotUpdaterExampleHost/SceneDelegate.swift`)).toContain(
+      "class SceneDelegate: UIResponder, UIWindowSceneDelegate",
     );
   });
 });

@@ -195,12 +195,12 @@ read them there.
 
 On a rerun, init updates `storage`, `database`, and `plugins` in the existing
 file and keeps your other settings, including a wrapped build such as
-`withSentry(bare())`. When it cannot edit `hot-updater.config.ts`, such as a
+`withSentry(reactNativeCli())`. When it cannot edit `hot-updater.config.ts`, such as a
 config that a function returns, it leaves the file unchanged and prints the
 `storage`, `database`, and `plugins` lines to add.
 
 ```ts title="hot-updater.config.ts"
-import { bare } from "@hot-updater/bare";
+import { reactNativeCli } from "@hot-updater/react-native/adapter";
 import { postgres, vercelBlobStorage } from "@hot-updater/vercel";
 import { defineConfig, localSecrets, secret } from "hot-updater";
 import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
@@ -211,7 +211,7 @@ if (existsSync(".env.hotupdater")) {
 }
 
 export default defineConfig({
-  build: bare({ enableHermes: true }),
+  build: reactNativeCli(),
   storage: vercelBlobStorage({
     token: secret("HOT_UPDATER_VERCEL_BLOB_READ_WRITE_TOKEN"),
   }),

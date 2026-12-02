@@ -88,3 +88,22 @@ it("encodes runtime URLs in native launch arguments without breaking URL punctua
     env.HOT_UPDATER_E2E_APP_BASE_URL,
   ]);
 });
+
+it("launches Nitro checks through the control proxy with the client credential only", () => {
+  const argv = runtimeLaunchArguments("android", {
+    HOT_UPDATER_E2E_TARGET: "nitro-ui",
+    HOT_UPDATER_E2E_RUNTIME_CONFIG_URL:
+      "http://127.0.0.1:3107/e2e/runtime-config",
+    HOT_UPDATER_E2E_APP_BASE_URL: "https://provider.example/hot-updater",
+    HOT_UPDATER_ADMIN_TOKEN: "server-only",
+    NITRO_QA_CLIENT_KEY: "client-key",
+  });
+  expect(
+    argv.slice(
+      argv.indexOf("NITRO_QA_BASE_URL"),
+      argv.indexOf("NITRO_QA_BASE_URL") + 2,
+    ),
+  ).toEqual(["NITRO_QA_BASE_URL", "http://127.0.0.1:3107/hot-updater"]);
+  expect(argv).toContain("client-key");
+  expect(argv).not.toContain("server-only");
+});

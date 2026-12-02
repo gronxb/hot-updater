@@ -408,6 +408,10 @@ async function main(): Promise<number> {
   }
   const options = parseNativeBuildArgs(argv);
   const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
+  if (options.target.runtime === "nitro-ui") {
+    const { buildNitro } = await import("../nitro-ui/build.ts");
+    return buildNitro(options, repositoryRoot);
+  }
   const plan = createNativeBuildPlan(options, repositoryRoot);
   if (options.dryRun) {
     console.log(JSON.stringify(plan, null, 2));

@@ -12,6 +12,7 @@ import {
   makeEnv,
   p,
   printAppSetup,
+  appSetupUrl,
   provisionClientCredential,
   type ProvisionedClientCredential,
   readHotUpdaterInitEnv,
@@ -710,6 +711,7 @@ export const runInit = async ({
   );
 
   printAppSetup({
+    build,
     ...(subdomains.subdomain
       ? {
           baseURL: `https://${workerName}.${subdomains.subdomain}.workers.dev`,
@@ -722,7 +724,10 @@ export const runInit = async ({
   return {
     nextSteps: [
       link(
-        "https://hot-updater.dev/docs/managed/cloudflare#step-3-add-hotupdater-to-your-project",
+        appSetupUrl(
+          "https://hot-updater.dev/docs/managed/cloudflare#step-3-add-hotupdater-to-your-project",
+          build,
+        ),
       ),
     ],
   };

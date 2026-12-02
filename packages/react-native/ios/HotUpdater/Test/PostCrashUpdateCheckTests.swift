@@ -89,8 +89,8 @@ struct PostCrashUpdateCheckTests {
     /// the flag alone.
     /// A native check's request is written as JavaScript writes it, so the
     /// check after a crash reads it back the same.
-    @Test(arguments: [HotUpdaterUpdateStrategy.appVersion, .fingerprint])
-    func aNativeRequestRoundTripsThroughTheRecord(strategy: HotUpdaterUpdateStrategy) throws {
+    @Test(arguments: [RuntimeUpdateStrategy.appVersion, .fingerprint])
+    func aNativeRequestRoundTripsThroughTheRecord(strategy: RuntimeUpdateStrategy) throws {
         let request = NativeCheckRequest(
             baseURL: "https://updates.example.com/api",
             updateStrategy: strategy,
@@ -143,6 +143,43 @@ struct PostCrashUpdateCheckTests {
         #expect(recovery.shouldRollback == shouldRollback)
         #expect(scene.storage.getItem(HotUpdaterPostCrashUpdateCheck.pendingKey) == (shouldRollback ? nil : "1"))
         #expect(!FileManager.default.fileExists(atPath: markerURL.path))
+    }
+
+    @Test
+    func replacingTheBundleStoreKeepsTheRunningRuntimeCrashCandidate() throws {
+        let scene = try CheckScene()
+        defer { scene.cleanUp() }
+        let marker = scene.markerURL
+        let directory = marker.deletingLastPathComponent()
+        let candidate = HotUpdaterCrashMarker.candidateURL(for: marker)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        #expect(HotUpdaterCrashMarker.write(bundleId: "running", shouldRollback: false, to: candidate, build: "current"))
+        try FileManager.default.removeItem(at: directory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.linkItem(at: candidate, to: marker)
+        let crash = try #require(HotUpdaterCrashMarker.consume(at: marker, forBuild: "current"))
+        #expect(crash.launchedBundleId == "running")
+        #expect(!crash.shouldRollback)
+    }
+
+    @Test
+    func anotherNativeBuildCannotChargeItsOldCrashOrStartItsPendingCheck() throws {
+        let scene = try CheckScene()
+        defer { scene.cleanUp() }
+        let marker = scene.markerURL
+        let check = scene.makeCheck(pendingBuild: "current-build")
+        scene.storage.setItem(HotUpdaterRecoveryCheckConfig.storageKey, value: validConfig)
+        scene.storage.setItem(HotUpdaterPostCrashUpdateCheck.pendingKey, value: "old-build")
+        HotUpdaterCrashMarker.write(bundleId: "bad-ota", shouldRollback: true, to: marker, build: "old-build")
+        #expect(check.consumeMarker { HotUpdaterCrashMarker.consume(at: marker, forBuild: "current-build") } == nil)
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+        #expect(check.request() == nil)
+        check.startIfNeeded()
+        scene.drain()
+        #expect(scene.recorder.requests.isEmpty)
+        HotUpdaterCrashMarker.write(bundleId: "bad-ota", shouldRollback: false, to: marker, build: "current-build")
+        #expect(check.consumeMarker { HotUpdaterCrashMarker.consume(at: marker, forBuild: "current-build") }?.shouldRollback == false)
+        #expect(check.request() != nil)
     }
 
     /// A rollback also settles a check an earlier crash left pending: the
@@ -314,12 +351,14 @@ private final class CheckScene {
 
     /// `shown`: whether the app is shown when the check asks.
     func makeCheck(
+        pendingBuild: String = HotUpdaterPostCrashUpdateCheck.pendingValue,
         shown: Bool = true,
         outcome: Result<HotUpdaterPostCrashUpdateCheck.Outcome, Error> = .success(.noUpdate)
     ) -> HotUpdaterPostCrashUpdateCheck {
         let recorder = recorder
         return HotUpdaterPostCrashUpdateCheck(
             storage: storage,
+            pendingBuild: pendingBuild,
             queue: queue,
             whenShown: { action in recorder.waitUntilShown(action, shown: shown) },
             check: { request in

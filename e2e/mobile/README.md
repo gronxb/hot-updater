@@ -54,6 +54,10 @@ Agents editing this suite should load the [`e2e` skill](../../.agents/skills/e2e
 It tracks the latest e2e release; `pnpm exec e2e guide <topic>` prints the guide
 for the pinned version.
 
+### Background launches
+
+On iOS the headless scenario starts a background URLSession download while the example is active. The controller sends the first bytes, waits for the original process to stop, and completes the response. UIKit wakes the app in another process. The suite checks the transferred nonce and byte count, background state, staged JavaScript bundle ID, pending verification, and the next foreground launch. On Android, a background broadcast runs the staged bundle without an Activity.
+
 ### Responsibilities
 
 - **e2e** runs the selected scenarios on the leased device, drives it, and

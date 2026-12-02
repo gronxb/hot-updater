@@ -108,6 +108,17 @@ describe("admin API protocol 2 routes", () => {
       },
     ],
     [
+      "non-string build adapter metadata",
+      {
+        deployments: [
+          {
+            ...deployment,
+            bundle: { ...deployment.bundle, metadata: { build_adapter: 7 } },
+          },
+        ],
+      },
+    ],
+    [
       "an unknown platform",
       {
         deployments: [

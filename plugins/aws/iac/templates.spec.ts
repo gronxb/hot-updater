@@ -325,7 +325,7 @@ export default defineConfig({
     expect(getConfigScaffold("bare", { mode: "account" }, RESOURCES).text)
       .toMatchInlineSnapshot(`
         "import { dynamoDB, s3Storage } from "@hot-updater/aws";
-        import { bare } from "@hot-updater/bare";
+        import { reactNativeCli } from "@hot-updater/react-native/adapter";
         import { defineConfig, localSecrets, secret } from "hot-updater";
         import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
         import { existsSync } from "node:fs";
@@ -343,7 +343,7 @@ export default defineConfig({
         };
 
         export default defineConfig({
-          build: bare({ enableHermes: true }),
+          build: reactNativeCli(),
           storage: s3Storage({
             ...awsOptions,
             bucketName: "bundles",

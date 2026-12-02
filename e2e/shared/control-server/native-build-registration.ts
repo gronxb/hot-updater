@@ -45,7 +45,24 @@ const isMachO = async (file: string): Promise<boolean> => {
 export async function readArtifactMinBundleId(
   artifactPath: string,
   platform: Platform,
+  runtime: "react-native" | "nitro-ui" = "react-native",
 ): Promise<string> {
+  if (platform === "ios" && runtime === "nitro-ui") {
+    const { stdout } = await execFileAsync("plutil", [
+      "-extract",
+      "HOT_UPDATER_MIN_BUNDLE_ID",
+      "raw",
+      "-o",
+      "-",
+      path.join(artifactPath, "Info.plist"),
+    ]);
+    const minBundleId = stdout.trim();
+    if (minBundleId.match(BUILT_IN_MIN_BUNDLE_ID_PATTERN)?.[0] !== minBundleId)
+      throw new Error(
+        `Invalid HOT_UPDATER_MIN_BUNDLE_ID in ${artifactPath}/Info.plist`,
+      );
+    return minBundleId;
+  }
   const ids = new Set<string>();
   const collect = (bytes: Buffer) => {
     for (const match of bytes

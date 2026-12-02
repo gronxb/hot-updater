@@ -4,10 +4,12 @@ description: Understanding the core infrastructure and update decision logic
 icon: Cog
 ---
 
+React Native and Nitro UI use the same deployment and delivery protocol. An app uses its runtime SDK to check the catalog and stage an update. Its native loader chooses the bundle to execute when the runtime starts.
+
 ## The Bundle model
 
 A deployment creates a Bundle with one ID. The deployment result, Console,
-`hotUpdater.getBundleId()`, and every `hot-updater bundle` command use that
+the React Native SDK’s `hotUpdater.getBundleId()`, and every `hot-updater bundle` command use that
 same ID.
 
 A Bundle belongs to a channel, platform, and compatibility scope. Supported
@@ -56,7 +58,7 @@ artifact commands.
 Changing rollout, enabled, force update, cohorts, or message never rewrites the
 uploaded bytes.
 
-`hotUpdater.getBundleId()` identifies the selected update and can change before
+In React Native, `hotUpdater.getBundleId()` identifies the selected update and can change before
 downloaded code starts running. Use a visible app change and
 [`getActiveUpdateState()`](/docs/react-native-api/getActiveUpdateState) when
 verifying delivery. See the [Release Catalog contract](/docs/concepts/release-catalog-contract)

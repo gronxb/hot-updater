@@ -14,7 +14,7 @@ import {
   resolveSuiteScenarioNames,
 } from "./scenarios.ts";
 import type { ControlOptions, ScenarioAppDriver } from "./scenarios.ts";
-import { BROWNFIELD_E2E_TARGET, listE2eTargets } from "./targets.ts";
+import { listE2eTargets, loadE2eTarget } from "./targets.ts";
 
 const repoDir = path.resolve(import.meta.dirname, "../..");
 const sharedScreenRoutesDir = path.join(repoDir, "e2e/shared/screen-routes");
@@ -80,11 +80,11 @@ const runtimeConfigPath = path.join(
 );
 const androidDownloadServicePath = path.join(
   repoDir,
-  "packages/react-native/android/src/main/java/com/hotupdater/OkHttpDownloadService.kt",
+  "packages/native-core/android/src/main/java/com/hotupdater/OkHttpDownloadService.kt",
 );
 const iosDownloadServicePath = path.join(
   repoDir,
-  "packages/react-native/ios/HotUpdater/Internal/URLSessionDownloadService.swift",
+  "packages/native-core/apple/Sources/HotUpdaterCore/URLSessionDownloadService.swift",
 );
 const defaultScenarioNames = [
   "startup-hang-recovery",
@@ -473,6 +473,41 @@ describe("E2E scenario contract", () => {
   });
 
   describe("a store install's first OTA", () => {
+    it("deploys from the exact Nitro UI app version registered by the store binary", async () => {
+      const steps = await recordScenarioCalls(
+        "store-install-patches-from-built-in",
+      );
+      const registration = steps.find(
+        (step) =>
+          step.kind === "control" &&
+          step.pathName === "/e2e/jobs/register-native-build",
+      );
+      if (registration?.kind !== "control")
+        throw new Error("Missing native build registration");
+      const exactVersion = registration.body?.appVersion;
+      const project = path.join(
+        repoDir,
+        loadE2eTarget("nitro-ui", repoDir).appDir,
+      );
+      const [gradle, xcode] = await Promise.all([
+        fs.readFile(path.join(project, "android/app/build.gradle.kts"), "utf8"),
+        fs.readFile(
+          path.join(project, "ios/NitroUI.xcodeproj/project.pbxproj"),
+          "utf8",
+        ),
+      ]);
+      expect(/\bversionName\s*=\s*"([^"]+)"/u.exec(gradle)?.[1]).toBe(
+        exactVersion,
+      );
+      expect(
+        new Set(
+          [...xcode.matchAll(/\bMARKETING_VERSION\s*=\s*([^;]+);/gu)].map(
+            (match) => match[1],
+          ),
+        ),
+      ).toEqual(new Set([exactVersion]));
+    });
+
     const xmlDrawable = "drawable-mdpi/src_test_builtin_reuse_vector.xml";
     const transferSteps = {
       "store-install-patches-from-built-in":
@@ -518,10 +553,11 @@ describe("E2E scenario contract", () => {
     );
 
     it("names the XML drawable every example app requires, where Metro and Re.Pack put it", async () => {
-      // The store install scenarios run on every greenfield target.
-      const targets = listE2eTargets(repoDir).filter(
-        (name) => name !== BROWNFIELD_E2E_TARGET,
-      );
+      // Metro and Re.Pack package these React Native fixtures.
+      const targets = listE2eTargets(repoDir).filter((name) => {
+        const t = loadE2eTarget(name, repoDir);
+        return t.suite === "default" && t.runtime === "react-native";
+      });
       expect(targets).toEqual(["v0.74.1", "v0.85.0", "v0.88.0"]);
       const source = "src/test/builtin_reuse_vector.xml";
       for (const target of targets) {
@@ -1414,6 +1450,7 @@ describe("E2E scenario contract", () => {
       const guardSource = new Script(
         `${guardFactory}\ncrashGuardSource;`,
       ).runInNewContext({
+        nitro: false,
         mode: "crash",
         safeBundleIds: ["safe-file"],
         BUILT_IN_MIN_BUNDLE_ID_SUFFIX: "7000-8000-000000000000",
@@ -1460,6 +1497,7 @@ describe("E2E scenario contract", () => {
       const guardSource = new Script(
         `${guardFactory}\ncrashGuardSource;`,
       ).runInNewContext({
+        nitro: false,
         mode: "crash-after-content",
         safeBundleIds: ["safe-file"],
         BUILT_IN_MIN_BUNDLE_ID_SUFFIX: "7000-8000-000000000000",
@@ -3179,6 +3217,7 @@ describe("E2E scenario contract", () => {
     expect(stages).toEqual([
       "deploy numeric cohort bundle",
       "compute numeric rollout sample",
+      "deploy intermediate cohort bundle",
       "deploy qa cohort bundle",
       "launch targeted cohort app",
       "enter numeric cohort",
@@ -3190,6 +3229,11 @@ describe("E2E scenario contract", () => {
       "reload numeric cohort update",
       "wait numeric cohort metadata stable",
       "assert numeric cohort launch",
+      "enter intermediate cohort",
+      "apply intermediate cohort",
+      "assert intermediate cohort applied",
+      "install intermediate update",
+      "assert intermediate install succeeded",
       "set qa cohort",
       "assert qa cohort applied",
       "assert qa cohort current",
@@ -3198,6 +3242,7 @@ describe("E2E scenario contract", () => {
       "reload qa cohort update",
       "wait qa cohort metadata stable",
       "assert qa cohort launch",
+      "disable intermediate release",
       "restore numeric cohort",
       "apply restored numeric cohort",
       "assert numeric cohort restored",
@@ -3208,8 +3253,20 @@ describe("E2E scenario contract", () => {
       "assert numeric cohort rollback launch",
     ]);
     expect(
+      await controlStepDefinition(
+        "targeted-cohort-switchback",
+        "disable intermediate release",
+      ),
+    ).toMatchObject({
+      pathName: "/e2e/jobs/patch-release",
+      body: { releaseId: "$intermediateReleaseId", enabled: false },
+    });
+    expect(
       await updateActionResultAssertStages("targeted-cohort-switchback"),
-    ).toEqual(["assert numeric cohort action result"]);
+    ).toEqual([
+      "assert numeric cohort action result",
+      "assert intermediate install succeeded",
+    ]);
     expect(
       (await recordScenarioCalls("targeted-cohort-switchback")).find(
         (call) => call.stage === "assert qa cohort current",

@@ -105,12 +105,15 @@ export interface NativeArtifactInfo {
 export const builtInBundlePathOf = (
   kind: NativeArtifactKind,
   appDirectory = kind === "app" ? "<App>.app/" : "Payload/<App>.app/",
+  fileName = kind === "apk" || kind === "aab"
+    ? "index.android.bundle"
+    : "main.jsbundle",
 ): string =>
   kind === "aab"
-    ? "base/assets/index.android.bundle"
+    ? `base/assets/${fileName}`
     : kind === "apk"
-      ? "assets/index.android.bundle"
-      : `${appDirectory}main.jsbundle`;
+      ? `assets/${fileName}`
+      : `${appDirectory}${fileName}`;
 
 /** The kind of artifact a file name names, or null. */
 export const nativeArtifactKindOf = (
@@ -175,6 +178,7 @@ const readAndroid = async (
   kind: "aab" | "apk",
   entries: readonly ZipEntry[],
   budget: ZipReadBudget,
+  embeddedBundle?: string,
 ): Promise<NativeArtifactInfo> => {
   const manifestEntry = findZipEntry(
     entries,
@@ -214,7 +218,10 @@ const readAndroid = async (
     );
   }
   const { minBundleIds, fingerprints } = candidatesOf(strings);
-  const bundle = findZipEntry(entries, builtInBundlePathOf(kind));
+  const bundle = findZipEntry(
+    entries,
+    builtInBundlePathOf(kind, undefined, embeddedBundle),
+  );
   return {
     platform: "android",
     kind,
@@ -304,6 +311,8 @@ const readIos = async (
   kind: "ipa" | "app",
   entries: readonly ZipEntry[],
   budget: ZipReadBudget,
+  embeddedBundle?: string,
+  infoPlistIdentity = false,
 ): Promise<NativeArtifactInfo> => {
   const infoPlist =
     kind === "ipa"
@@ -362,7 +371,12 @@ const readIos = async (
     }
   }
   const { minBundleIds, fingerprints } = candidatesOf(strings);
-  const bundle = findZipEntry(entries, builtInBundlePathOf(kind, appDirectory));
+  const floor = stringValue(info["HOT_UPDATER_MIN_BUNDLE_ID"])?.toLowerCase();
+  const fingerprint = info["HOT_UPDATER_FINGERPRINT_HASH"];
+  const bundle = findZipEntry(
+    entries,
+    builtInBundlePathOf(kind, appDirectory, embeddedBundle),
+  );
   const channel = info["HOT_UPDATER_CHANNEL"];
   return {
     platform: "ios",
@@ -376,8 +390,16 @@ const readIos = async (
         : typeof channel === "string"
           ? channel
           : { unreadable: "HOT_UPDATER_CHANNEL is not a string" },
-    minBundleIdCandidates: minBundleIds,
-    fingerprintCandidates: fingerprints,
+    minBundleIdCandidates: infoPlistIdentity
+      ? typeof floor === "string" && isUUIDv7(floor)
+        ? [floor]
+        : []
+      : minBundleIds,
+    fingerprintCandidates: infoPlistIdentity
+      ? typeof fingerprint === "string" && SHA256_HEX.test(fingerprint)
+        ? [fingerprint]
+        : []
+      : fingerprints,
     sandbox: {
       code: strings.includes(SANDBOX_CODE_MARKER),
       declared: info[SANDBOX_INFO_PLIST_KEY] !== undefined,
@@ -400,7 +422,18 @@ const readIos = async (
 export const readNativeArtifact = async (
   source: ByteSource,
   fileName: string,
-  { timeoutMs = DEFAULT_TIMEOUT_MS }: { readonly timeoutMs?: number } = {},
+  {
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    embeddedBundle,
+    iosInfoPlistIdentity,
+  }: {
+    readonly timeoutMs?: number;
+    readonly embeddedBundle?: {
+      readonly ios: string;
+      readonly android: string;
+    };
+    readonly iosInfoPlistIdentity?: boolean;
+  } = {},
 ): Promise<NativeArtifactInfo> => {
   const kind = nativeArtifactKindOf(fileName);
   if (kind === null) {
@@ -432,8 +465,15 @@ export const readNativeArtifact = async (
   try {
     const entries = await readZipDirectory(timed);
     return await (kind === "ipa" || kind === "app"
-      ? readIos(timed, kind, entries, budget)
-      : readAndroid(timed, kind, entries, budget));
+      ? readIos(
+          timed,
+          kind,
+          entries,
+          budget,
+          embeddedBundle?.ios,
+          iosInfoPlistIdentity,
+        )
+      : readAndroid(timed, kind, entries, budget, embeddedBundle?.android));
   } catch (error) {
     if (error instanceof NativeArtifactError) throw error;
     throw new NativeArtifactError(

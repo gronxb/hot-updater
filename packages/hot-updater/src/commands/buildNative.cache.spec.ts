@@ -259,6 +259,7 @@ describe("native-build ios|android with a cached build", () => {
       "remember tracked",
     ]);
     expect(registerNativeBuild).toHaveBeenCalledWith(built, {
+      buildAdapterName: "bare",
       buildKey: KEY,
       sandbox: false,
       sandboxUrlScheme: null,
@@ -348,6 +349,7 @@ describe("native-build ios|android with a cached build", () => {
 
     expect(events).toEqual(["register", "remember tracked"]);
     expect(registerNativeBuild).toHaveBeenCalledWith(cached, {
+      buildAdapterName: "bare",
       buildKey: KEY,
       sandbox: false,
       sandboxUrlScheme: null,

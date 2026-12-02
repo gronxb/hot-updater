@@ -1,5 +1,6 @@
 import {
   DatabaseBundleNotFoundError,
+  isDatabaseMetadataObject,
   type NativeBuildSubmissionDestination,
   DatabaseConstraintError,
   ReleaseCatalogCompilationError,
@@ -218,7 +219,8 @@ const isBundle = (bundle: unknown): boolean =>
   isText(bundle.manifestStorageUri) &&
   isText(bundle.manifestFileHash) &&
   isText(bundle.assetBaseStorageUri) &&
-  (bundle.metadata === undefined || isRecord(bundle.metadata)) &&
+  (bundle.metadata === undefined ||
+    isDatabaseMetadataObject(bundle.metadata)) &&
   (bundle.patches === undefined ||
     bundle.patches === null ||
     Array.isArray(bundle.patches));
@@ -278,8 +280,12 @@ type BundleUpdate = Parameters<CoreApi["updateBundle"]>[1];
 
 /** A bundle update's body: the fields it changes, never another bundle's id. */
 const bundleUpdateOf = (value: unknown, bundleId: string): BundleUpdate => {
-  if (!isRecord(value))
+  if (
+    !isRecord(value) ||
+    (value.metadata !== undefined && !isDatabaseMetadataObject(value.metadata))
+  ) {
     throw new HandlerBadRequestError("Invalid bundle payload");
+  }
   const { id, ...update } = value as Partial<Bundle>;
   if (id !== undefined && id !== bundleId) {
     throw new HandlerBadRequestError("Bundle id mismatch");
@@ -397,7 +403,7 @@ const isNativeBuildRegistration = (
   isText(value.embeddedBundle.manifestFileHash) &&
   isText(value.embeddedBundle.assetBaseStorageUri) &&
   (value.embeddedBundle.metadata === undefined ||
-    isRecord(value.embeddedBundle.metadata));
+    isDatabaseMetadataObject(value.embeddedBundle.metadata));
 
 const scopeKeyOf = (params: Record<string, string>) =>
   decodeMaybe(requireRouteParam(params, "scopeKey")) ?? "";

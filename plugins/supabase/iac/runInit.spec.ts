@@ -303,6 +303,7 @@ describe("Supabase init", () => {
       [CREDENTIAL.env]: CREDENTIAL.value,
     });
     expect(mocks.printAppSetup).toHaveBeenCalledWith({
+      build: "bare",
       baseURL: "https://project-ref.supabase.co/functions/v1/hot-updater-v1",
       credential: CREDENTIAL,
       clientPlugins: [

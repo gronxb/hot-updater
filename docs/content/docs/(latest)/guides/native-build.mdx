@@ -402,8 +402,8 @@ starts Android's installer. No device registration is needed.
 
 ## Import a build made elsewhere
 
-A release build you didn't make with `native-build`, such as one from another
-build service or an earlier release, can serve as a patch base too.
+A React Native release build from another build service or an earlier release
+can serve as a patch base.
 Import its store artifact, the `.ipa`, `.aab` or `.apk` you upload to a store,
 or a simulator `.app` (the directory, or its `.app.zip`):
 
@@ -411,8 +411,14 @@ or a simulator `.app` (the directory, or its `.app.zip`):
 npx hot-updater native-build import ./app-release.aab
 ```
 
-The CLI reads everything from the artifact, so it imports the build exactly as
-its app reports itself:
+Import reads the embedded bundle according to the project's build adapter.
+React Native uses `main.jsbundle` on iOS and `index.android.bundle` in Android assets.
+The [Nitro UI adapter](/docs/build-adapters/nitro-ui) reads `main.hbc` on iOS and
+`main.js` in Android assets. Its Apple host reads the UUIDv7 from
+`HOT_UPDATER_MIN_BUNDLE_ID` and, for fingerprint builds, the SHA-256 from
+`HOT_UPDATER_FINGERPRINT_HASH` in its processed Info.plist.
+
+The CLI reads these values from the artifact.
 
 | Value           | Where the CLI reads it                                                                     |
 | --------------- | ------------------------------------------------------------------------------------------ |
@@ -422,7 +428,7 @@ its app reports itself:
 | Channel         | `HOT_UPDATER_CHANNEL`, or the `com.hotupdater.CHANNEL` meta-data; `production` without one |
 | Min bundle ID   | The UUIDv7 string the native SDK's build step compiled into the app's code                 |
 | Fingerprint     | The SHA-256 string the build compiled into the app's code, with the fingerprint strategy   |
-| Built-in bundle | `main.jsbundle`, `assets/index.android.bundle`, or `base/assets/index.android.bundle`      |
+| Built-in bundle | The adapter’s bundle at the app root on iOS or under `assets/` (`base/assets/` for an AAB) |
 
 The app's code is its dex files' string pool on Android, and on iOS the
 `__cstring` section of the app's executable, or of the `HotUpdater` framework

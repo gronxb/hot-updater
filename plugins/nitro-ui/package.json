@@ -1,0 +1,87 @@
+{
+  "name": "@hot-updater/nitro-ui",
+  "type": "module",
+  "version": "1.2.0-rc.63",
+  "description": "Native OTA SDK and build adapter for Nitro UI",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.cts",
+  "license": "MIT",
+  "repository": "https://github.com/gronxb/hot-updater",
+  "author": "gronxb <gron1gh1@gmail.com> (https://github.com/gronxb)",
+  "bugs": {
+    "url": "https://github.com/gronxb/hot-updater/issues"
+  },
+  "homepage": "https://github.com/gronxb/hot-updater#readme",
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "dist",
+    "patches",
+    "scripts/fingerprint-inputs.mjs",
+    "scripts/bundle-ios.sh",
+    "package.json",
+    "android/nitro-ui.gradle",
+    "android/src",
+    "ios",
+    "specs",
+    "nitro.json",
+    "Package.swift",
+    "THIRD_PARTY_NOTICES"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "test:type": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hot-updater/native-core": "workspace:*",
+    "@hot-updater/protocol": "workspace:*",
+    "@hot-updater/plugin-insights": "workspace:*",
+    "@hot-updater/plugin-remote-config": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@hot-updater/plugin-core": "workspace:*",
+    "fast-glob": "3.3.3",
+    "uuidv7": "catalog:"
+  },
+  "exports": {
+    ".": {
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs"
+    },
+    "./adapter": {
+      "import": "./dist/adapter.mjs",
+      "require": "./dist/adapter.cjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8"
+  },
+  "imports": {
+    "#nitro/*": "./nitrogen/generated/shared/javascript/*.cjs"
+  },
+  "inlinedDependencies": {
+    "@nodelib/fs.scandir": "2.1.5",
+    "@nodelib/fs.stat": "2.0.5",
+    "@nodelib/fs.walk": "1.2.8",
+    "braces": "3.0.3",
+    "fast-glob": "3.3.3",
+    "fastq": "1.20.1",
+    "fill-range": "7.1.1",
+    "glob-parent": "5.1.2",
+    "is-extglob": "2.1.1",
+    "is-glob": "4.0.3",
+    "is-number": "7.0.0",
+    "merge2": "1.4.1",
+    "micromatch": "4.0.8",
+    "picomatch": "2.3.2",
+    "queue-microtask": "1.2.3",
+    "reusify": "1.1.0",
+    "run-parallel": "1.2.0",
+    "to-regex-range": "5.0.1",
+    "uuidv7": "1.2.1"
+  }
+}

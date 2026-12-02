@@ -9,7 +9,9 @@ import { promisify } from "node:util";
 const execFileAsync = promisify(execFile);
 const pinnedVersion = "0.21.42";
 const startupTimeoutMs = 15_000;
-const shutdownTimeoutMs = 15_000;
+// The pinned CLI grants its daemon 75s for graceful teardown before escalation.
+// Preserve that window in addition to our existing launch/validation overhead.
+const shutdownTimeoutMs = 75_000 + 15_000;
 const require = createRequire(import.meta.url);
 
 type Registration = {
@@ -315,6 +317,7 @@ export async function startOwnedAgentDeviceDaemon(
   const stop = () =>
     (stopPromise ??= (async () => {
       const deadline = Date.now() + shutdownTimeoutMs;
+      let phase = "registration verification";
       try {
         if (hasExited(child))
           throw new Error("Owned daemon exited before cleanup was verified");
@@ -328,6 +331,7 @@ export async function startOwnedAgentDeviceDaemon(
         );
         // This public local lifecycle command does not use RPC timeout recovery.
         // --clean releases retained runners only for this daemon's PID/start time.
+        phase = "graceful stop command";
         const response = await execFileAsync(
           process.execPath,
           [
@@ -346,14 +350,24 @@ export async function startOwnedAgentDeviceDaemon(
             killSignal: "SIGKILL",
           },
         );
+        phase = "cleanup receipt verification";
         validateDaemonShutdown(JSON.parse(response.stdout));
+        phase = "child exit verification";
         if (!(await waitForExit(child, 1000)))
           throw new Error("Owned daemon remained alive after stop");
+        phase = "private state removal";
         await fs.rm(stateDir, { recursive: true, force: true });
-      } catch {
+      } catch (error) {
         await stopOwnedProcess(child, Math.max(1, deadline - Date.now()));
+        // CLI output and registration parse errors can contain its auth token.
+        const timedOut =
+          phase === "graceful stop command" &&
+          typeof error === "object" &&
+          error !== null &&
+          "killed" in error &&
+          error.killed === true;
         throw new Error(
-          `Owned agent-device daemon cleanup is uncertain; private state retained at ${stateDir}`,
+          `Owned agent-device daemon cleanup is uncertain during ${phase}${timedOut ? " (timed out)" : ""}; private state retained at ${stateDir}`,
         );
       }
     })());
