@@ -1,5 +1,14 @@
 # @hot-updater/react-native
 
+## 1.1.24
+
+### Patch Changes
+
+- 2ec64d7: Keep the running OTA bundle's assets readable until reload when installing an update, returning to the built-in bundle, or resetting the channel.
+- @hot-updater/protocol@1.1.24
+  - @hot-updater/plugin-insights@1.1.24
+  - @hot-updater/plugin-remote-config@1.1.24
+
 ## 1.1.23
 
 ### Patch Changes
