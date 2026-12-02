@@ -13,6 +13,31 @@ private func hotUpdaterApplyBsdiffPatchForTest(
 
 struct BundleFileStorageServiceTests {
     @Test
+    func previousInstallCleanupCannotRemoveTheNextManifest() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let firstService = makeStorageService(documentsDirectory: root)
+        let scratch = URL(fileURLWithPath: try firstService.tempDir().get())
+        let abandoned = scratch.appendingPathComponent("manifest.json")
+        try Data("old".utf8).write(to: abandoned)
+        let first = try firstService.createInstallDirectory().get()
+        #expect(!FileManager.default.fileExists(atPath: abandoned.path))
+
+        let secondService = makeStorageService(documentsDirectory: root)
+        let second = try secondService.createInstallDirectory().get()
+        defer { second.remove() }
+        #expect(first.path != second.path)
+        #expect(FileManager.default.fileExists(atPath: first.path))
+        let manifest = URL(fileURLWithPath: second.path).appendingPathComponent("manifest.json")
+        try Data("second".utf8).write(to: manifest)
+
+        // Force the ordering that failed: A cleans up after B's download.
+        first.remove()
+        #expect(!FileManager.default.fileExists(atPath: first.path))
+        #expect(try Data(contentsOf: manifest) == Data("second".utf8))
+    }
+
+    @Test
     func existingMetadataWithoutLaunchProgressStillDecodes() throws {
         let json = #"{"schema":"metadata-v1","isolation_key":"legacy","stable_bundle_id":"stable","staging_bundle_id":"pending","verification_pending":true,"updated_at":123}"#
         let metadata = try JSONDecoder().decode(BundleMetadata.self, from: Data(json.utf8))
