@@ -1,5 +1,12 @@
 # @hot-updater/plugin-insights
 
+## 1.2.0-rc.64
+
+### Patch Changes
+
+- Updated dependencies [b70e4ef]
+  - @hot-updater/protocol@1.2.0-rc.64
+
 ## 1.2.0-rc.63
 
 ### Patch Changes

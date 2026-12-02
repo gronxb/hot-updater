@@ -1,7 +1,7 @@
 {
   "name": "@hot-updater/nitro-ui",
   "type": "module",
-  "version": "1.2.0-rc.63",
+  "version": "1.2.0-rc.64",
   "description": "Native OTA SDK and build adapter for Nitro UI",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",

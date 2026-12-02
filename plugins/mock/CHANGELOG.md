@@ -1,5 +1,13 @@
 # @hot-updater/mock
 
+## 1.2.0-rc.64
+
+### Patch Changes
+
+- Updated dependencies [b70e4ef]
+  - @hot-updater/plugin-core@1.2.0-rc.64
+  - @hot-updater/protocol@1.2.0-rc.64
+
 ## 1.2.0-rc.63
 
 ### Patch Changes

@@ -1,5 +1,26 @@
 # @hot-updater/react-native
 
+## 1.2.0-rc.64
+
+### Minor Changes
+
+- b70e4ef: Ship a runtime-independent native OTA client and a Nitro UI JavaScript SDK. Import `HotUpdater` from `@hot-updater/nitro-ui` in the app and `nitroUI()` from `@hot-updater/nitro-ui/adapter` in the deployment config. React Native CLI projects can configure `reactNativeCli()` from `@hot-updater/react-native/adapter`.
+
+  Nitro UI projects can build, import, and track native preview and release artifacts using app version or native fingerprint targeting.
+
+  New OTA deployments record the build adapter name in bundle metadata. The Console shows which adapter produced a bundle, including after promotion to another channel.
+
+  Nitro UI apps can configure Insights, Remote Config and custom client plugins with `HotUpdater.init({ plugins })`. The SDK reports native checks, downloads, verification failures and launch transitions, and persists each plugin’s storage across app launches.
+
+### Patch Changes
+
+- e2e026b: A native build never launches a stored OTA bundle older than the bundle it embeds (#2053). With the `appVersion` strategy, a build installed over another of the same app version, such as a TestFlight or Play update that only raises the build number, kept running the previous build's downloaded bundle even when the new build's own JavaScript was newer, and disabling that bundle's release could not roll the device back. On its first start, a build now discards stored bundles older than its embedded one and starts from the embedded bundle; a stored bundle newer than the embedded one is kept. The fix is native, so it reaches devices with the next native build.
+- 83fc8c1: Give each iOS update install its own temporary directory so consecutive installs cannot delete each other's downloads.
+- Updated dependencies [b70e4ef]
+  - @hot-updater/protocol@1.2.0-rc.64
+  - @hot-updater/plugin-insights@1.2.0-rc.64
+  - @hot-updater/plugin-remote-config@1.2.0-rc.64
+
 ## 1.2.0-rc.63
 
 ### Patch Changes
