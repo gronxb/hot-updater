@@ -282,9 +282,7 @@ describe("E2E navigation contract", () => {
     expect(openScreenBody).toContain('this.options.platform === "android"');
     expect(
       openScreenBody.indexOf("await this.openApp({ relaunch: false })"),
-    ).toBeLessThan(
-      openScreenBody.indexOf("await this.openRouteLink("),
-    );
+    ).toBeLessThan(openScreenBody.indexOf("await this.openRouteLink("));
     expect(openScreenBody).not.toContain("waitForActiveScreen");
     expect(openScreenBody).not.toContain(".tap()");
     expect(mobileDriverSource).not.toContain('by.id("e2e-active-screen")');
@@ -308,14 +306,14 @@ describe("E2E navigation contract", () => {
     expect(androidManifest).toContain('android:scheme="hotupdaterexample"');
     expect(iosInfoPlist).toContain("<key>CFBundleURLTypes</key>");
     expect(iosInfoPlist).toContain("<string>hotupdaterexample</string>");
-    expect(iosAppDelegate).toContain("func application(");
-    expect(iosAppDelegate).toContain("_ app: UIApplication");
-    expect(iosAppDelegate).toContain("open url: URL");
+    expect(iosInfoPlist).toContain("$(PRODUCT_MODULE_NAME).SceneDelegate");
     expect(iosAppDelegate).toContain(
-      "options: [UIApplication.OpenURLOptionsKey: Any]",
+      "connectionOptions.urlContexts.first?.url",
     );
+    expect(iosAppDelegate).toContain("launchOptions[.url] = initialURL");
+    expect(iosAppDelegate).toContain("openURLContexts contexts:");
     expect(iosAppDelegate).toContain(
-      "RCTLinkingManager.application(app, open: url, options: options)",
+      "RCTLinkingManager.application(UIApplication.shared, open: url, options: [:])",
     );
   });
 });

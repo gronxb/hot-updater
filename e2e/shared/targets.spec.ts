@@ -206,6 +206,26 @@ describe("target selection", () => {
       "examples/brownfield-host/android/app/build/outputs/apk/release/app-release.apk",
     );
   });
+
+  it("registers a compiled window scene for the brownfield iOS OTA host", () => {
+    // UIKit terminates a host linked with the iOS 27 SDK before its JS can
+    // acknowledge the startup check if it has no window-scene configuration.
+    const ios = loadE2eTarget("brownfield-host").ios.projectDir;
+    const delegate = "$(PRODUCT_MODULE_NAME).SceneDelegate";
+    const info = read(`${ios}/HotUpdaterExampleHost/Info.plist`);
+    expect(info).toMatch(
+      /<key>UIApplicationSceneManifest<\/key>[\s\S]*<key>UIWindowSceneSessionRoleApplication<\/key>[\s\S]*<key>UISceneDelegateClassName<\/key>\s*<string>\$\(PRODUCT_MODULE_NAME\)\.SceneDelegate<\/string>/,
+    );
+    expect(read(`${ios}/project.yml`)).toContain(
+      `UISceneDelegateClassName: ${delegate}`,
+    );
+    expect(
+      read(`${ios}/HotUpdaterExampleHost.xcodeproj/project.pbxproj`),
+    ).toContain("SceneDelegate.swift in Sources");
+    expect(read(`${ios}/HotUpdaterExampleHost/SceneDelegate.swift`)).toContain(
+      "class SceneDelegate: UIResponder, UIWindowSceneDelegate",
+    );
+  });
 });
 
 describe("the other native build", () => {

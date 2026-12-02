@@ -13,6 +13,7 @@
 		3FDD2F47609E13CD619D0111 /* hermesvm.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = FAF31C42E5AB71C5293671AB /* hermesvm.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		4FB8D90E221026E08EEBA4DA /* ReactNativeDependencies.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F131FD0FFEA005748A0E2734 /* ReactNativeDependencies.xcframework */; };
 		52E61EDFCA3284F7F915EFBB /* HotUpdaterExampleBrownfield.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = E446EF29F965DCF8D7FCF242 /* HotUpdaterExampleBrownfield.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		A2210A47680E02ABC3393591 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = E429E53C9251DF130A62264B /* SceneDelegate.swift */; };
 		B171225C16CF7C6F71CDF1F7 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B7D076FB8FC92BFCA0F24F5 /* AppDelegate.swift */; };
 		B6B80E33B1DD82F84EF3AA04 /* HotUpdaterExampleBrownfield.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = E446EF29F965DCF8D7FCF242 /* HotUpdaterExampleBrownfield.xcframework */; };
 		B7A81322F797A04E9F7F36A6 /* ReactBrownfield.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A33A3D42C7BCD59FAB1D5B14 /* ReactBrownfield.xcframework */; };
@@ -43,6 +44,7 @@
 		4B7D076FB8FC92BFCA0F24F5 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		4E26717D7D16F1EF198D1095 /* React.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = React.xcframework; path = ../../v0.85.0/ios/.brownfield/package/build/React.xcframework; sourceTree = "<group>"; };
 		A33A3D42C7BCD59FAB1D5B14 /* ReactBrownfield.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = ReactBrownfield.xcframework; path = ../../v0.85.0/ios/.brownfield/package/build/ReactBrownfield.xcframework; sourceTree = "<group>"; };
+		E429E53C9251DF130A62264B /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		E446EF29F965DCF8D7FCF242 /* HotUpdaterExampleBrownfield.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = HotUpdaterExampleBrownfield.xcframework; path = ../../v0.85.0/ios/.brownfield/package/build/HotUpdaterExampleBrownfield.xcframework; sourceTree = "<group>"; };
 		EB9FCE6686363AFA7A192A55 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		F131FD0FFEA005748A0E2734 /* ReactNativeDependencies.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = ReactNativeDependencies.xcframework; path = ../../v0.85.0/ios/.brownfield/package/build/ReactNativeDependencies.xcframework; sourceTree = "<group>"; };
@@ -70,6 +72,7 @@
 			children = (
 				4B7D076FB8FC92BFCA0F24F5 /* AppDelegate.swift */,
 				EB9FCE6686363AFA7A192A55 /* Info.plist */,
+				E429E53C9251DF130A62264B /* SceneDelegate.swift */,
 			);
 			path = HotUpdaterExampleHost;
 			sourceTree = "<group>";
@@ -164,6 +167,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B171225C16CF7C6F71CDF1F7 /* AppDelegate.swift in Sources */,
+				A2210A47680E02ABC3393591 /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

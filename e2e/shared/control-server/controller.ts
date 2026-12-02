@@ -48,6 +48,7 @@ import {
   readWithRetries,
   waitSync,
 } from "./android-file-read.ts";
+import { startAndroidLauncher } from "./android-launcher.ts";
 import {
   advanceAndroidRestartWait,
   hasNativeRestartEvidenceAfterMarker,
@@ -5828,18 +5829,11 @@ function readAndroidRecoveryDiagnostics(
   };
 }
 
-function launchAndroidApp({
-  explicitActivity = false,
-  forceStop = true,
-}: {
-  explicitActivity?: boolean;
-  forceStop?: boolean;
-} = {}) {
+function launchAndroidApp({ forceStop = true }: { forceStop?: boolean } = {}) {
   logE2eFixture("android recovery relaunch", {
     appId: fixtureSession.appId,
     coldStart: true,
     deviceId,
-    explicitActivity,
     forceStop,
   });
   if (forceStop) {
@@ -5860,33 +5854,14 @@ function launchAndroidApp({
     );
   }
 
-  const launchArgs =
-    explicitActivity || nitro
-      ? [
-          "-s",
-          deviceId as string,
-          "shell",
-          "am",
-          "start",
-          "-W",
-          "-n",
-          `${fixtureSession.appId}/.MainActivity`,
-          ...(nitro ? runtimeLaunchArguments("android") : []),
-        ]
-      : [
-          "-s",
-          deviceId as string,
-          "shell",
-          "monkey",
-          "-p",
-          fixtureSession.appId,
-          "-c",
-          "android.intent.category.LAUNCHER",
-          "1",
-        ];
-  const launchOutput = captureCommand("adb", launchArgs, {
-    cwd: REPO_DIR,
-  });
+  const launchOutput = startAndroidLauncher(
+    fixtureSession.appId,
+    nitro ? runtimeLaunchArguments("android") : [],
+    (args) =>
+      captureCommand("adb", ["-s", deviceId as string, "shell", ...args], {
+        cwd: REPO_DIR,
+      }),
+  );
   const pid = captureCommand(
     "adb",
     ["-s", deviceId as string, "shell", "pidof", fixtureSession.appId],
@@ -5898,7 +5873,6 @@ function launchAndroidApp({
   logE2eFixture("android recovery relaunch started", {
     appId: fixtureSession.appId,
     deviceId,
-    explicitActivity,
     launchOutput,
     pid: pid || null,
   });
@@ -9150,7 +9124,7 @@ export async function handleLaunchUninstrumentedApp() {
       ...(nitro ? runtimeLaunchArguments("ios") : []),
     ]);
   } else {
-    launchAndroidApp({ explicitActivity: true });
+    launchAndroidApp();
   }
   return {};
 }
