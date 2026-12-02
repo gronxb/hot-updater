@@ -384,6 +384,43 @@ final class UpdateDownloads {
     }
 }
 
+/// Scratch files belong to one install, including asynchronous archive downloads.
+struct InstallTemporaryDirectory {
+    let path: String
+    private let fileSystem: FileSystemService
+    private static let lock = NSLock()
+    private static var preparedRoots = Set<String>()
+
+    fileprivate init(root: String, fileSystem: FileSystemService) throws {
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
+
+        // Only the first install in this process can reclaim interrupted installs
+        // and files left directly in the root by older SDKs. Storage instances
+        // sharing this root must see the same first-use decision.
+        if !Self.preparedRoots.contains(root) {
+            // Old files are best-effort cleanup; they cannot collide with a new UUID.
+            for item in (try? fileSystem.contentsOfDirectory(atPath: root)) ?? [] {
+                try? fileSystem.removeItem(atPath: (root as NSString).appendingPathComponent(item))
+            }
+            Self.preparedRoots.insert(root)
+        }
+        path = (root as NSString).appendingPathComponent(UUID().uuidString)
+        self.fileSystem = fileSystem
+        guard fileSystem.createDirectory(atPath: path) else {
+            throw BundleStorageError.directoryCreationFailed
+        }
+    }
+
+    func remove() {
+        do {
+            try fileSystem.removeItem(atPath: path)
+        } catch {
+            NSLog("[BundleStorage] Failed to remove install directory: \(error.localizedDescription)")
+        }
+    }
+}
+
 class BundleFileStorageService: BundleStorageService {
     private static let maximumSafeByteSize: Int64 = 9_007_199_254_740_991
     /// Files downloaded at once when the archive is not used.
@@ -1846,24 +1883,10 @@ class BundleFileStorageService: BundleStorageService {
         return ensureDirectoryExists(path: path)
     }
     
-    /**
-     * Cleans up temporary files safely. Executes synchronously on the calling thread.
-     * @param paths Array of file/directory paths to clean up
-     */
-    private func cleanupTemporaryFiles(_ paths: [String]) {
-        let workItem = DispatchWorkItem {
-            for path in paths {
-                do {
-                    if self.fileSystem.fileExists(atPath: path) {
-                        try self.fileSystem.removeItem(atPath: path)
-                        NSLog("[BundleStorage] Cleaned up temporary file: \(path)")
-                    }
-                } catch {
-                    NSLog("[BundleStorage] Failed to clean up temporary file \(path): \(error.localizedDescription)")
-                }
-            }
+    func createInstallDirectory() -> Result<InstallTemporaryDirectory, Error> {
+        tempDir().flatMap { root in
+            Result { try InstallTemporaryDirectory(root: root, fileSystem: fileSystem) }
         }
-        DispatchQueue.global(qos: .background).async(execute: workItem)
     }
 
     /**
@@ -2976,8 +2999,8 @@ class BundleFileStorageService: BundleStorageService {
         progressHandler: @escaping (UpdateProgressPayload) -> Void,
         completion: @escaping (Result<UpdateDelivery, Error>) -> Void
     ) {
-        let tempDirResult = tempDir()
-        guard case .success(let tempDirectory) = tempDirResult else {
+        let tempDirResult = createInstallDirectory()
+        guard case .success(let directory) = tempDirResult else {
             completion(.failure(UpdateFailureError.classifying(
                 tempDirResult.failureError ?? BundleStorageError.unknown(nil),
                 during: .storage
@@ -2985,14 +3008,7 @@ class BundleFileStorageService: BundleStorageService {
             return
         }
 
-        try? self.fileSystem.removeItem(atPath: tempDirectory)
-        guard self.fileSystem.createDirectory(atPath: tempDirectory) else {
-            completion(.failure(UpdateFailureError.classifying(
-                BundleStorageError.directoryCreationFailed,
-                during: .storage
-            )))
-            return
-        }
+        let tempDirectory = directory.path
 
         let currentBundleId = self.getCachedBundleId()
         let currentBundleDir = currentBundleId.map {
@@ -3306,7 +3322,7 @@ class BundleFileStorageService: BundleStorageService {
                     finalDirectory: realDir,
                     bundlePathInStaging: bundlePathInTmp
                 )
-                self.cleanupTemporaryFiles([tempDirectory])
+                directory.remove()
                 self.scheduleCleanupOldBundles(
                     bundleIdsToKeep: [currentBundleId, updatedMetadata.stableBundleId, bundleId].compactMap { $0 }
                 )
@@ -3328,7 +3344,7 @@ class BundleFileStorageService: BundleStorageService {
         } catch {
             NSLog("[BundleStorage] Manifest-driven install failed: \(error.localizedDescription).")
             // Preserve staging for a hash-checked retry. Never trust its presence alone.
-            self.cleanupTemporaryFiles([tempDirectory])
+            directory.remove()
             completion(.failure(UpdateFailureError.classifying(
                 error,
                 during: failurePhase,
