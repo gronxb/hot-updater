@@ -21,6 +21,7 @@ export const disabledBundleRollbackToBuiltinScenario: ScenarioDefinition = {
       "deploy current bundle",
       "/e2e/jobs/deploy-bundle",
       {
+        bundleProfile: "multiAssetReplacement",
         channel: "production",
         marker: "disabled-current-detox",
         mode: "reset",
@@ -99,6 +100,14 @@ export const disabledBundleRollbackToBuiltinScenario: ScenarioDefinition = {
     await app.control(
       "assert rollback metadata reset",
       "/e2e/assert-metadata-reset",
+    );
+    await app.control(
+      "read running OTA asset after built-in selection",
+      "/e2e/assert-bundle-assets-stored",
+      {
+        assetPaths: ["assets/src/test/_fixture-multi-asset-a.bmp"],
+        bundleId: "$currentBundleId",
+      },
     );
     await app.reload("reload rollback to built-in app");
     await app.assertText(
