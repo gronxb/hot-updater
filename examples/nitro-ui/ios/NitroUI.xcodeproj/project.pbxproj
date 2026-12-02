@@ -183,7 +183,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.nitrohotupdateqa;
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "NitroUI/Info.plist";
@@ -213,7 +213,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.nitrohotupdateqa;
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "NitroUI/Info.plist";

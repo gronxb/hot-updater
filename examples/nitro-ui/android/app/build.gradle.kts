@@ -15,8 +15,7 @@ android {
     minSdk = 26
     targetSdk = 36
     versionCode = 1
-    versionName = "1.0.0"
-    providers.gradleProperty("hotUpdaterE2eAppVersion").orNull?.let { versionName = it }
+    versionName = "1.0"
   }
   // The bot inspects the bundle store with run-as while exercising the optimized release.
   if (providers.gradleProperty("hotUpdaterE2eInspectable").orNull == "true") {

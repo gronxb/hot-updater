@@ -8,10 +8,7 @@ import type { NativeBuildOptions } from "../mobile/build.ts";
 import { createE2eMinBundleId } from "../shared/built-in-bundle-id.ts";
 import { publishedBin } from "../shared/published.ts";
 import { iosDerivedDataDir, otherNativeAppPath } from "../shared/targets.ts";
-import {
-  prepareNitroProvider,
-  readNitroProvider,
-} from "./provider.ts";
+import { prepareNitroProvider, readNitroProvider } from "./provider.ts";
 
 /** Each build/deploy gets its own Bun install, Nitrogen outputs and native build tree. */
 export async function withNitroExample<T>(
@@ -73,7 +70,7 @@ export async function buildNitro(
   const device = options.deviceId ?? env.HOT_UPDATER_E2E_DEVICE_ID;
   const now = Date.now();
   const external = Boolean(env.HOT_UPDATER_E2E_PROFILE);
-  const sharedAppVersion = fixtures || external;
+  const inspectable = Boolean(fixtures || external);
   const command = platform === "ios" ? "xcodebuild" : "./gradlew";
   const argsFor = (minId: string, fingerprint?: string) =>
     platform === "ios"
@@ -93,7 +90,6 @@ export async function buildNitro(
           "-derivedDataPath",
           "build",
           ...(device ? ["ONLY_ACTIVE_ARCH=YES"] : []),
-          ...(sharedAppVersion ? ["MARKETING_VERSION=1.0"] : []),
           ...(fingerprint
             ? [`HOT_UPDATER_FINGERPRINT_HASH=${fingerprint}`]
             : []),
@@ -102,9 +98,8 @@ export async function buildNitro(
         ]
       : [
           "--max-workers=2",
-          ...(sharedAppVersion ? ["-PhotUpdaterE2eInspectable=true"] : []),
+          ...(inspectable ? ["-PhotUpdaterE2eInspectable=true"] : []),
           ":app:assembleRelease",
-          ...(sharedAppVersion ? ["-PhotUpdaterE2eAppVersion=1.0"] : []),
           `-PMIN_BUNDLE_ID=${minId}`,
           `-PnitroUIAbis=${env.HOT_UPDATER_E2E_ANDROID_ARCHITECTURES || "arm64-v8a,x86_64"}`,
         ];

@@ -473,6 +473,41 @@ describe("E2E scenario contract", () => {
   });
 
   describe("a store install's first OTA", () => {
+    it("deploys from the exact Nitro UI app version registered by the store binary", async () => {
+      const steps = await recordScenarioCalls(
+        "store-install-patches-from-built-in",
+      );
+      const registration = steps.find(
+        (step) =>
+          step.kind === "control" &&
+          step.pathName === "/e2e/jobs/register-native-build",
+      );
+      if (registration?.kind !== "control")
+        throw new Error("Missing native build registration");
+      const exactVersion = registration.body?.appVersion;
+      const project = path.join(
+        repoDir,
+        loadE2eTarget("nitro-ui", repoDir).appDir,
+      );
+      const [gradle, xcode] = await Promise.all([
+        fs.readFile(path.join(project, "android/app/build.gradle.kts"), "utf8"),
+        fs.readFile(
+          path.join(project, "ios/NitroUI.xcodeproj/project.pbxproj"),
+          "utf8",
+        ),
+      ]);
+      expect(/\bversionName\s*=\s*"([^"]+)"/u.exec(gradle)?.[1]).toBe(
+        exactVersion,
+      );
+      expect(
+        new Set(
+          [...xcode.matchAll(/\bMARKETING_VERSION\s*=\s*([^;]+);/gu)].map(
+            (match) => match[1],
+          ),
+        ),
+      ).toEqual(new Set([exactVersion]));
+    });
+
     const xmlDrawable = "drawable-mdpi/src_test_builtin_reuse_vector.xml";
     const transferSteps = {
       "store-install-patches-from-built-in":
