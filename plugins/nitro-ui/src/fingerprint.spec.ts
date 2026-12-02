@@ -79,3 +79,71 @@ it("keeps a JavaScript OTA eligible and isolates changes to native hosts, linked
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it("targets an installed Nitro module after repacking its dependencies but rejects a different native interface or entrypoint", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "nitro-packed-ota-"));
+  try {
+    const module = path.join(root, "module");
+    await mkdir(module);
+    await mkdir(path.join(root, "ios"));
+    const fingerprint = async () =>
+      (
+        await fingerprintNitroInputs(
+          root,
+          { platform: "ios" },
+          {
+            ios: "ios",
+            android: "android",
+            packages: { module },
+            layout: "layout",
+            bun: "1.3.9",
+            assets: "none",
+            hermes: "hermes",
+          },
+        )
+      ).hash;
+    const nativeEntries = ["./native.js", "./fallback.js"];
+    const conditions = { ios: nativeEntries, default: "./default.js" };
+    const fields = {
+      name: "native-module",
+      dependencies: { platform: "1.0", renderer: "2.0" },
+      exports: { ".": conditions },
+    };
+    const file = path.join(module, "package.json");
+    await writeFile(file, JSON.stringify(fields));
+    const embedded = await fingerprint();
+    const repacked = {
+      exports: fields.exports,
+      dependencies: { renderer: "2.0", platform: "1.0" },
+      name: fields.name,
+    };
+    await writeFile(file, JSON.stringify(repacked, null, 2));
+    expect(await fingerprint()).toBe(embedded);
+    await writeFile(
+      file,
+      JSON.stringify({
+        ...fields,
+        dependencies: { ...fields.dependencies, renderer: "3.0" },
+      }),
+    );
+    expect(await fingerprint()).not.toBe(embedded);
+    await writeFile(
+      file,
+      JSON.stringify({
+        ...fields,
+        exports: { ".": { default: conditions.default, ios: nativeEntries } },
+      }),
+    );
+    expect(await fingerprint()).not.toBe(embedded);
+    await writeFile(
+      file,
+      JSON.stringify({
+        ...fields,
+        exports: { ".": { ...conditions, ios: [...nativeEntries].reverse() } },
+      }),
+    );
+    expect(await fingerprint()).not.toBe(embedded);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

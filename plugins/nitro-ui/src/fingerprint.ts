@@ -59,9 +59,49 @@ const buildFiles = new Set([
   "package.json",
 ]);
 
+const dependencyMaps = [
+  "dependencies",
+  "devDependencies",
+  "optionalDependencies",
+  "peerDependencies",
+  "peerDependenciesMeta",
+] as const;
+
+function byKey(record: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.keys(record)
+      .sort()
+      .map((key) => [key, record[key]]),
+  );
+}
+
+function packageManifestHash(data: Buffer) {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(data.toString("utf8"));
+  } catch {
+    // A vendored native directory can also contain raw test fixtures.
+    return hash(data);
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+    return hash(data);
+  const manifest = byKey(parsed as Record<string, unknown>);
+  // pnpm pack can resolve workspace dependencies in a different order on
+  // each run. Preserve nested export/import conditions and fallback arrays:
+  // their order can change the entrypoint Node runs.
+  for (const key of dependencyMaps) {
+    const map = manifest[key];
+    if (map && typeof map === "object" && !Array.isArray(map)) {
+      manifest[key] = byKey(map as Record<string, unknown>);
+    }
+  }
+  return hash(JSON.stringify(manifest));
+}
+
 // Channel selection is a deployment scope, independent of native compatibility.
 // The preview action sets these metadata entries in the project before looking up its build.
 function nativeFileHash(name: string, data: Buffer, host: boolean) {
+  if (name === "package.json") return packageManifestHash(data);
   if (name === "Package.resolved") {
     const resolved = JSON.parse(data.toString("utf8")) as {
       pins?: { identity: string }[];
