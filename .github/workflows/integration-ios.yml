@@ -3,6 +3,8 @@ on:
     branches:
       - main
     paths:
+      - "packages/native-core/apple/**"
+      - "packages/react-native/scripts/sync-native-core.mjs"
       - "packages/react-native/ios/**"
       - "packages/react-native/HotUpdater.podspec"
       - "packages/react-native/Package.swift"
@@ -11,6 +13,8 @@ on:
       - ".github/workflows/integration-ios.yml"
   pull_request:
     paths:
+      - "packages/native-core/apple/**"
+      - "packages/react-native/scripts/sync-native-core.mjs"
       - "packages/react-native/ios/**"
       - "packages/react-native/HotUpdater.podspec"
       - "packages/react-native/Package.swift"

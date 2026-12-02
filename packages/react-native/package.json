@@ -18,7 +18,17 @@
         "default": "./lib/commonjs/index.js"
       }
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./adapter": {
+      "import": {
+        "types": "./lib/build-adapter/index.d.mts",
+        "default": "./lib/build-adapter/index.mjs"
+      },
+      "require": {
+        "types": "./lib/build-adapter/index.d.cts",
+        "default": "./lib/build-adapter/index.cjs"
+      }
+    }
   },
   "files": [
     "src",
@@ -47,14 +57,15 @@
     "!**/*.test-utils.*"
   ],
   "scripts": {
-    "build": "node ./scripts/sync-sdk-version.mjs run -- bob build",
+    "build": "node ./scripts/sync-native-core.mjs && node ./scripts/sync-sdk-version.mjs run -- bob build && tsdown --config build-adapter/tsdown.config.mts",
     "sync:sdk-version": "node ./scripts/sync-sdk-version.mjs",
-    "prepack": "node ./scripts/sync-sdk-version.mjs sync",
+    "prepack": "node ./scripts/sync-native-core.mjs && node ./scripts/sync-sdk-version.mjs sync",
     "postpack": "node ./scripts/sync-sdk-version.mjs restore",
     "test:type": "tsc --noEmit",
     "test": "vitest",
     "clean": "del-cli android/build example/android/build example/android/app/build example/ios/build lib",
-    "test:ios": "swift test --package-path ios/HotUpdater"
+    "test:ios": "node ./scripts/sync-native-core.mjs && swift test --package-path ios/HotUpdater",
+    "prepare": "node ./scripts/sync-native-core.mjs"
   },
   "keywords": [
     "react-native",
@@ -128,12 +139,35 @@
     "react-native": "0.79.1",
     "react-native-builder-bob": "0.41.0",
     "@typescript/native": "npm:typescript@^7.0.2",
-    "typescript": "npm:@typescript/typescript6@^6.0.2"
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "@hot-updater/native-core": "workspace:*",
+    "@hot-updater/cli-tools": "workspace:*",
+    "@hot-updater/plugin-core": "workspace:*",
+    "execa": "catalog:tools",
+    "uuidv7": "catalog:"
   },
   "dependencies": {
     "@hot-updater/protocol": "workspace:*",
     "@hot-updater/plugin-insights": "workspace:*",
     "@hot-updater/plugin-remote-config": "workspace:*",
     "use-sync-external-store": "1.5.0"
+  },
+  "nx": {
+    "targets": {
+      "build": {
+        "inputs": [
+          "default",
+          "{workspaceRoot}/packages/native-core/**/*",
+          "!{workspaceRoot}/packages/native-core/dist/**/*",
+          "!{workspaceRoot}/packages/native-core/android/build/**/*"
+        ],
+        "outputs": [
+          "{projectRoot}/lib",
+          "{projectRoot}/ios/HotUpdater/Internal/Core",
+          "{projectRoot}/ios/HotUpdater/Internal/Bsdiff",
+          "{projectRoot}/android/core"
+        ]
+      }
+    }
   }
 }

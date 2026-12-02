@@ -118,10 +118,7 @@ describe("init choices", () => {
     // Then
     expect(mocks.ensureInstallPackages).toHaveBeenCalledWith({
       dependencies: ["@hot-updater/react-native"],
-      devDependencies: expect.arrayContaining([
-        "@hot-updater/bare",
-        "@hot-updater/aws",
-      ]),
+      devDependencies: expect.arrayContaining(["@hot-updater/aws"]),
     });
     // The config init writes imports the provider package only.
     expect(

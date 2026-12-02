@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
   assembleServer,
+  buildAdapterSpecifier,
   clientAuthOf,
   renderImportStatements,
   resolvePackageVersion,
@@ -66,7 +67,7 @@ const renderCredentialDefinition = (scaffold, build) => {
         ({ pkg }) =>
           pkg !== "hot-updater" &&
           pkg !== "node:fs" &&
-          pkg !== `@hot-updater/${build}`,
+          pkg !== buildAdapterSpecifier(build),
       )
       .map((entry) =>
         entry.pkg === "hot-updater/plugins"
@@ -99,7 +100,7 @@ for (const directory of [
   "packages/hot-updater",
   "packages/server",
   "packages/react-native",
-  ...[...providers, ...builds].map((name) => `plugins/${name}`),
+  ...[...providers, ...builds.filter((build) => build !== "bare")].map((name) => `plugins/${name}`),
 ]) {
   const pkg = await json(path.join(repoRoot, directory, "package.json"));
   versions[pkg.name] = pkg.version;

@@ -80,11 +80,11 @@ const runtimeConfigPath = path.join(
 );
 const androidDownloadServicePath = path.join(
   repoDir,
-  "packages/react-native/android/src/main/java/com/hotupdater/OkHttpDownloadService.kt",
+  "packages/native-core/android/src/main/java/com/hotupdater/OkHttpDownloadService.kt",
 );
 const iosDownloadServicePath = path.join(
   repoDir,
-  "packages/react-native/ios/HotUpdater/Internal/URLSessionDownloadService.swift",
+  "packages/native-core/apple/Sources/HotUpdaterCore/URLSessionDownloadService.swift",
 );
 const defaultScenarioNames = [
   "startup-hang-recovery",

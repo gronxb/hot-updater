@@ -5,13 +5,6 @@ import Testing
 
 @testable import HotUpdaterCore
 
-@_silgen_name("HotUpdaterApplyBsdiffPatch")
-private func hotUpdaterApplyBsdiffPatchForTest(
-    _ patchPath: NSString,
-    _ basePath: NSString,
-    _ outputPath: NSString
-) -> ObjCBool
-
 struct BundleFileStorageServiceTests {
 
     @Test(arguments: ["missing", "corrupt", "invalid-format"])
@@ -2144,13 +2137,13 @@ struct BundleFileStorageServiceTests {
         try base.write(to: baseURL)
         try patch.write(to: patchURL)
 
-        let applied = hotUpdaterApplyBsdiffPatchForTest(
-            patchURL.path as NSString,
-            baseURL.path as NSString,
-            outputURL.path as NSString
+        let applied = hotUpdaterApplyBsdiffPatch(
+            patchPath: patchURL.path,
+            basePath: baseURL.path,
+            outputPath: outputURL.path
         )
 
-        #expect(applied.boolValue)
+        #expect(applied)
         #expect(try Data(contentsOf: outputURL) == expected)
         let expectedHash = try #require(HashUtils.calculateSHA256(fileURL: outputURL))
         let baseHash = try #require(HashUtils.calculateSHA256(fileURL: baseURL))
@@ -2172,13 +2165,13 @@ struct BundleFileStorageServiceTests {
         try Data("console.log(\"base bundle\");\n".utf8).write(to: baseURL)
         try Data("not-a-bsdiff-patch".utf8).write(to: patchURL)
 
-        let applied = hotUpdaterApplyBsdiffPatchForTest(
-            patchURL.path as NSString,
-            baseURL.path as NSString,
-            outputURL.path as NSString
+        let applied = hotUpdaterApplyBsdiffPatch(
+            patchPath: patchURL.path,
+            basePath: baseURL.path,
+            outputPath: outputURL.path
         )
 
-        #expect(applied.boolValue == false)
+        #expect(applied == false)
         #expect(FileManager.default.fileExists(atPath: outputURL.path) == false)
     }
     @Test(arguments: ["missing", "mismatch", "extra", "missing-original"])
@@ -4957,6 +4950,7 @@ private func makeInstanceStorageService(
         isolationKey: isolationKey,
         instance: instance,
         builtInBundleIdProvider: { "builtin-bundle" },
+        embeddedURL: { $0.url(forResource: "main", withExtension: "jsbundle") },
         builtInAssetResolver: builtInAssetResolver,
         downloadRetryDelay: 0,
         metadataWriter: metadataWriter
@@ -5094,6 +5088,7 @@ private func makeStorageService(
         preferences: preferences,
         isolationKey: testIsolationKey,
         builtInBundleIdProvider: { builtInBundleId },
+        embeddedURL: { $0.url(forResource: "main", withExtension: "jsbundle") },
         builtInAssetResolver: builtInAssetResolver,
         downloadRetryDelay: 0,
         metadataWriter: metadataWriter,

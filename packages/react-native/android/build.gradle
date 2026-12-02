@@ -91,6 +91,7 @@ def supportsNamespace() {
 }
 
 android {
+  sourceSets.main.java.srcDir "core/src/main/java"
   if (supportsNamespace()) {
     namespace "com.hotupdater"
 
@@ -107,7 +108,7 @@ android {
     minSdkVersion getExtOrIntegerDefault("minSdkVersion")
     targetSdkVersion getExtOrIntegerDefault("targetSdkVersion")
     buildConfigField "boolean", "IS_NEW_ARCHITECTURE_ENABLED", isNewArchitectureEnabled().toString()
-    consumerProguardFiles 'proguard-rules.pro'
+    consumerProguardFiles 'proguard-rules.pro', 'core/consumer-rules.pro'
     if (isSandboxBuild()) {
       consumerProguardFiles 'src/sandbox/proguard-rules.pro'
     }

@@ -102,6 +102,7 @@ const MANAGED_IMPORT_PACKAGES = new Set([
   "@hot-updater/aws",
   "@hot-updater/azure",
   "@hot-updater/bare",
+  "@hot-updater/react-native/adapter",
   "@hot-updater/cloudflare",
   "@hot-updater/expo",
   "@hot-updater/firebase",
@@ -122,11 +123,21 @@ const MANAGED_HELPER_NAMES = new Set([
   "storageSecrets",
 ]);
 
-const KNOWN_BUILD_CALLEES = new Set(["bare", "expo", "one", "rock"]);
+const KNOWN_BUILD_CALLEES = new Set([
+  "bare",
+  "reactNativeCli",
+  "expo",
+  "one",
+  "rock",
+]);
 /** Build adapter packages, whose imports a kept build still needs. */
-const BUILD_IMPORT_PACKAGES = new Set(
-  [...KNOWN_BUILD_CALLEES].map((callee) => `@hot-updater/${callee}`),
-);
+const BUILD_IMPORT_PACKAGES = new Set([
+  "@hot-updater/bare",
+  "@hot-updater/react-native/adapter",
+  "@hot-updater/expo",
+  "@hot-updater/one",
+  "@hot-updater/rock",
+]);
 
 type ConfigSource = {
   readonly program: Program;
@@ -875,7 +886,10 @@ const updateManagedObject = (
 
     let nextInitializerText = getNodeText(next.source, nextProperty.value);
     if (propertyName === "build") {
-      if (!KNOWN_BUILD_CALLEES.has(existingCallee)) {
+      if (
+        !KNOWN_BUILD_CALLEES.has(existingCallee) ||
+        (existingCallee === "bare" && nextCallee === "reactNativeCli")
+      ) {
         keptBuild = true;
         continue;
       }

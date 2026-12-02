@@ -1646,7 +1646,7 @@ private final class FakeUpdateTransport: NativeUpdateTransport, @unchecked Senda
     }
 }
 
-private final class FakeUpdateHost: MemoryEventStorage, NativeUpdateHost, @unchecked Sendable {
+private final class FakeUpdateHost: MemoryEventStorage, QueuedNativeUpdateHost, @unchecked Sendable {
     private let lock = NSLock()
 
     var appVersion: String? = "1.0.0"
@@ -2147,7 +2147,7 @@ private func sorted(_ object: [String: Any]) -> String {
 }
 
 /// Everything a check and its staging leave that a caller or a plugin observes.
-private func outcome(_ update: HotUpdaterUpdate?, staged: Bool?, _ host: FakeUpdateHost) -> String {
+private func outcome(_ update: NativeUpdateResult?, staged: Bool?, _ host: FakeUpdateHost) -> String {
     var lines: [String] = []
     if let update {
         lines.append("update id=\(update.id) release=\(update.releaseId ?? "nil") \(update.status.rawValue) force=\(update.shouldForceUpdate) \(update.transitionKind) runsCurrent=\(update.runsCurrentBundle) staged=\(staged.map(String.init(describing:)) ?? "nil")")

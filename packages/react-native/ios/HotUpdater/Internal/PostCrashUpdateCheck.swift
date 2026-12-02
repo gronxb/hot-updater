@@ -14,7 +14,7 @@ struct HotUpdaterRecoveryCheckConfig {
     let requestHeaders: [String: String]
     /// Seconds, as `NativeCheckRequest` takes it; JavaScript writes milliseconds.
     let requestTimeout: TimeInterval
-    let updateStrategy: HotUpdaterUpdateStrategy
+    let updateStrategy: RuntimeUpdateStrategy
 
     /// Nil for a missing, unparsable, or wrong-version record, or one without
     /// an absolute HTTP(S) `baseURL`, a known `updateStrategy`, string

@@ -125,7 +125,16 @@ describe("published agent infrastructure commands", () => {
           schemaVersion: 1,
           infrastructureGeneration: 1,
         });
-        expect(manifest.packages[`@hot-updater/${build}`]).toBeTruthy();
+        const adapter =
+          build === "bare"
+            ? "@hot-updater/react-native/adapter"
+            : `@hot-updater/${build}`;
+        expect(
+          manifest.packages[
+            build === "bare" ? "@hot-updater/react-native" : adapter
+          ],
+        ).toBeTruthy();
+        expect(manifest.packages["@hot-updater/bare"]).toBeUndefined();
         expect(manifest.packages).not.toHaveProperty("dotenv");
         for (const other of builds.filter((candidate) => candidate !== build)) {
           expect(manifest.packages[`@hot-updater/${other}`]).toBeUndefined();
@@ -175,7 +184,7 @@ describe("published agent infrastructure commands", () => {
         // The deployed server's storage, database, and plugins, and no
         // server code.
         const config = await appFile("hot-updater.config.ts");
-        expect(config).toContain(`@hot-updater/${build}`);
+        expect(config).toContain(adapter);
         expect(config).toContain(
           'import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";',
         );
@@ -203,7 +212,7 @@ describe("published agent infrastructure commands", () => {
         expect(definition).toContain(
           "  plugins: [apiKeys(), insights(), remoteConfig()],\n",
         );
-        expect(definition).not.toContain(`@hot-updater/${build}`);
+        expect(definition).not.toContain(adapter);
         expect(definition).not.toContain("process.loadEnvFile");
         const sources = [
           config,

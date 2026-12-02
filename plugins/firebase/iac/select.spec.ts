@@ -82,7 +82,10 @@ describe("setEnv", () => {
     // The config lists the storage, database, and plugins the function runs,
     // with the credential helper they read, and names no server code.
     expect(scaffold?.text).toContain(
-      'import { firebaseDatabase, firebaseStorage } from "@hot-updater/firebase";\nimport { applicationDefault } from "firebase-admin/app";',
+      'import { firebaseDatabase, firebaseStorage } from "@hot-updater/firebase";',
+    );
+    expect(scaffold?.text).toContain(
+      'import { applicationDefault } from "firebase-admin/app";',
     );
     expect(scaffold?.text).toContain(
       'import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";',

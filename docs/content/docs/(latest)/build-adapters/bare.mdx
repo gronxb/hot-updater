@@ -6,30 +6,28 @@ icon: react
 
 ## Installation
 
-```package-install
-npm install @hot-updater/bare --save-dev
-```
+The React Native SDK includes the adapter at `@hot-updater/react-native/adapter`.
 
 ## Configuration
 
 ```typescript
-interface BareAdapterConfig {
+interface ReactNativeCliAdapterConfig {
   outDir?: string; // Output directory (default: "dist")
   entryFile?: string; // Entry file (default: "index.js")
   sourcemap?: boolean; // Generate sourcemaps (default: false)
   resetCache?: boolean; // Reset Metro cache before bundling (default: true)
-  enableHermes: boolean; // Use Hermes compiler (required)
+  enableHermes?: boolean; // Use Hermes compiler (default: true)
 }
 ```
 
 ## Usage
 
 ```typescript title="hot-updater.config.ts"
-import { bare } from "@hot-updater/bare"; // [!code ++]
+import { reactNativeCli } from "@hot-updater/react-native/adapter"; // [!code ++]
 import { defineConfig } from "hot-updater";
 
 export default defineConfig({
-  build: bare({
+  build: reactNativeCli({
     // [!code ++]
     enableHermes: true, // [!code ++]
     sourcemap: false, // [!code ++]

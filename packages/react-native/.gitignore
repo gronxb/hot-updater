@@ -1,3 +1,6 @@
 lib
 .build
 Package.resolved
+/android/core/
+/ios/HotUpdater/Internal/Core/
+/ios/HotUpdater/Internal/Bsdiff/

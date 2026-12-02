@@ -19,6 +19,7 @@ const createProject = async () => {
   for (const [name, exports] of Object.entries({
     "hot-updater": factories(["defineConfig", "localSecrets"]),
     "@hot-updater/bare": factories(["bare"]),
+    "@hot-updater/react-native": factories(["reactNativeCli"]),
     "@hot-updater/supabase": [
       ...factories(["supabaseStorage", "supabaseDatabase"]),
       "export const plugins = [];",
@@ -30,7 +31,10 @@ const createProject = async () => {
       path.join(directory, "package.json"),
       JSON.stringify({
         type: "module",
-        exports: "./index.js",
+        exports:
+          name === "@hot-updater/react-native"
+            ? { "./adapter": "./index.js" }
+            : "./index.js",
       }),
     );
     await writeFile(path.join(directory, "index.js"), exports.join("\n"));

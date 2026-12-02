@@ -17,25 +17,40 @@ object HotUpdaterConfig {
     // every legacy write goes through the setters below. Each write takes
     // MainInstanceConfiguration.shared's lock, which main's impl reads its
     // values under.
-    @Volatile
-    internal var recordedFingerprintHash: String? = null
+    internal var recordedFingerprintHash: String?
+        get() = NativeRuntimeDefaults.fingerprintHash
+        set(value) {
+            NativeRuntimeDefaults.fingerprintHash = value
+        }
 
-    @Volatile
-    internal var recordedPublicKey: String? = null
+    internal var recordedPublicKey: String?
+        get() = NativeRuntimeDefaults.publicKey
+        set(value) {
+            NativeRuntimeDefaults.publicKey = value
+        }
 
-    @Volatile
-    internal var recordedChannel: String? = null
+    internal var recordedChannel: String?
+        get() = NativeRuntimeDefaults.channel
+        set(value) {
+            NativeRuntimeDefaults.channel = value
+        }
 
-    @Volatile
-    internal var recordedIsolationKey: String? = null
+    internal var recordedIsolationKey: String?
+        get() = NativeRuntimeDefaults.isolationKey
+        set(value) {
+            NativeRuntimeDefaults.isolationKey = value
+        }
 
     /**
      * The fingerprint this build embedded, written by the
      * generateHotUpdaterFingerprintHash build task, or null for an app
      * without one.
      */
-    @Volatile
-    internal var buildFingerprintHash: String? = HotUpdaterBuildFingerprintHash.get().takeIf { it.isNotEmpty() }
+    internal var buildFingerprintHash: String?
+        get() = NativeRuntimeDefaults.buildFingerprintHash
+        set(value) {
+            NativeRuntimeDefaults.buildFingerprintHash = value
+        }
 
     /** Warns when it replaces a value main's [HotUpdaterOptions] set, as [configure] does. */
     var fingerprintHash: String?
@@ -158,18 +173,8 @@ internal class MainInstanceConfiguration {
      * from then on, and records the snapshot. Writes to HotUpdaterConfig wait
      * for the snapshot and never reach the impl.
      */
-    fun createImpl(
-        context: Context,
-        create: (Context, HotUpdaterInstanceEnvironment) -> HotUpdaterImpl = { appContext, environment ->
-            HotUpdaterImpl(appContext, environment)
-        },
-    ): HotUpdaterImpl {
-        val values =
-            synchronized(this) {
-                MainImplValues.read(context).also { createdWith = it }
-            }
-        return create(context, HotUpdaterInstanceEnvironment.main(values))
-    }
+    @Synchronized
+    fun snapshot(context: Context): MainImplValues = MainImplValues.read(context).also { createdWith = it }
 
     /**
      * Before main's impl exists, records every value [options] set and
@@ -251,25 +256,4 @@ internal class MainInstanceConfiguration {
         val held: String?,
         val inUse: String?,
     )
-}
-
-/** The channel, fingerprint hash, public key, and isolation key override main's impl reads. */
-internal class MainImplValues(
-    val channel: String,
-    val fingerprintHash: String?,
-    val publicKey: String?,
-    val isolationKey: String?,
-) {
-    companion object {
-        /** HotUpdaterConfig's values, then the manifest's, as main's static entry points read them. */
-        fun read(context: Context): MainImplValues {
-            val main = HotUpdaterInstanceEnvironment.main
-            return MainImplValues(
-                main.defaultChannel(context),
-                main.fingerprintHash(context),
-                main.publicKey(context),
-                HotUpdaterConfig.isolationKey,
-            )
-        }
-    }
 }

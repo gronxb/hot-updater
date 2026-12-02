@@ -109,3 +109,26 @@ internal class NativeUpdateEventQueue(
         index: Int,
     ): String? = events.optJSONObject(index)?.optString("name")
 }
+
+internal interface QueuedUpdateCheckState : UpdateCheckState {
+    fun getStorageItem(key: String): String?
+
+    fun setStorageItem(
+        key: String,
+        value: String?,
+    )
+
+    override fun eventSink(cohort: () -> String): UpdateEventSink {
+        fun build(value: String) = NativeUpdateEventQueue.buildOf(getAppVersion(), getMinBundleId(), value)
+        val queue = NativeUpdateEventQueue(::getStorageItem, ::setStorageItem, build = { build(cohort()) })
+        return object : UpdateEventSink {
+            override fun add(
+                name: String,
+                payload: JSONObject,
+                cohort: String?,
+            ) = queue.add(name, payload, cohort?.let(::build))
+
+            override fun remove(name: String) = queue.remove(name)
+        }
+    }
+}

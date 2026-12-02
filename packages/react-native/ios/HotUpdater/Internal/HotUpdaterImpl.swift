@@ -184,21 +184,6 @@ private func hotUpdaterGetMinBundleId() -> String {
 
     private static let CHANNEL_STORAGE_KEY = "HotUpdaterChannel"
 
-    private static func parseSafeByteSize(_ value: Any?) -> Int64? {
-        guard let number = value as? NSNumber,
-              String(cString: number.objCType) != "c" else {
-            return nil
-        }
-        let doubleValue = number.doubleValue
-        guard doubleValue.isFinite,
-              doubleValue >= 0,
-              doubleValue <= 9_007_199_254_740_991,
-              doubleValue.rounded(.towardZero) == doubleValue else {
-            return nil
-        }
-        return Int64(doubleValue)
-    }
-
     // MARK: - Initialization
 
     /**
@@ -229,7 +214,8 @@ private func hotUpdaterGetMinBundleId() -> String {
             preferences: preferences,
             isolationKey: isolationKey,
             instance: environment,
-            builtInBundleIdProvider: { HotUpdaterImpl.minBundleId() }
+            builtInBundleIdProvider: { HotUpdaterImpl.minBundleId() },
+            embeddedURL: { $0.url(forResource: "main", withExtension: "jsbundle") }
         )
 
         self.init(
@@ -414,20 +400,7 @@ private func hotUpdaterGetMinBundleId() -> String {
                       onFilesResponse: ((Int, String?) -> Void)?,
                       resolver resolve: @escaping RCTPromiseResolveBlock,
                       rejecter reject: @escaping RCTPromiseRejectBlock) {
-        // Legacy: artifact protocol v1, where every file comes with its URL.
-        // JavaScript from the first protocol v2 SDK also sends `filesUrl`
-        // here, with only the Hermes patch in `assets`; its OTA Bundles must
-        // still install.
-        stage(params, onProgress: onProgress, resolver: resolve, rejecter: reject) { data, reject in
-            switch Self.parseFileResolver(data, required: false, onResponse: onFilesResponse) {
-            case .failure(let error):
-                reject("INVALID_FILE_URL", error.localizedDescription, error)
-                return nil
-            case .success(let fileResolver):
-                return Self.parseAssets(data, requireFileHash: fileResolver == nil, rejecter: reject)
-                    .map { ($0, fileResolver) }
-            }
-        }
+        stage(params, protocolV2: false, onProgress: onProgress, onFilesResponse: onFilesResponse, resolver: resolve, rejecter: reject)
     }
 
     /**
@@ -455,274 +428,88 @@ private func hotUpdaterGetMinBundleId() -> String {
                          onFilesResponse: ((Int, String?) -> Void)?,
                          resolver resolve: @escaping RCTPromiseResolveBlock,
                          rejecter reject: @escaping RCTPromiseRejectBlock) {
-        stage(params, onProgress: onProgress, resolver: resolve, rejecter: reject) { data, reject in
-            Self.parseArtifactInstall(data, onFilesResponse: onFilesResponse, rejecter: reject)
-        }
+        stage(params, protocolV2: true, onProgress: onProgress, onFilesResponse: onFilesResponse, resolver: resolve, rejecter: reject)
     }
 
-    private typealias StagePlan = (assets: [String: ChangedAssetDescriptor], fileResolver: ArtifactFileResolver?)
-
-    /// Validates the common parameters, then stages the Bundle with the
-    /// assets and file resolver `plan` returns; `plan` rejects and returns nil
-    /// when its own parameters are invalid.
-    private func stage(_ params: [AnyHashable: Any]?,
+    private func stage(_ params: [AnyHashable: Any]?, protocolV2: Bool,
                        onProgress: ((Double) -> Void)?,
+                       onFilesResponse: ((Int, String?) -> Void)?,
                        resolver resolve: @escaping RCTPromiseResolveBlock,
-                       rejecter reject: @escaping RCTPromiseRejectBlock,
-                       plan: ([AnyHashable: Any], RCTPromiseRejectBlock) -> StagePlan?) {
-        do {
-            // Validate parameters (this runs on calling thread - typically JS thread)
-            guard let data = params else {
-                let error = NSError(domain: "HotUpdater", code: 0,
-                                   userInfo: [NSLocalizedDescriptionKey: "Missing or invalid parameters for updateBundle"])
-                reject("UNKNOWN_ERROR", error.localizedDescription, error)
-                return
-            }
+                       rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let data = params else {
+            let error = NSError(domain: "HotUpdater", code: 0,
+                                userInfo: [NSLocalizedDescriptionKey: "Missing or invalid parameters for updateBundle"])
+            reject("UNKNOWN_ERROR", error.localizedDescription, error)
+            return
+        }
+        guard let request = ArtifactStageRequest.parse(data, protocolV2: protocolV2, onFilesResponse: onFilesResponse,
+                                                       reject: { reject($0, $1, $2) }) else { return }
+        let channel = data["channel"] as? String
+        let bundleId = request.bundleId
+        if let selection = request.selection, !bundleStorage.isSelectionCurrent(selection) {
+            let error = StaleReleaseSelectionError() as NSError
+            reject("UNKNOWN_ERROR", error.localizedDescription, error)
+            return
+        }
 
-            // Invalid update parameters are an invalid update response.
-            guard let bundleId = data["bundleId"] as? String, !bundleId.isEmpty else {
-                let error = UpdateFailure.invalidResponse.error(description: "Missing or empty 'bundleId'")
-                reject("MISSING_BUNDLE_ID", error.localizedDescription, error)
-                return
-            }
+        // Extract progress callback if provided
+        let progressCallback = data["progressCallback"] as? RCTResponseSenderBlock
 
-            guard let manifestFileHash = data["manifestFileHash"] as? String,
-                  !manifestFileHash.isEmpty else {
-                let error = UpdateFailure.invalidResponse.with(resource: .manifest)
-                    .error(description: "Missing manifest file hash")
-                reject("INVALID_MANIFEST", error.localizedDescription, error)
-                return
-            }
-            let channel = data["channel"] as? String
-            let manifestUrlString = data["manifestUrl"] as? String ?? ""
-            guard let manifestUrl = URL(string: manifestUrlString) else {
-                let error = UpdateFailure.invalidResponse.with(resource: .manifest).error(
-                    description: "Invalid 'manifestUrl' provided: \(manifestUrlString)"
+        NSLog("[HotUpdaterImpl] updateBundle called with bundleId: \(bundleId), manifestUrl: \(request.manifestUrl.absoluteString)")
+
+        // Heavy work is delegated to bundle storage service with safe error handling
+        bundleStorage.updateBundle(bundleId: bundleId, manifestUrl: request.manifestUrl, manifestFileHash: request.manifestFileHash, archiveUrl: request.archiveUrl, assets: request.assets, fileResolver: request.fileResolver, selection: request.selection, progressHandler: { payload in
+            DispatchQueue.main.async {
+                // The impl as the object: HotUpdater.mm forwards only
+                // main's progress to JavaScript.
+                NotificationCenter.default.post(
+                    name: .updateProgressDidChange,
+                    object: self,
+                    userInfo: payload.userInfo
                 )
-                reject("INVALID_FILE_URL", error.localizedDescription, error)
-                return
-            }
-            let archiveUrl: URL?
-            if let archiveUrlString = data["archiveUrl"] as? String {
-                guard let parsedArchiveUrl = URL(string: archiveUrlString) else {
-                    let error = UpdateFailure.invalidResponse.with(resource: .archive).error(
-                        description: "Invalid 'archiveUrl' provided: \(archiveUrlString)"
-                    )
-                    reject("INVALID_FILE_URL", error.localizedDescription, error)
-                    return
+
+                if let callback = progressCallback {
+                    callback([payload.progress])
                 }
-                archiveUrl = parsedArchiveUrl
-            } else {
-                archiveUrl = nil
+                onProgress?(payload.progress)
             }
-            guard let planned = plan(data, reject) else {
-                return
-            }
-            let selection = (data["selection"] as? [String: Any]).flatMap(Self.parseSelection)
-            if let selection, !bundleStorage.isSelectionCurrent(selection) {
-                // Not an update failure, so the rejection carries no stage or reason.
-                let error = StaleReleaseSelectionError() as NSError
-                reject("UNKNOWN_ERROR", error.localizedDescription, error)
-                return
-            }
-
-            // Extract progress callback if provided
-            let progressCallback = data["progressCallback"] as? RCTResponseSenderBlock
-
-            NSLog("[HotUpdaterImpl] updateBundle called with bundleId: \(bundleId), manifestUrl: \(manifestUrl.absoluteString)")
-
-            // Heavy work is delegated to bundle storage service with safe error handling
-            bundleStorage.updateBundle(bundleId: bundleId, manifestUrl: manifestUrl, manifestFileHash: manifestFileHash, archiveUrl: archiveUrl, assets: planned.assets, fileResolver: planned.fileResolver, selection: selection, progressHandler: { payload in
+        }) { [weak self] result in
+            guard let self = self else {
+                let error = NSError(domain: "HotUpdater", code: 0,
+                                   userInfo: [NSLocalizedDescriptionKey: "Internal error: self deallocated during update"])
                 DispatchQueue.main.async {
-                    // The impl as the object: HotUpdater.mm forwards only
-                    // main's progress to JavaScript.
-                    NotificationCenter.default.post(
-                        name: .updateProgressDidChange,
-                        object: self,
-                        userInfo: payload.userInfo
-                    )
-
-                    if let callback = progressCallback {
-                        callback([payload.progress])
-                    }
-                    onProgress?(payload.progress)
+                    reject("SELF_DEALLOCATED", error.localizedDescription, error)
                 }
-            }) { [weak self] result in
-                guard let self = self else {
-                    let error = NSError(domain: "HotUpdater", code: 0,
-                                       userInfo: [NSLocalizedDescriptionKey: "Internal error: self deallocated during update"])
-                    DispatchQueue.main.async {
-                        reject("SELF_DEALLOCATED", error.localizedDescription, error)
-                    }
-                    return
-                }
-                // Return results on main thread for React Native bridge
-                DispatchQueue.main.async {
-                    switch result {
-                    case .success(let delivery):
-                        NSLog("[HotUpdaterImpl] Update successful for \(bundleId). Resolving promise.")
-                        if let channel, !channel.isEmpty {
-                            do {
-                                if channel == self.getDefaultChannel() {
-                                    try self.preferences.setItem(nil, forKey: Self.CHANNEL_STORAGE_KEY)
-                                } else {
-                                    try self.preferences.setItem(channel, forKey: Self.CHANNEL_STORAGE_KEY)
-                                }
-                            } catch {
-                                NSLog("[HotUpdaterImpl] Failed to persist channel override: \(error)")
+                return
+            }
+            // Return results on main thread for React Native bridge
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let delivery):
+                    NSLog("[HotUpdaterImpl] Update successful for \(bundleId). Resolving promise.")
+                    if let channel, !channel.isEmpty {
+                        do {
+                            if channel == self.getDefaultChannel() {
+                                try self.preferences.setItem(nil, forKey: Self.CHANNEL_STORAGE_KEY)
+                            } else {
+                                try self.preferences.setItem(channel, forKey: Self.CHANNEL_STORAGE_KEY)
                             }
+                        } catch {
+                            NSLog("[HotUpdaterImpl] Failed to persist channel override: \(error)")
                         }
-                        // { delivery: "patch" | "manifest" | "archive", patchFallback }
-                        resolve(delivery.dictionary)
-                    case .failure(let error):
-                        NSLog("[HotUpdaterImpl] Update failed for \(bundleId) - Error: \(error)")
-
-                        let normalizedCode = HotUpdaterImpl.normalizeErrorCode(from: error)
-                        // A classified failure adds stage, reason, and its details to userInfo.
-                        let nsError = UpdateFailureError.rejectionError(for: error)
-                        reject(normalizedCode, nsError.localizedDescription, nsError)
                     }
+                    // { delivery: "patch" | "manifest" | "archive", patchFallback }
+                    resolve(delivery.dictionary)
+                case .failure(let error):
+                    NSLog("[HotUpdaterImpl] Update failed for \(bundleId) - Error: \(error)")
+
+                    let normalizedCode = HotUpdaterImpl.normalizeErrorCode(from: error)
+                    // A classified failure adds stage, reason, and its details to userInfo.
+                    let nsError = UpdateFailureError.rejectionError(for: error)
+                    reject(normalizedCode, nsError.localizedDescription, nsError)
                 }
             }
-        } catch let error {
-            // Main error boundary - catch and convert all errors to JS rejection
-            let nsError = error as NSError
-            NSLog("[HotUpdaterImpl] Error in updateBundleFromJS - Domain: \(nsError.domain), Code: \(nsError.code), Description: \(nsError.localizedDescription)")
-
-            reject("UNKNOWN_ERROR", nsError.localizedDescription, nsError)
         }
-    }
-
-    /// Every changed file with its hash and URL or Hermes patch; without
-    /// `requireFileHash`, also entries that hold only the Hermes patch.
-    private static func parseAssets(_ data: [AnyHashable: Any],
-                                    requireFileHash: Bool,
-                                    rejecter reject: RCTPromiseRejectBlock) -> [String: ChangedAssetDescriptor]? {
-        guard let assetsPayload = data["assets"] as? [String: [String: Any]] else {
-            let error = UpdateFailure.invalidResponse.with(resource: .manifest)
-                .error(description: "Missing manifest assets")
-            reject("INVALID_MANIFEST", error.localizedDescription, error)
-            return nil
-        }
-        return assetsPayload.reduce(into: [String: ChangedAssetDescriptor]()) { partialResult, entry in
-            let fileHash = entry.value["fileHash"] as? String ?? ""
-            guard !fileHash.isEmpty || !requireFileHash else {
-                return
-            }
-
-            let patch = (entry.value["patch"] as? [String: Any]).flatMap(parsePatch)
-            let filePayload = entry.value["file"] as? [String: Any]
-            let fileUrl = (filePayload?["url"] as? String).flatMap { URL(string: $0) }
-            let fileCompression = filePayload?["compression"] as? String
-            guard fileUrl != nil || patch != nil,
-                  !fileHash.isEmpty || fileUrl == nil else {
-                return
-            }
-
-            partialResult[entry.key] = ChangedAssetDescriptor(
-                fileUrl: fileUrl,
-                fileHash: fileHash,
-                fileCompression: fileCompression,
-                patch: patch
-            )
-        }
-    }
-
-    /// The resolver that asks `filesUrl` for the files native downloads one
-    /// by one, with the update check's headers and timeout; nil when
-    /// `filesUrl` is missing and not `required`.
-    private static func parseFileResolver(_ data: [AnyHashable: Any],
-                                          required: Bool,
-                                          onResponse: ((Int, String?) -> Void)?) -> Result<ArtifactFileResolver?, NSError> {
-        let filesUrlString = data["filesUrl"] as? String ?? ""
-        if filesUrlString.isEmpty && !required {
-            return .success(nil)
-        }
-        guard !filesUrlString.isEmpty, let filesUrl = URL(string: filesUrlString) else {
-            return .failure(UpdateFailure.invalidResponse.with(resource: .file).error(
-                description: "Invalid 'filesUrl' provided: \(filesUrlString)"
-            ))
-        }
-        // The update check's headers, which the artifact files request repeats.
-        let headers = (data["requestHeaders"] as? [String: Any] ?? [:])
-            .compactMapValues { $0 as? String }
-        let timeout = (data["requestTimeout"] as? NSNumber).map { $0.doubleValue / 1000 }
-            .flatMap { $0 > 0 ? $0 : nil } ?? HTTPArtifactFileResolver.defaultTimeout
-        return .success(HTTPArtifactFileResolver(
-            filesUrl: filesUrl,
-            headers: headers,
-            timeout: timeout,
-            onResponse: onResponse
-        ))
-    }
-
-    /// Artifact protocol v2: the Hermes patch as the only planned asset, and
-    /// the resolver that asks `filesUrl` for the files native downloads one
-    /// by one.
-    private static func parseArtifactInstall(_ data: [AnyHashable: Any],
-                                             onFilesResponse: ((Int, String?) -> Void)?,
-                                             rejecter reject: RCTPromiseRejectBlock) -> StagePlan? {
-        let fileResolver: ArtifactFileResolver?
-        switch parseFileResolver(data, required: true, onResponse: onFilesResponse) {
-        case .failure(let error):
-            reject("INVALID_FILE_URL", error.localizedDescription, error)
-            return nil
-        case .success(let resolver):
-            fileResolver = resolver
-        }
-        var assets: [String: ChangedAssetDescriptor] = [:]
-        if let patchPayload = data["patch"] as? [String: Any],
-           let assetPath = patchPayload["assetPath"] as? String,
-           let patch = parsePatch(patchPayload) {
-            assets[assetPath] = ChangedAssetDescriptor(
-                fileUrl: nil,
-                fileHash: "",
-                fileCompression: nil,
-                patch: patch
-            )
-        }
-        return (assets, fileResolver)
-    }
-
-    private static func parsePatch(_ payload: [String: Any]) -> BsdiffPatchDescriptor? {
-        guard let algorithm = payload["algorithm"] as? String,
-              let baseBundleId = payload["baseBundleId"] as? String,
-              let baseFileHash = payload["baseFileHash"] as? String,
-              let patchFileHash = payload["patchFileHash"] as? String,
-              let patchUrlString = payload["patchUrl"] as? String,
-              let patchUrl = URL(string: patchUrlString)
-        else {
-            return nil
-        }
-
-        return BsdiffPatchDescriptor(
-            algorithm: algorithm,
-            baseBundleId: baseBundleId,
-            baseFileHash: baseFileHash,
-            patchFileHash: patchFileHash,
-            patchUrl: patchUrl,
-            byteSize: parseSafeByteSize(payload["byteSize"])
-        )
-    }
-
-    private static func parseSelection(_ data: [String: Any]) -> PersistedSelection? {
-        guard let kind = data["kind"] as? String,
-              let bundleId = data["bundleId"] as? String,
-              let channel = data["channel"] as? String else {
-            return nil
-        }
-        return PersistedSelection(
-            kind: kind,
-            releaseId: data["releaseId"] as? String,
-            bundleId: bundleId,
-            catalogId: data["catalogId"] as? String,
-            scopeKey: data["scopeKey"] as? String,
-            generation: (data["generation"] as? NSNumber)?.int64Value,
-            catalogHash: data["catalogHash"] as? String,
-            channel: channel,
-            selectionContextHash: data["selectionContextHash"] as? String,
-            label: releaseLabel(data["label"])
-        )
     }
 
     public func acceptReleaseCatalog(_ params: [AnyHashable: Any]?) -> Bool {
@@ -810,7 +597,7 @@ private func hotUpdaterGetMinBundleId() -> String {
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
         guard let data = params?["selection"] as? [String: Any],
-              let selection = Self.parseSelection(data) else {
+              let selection = ArtifactStageRequest.parseSelection(data) else {
             let error = NSError(
                 domain: "HotUpdater",
                 code: 0,

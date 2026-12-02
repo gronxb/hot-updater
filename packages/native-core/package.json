@@ -1,0 +1,23 @@
+{
+  "name": "@hot-updater/native-core",
+  "version": "1.2.0-rc.63",
+  "description": "Native OTA client for app-owned runtimes on Apple and Android",
+  "license": "MIT",
+  "repository": "https://github.com/gronxb/hot-updater",
+  "author": "gronxb <gron1gh1@gmail.com> (https://github.com/gronxb)",
+  "bugs": {
+    "url": "https://github.com/gronxb/hot-updater/issues"
+  },
+  "homepage": "https://github.com/gronxb/hot-updater#readme",
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "apple/Package.swift",
+    "apple/Sources",
+    "android/*.gradle",
+    "android/consumer-rules.pro",
+    "android/resolve-hot-updater-cli.js",
+    "android/src/main"
+  ]
+}

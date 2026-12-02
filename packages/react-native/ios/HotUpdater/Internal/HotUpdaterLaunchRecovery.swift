@@ -5,7 +5,7 @@ import Foundation
 /// next start reads it, rolls back the bundle it names, and records the crash
 /// in its own history. The file's location says whose it is.
 enum HotUpdaterCrashMarker {
-    static let filename = "recovery-crash-marker.json"
+    static let filename = PendingCrashRecovery.markerFilename
 
     /// `<documents>/bundle-store/recovery-crash-marker.json` for main,
     /// `<documents>/hot-updater-instances/<name>/bundle-store/...` otherwise.

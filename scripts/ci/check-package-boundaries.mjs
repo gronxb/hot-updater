@@ -14,7 +14,7 @@
  * - @hot-updater/protocol has no dependencies, and exports its root and
  *   `./native-artifact`, the artifact reader of `native-build import`, which
  *   no app imports;
- * - @hot-updater/react-native exports only its root, and neither it nor the
+ * - @hot-updater/react-native exports its app SDK and its Node-only build adapter, and neither it nor the
  *   packages it pulls in (dependencies, optional dependencies, and peers that
  *   are not optional) depend on @hot-updater/plugin-core or
  *   @hot-updater/server;
@@ -264,16 +264,16 @@ const installed = (/** @type {Package} */ pkg) => {
   ];
 };
 
-// React Native: its root only, and no server code through what it pulls in.
+// The app root and config-time adapter are separate entrypoints.
 const reactNative = byName.get("@hot-updater/react-native");
 if (reactNative) {
   const keys = exportKeys(reactNative).filter(
     (key) => key !== "./package.json",
   );
-  if (keys.length !== 1 || keys[0] !== ".") {
+  if (keys.length !== 2 || !keys.includes(".") || !keys.includes("./adapter")) {
     fail(
       "react-native-root",
-      `@hot-updater/react-native exports ${keys.join(", ")}; an app imports everything from its root.`,
+      `@hot-updater/react-native exports ${keys.join(", ")}; expected the app root and ./adapter.`,
     );
   }
   /** @type {Map<string, string[]>} */

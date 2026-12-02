@@ -155,27 +155,11 @@ class HotUpdaterImpl {
      * @param context Application context
      * @return App version name or null if not available
      */
-    fun getAppVersion(): String? =
-        try {
-            val packageInfo =
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                    context.packageManager.getPackageInfo(
-                        context.packageName,
-                        android.content.pm.PackageManager.PackageInfoFlags
-                            .of(0),
-                    )
-                } else {
-                    @Suppress("DEPRECATION")
-                    context.packageManager.getPackageInfo(context.packageName, 0)
-                }
-            packageInfo.versionName
-        } catch (e: Exception) {
-            null
-        }
+    fun getAppVersion(): String? = NativeBuildValues.getAppVersion(context)
 
     companion object {
         private const val TAG = "HotUpdaterImpl"
-        internal const val DEFAULT_CHANNEL = "production"
+        internal const val DEFAULT_CHANNEL = NativeBuildValues.DEFAULT_CHANNEL
         private const val CHANNEL_STORAGE_KEY = "HotUpdaterChannel"
 
         // How many times one start prepares its launch while crashes of the
@@ -271,58 +255,15 @@ class HotUpdaterImpl {
             return VersionedPreferencesService(appContext, isolationKey, environment.preferencesPrefix)
         }
 
-        fun getAppVersion(context: Context): String? =
-            try {
-                val packageInfo =
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                        context.packageManager.getPackageInfo(
-                            context.packageName,
-                            android.content.pm.PackageManager.PackageInfoFlags
-                                .of(0),
-                        )
-                    } else {
-                        @Suppress("DEPRECATION")
-                        context.packageManager.getPackageInfo(context.packageName, 0)
-                    }
-                packageInfo.versionName
-            } catch (e: Exception) {
-                null
-            }
+        fun getAppVersion(context: Context): String? = NativeBuildValues.getAppVersion(context)
 
-        fun getChannel(context: Context): String =
-            NativeConfigUtils.getString(
-                context,
-                NativeConfigUtils.CHANNEL_META_DATA_KEY,
-            ) ?: DEFAULT_CHANNEL
+        fun getChannel(context: Context): String = NativeBuildValues.getChannel(context)
 
-        /**
-         * The bundle ID of the bundle this build ships (MIN_BUNDLE_ID),
-         * written by the generateHotUpdaterMinBundleId build task
-         */
-        fun getMinBundleId(): String {
-            if (BuildConfig.DEBUG) {
-                return "00000000-0000-0000-0000-000000000000"
-            }
-            return HotUpdaterMinBundleId.get()
-        }
+        fun getMinBundleId(): String = NativeBuildValues.getMinBundleId()
 
-        /**
-         * Gets the current fingerprint hash
-         * @param context Application context
-         * @return The fingerprint hash or null if not set
-         */
         fun getFingerprintHash(
             @Suppress("UNUSED_PARAMETER") context: Context,
-        ): String? = resolveFingerprintHash()
-
-        /**
-         * The programmatic override (brownfield/AAR setups, see HotUpdaterConfig),
-         * else the fingerprint the build embedded, written by the
-         * generateHotUpdaterFingerprintHash build task.
-         */
-        private fun resolveFingerprintHash(): String? =
-            HotUpdaterConfig.fingerprintHash?.takeIf { it.isNotEmpty() }
-                ?: HotUpdaterConfig.buildFingerprintHash
+        ): String? = NativeBuildValues.getFingerprintHash()
     }
 
     /**

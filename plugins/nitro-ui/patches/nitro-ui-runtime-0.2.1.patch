@@ -1,0 +1,56 @@
+diff --git a/Sources/NitroUIRuntime/NitroUIAppDelegate.swift b/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
+--- a/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
++++ b/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
+@@ -56,13 +56,16 @@
+     }
+   }
+ 
++  open func releaseBundleURL() -> URL {
++    Bundle.main.bundleURL.appendingPathComponent("main.hbc")
++  }
++
+   private func runJavaScript() {
+     #if DEBUG
+-    let file = "main.js"
++    let url = Bundle.main.bundleURL.appendingPathComponent("main.js")
+     #else
+-    let file = "main.hbc"
++    let url = releaseBundleURL()
+     #endif
+-    let url = Bundle.main.bundleURL.appendingPathComponent(file)
+     do {
+       _ = try runtime.runJavaScript(fromFileURL: url, sourceURL: url)
+     } catch {
+diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
+--- a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
++++ b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
+@@ -58,17 +58,25 @@
+ 
+   private fun startBundled() {
+     session.close()
+-    val source = filesDir.resolve(bundleAsset)
+-    assets.open(bundleAsset).use { input ->
+-      source.outputStream().use { output -> input.copyTo(output) }
+-    }
++    val source = releaseBundleFile()
+     val runtime = JSRuntime(this)
+     session.runtime = runtime
+     runtime.evaluateFile(source.absolutePath)
+     val window = HybridApplication.createWindow()
+     session.window = window
+     window.makeKeyAndVisible()
++    onReleaseWindowShown()
+   }
++
++  protected open fun releaseBundleFile(): java.io.File {
++    val source = filesDir.resolve(bundleAsset)
++    assets.open(bundleAsset).use { input ->
++      source.outputStream().use { output -> input.copyTo(output) }
++    }
++    return source
++  }
++
++  protected open fun onReleaseWindowShown() {}
+ 
+   private fun reload() {
+     // Fragments can't change once the Activity has saved its state, so a reload in the background waits for its next start.

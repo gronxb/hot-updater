@@ -58,6 +58,27 @@ describe("computeRecordedFingerprintHash", () => {
     });
   });
 
+  it("loads a React Native CLI fingerprint from the SDK adapter subpath", async () => {
+    const sdk = path.join(project, "node_modules/@hot-updater/react-native");
+    await fs.mkdir(sdk, { recursive: true });
+    await fs.writeFile(
+      path.join(sdk, "package.json"),
+      JSON.stringify({ exports: { "./adapter": "./adapter.cjs" } }),
+    );
+    await fs.writeFile(
+      path.join(sdk, "adapter.cjs"),
+      "exports.reactNativeCliFingerprint = async () => ({ hash: 'from-sdk', sources: [] });",
+    );
+    await writeFingerprintJson({
+      ios: { hash: "recorded" },
+      inputs: { adapter: "react-native-cli" },
+    });
+    await expect(computeRecordedFingerprintHash("ios")).resolves.toEqual({
+      hash: "from-sdk",
+      recorded: "recorded",
+    });
+  });
+
   it("computes a One app's fingerprint with @hot-updater/one", async () => {
     const one = path.join(project, "node_modules/@hot-updater/one");
     await fs.mkdir(one, { recursive: true });

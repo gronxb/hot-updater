@@ -17,8 +17,8 @@ Pod::Spec.new do |s|
 
   s.platforms    = { :ios => min_ios_version_supported, :tvos => "13.4" }
   s.source       = { :git => "https://github.com/gronxb/hot-updater.git", :tag => "#{s.version}" }
-  s.source_files  = "ios/**/*.{h,m,mm,swift}"
-  s.public_header_files = "ios/HotUpdater/Public/*.h"
+  s.source_files  = "ios/**/*.{h,m,mm,cpp,swift}"
+  s.public_header_files = ["ios/HotUpdater/Public/*.h", "ios/HotUpdater/Internal/Bsdiff/include/HotUpdaterPatch.h"]
   s.private_header_files = "ios/HotUpdater/Internal/*.h"
   # ios/HotUpdater/Interface, ios/HotUpdater/Public/HotUpdater, ios/Plugins
   # and HotUpdaterInterface.swift are for Swift Package Manager builds

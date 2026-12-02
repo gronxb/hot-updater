@@ -50,8 +50,9 @@ describe("ConfigBuilder", () => {
     expect(scaffold.pluginsConfigString).toBe(
       "[apiKeys(), insights(), remoteConfig()]",
     );
-    expect(scaffold.text).toBe(`import { bare } from "@hot-updater/bare";
-import { d1Database, r2Storage } from "@hot-updater/cloudflare";
+    expect(scaffold.text)
+      .toBe(`import { d1Database, r2Storage } from "@hot-updater/cloudflare";
+import { reactNativeCli } from "@hot-updater/react-native/adapter";
 import { defineConfig, localSecrets } from "hot-updater";
 import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
 import { existsSync } from "node:fs";
@@ -61,7 +62,7 @@ if (existsSync(".env.hotupdater")) {
 }
 
 export default defineConfig({
-  build: bare({ enableHermes: true }),
+  build: reactNativeCli(),
   storage: r2Storage({
     bucketName: process.env.HOT_UPDATER_CLOUDFLARE_R2_BUCKET_NAME!,
     accountId: process.env.HOT_UPDATER_CLOUDFLARE_ACCOUNT_ID!,
@@ -123,7 +124,7 @@ export default defineConfig({
 
     expect(scaffold.text)
       .toBe(`import { dynamoDB, s3Storage } from "@hot-updater/aws";
-import { bare } from "@hot-updater/bare";
+import { reactNativeCli } from "@hot-updater/react-native/adapter";
 import { fromIni } from "@aws-sdk/credential-providers";
 import { defineConfig, localSecrets } from "hot-updater";
 import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
@@ -136,7 +137,7 @@ if (existsSync(".env.hotupdater")) {
 const awsOptions = { credentials: fromIni({ profile: 'dev' }) };
 
 export default defineConfig({
-  build: bare({ enableHermes: true }),
+  build: reactNativeCli(),
   storage: s3Storage(awsOptions),
   database: dynamoDB(awsOptions),
   plugins: [apiKeys(), insights(), remoteConfig()],

@@ -123,8 +123,8 @@ describe("Firebase managed config scaffold", () => {
         databaseId: "(default)",
       }).text,
     ).toMatchInlineSnapshot(`
-      "import { bare } from "@hot-updater/bare";
-      import { firebaseDatabase, firebaseStorage } from "@hot-updater/firebase";
+      "import { firebaseDatabase, firebaseStorage } from "@hot-updater/firebase";
+      import { reactNativeCli } from "@hot-updater/react-native/adapter";
       import { applicationDefault } from "firebase-admin/app";
       import { defineConfig, localSecrets } from "hot-updater";
       import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
@@ -141,7 +141,7 @@ describe("Firebase managed config scaffold", () => {
       const credential = applicationDefault();
 
       export default defineConfig({
-        build: bare({ enableHermes: true }),
+        build: reactNativeCli(),
         storage: firebaseStorage({
           projectId: "demo-project",
           storageBucket: "demo-project.firebasestorage.app",

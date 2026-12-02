@@ -6,7 +6,7 @@ import android.content.Context
 internal class HotUpdaterImplUpdateCheckState(
     private val context: Context,
     private val impl: HotUpdaterImpl,
-) : UpdateCheckState {
+) : QueuedUpdateCheckState {
     private val cohortService by lazy { CohortService(context) }
 
     override fun getAppVersion(): String? = HotUpdaterImpl.getAppVersion(context)
@@ -29,10 +29,7 @@ internal class HotUpdaterImplUpdateCheckState(
 
     override fun getActiveUpdateState(): ActiveSelections {
         val state = impl.getActiveUpdateState()
-        return ActiveSelections(
-            activeSelection = selectionOf(state["activeSelection"]),
-            stableSelection = selectionOf(state["stableSelection"]),
-        )
+        return ActiveSelections.from(state)
     }
 
     override fun acceptReleaseCatalog(guard: ReleaseSelectionGuard): Boolean =
@@ -97,23 +94,6 @@ internal class HotUpdaterImplUpdateCheckState(
     }
 
     override fun isOffline(): Boolean = NetworkState.hasNoActiveNetwork(context)
-
-    /** A selection of `getActiveUpdateState`, whose generation is a double for JavaScript. */
-    private fun selectionOf(value: Any?): PersistedSelection? {
-        val map = value as? Map<*, *> ?: return null
-        return PersistedSelection(
-            kind = map["kind"] as? String ?: return null,
-            releaseId = map["releaseId"] as? String,
-            bundleId = map["bundleId"] as? String ?: return null,
-            catalogId = map["catalogId"] as? String,
-            scopeKey = map["scopeKey"] as? String,
-            generation = (map["generation"] as? Number)?.toLong(),
-            catalogHash = map["catalogHash"] as? String,
-            channel = map["channel"] as? String ?: "",
-            selectionContextHash = map["selectionContextHash"] as? String,
-            label = releaseLabel(map["label"]),
-        )
-    }
 }
 
 /**

@@ -1,5 +1,10 @@
 export type BuildType = "bare" | "rock" | "expo" | "one";
 
+export const buildAdapterSpecifier = (build: BuildType) =>
+  build === "bare"
+    ? "@hot-updater/react-native/adapter"
+    : `@hot-updater/${build}`;
+
 export type ImportInfo = {
   pkg: string;
   named?: string[]; // e.g., ['defineConfig']
@@ -143,7 +148,7 @@ export class ConfigBuilder {
       throw new Error("Build type must be set using .setBuildType()");
     switch (this.buildType) {
       case "bare":
-        return "bare({ enableHermes: true })";
+        return "reactNativeCli()";
       case "rock":
         return "rock()";
       case "expo":
@@ -159,8 +164,8 @@ export class ConfigBuilder {
   setBuildType(buildType: BuildType): this {
     this.buildType = buildType;
     this.imports.push({
-      pkg: `@hot-updater/${buildType}`,
-      named: [buildType],
+      pkg: buildAdapterSpecifier(buildType),
+      named: [buildType === "bare" ? "reactNativeCli" : buildType],
     });
     return this;
   }

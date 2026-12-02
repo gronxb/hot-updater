@@ -57,7 +57,7 @@ const BUILD_ADAPTERS: Record<
     label: "Bare",
     hint: "React Native CLI",
     dependencies: [],
-    devDependencies: ["@hot-updater/bare"],
+    devDependencies: [],
   },
   rock: {
     name: "rock",

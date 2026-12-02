@@ -9,17 +9,12 @@ import Foundation
 /// it.
 @objcMembers
 public class HotUpdaterConfig: NSObject {
-    public static let shared = HotUpdaterConfig()
+    public static let shared = HotUpdaterConfig(state: .shared, log: { NSLog("%@", $0) })
 
     /// Main's values over its Info.plist keys. Nil means none; an empty
     /// fingerprint hash, which only `configure` can set, means none for the
     /// isolation key without falling back to Info.plist.
-    struct Overrides: Equatable {
-        var fingerprintHash: String?
-        var publicKey: String?
-        var channel: String?
-        var isolationKey: String?
-    }
+    typealias Overrides = RuntimeConfiguration.Overrides
 
     /// Which of main's values a main `HotUpdaterOptions` set, until a
     /// deprecated `configure` call takes them over.
@@ -34,16 +29,14 @@ public class HotUpdaterConfig: NSObject {
     /// Guards the values. Lock order: `HotUpdaterMainBundle`'s lock, then
     /// this one. Code holding this lock never takes the other, and `log` runs
     /// after it is released.
-    private let lock = NSLock()
+    let state: RuntimeConfiguration
+    private var lock: NSLock { state.lock }
     private let log: (String) -> Void
     /// Runs in `claimOptions` between its check and its record, with the
     /// lock held.
     private let onOptionsChecked: (() -> Void)?
 
-    private var _overrides = Overrides()
     private var _optionFields = OptionFields()
-    private var _bundle: Bundle = .main
-    private var _buildFingerprintHash: String?
 
     public override convenience init() {
         self.init(log: { NSLog("%@", $0) })
@@ -52,7 +45,8 @@ public class HotUpdaterConfig: NSObject {
     /// `log` receives the warning a `configure` call over main's options
     /// logs. `onOptionsChecked` runs inside `claimOptions` between its check
     /// and its record, to show no legacy write lands there.
-    init(log: @escaping (String) -> Void, onOptionsChecked: (() -> Void)? = nil) {
+    init(state: RuntimeConfiguration = RuntimeConfiguration(), log: @escaping (String) -> Void, onOptionsChecked: (() -> Void)? = nil) {
+        self.state = state
         self.log = log
         self.onOptionsChecked = onOptionsChecked
         super.init()
@@ -63,8 +57,8 @@ public class HotUpdaterConfig: NSObject {
     /// its own bundle, so reloads find its embedded bundle and assets, and the
     /// `HOT_UPDATER_*` keys the CLI writes into its Info.plist apply.
     public var bundle: Bundle {
-        get { lock.lock(); defer { lock.unlock() }; return _bundle }
-        set { lock.lock(); defer { lock.unlock() }; _bundle = newValue }
+        get { lock.lock(); defer { lock.unlock() }; return state.storedBundle }
+        set { lock.lock(); defer { lock.unlock() }; state.storedBundle = newValue }
     }
 
     /// The fingerprint this build embedded, or nil for an app without one.
@@ -72,8 +66,8 @@ public class HotUpdaterConfig: NSObject {
     /// `HotUpdaterImpl` sets it on `shared` before anything resolves an
     /// instance's values.
     var buildFingerprintHash: String? {
-        get { lock.lock(); defer { lock.unlock() }; return _buildFingerprintHash }
-        set { lock.lock(); defer { lock.unlock() }; _buildFingerprintHash = newValue }
+        get { lock.lock(); defer { lock.unlock() }; return state.storedBuildFingerprintHash }
+        set { lock.lock(); defer { lock.unlock() }; state.storedBuildFingerprintHash = newValue }
     }
 
     /// Reads a `HOT_UPDATER_*` Info.plist value from `bundle`, then from the
@@ -86,19 +80,14 @@ public class HotUpdaterConfig: NSObject {
     /// A `HOT_UPDATER_*` Info.plist value from `bundle`, then from the host
     /// app's main bundle.
     static func infoValue(forKey key: String, bundle: Bundle) -> String? {
-        for source in [bundle, Bundle.main] {
-            if let value = source.object(forInfoDictionaryKey: key) as? String, !value.isEmpty {
-                return value
-            }
-        }
-        return nil
+        RuntimeConfiguration.infoValue(forKey: key, bundle: bundle)
     }
 
     /// The values main reads; Hot Updater's own code uses this, never the
     /// deprecated properties below.
     var overrides: Overrides {
-        get { lock.lock(); defer { lock.unlock() }; return _overrides }
-        set { lock.lock(); defer { lock.unlock() }; _overrides = newValue }
+        get { lock.lock(); defer { lock.unlock() }; return state.storedOverrides }
+        set { lock.lock(); defer { lock.unlock() }; state.storedOverrides = newValue }
     }
 
     /// Checks the values a main `HotUpdaterOptions` set against the ones
@@ -116,9 +105,9 @@ public class HotUpdaterConfig: NSObject {
         lock.lock()
         defer { lock.unlock() }
         let fields: [(name: String, requested: String?, held: String?)] = [
-            ("channel", channel, _overrides.channel),
-            ("fingerprintHash", fingerprintHash, _overrides.fingerprintHash),
-            ("publicKey", publicKey, _overrides.publicKey),
+            ("channel", channel, state.storedOverrides.channel),
+            ("fingerprintHash", fingerprintHash, state.storedOverrides.fingerprintHash),
+            ("publicKey", publicKey, state.storedOverrides.publicKey),
         ]
         for field in fields {
             guard let requested = field.requested,
@@ -130,15 +119,15 @@ public class HotUpdaterConfig: NSObject {
         }
         onOptionsChecked?()
         if let channel {
-            _overrides.channel = channel
+            state.storedOverrides.channel = channel
             _optionFields.channel = true
         }
         if let fingerprintHash {
-            _overrides.fingerprintHash = fingerprintHash
+            state.storedOverrides.fingerprintHash = fingerprintHash
             _optionFields.fingerprintHash = true
         }
         if let publicKey {
-            _overrides.publicKey = publicKey
+            state.storedOverrides.publicKey = publicKey
             _optionFields.publicKey = true
         }
     }
@@ -149,9 +138,9 @@ public class HotUpdaterConfig: NSObject {
     /// legacy API, so a later call warns only after options set them again.
     private func replace(touching touched: OptionFields, _ update: (inout Overrides) -> Void) {
         lock.lock()
-        let previous = _overrides
-        update(&_overrides)
-        let overrides = _overrides
+        let previous = state.storedOverrides
+        update(&state.storedOverrides)
+        let overrides = state.storedOverrides
         let fields = OptionFields(
             fingerprintHash: _optionFields.fingerprintHash && touched.fingerprintHash,
             publicKey: _optionFields.publicKey && touched.publicKey,

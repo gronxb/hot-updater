@@ -10,6 +10,7 @@
   "types": "./dist/index.d.mts",
   "exports": {
     ".": "./dist/index.mjs",
+    "./build-adapter": "./dist/build-adapter.mjs",
     "./package.json": "./package.json"
   },
   "files": [

@@ -23,6 +23,10 @@ import { DEFAULT_FINGERPRINT_ADAPTER, type FingerprintInputs } from "./common";
 const ADAPTER_FINGERPRINTS: Readonly<
   Record<string, { readonly packageName: string; readonly exportName: string }>
 > = {
+  "react-native-cli": {
+    packageName: "@hot-updater/react-native/adapter",
+    exportName: "reactNativeCliFingerprint",
+  },
   bare: { packageName: "@hot-updater/bare", exportName: "bareFingerprint" },
   rock: { packageName: "@hot-updater/rock", exportName: "rockFingerprint" },
   one: { packageName: "@hot-updater/one", exportName: "oneFingerprint" },
@@ -109,7 +113,13 @@ export const computeRecordedFingerprintHash = async (
   };
   const adapter = ADAPTER_FINGERPRINTS[inputs.adapter];
   if (adapter) {
-    const fingerprint = await loadAdapterFingerprint(cwd, adapter);
+    let fingerprint = await loadAdapterFingerprint(cwd, adapter);
+    if (inputs.adapter === "bare" && fingerprint === "missing") {
+      fingerprint = await loadAdapterFingerprint(
+        cwd,
+        ADAPTER_FINGERPRINTS["react-native-cli"]!,
+      );
+    }
     if (fingerprint === "missing") {
       return embedRecorded(
         `fingerprint.json records the ${inputs.adapter} build adapter, but ${adapter.packageName} is not installed. Run \`npx hot-updater fingerprint create\`.`,

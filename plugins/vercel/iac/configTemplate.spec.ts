@@ -69,29 +69,29 @@ describe("Vercel config scaffold", () => {
 
   it("reads the Blob token and the database URL with secret()", () => {
     expect(getConfigScaffold("bare").text).toMatchInlineSnapshot(`
-        "import { bare } from "@hot-updater/bare";
-        import { postgres, vercelBlobStorage } from "@hot-updater/vercel";
-        import { defineConfig, localSecrets, secret } from "hot-updater";
-        import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
-        import { existsSync } from "node:fs";
+      "import { reactNativeCli } from "@hot-updater/react-native/adapter";
+      import { postgres, vercelBlobStorage } from "@hot-updater/vercel";
+      import { defineConfig, localSecrets, secret } from "hot-updater";
+      import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
+      import { existsSync } from "node:fs";
 
-        if (existsSync(".env.hotupdater")) {
-          process.loadEnvFile(".env.hotupdater");
-        }
+      if (existsSync(".env.hotupdater")) {
+        process.loadEnvFile(".env.hotupdater");
+      }
 
-        export default defineConfig({
-          build: bare({ enableHermes: true }),
-          storage: vercelBlobStorage({
-            token: secret("HOT_UPDATER_VERCEL_BLOB_READ_WRITE_TOKEN"),
-          }),
-          database: postgres({
-            connectionString: secret("HOT_UPDATER_VERCEL_DATABASE_URL"),
-          }),
-          plugins: [apiKeys(), insights(), remoteConfig()],
-          secrets: localSecrets(),
-          updateStrategy: "fingerprint", // or "appVersion"
-        });"
-      `);
+      export default defineConfig({
+        build: reactNativeCli(),
+        storage: vercelBlobStorage({
+          token: secret("HOT_UPDATER_VERCEL_BLOB_READ_WRITE_TOKEN"),
+        }),
+        database: postgres({
+          connectionString: secret("HOT_UPDATER_VERCEL_DATABASE_URL"),
+        }),
+        plugins: [apiKeys(), insights(), remoteConfig()],
+        secrets: localSecrets(),
+        updateStrategy: "fingerprint", // or "appVersion"
+      });"
+    `);
   });
 
   it("reads the same credentials init stores in a team store", () => {

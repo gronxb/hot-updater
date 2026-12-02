@@ -3,7 +3,7 @@ import React
 
 /// Runs the native update check over the same `HotUpdaterImpl` the
 /// TurboModule uses, so staging, verification, and patches are shared.
-final class HotUpdaterImplUpdateHost: NativeUpdateHost {
+final class HotUpdaterImplUpdateHost: QueuedNativeUpdateHost {
     private let impl: HotUpdaterImpl
 
     init(impl: HotUpdaterImpl) {
@@ -326,14 +326,14 @@ public final class HotUpdaterNativeUpdateBridge: NSObject {
     /// throws; it is still reported to plugins as `onUpdateError`. Waits for
     /// other native update work; cancel the caller to stop waiting.
     public func checkForUpdate(_ options: HotUpdaterCheckOptions) async throws -> HotUpdaterUpdate? {
-        try await checker.checkForUpdate(NativeCheckRequest(self.options, options))
+        try await checker.checkForUpdate(NativeCheckRequest(self.options, options)).map(HotUpdaterUpdate.init)
     }
 
     /// `checkForUpdate` for the sandbox's explicit channel open: the channel's
     /// latest Release this build can run, even one older than the built-in
     /// bundle. The same checker and staging as `checkForUpdate`.
     func checkForUpdateOlderThanBuiltIn(_ options: HotUpdaterCheckOptions) async throws -> HotUpdaterUpdate? {
-        try await checker.checkForUpdate(NativeCheckRequest(self.options, options, allowsOlderThanBuiltIn: true))
+        try await checker.checkForUpdate(NativeCheckRequest(self.options, options, allowsOlderThanBuiltIn: true)).map(HotUpdaterUpdate.init)
     }
 
     /// `checkForUpdate` for Objective-C; completes on the main queue.
@@ -349,7 +349,7 @@ public final class HotUpdaterNativeUpdateBridge: NSObject {
         return HotUpdaterNativeUpdateTask {
             do {
                 let update = try await checker.checkForUpdate(request)
-                DispatchQueue.main.async { completion(update, nil) }
+                DispatchQueue.main.async { completion(update.map(HotUpdaterUpdate.init), nil) }
             } catch {
                 DispatchQueue.main.async { completion(nil, error) }
             }

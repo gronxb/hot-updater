@@ -89,8 +89,8 @@ struct PostCrashUpdateCheckTests {
     /// the flag alone.
     /// A native check's request is written as JavaScript writes it, so the
     /// check after a crash reads it back the same.
-    @Test(arguments: [HotUpdaterUpdateStrategy.appVersion, .fingerprint])
-    func aNativeRequestRoundTripsThroughTheRecord(strategy: HotUpdaterUpdateStrategy) throws {
+    @Test(arguments: [RuntimeUpdateStrategy.appVersion, .fingerprint])
+    func aNativeRequestRoundTripsThroughTheRecord(strategy: RuntimeUpdateStrategy) throws {
         let request = NativeCheckRequest(
             baseURL: "https://updates.example.com/api",
             updateStrategy: strategy,

@@ -81,7 +81,7 @@ Use `withSentry()` to wrap any compatible build adapter such as bare.
 
 ```ts title="hot-updater.config.ts"
 import { existsSync } from "node:fs";
-import { bare } from "@hot-updater/bare";
+import { reactNativeCli } from "@hot-updater/react-native/adapter";
 import { withSentry } from "@hot-updater/sentry-plugin"; // [!code ++]
 import { defineConfig } from "hot-updater";
 
@@ -92,7 +92,7 @@ if (existsSync(".env.hotupdater")) {
 export default defineConfig({
   build: withSentry(
     // [!code ++]
-    bare({
+    reactNativeCli({
       enableHermes: false,
       // Required for sourcemap upload
       sourcemap: true, // [!code ++]

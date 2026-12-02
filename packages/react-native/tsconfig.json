@@ -5,6 +5,7 @@
   },
   "include": [
     "src/*",
+    "build-adapter/**/*.ts",
     "src/plugins/**/*",
     "vitest.config.mts"
   ]
