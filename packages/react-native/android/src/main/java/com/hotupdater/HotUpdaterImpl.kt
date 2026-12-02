@@ -19,6 +19,7 @@ class HotUpdaterImpl {
     private val recoveryManager: HotUpdaterRecoveryManager
     private val activityStartGate: ActivityStartGate
     private var currentLaunchSelection: LaunchSelection? = null
+
     // Assets keep using the previous launch until the bridge actually reloads.
     private var runningLaunchSelection: LaunchSelection? = null
 
