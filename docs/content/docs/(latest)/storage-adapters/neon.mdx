@@ -7,7 +7,7 @@ icon: HardDrive
 ## Installation
 
 ```package-install
-npm install @hot-updater/neon --save-dev
+npm install @hot-updater/neon@1.2.0-rc.64 --save-dev
 ```
 
 For a deployed server, install the package as a runtime dependency instead
@@ -61,16 +61,15 @@ Neon accepts a signature for any region.
 `@hot-updater/neon` also exports [`postgres`](/docs/database-adapters/postgres),
 so one package covers both the bundles and their metadata:
 
-```typescript title="hot-updater.config.ts"
-import { reactNativeCli } from "@hot-updater/react-native/adapter";
+In `hot-updater.config.ts`, spread `...providerSettings` into your existing
+`defineConfig` call. Keep the app's `build`, `updateStrategy` and secrets adapter.
+
+```typescript title="hot-updater.config.ts (provider settings)"
 import { neonStorage, postgres } from "@hot-updater/neon"; // [!code ++]
-import { defineConfig, localSecrets, secret } from "hot-updater";
+import { secret } from "hot-updater";
 import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
 
-export default defineConfig({
-  build: reactNativeCli(),
-  updateStrategy: "fingerprint",
-  secrets: localSecrets(),
+const providerSettings = {
   storage: neonStorage({ // [!code ++]
     endpoint: "https://br-xxx.storage.c-5.us-east-2.aws.neon.tech", // [!code ++]
     bucketName: "hot-updater-bundles", // [!code ++]
@@ -84,7 +83,7 @@ export default defineConfig({
     connectionString: secret("DATABASE_URL"), // [!code ++]
   }), // [!code ++]
   plugins: [apiKeys(), insights(), remoteConfig()],
-});
+};
 ```
 
 Neon has no managed Hot Updater server, so the app checks for updates against

@@ -78,7 +78,7 @@ const database = standaloneRepository({
 
 // options is { platform, channel }, or null for a command without a platform.
 export default defineConfig((options) => ({
-  build: bare({ enableHermes: true }),
+  build: reactNativeCli(),
   storage,
   database,
   plugins: [insights(), apiKeys()],

@@ -4,9 +4,9 @@ description: "Why Hot Updater builds and tracks your native apps: an OTA patch b
 icon: Smartphone
 ---
 
-The native-build tracking and sandbox workflows in this section target React Native binaries. For Nitro UI, build the app with its Xcode project or Gradle wrapper, then [verify a JS update in the installed Release app](/docs/get-started/nitro-ui#verify-the-next-launch).
-
 ## Why native builds are tracked
+
+React Native and Nitro UI both support regular native builds, per-PR previews and signed device builds for TestFlight. Connect your app’s [React Native loader](/docs/get-started/app-setup) or [Nitro UI loader](/docs/get-started/nitro-ui) before building.
 
 `hot-updater native-build ios` and `native-build android` build the native
 app from a scheme in `hot-updater.config.ts` and record the build with your
@@ -17,8 +17,7 @@ server. A tracked build is three things at once:
   bundle. See [Bundle Diffing](/docs/guides/bundle-diffing#first-ota-update).
 - **A preview build.** The Console lists each build with an install link. With
   [pull request previews](/docs/guides/pull-request-previews), testers install
-  one [sandbox build](/docs/native-builds/sandbox) and scan each pull request's
-  QR code to open its bundle.
+  a [regular per-PR build](/docs/guides/pull-request-previews#regular-preview-builds) and check its dedicated channel. React Native also offers a shared [sandbox build](/docs/native-builds/sandbox) for QR previews.
 - **A store upload.** `testflight` and `google-play upload` build, track, and
   upload in one command, and the Console shows which builds are on a store.
 
@@ -33,10 +32,9 @@ A build made elsewhere can be tracked too, by
    keys once.
 3. [TestFlight](/docs/native-builds/testflight) and
    [Google Play](/docs/native-builds/google-play): upload to the stores.
-4. [Sandbox builds](/docs/native-builds/sandbox): build your app with a native
+4. [React Native sandbox builds](/docs/native-builds/sandbox): build your app with a native
    testing layer that store builds never compile.
-5. [Pull request previews](/docs/guides/pull-request-previews): install one
-   sandbox build, then scan each pull request's QR code to open its bundle.
+5. [Pull request previews](/docs/guides/pull-request-previews): create a regular per-PR build for either runtime or a QR preview for a React Native sandbox.
 6. [Install on an iPhone](/docs/native-builds/iphone-install): register iPhones
    in the Console, approve them, and install an ad hoc build.
 7. [CI](/docs/guides/ci-native-build): build and upload from a CI job.

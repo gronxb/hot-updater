@@ -5,6 +5,7 @@ icon: SlidersHorizontal
 ---
 
 import { Callout } from "fumadocs-ui/components/callout";
+import { Tabs, Tab } from "fumadocs-ui/components/tabs";
 
 Remote Config changes values your app reads without a new native build or OTA
 bundle: a greeting, a list size, whether a new checkout shows. You publish a
@@ -52,9 +53,12 @@ update checks, such as `apiKeys()`.
 
 ### Add the client plugin
 
-Add `remoteConfig()` to `plugins` in [`HotUpdater.init`](/docs/react-native-api/init)
-with a default for **every key the app reads**. It uses the `baseURL` and
-headers you already pass to `init`:
+Provide an in-app default for every key you read. Both SDKs use the same published template and targeting rules.
+
+<Tabs items={["React Native", "Nitro UI"]}>
+<Tab value="React Native">
+
+Set the URL and client headers on [`HotUpdater.init`](/docs/react-native-api/init).
 
 ```ts title="src/hotUpdater.ts"
 import { HotUpdater, remoteConfig } from "@hot-updater/react-native";
@@ -62,20 +66,37 @@ import { HotUpdater, remoteConfig } from "@hot-updater/react-native";
 export const hotUpdater = HotUpdater.init({
   baseURL: "<your-update-server-url>",
   requestHeaders: { "x-api-key": "<client-api-key>" },
-  plugins: [
-    remoteConfig({
-      // [!code ++:7]
-      defaults: {
-        welcome_message: "Welcome back",
-        max_items: 20,
-        new_checkout: false,
-      },
-    }),
-  ],
+  plugins: [remoteConfig({
+    defaults: { welcome_message: "Welcome back", max_items: 20, new_checkout: false },
+  })],
 });
+```
 
-hotUpdater.remoteConfig.fetchAndActivate().catch(() => {
-  // Offline or unreachable: the app keeps the values it has.
+</Tab>
+<Tab value="Nitro UI">
+
+Set the URL and client headers on the [native host](/docs/get-started/nitro-ui#connect-the-native-host). Register the plugin in JS.
+
+```ts title="src/hotUpdater.ts"
+import { HotUpdater, remoteConfig } from "@hot-updater/nitro-ui";
+
+export const hotUpdater = HotUpdater.init({
+  plugins: [remoteConfig({
+    defaults: { welcome_message: "Welcome back", max_items: 20, new_checkout: false },
+  })],
+});
+```
+
+</Tab>
+</Tabs>
+
+Both clients can refresh at startup:
+
+```ts
+import { hotUpdater } from "./hotUpdater";
+
+void hotUpdater.remoteConfig.fetchAndActivate().catch(() => {
+  // Offline startup keeps the active values and in-app defaults.
 });
 ```
 
@@ -97,8 +118,7 @@ const showNewCheckout = hotUpdater.remoteConfig.getBoolean("new_checkout");
   `getString("promo") ?? ""`.
 </Callout>
 
-The [plugin reference](/docs/react-native-api/remote-config) covers every
-method, value types, and re-rendering when values change.
+See the [React Native plugin reference](/docs/react-native-api/remote-config) for methods and value types, or the [Nitro UI SDK reference](/docs/nitro-ui-api#remote-config) for its client API.
 
 ## Choose when new values apply
 
@@ -157,7 +177,7 @@ Percentages are stable per installation and need no user ID. With one seed,
 
 Keep the feature's flag in `defaults` with the value that turns it on, and
 refresh when the app comes back to the foreground, forcing past the 12-hour
-interval only once the values are 10 minutes old:
+interval only once the values are 10 minutes old. This React Native example uses `AppState`. On Nitro UI, call the same `refresh()` function from the app’s own foreground lifecycle handler.
 
 ```ts title="src/remoteConfigRefresh.ts"
 import { AppState } from "react-native";
@@ -194,7 +214,7 @@ event. To undo a bad bundle instead of a value,
 3. Widen the range to 25%, 50%, and 100%, publishing each step.
 
 To test on your own device first, put it in a numeric cohort the rule matches
-with [`hotUpdater.setCohort`](/docs/react-native-api/setCohort), or add a
+with `hotUpdater.setCohort` ([React Native](/docs/react-native-api/setCohort), [Nitro UI](/docs/nitro-ui-api#set-the-rollout-cohort)). Alternatively, add a
 Cohort rule for a custom cohort such as `qa`, listed first. To undo, narrow
 the range or roll back.
 

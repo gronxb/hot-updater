@@ -1056,8 +1056,7 @@ channel in a config function.
 ```ts title="hot-updater.config.ts (excerpt)"
 // options is { platform, channel }, or null for a command without a platform.
 export default defineConfig((options) => ({
-  build: bare({
-    enableHermes: true,
+  build: reactNativeCli({
     entryFile: options?.channel === "widget" ? "index.widget.js" : "index.js",
   }),
   storage, // created outside the function

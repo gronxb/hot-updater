@@ -16,7 +16,7 @@ icon: vercel
 Install required dependencies.
 
 ```package-install
-npm install @hot-updater/server hono
+npm install @hot-updater/server@1.2.0-rc.64 hono
 ```
 
 Install your chosen storage adapter separately (e.g., `@hot-updater/aws`, `@hot-updater/supabase`, `@hot-updater/firebase`).
@@ -28,7 +28,7 @@ npm install drizzle-orm pg
 ```
 
 ```package-install
-npm install -D hot-updater drizzle-kit @types/pg
+npm install -D hot-updater@1.2.0-rc.64 drizzle-kit @types/pg
 ```
 
 ## Database setup
@@ -201,12 +201,10 @@ Your Hot Updater server will be available at `https://your-project.vercel.app/ho
 
 ## CLI configuration
 
-[Connect the React Native project's CLI](/docs/custom/cli-configuration) to the
+[Connect your deployment CLI](/docs/custom/cli-configuration) to the
 verified deployment URL with `/hot-updater/admin` as its base path. Keep the
 admin token in the deploy environment, match the server's storage adapter and
 bucket configuration, and list the server's plugins.
 
 For the mobile app, use the client root ending in `/hot-updater` and its client
-API key through [Set up your app](/docs/get-started/app-setup). Run
-[Test an OTA update](/docs/get-started/test-ota) against the deployed server;
-a successful host deployment alone does not verify the mobile update path.
+API key to connect [React Native](/docs/get-started/app-setup) or [Nitro UI](/docs/get-started/nitro-ui). Verify an OTA on the installed Release binary.

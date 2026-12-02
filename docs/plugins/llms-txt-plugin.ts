@@ -1,5 +1,5 @@
 import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import type { Node } from "fumadocs-core/page-tree";
 import { llms } from "fumadocs-core/source";
@@ -40,7 +40,7 @@ export function llmsIndex(documentation: Documentation, baseUrl: string) {
   const lines = [
     "# Hot Updater Documentation",
     "",
-    "> Set up, deliver, and operate React Native OTA updates on your infrastructure.",
+    "> Set up, deliver, and operate OTA updates for React Native and Nitro UI apps.",
     "",
   ];
   for (const node of source.pageTree.children) {
@@ -62,7 +62,11 @@ export async function generateDocumentationFiles(
   const documentation = readDocumentation(contentDir, urlPrefix);
   const pages = orderedPages(documentation);
   if (generateIndex) {
-    const issues = validateDocumentation(documentation, "public");
+    const linkTargets =
+      basename(contentDir) === "(latest)"
+        ? readDocumentation(dirname(contentDir))
+        : documentation;
+    const issues = validateDocumentation(documentation, "public", linkTargets);
     if (issues.length > 0)
       throw new Error(`Documentation validation failed:\n${issues.join("\n")}`);
   }

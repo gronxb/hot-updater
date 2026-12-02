@@ -44,20 +44,39 @@ A successful install leaves the current JS runtime active. The native loader sel
 
 ## Client plugins
 
-Configure plugins once per JavaScript runtime. They use the update server URL, request headers and timeout configured in the native host. Plugin storage and the installation ID persist across launches on the device.
+Configure the plugins together once per JavaScript runtime. They use the server URL, client request headers and timeout registered in the native host. If the server uses `apiKeys()`, set its client `x-api-key` in the native `HotUpdaterOptions.requestHeaders`. The plugin store and installation ID persist across launches.
 
-```ts
+```ts title="src/hotUpdater.ts"
 import { HotUpdater, insights, remoteConfig } from "@hot-updater/nitro-ui";
 
-const updater = HotUpdater.init({
+export const updater = HotUpdater.init({
   plugins: [insights(), remoteConfig({ defaults: { greeting: "Hello" } })],
 });
-updater.insights.setUser({ userId: "example-user" });
-await updater.remoteConfig.fetchAndActivate();
-const greeting = updater.remoteConfig.getString("greeting");
 ```
 
-Install the matching server plugins to collect Insights events and publish Remote Config values. Insights receives the native launch result and replays recorded update checks, HTTP responses, downloads and failures. When delivering JavaScript to an older binary, check `HotUpdater.supportsClientPlugins()` before configuring plugins. The static update methods continue to work with the original native bridge.
+When an OTA also runs on an older binary, use `HotUpdater.supportsClientPlugins()` before configuring plugins. The original native bridge still supports the static update check and install methods.
+
+### Insights
+
+The [server plugin and Console](/docs/guides/insights) collect reports from both app SDKs. The Nitro UI client receives the native launch result and replays recorded checks, HTTP responses, downloads and failures. Attach an application user ID at sign-in and clear it with `updater.insights.setUser(null)` on sign-out:
+
+```ts
+updater.insights.setUser({ userId: "example-user" });
+```
+
+Open **Insights → All events** and search for the user ID after the device sends another report. A downloaded update produces a **Launched** event after it runs and the native host confirms the launch.
+
+### Remote Config
+
+Publish parameters with the [Remote Config server plugin and Console](/docs/guides/remote-config). Read the values through the client on the instance returned by `init`. Defaults are available synchronously, including on a first launch offline.
+
+```ts
+const initialGreeting = updater.remoteConfig.getString("greeting");
+await updater.remoteConfig.fetchAndActivate();
+const activeGreeting = updater.remoteConfig.getString("greeting");
+```
+
+Use `fetch()` and `activate()` separately when you want to apply fetched values later. `subscribe(listener)` returns an unsubscribe function for observing changes to active values. A failed fetch rejects and keeps the current values.
 
 ## resetChannel
 

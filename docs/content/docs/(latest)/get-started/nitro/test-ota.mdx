@@ -1,0 +1,48 @@
+---
+title: "Verify a Nitro UI OTA and rollback"
+description: "Stage a release from JavaScript, run it on the next cold launch and restore the embedded bundle."
+icon: TestTube
+---
+
+## Before you start
+
+Use the app-version strategy and the empty `nitro-qa` test channel from [Configure Nitro UI hosting](/docs/get-started/nitro/configure). Complete [the native host and JS integration](/docs/get-started/nitro-ui) before building.
+
+## Install the baseline
+
+In the app's home screen, show `OTA baseline` and a button that calls [the JS update function](/docs/get-started/nitro-ui#check-from-javascript) and displays its result. Build and install the Release binary once. For iOS supply the [per-build ID](/docs/get-started/nitro-ui#ios) to the Xcode build or archive. For Android install the release variant from Gradle or Android Studio.
+
+Open the installed app. It should display **OTA baseline**. On the empty channel, tapping **Check for updates** should display **Up to date**. A rejected request means the check failed; verify the base URL, client credential and device connectivity.
+
+## Deploy a visible change
+
+Change only the home screen text to `OTA updated`. Keep the baseline app installed. From the app workspace deploy to that binary’s platform, channel and app version. For iOS version `1.0.0`:
+
+```sh
+bunx hot-updater deploy -p ios -c nitro-qa -t 1.0.0
+```
+
+Use `-p android` for an Android build and substitute its installed app version. Save the **ID** printed after `Deployment successful`.
+
+## Check the next launch
+
+1. Tap **Check for updates** in the installed app and wait for **Update ready for the next launch**. The screen still shows **OTA baseline**.
+2. Terminate the process and reopen the same app. The screen should now show **OTA updated**.
+3. To confirm the exact release, compare `(await HotUpdater.getRuntimeState())?.releaseId` with the deploy ID. A check on the first updated launch can adopt the existing artifact's release receipt. After applying that selection, a subsequent unchanged check returns `null`.
+
+## Roll back
+
+Disable the release you just tested:
+
+```sh
+bunx hot-updater bundle show <id>
+bunx hot-updater bundle disable <id>
+```
+
+Tap **Check for updates** again and apply the result with `updateBundle()`. With only that release on the test channel, the selected rollback uses the embedded bundle. On the next cold launch verify **OTA baseline**. A channel with release history can select a previous safe release above the native minimum.
+
+## Next steps
+
+- [Nitro UI API](/docs/nitro-ui-api) covers update timing, in-process reload, channel reset, cohorts and launch recovery.
+- [Nitro UI build adapter](/docs/build-adapters/nitro-ui) covers fingerprints, OTA files and native asset packaging.
+- [Tracked native builds](/docs/guides/native-build) covers regular preview and store builds. [Client plugins](/docs/nitro-ui-api#client-plugins) covers Insights and Remote Config in the app.

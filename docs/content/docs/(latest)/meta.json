@@ -8,6 +8,7 @@
     "get-started",
     "concepts",
     "---Hosting---",
+    "get-started/choose-provider",
     "managed",
     "custom",
     "---Workflows---",
@@ -15,21 +16,14 @@
     "native-builds",
     "operate",
     "security",
-    "---Guides---",
-    "guides/brownfield",
-    "guides/migrate-from-expo-updates",
     "---Adapters and Plugins---",
     "concepts/plugin-system",
-    "build-adapters",
     "storage-adapters",
     "database-adapters",
     "guides/secrets-adapters",
     "integration-plugins",
     "adapters",
     "plugins",
-    "plugins/publish",
-    "---Reference---",
-    "react-native-api",
-    "nitro-ui-api"
+    "plugins/publish"
   ]
 }

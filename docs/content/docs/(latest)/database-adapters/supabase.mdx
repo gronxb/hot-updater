@@ -7,7 +7,7 @@ icon: supabase
 ## Installation
 
 ```package-install
-npm install @hot-updater/supabase --save-dev
+npm install @hot-updater/supabase@1.2.0-rc.64 --save-dev
 ```
 
 An Edge Function that composes `createHotUpdater`, as in
@@ -142,23 +142,23 @@ Edge Function runs the same list. List the server's plugins in
 
 ## Complete example
 
-The `hot-updater.config.ts` that `hot-updater init` writes for managed
-Supabase, with Storage, the Postgres database, and the plugins the managed Edge
-Function runs:
+Managed Supabase combines Storage, a Postgres database and the server plugins
+that the Edge Function runs.
 
-```typescript title="hot-updater.config.ts"
-import { reactNativeCli } from "@hot-updater/react-native/adapter";
+In `hot-updater.config.ts`, spread `...providerSettings` into your existing
+`defineConfig` call. Keep the app's `build`, `updateStrategy` and secrets adapter.
+
+```typescript title="hot-updater.config.ts (provider settings)"
 import { supabaseDatabase, supabaseStorage } from "@hot-updater/supabase";
 import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
-import { defineConfig, secret } from "hot-updater";
+import { secret } from "hot-updater";
 import { existsSync } from "node:fs";
 
 if (existsSync(".env.hotupdater")) {
   process.loadEnvFile(".env.hotupdater");
 }
 
-export default defineConfig({
-  build: reactNativeCli(),
+const providerSettings = {
   storage: supabaseStorage({
     supabaseUrl: process.env.HOT_UPDATER_SUPABASE_URL!,
     supabaseServiceRoleKey: secret("HOT_UPDATER_SUPABASE_SERVICE_ROLE_KEY"),
@@ -169,6 +169,5 @@ export default defineConfig({
     supabaseServiceRoleKey: secret("HOT_UPDATER_SUPABASE_SERVICE_ROLE_KEY"),
   }),
   plugins: [apiKeys(), insights(), remoteConfig()],
-  updateStrategy: "fingerprint", // or "appVersion"
-});
+};
 ```

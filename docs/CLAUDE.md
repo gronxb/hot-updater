@@ -11,16 +11,17 @@ guide; do not duplicate its page inventory here.
   `content/docs/v0` at `/docs/v1.0/...` and `/docs/v0/...`, behind the version
   selector; don't edit them. Keep no PRDs, plans, audits or measurement
   records in the repository.
-- Treat latest content as the stable release. Keep v0/v1 comparisons and
-  transition steps in `guides/upgrade-to-v1.mdx`; omit release-candidate
-  setup and migration procedures.
-  Preserve literal resource names, API paths and protocol identifiers.
+- Describe published behavior. When the versioned onboarding pages on `next`
+  require a release candidate, use a verified matching exact release in those
+  install commands. Keep stable guidance and the archived trees independent.
+  Keep v0/v1 transition steps in `guides/upgrade-to-v1.mdx` and preserve
+  resource names, API paths and protocol identifiers.
 - Organize the sidebar by tasks using explicit `meta.json` order, including
   cross-directory references. Preserve source URLs and useful old anchors when
   splitting or merging content. Every latest page needs one visible owner.
-- Separate tutorial outcomes from method/plugin contracts. Shared app/native
-  setup belongs in `get-started/app-setup.mdx`; provider pages retain their
-  resource/authentication details and link to that integration.
+- Separate tutorials from API contracts. Give each app runtime its own install,
+  configuration, native/JS integration and verification path. Provider pages
+  own resource and authentication details and link to both integrations.
 - An agent setup request should discover the app and existing resources first,
   create missing resources within the request, and verify the result. Ask only
   for unresolved choices, login/access or billing. Never ask for secrets in chat.
@@ -41,25 +42,16 @@ guide; do not duplicate its page inventory here.
 
 ## Examples and package selection
 
-Use a full npm command in a `package-install` fence for installation. The site
-provides package-manager alternatives. Latest documentation targets stable
-releases: use package names without prerelease tags in installation commands.
-The complete package list belongs in `get-started/installation.mdx`.
-
-```package-install
-npm install @hot-updater/react-native
-npm install hot-updater @hot-updater/bare --save-dev
-```
+Use a full npm command in a `package-install` fence for interchangeable package managers; use Bun directly for a Nitro UI app with a Bun lockfile. Keep version-sensitive install commands in each runtime’s installation page. A React Native CLI project gets `reactNativeCli()` from `@hot-updater/react-native/adapter`; a Nitro UI app gets `nitroUI()` from `@hot-updater/nitro-ui/adapter`.
 
 Runtime imports are regular dependencies. Build/deploy/config-only packages are
 development dependencies. A package used by both belongs in regular dependencies.
 Install the SDK, CLI and selected build/provider packages before init/scaffold.
 In `hot-updater.config.ts`, import official server plugin factories from
 `hot-updater/plugins` and list calls explicitly in `plugins`. Server and hosted
-Console examples use `@hot-updater/server/plugins`; React Native client
-plugins come from `@hot-updater/react-native`.
+Console examples use `@hot-updater/server/plugins`; app-side plugins come from the selected runtime SDK.
 
-Prefer `HotUpdater.init` with `checkForUpdate`, the returned `updateBundle`
+For React Native, prefer `HotUpdater.init` with `checkForUpdate`, the returned `updateBundle`
 helper and deliberate reload timing in onboarding and general examples. `init`
 does not check or apply an update by itself. Keep `wrap` as the optional
 automatic startup flow and retain its focused API reference. Preserve separate

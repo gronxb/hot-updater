@@ -8,13 +8,13 @@ icon: aws
 ## Installation
 
 ```package-install
-npm install @hot-updater/aws --save-dev
+npm install @hot-updater/aws@1.2.0-rc.64 --save-dev
 ```
 
 For a custom server, install the runtime dependency in the server project:
 
 ```package-install
-npm install @hot-updater/server @hot-updater/aws
+npm install @hot-updater/server@1.2.0-rc.64 @hot-updater/aws@1.2.0-rc.64
 ```
 
 ## Create the table
@@ -192,16 +192,16 @@ export default defineConfig({
 
 ## Complete example
 
-This is the `hot-updater.config.ts` that `hot-updater init` writes for managed
-AWS with the current AWS CLI session. `plugins` is the list the managed server
-runs:
+Managed AWS uses DynamoDB, S3 and the server plugins below. This example uses
+the current AWS CLI session for credentials.
 
-```typescript title="hot-updater.config.ts"
+In `hot-updater.config.ts`, spread `...providerSettings` into your existing
+`defineConfig` call. Keep the app's `build`, `updateStrategy` and secrets adapter.
+
+```typescript title="hot-updater.config.ts (provider settings)"
 import { dynamoDB, s3Storage } from "@hot-updater/aws";
 import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
-import { reactNativeCli } from "@hot-updater/react-native/adapter";
 import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
-import { defineConfig } from "hot-updater";
 import { existsSync } from "node:fs";
 
 if (existsSync(".env.hotupdater")) {
@@ -213,8 +213,7 @@ const awsOptions = {
   credentials: fromNodeProviderChain(),
 };
 
-export default defineConfig({
-  build: reactNativeCli(),
+const providerSettings = {
   storage: s3Storage({
     ...awsOptions,
     bucketName: process.env.HOT_UPDATER_S3_BUCKET_NAME!,
@@ -226,8 +225,7 @@ export default defineConfig({
       process.env.HOT_UPDATER_CLOUDFRONT_DISTRIBUTION_ID!,
   }),
   plugins: [apiKeys(), insights(), remoteConfig()],
-  updateStrategy: "fingerprint", // or "appVersion"
-});
+};
 ```
 
 ## Custom server usage
