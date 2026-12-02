@@ -1,0 +1,21 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "hotupdater"
+  ],
+  "apple": {
+    "moduleName": "HotUpdaterNitro"
+  },
+  "android": {
+    "namespace": [
+      "hotupdater"
+    ],
+    "cxxLibName": "HotUpdaterNitro"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm",
+    "**/dist"
+  ]
+}

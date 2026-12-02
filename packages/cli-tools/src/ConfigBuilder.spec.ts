@@ -96,6 +96,16 @@ export default defineConfig({
     },
   );
 
+  it("defaults Nitro UI deployments to appVersion and imports its adapter subpath", () => {
+    const { text, updateStrategy } = cloudflare("nitro-ui");
+    expect(updateStrategy).toBe("appVersion");
+    expect(text).toContain(
+      'import { nitroUI } from "@hot-updater/nitro-ui/adapter";',
+    );
+    expect(text).toContain("build: nitroUI(),");
+    expect(text).not.toMatch(/fingerprint|@hot-updater\/react-native/);
+  });
+
   it("puts helpers between the environment loading and the config, with their imports", () => {
     const scaffold = new ConfigBuilder()
       .setBuildType("bare")

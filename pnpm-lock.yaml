@@ -2737,16 +2737,22 @@ importers:
 
   plugins/nitro-ui:
     dependencies:
+      '@hot-updater/native-core':
+        specifier: workspace:*
+        version: link:../../packages/native-core
+      nitro-core:
+        specifier: 1.0.0-alpha.nightly.137.gd4793c40b8b8
+        version: 1.0.0-alpha.nightly.137.gd4793c40b8b8
+    devDependencies:
       '@hot-updater/plugin-core':
         specifier: workspace:*
         version: link:../plugin-core
-      uuidv7:
-        specifier: 'catalog:'
-        version: 1.2.1
-    devDependencies:
       '@types/node':
         specifier: 'catalog:'
         version: 20.19.43
+      uuidv7:
+        specifier: 'catalog:'
+        version: 1.2.1
 
   plugins/one:
     dependencies:
@@ -17266,6 +17272,9 @@ packages:
 
   nise@6.1.5:
     resolution: {integrity: sha512-SnRDPDBjxZZoU2n0+gzzLtSvo1OZo7j6jnbXsoh3AFxEGhaFU7ZF0TmefuKERq79wxR2U+MPn7ArW+Tl+clC3A==}
+
+  nitro-core@1.0.0-alpha.nightly.137.gd4793c40b8b8:
+    resolution: {integrity: sha512-9qahcBuzPx+yhhtL4whV798AQ3XtaI5aFUPGE59dNHIT6UDHxGb2jq1BhVNPIGP8wFKd724nIL8KW5fAmWb/jA==}
 
   nitro@3.0.260610-beta:
     resolution: {integrity: sha512-KPb4L5yaF/Rx/xoGMpgHRJvZhbhGiqbRKOwwPLCH9jKTKTsEUHLjnJas85AeCzaswqa8Wi52eQBtRsODC4PS0Q==}
@@ -42021,6 +42030,8 @@ snapshots:
       '@sinonjs/fake-timers': 15.4.0
       just-extend: 6.2.0
       path-to-regexp: 8.4.2
+
+  nitro-core@1.0.0-alpha.nightly.137.gd4793c40b8b8: {}
 
   nitro@3.0.260610-beta(feb486cd87120081aa417b35e8ceef70):
     dependencies:

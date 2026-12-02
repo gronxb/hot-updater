@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Hot Updater is a self-hostable OTA (Over-The-Air) update solution for React Native apps, serving as an alternative to CodePush. It consists of a monorepo with packages and plugins organized using NX workspace management.
+Hot Updater delivers self-hosted over-the-air updates to React Native and Nitro UI apps on iOS and Android. It consists of a monorepo with packages and plugins organized using NX workspace management.
 
 ## Key Architecture
 
@@ -62,6 +62,7 @@ Every export belongs to exactly one package. `scripts/ci/check-package-boundarie
 - `@hot-updater/react-native` is the app SDK. Apps import everything from its root, including the built-in `insights` and `remoteConfig` clients. Build configurations import `reactNativeCli()` from its Node-only `./adapter` subpath.
   - It imports `@hot-updater/protocol` and the Insights and Remote Config clients, never plugin-core or server.
   - Nothing in its install closure pulls plugin-core or server.
+- `@hot-updater/nitro-ui` exposes the Nitro UI app SDK at its root and the Node-only `nitroUI()` build adapter at `./adapter`. Its Nitro bindings use the same native client that the host registers for launch selection. The app SDK and its install closure are independent of React Native and the server.
 - `@hot-updater/test-utils` holds all test-only code: adapter and plugin test suites, fixtures, `createMeasuredDatabase`, and test stores and executors.
   - It uses other packages' public API only.
   - It peers on the packages it tests (protocol, plugin-core, plugin-insights, server), so the workspace graph stays acyclic: those packages, and everything they depend on, take test-utils, and any other package their specs use, from the root `package.json`, never their own. nx builds its project graph from `package.json` alone (`analyzeSourceFiles: false` in `nx.json`), so pnpm and nx see the same acyclic graph.

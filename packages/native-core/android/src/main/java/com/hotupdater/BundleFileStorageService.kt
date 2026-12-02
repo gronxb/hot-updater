@@ -1462,8 +1462,6 @@ class BundleFileStorageService(
         }
     }
 
-    private fun selectLaunch(): LaunchSelection = synchronized(releaseStateLock) { selectLaunchLocked() }
-
     private fun selectLaunchLocked(): LaunchSelection {
         val metadata = loadMetadataOrNull()
         if (metadata == null) {
@@ -2037,20 +2035,24 @@ class BundleFileStorageService(
         }
         hasPreparedLaunch = true
 
-        // A launch is recorded only once it can show UI (markLaunchStarted).
-        val selection = selectLaunch()
-        pendingLaunchBundleId = selection.launchedBundleId.takeIf { selection.shouldRollbackOnCrash }
-        synchronized(releaseStateLock) {
-            removeRetainedBundle(launching = selection.launchedBundleId)
-            runningBundleId = selection.launchedBundleId
-            hasRunningSelection = true
-            runningSelection =
-                loadMetadataOrNull()?.let { metadata ->
-                    listOfNotNull(metadata.stagingSelection, metadata.stableSelection).firstOrNull {
-                        it.kind == "BUNDLE" && it.bundleId == selection.launchedBundleId
+        // Publish the selected file as running under the same lock that chose it.
+        // An install cleanup, reset, or built-in commit must retain that file
+        // before the runtime receives its path.
+        val selection =
+            synchronized(releaseStateLock) {
+                val selected = selectLaunchLocked()
+                pendingLaunchBundleId = selected.launchedBundleId.takeIf { selected.shouldRollbackOnCrash }
+                removeRetainedBundle(launching = selected.launchedBundleId)
+                runningBundleId = selected.launchedBundleId
+                hasRunningSelection = true
+                runningSelection =
+                    loadMetadataOrNull()?.let { metadata ->
+                        listOfNotNull(metadata.stagingSelection, metadata.stableSelection).firstOrNull {
+                            it.kind == "BUNDLE" && it.bundleId == selected.launchedBundleId
+                        }
                     }
-                }
-        }
+                selected
+            }
         Log.d(
             TAG,
             "prepareLaunch: bundleId=${selection.launchedBundleId} shouldRollback=${selection.shouldRollbackOnCrash} url=${selection.bundleUrl}",

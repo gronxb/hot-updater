@@ -109,6 +109,10 @@ export interface BuildAdapter {
      * name of its own; a native build then embeds the recorded hash.
      */
     fingerprint?: NativeFingerprintProvider;
+    /** Set false for runtimes that cannot use the default React Native CLI
+     * fingerprint. An explicit fingerprint provider always takes priority.
+     */
+    reactNativeFingerprintFallback?: boolean;
     /** Resolves the public key embedded by the native build configuration. */
     getBundleSigningPublicKey?: () => Promise<{
       readonly publicKey: string;

@@ -1,0 +1,54 @@
+package com.margelo.nitro.hotupdater
+
+import com.hotupdater.HotUpdaterCheckOptions
+import com.hotupdater.HotUpdaterClient
+import com.hotupdater.HotUpdaterUpdate
+import com.hotupdater.HotUpdaterUpdateStatus
+import com.hotupdater.HotUpdaterUpdateStrategy
+import com.margelo.nitro.core.Promise
+
+object HotUpdaterBridge {
+    @Volatile
+    private var client: HotUpdaterClient? = null
+
+    internal fun configuredClient(): HotUpdaterClient = checkNotNull(client) { "Configure HotUpdaterBridge before starting Nitro UI." }
+
+    fun configure(client: HotUpdaterClient) {
+        this.client = client
+    }
+}
+
+class HybridUpdater : HybridUpdaterSpec() {
+    companion object : HybridUpdaterSpec.Companion {
+        override fun resetChannel(): Promise<Boolean> = Promise.async { HotUpdaterBridge.configuredClient().resetChannel() }
+
+        override fun checkForUpdate(
+            strategy: UpdateStrategy,
+            channel: String?,
+        ): Promise<HybridUpdateSpec?> =
+            Promise.async {
+                val client = HotUpdaterBridge.configuredClient()
+                val checkStrategy =
+                    when (strategy) {
+                        UpdateStrategy.APPVERSION -> HotUpdaterUpdateStrategy.APP_VERSION
+                        UpdateStrategy.FINGERPRINT -> HotUpdaterUpdateStrategy.FINGERPRINT
+                    }
+                client.checkForUpdate(HotUpdaterCheckOptions(checkStrategy, channel))?.let(::HybridUpdate)
+            }
+    }
+}
+
+class HybridUpdate(
+    private val update: HotUpdaterUpdate,
+) : HybridUpdateSpec() {
+    override val id get() = update.id
+    override val releaseId get() = update.releaseId
+    override val message get() = update.message
+    override val transitionKind get() = update.transitionKind
+    override val shouldForceUpdate get() = update.shouldForceUpdate
+    override val status get() = if (update.status == HotUpdaterUpdateStatus.UPDATE) UpdateStatus.UPDATE else UpdateStatus.ROLLBACK
+
+    override fun updateBundle(): Promise<Boolean> = Promise.async { update.updateBundle() }
+
+    companion object : HybridUpdateSpec.Companion
+}

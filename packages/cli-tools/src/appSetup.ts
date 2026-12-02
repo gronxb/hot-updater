@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { UpdateStrategy } from "./ConfigBuilder";
+import type { BuildType, UpdateStrategy } from "./ConfigBuilder";
 import { getCwd } from "./cwd";
 import { readConfigUpdateStrategy } from "./hotUpdaterConfig";
 import { p } from "./prompts";
@@ -24,6 +24,7 @@ export interface AppClientPlugin {
 }
 
 interface AppSetup {
+  readonly build?: BuildType;
   readonly credential?: AppClientCredential;
   readonly clientPlugins?: readonly AppClientPlugin[];
 }
@@ -54,6 +55,15 @@ export const renderAppImports = (
   );
 };
 
+/** The runtime guide a provider's init hands to the app owner. */
+export const appSetupUrl = (
+  reactNativeGuide: string,
+  build: BuildType,
+): string =>
+  build === "nitro-ui"
+    ? "https://hot-updater.dev/docs/get-started/nitro-ui"
+    : reactNativeGuide;
+
 /**
  * The app code init prints: `src/hotUpdater.ts`, which exports the instance
  * `HotUpdater.init` returns with the server's URL, the header that carries
@@ -63,6 +73,7 @@ export const renderAppImports = (
  * hot-updater.config.ts sets, or null when that can't be read from it.
  */
 export const renderAppSetup = ({
+  build,
   baseURL,
   credential,
   clientPlugins = [],
@@ -70,8 +81,25 @@ export const renderAppSetup = ({
 }: AppSetup & {
   readonly baseURL: string;
   readonly updateStrategy: UpdateStrategy | null;
-}): string =>
-  [
+}): string => {
+  if (build === "nitro-ui") {
+    return [
+      "Configure the native HotUpdaterClient in your iOS and Android hosts.",
+      `baseURL: ${JSON.stringify(baseURL)}`,
+      ...(credential
+        ? [
+            `requestHeaders: ${JSON.stringify({ [credential.header]: credential.value })}`,
+          ]
+        : []),
+      "Register this client with HotUpdaterBridge before starting JavaScript.",
+      "",
+      'import { HotUpdater } from "@hot-updater/nitro-ui";',
+      "",
+      `const update = await HotUpdater.checkForUpdate({ updateStrategy: "${updateStrategy ?? "appVersion"}" });`,
+      "if (update) await update.updateBundle();",
+    ].join("\n");
+  }
+  return [
     "// src/hotUpdater.ts",
     ...renderAppImports(clientPlugins),
     "",
@@ -105,6 +133,7 @@ export const renderAppSetup = ({
       : []),
     `export default hotUpdater.wrap({ updateStrategy: "${updateStrategy ?? "fingerprint"}" })(App);`,
   ].join("\n");
+};
 
 /** The `updateStrategy` hot-updater.config.ts in `cwd` sets, if it says. */
 const readProjectUpdateStrategy = (cwd: string): UpdateStrategy | null => {

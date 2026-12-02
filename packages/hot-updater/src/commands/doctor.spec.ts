@@ -75,6 +75,9 @@ vi.mock("../utils/version/getNativeAppVersion", () => ({
 }));
 
 vi.mock("@hot-updater/cli-tools", async (importOriginal) => ({
+  ...(({ BUILD_TYPES, runtimePackages }) => ({ BUILD_TYPES, runtimePackages }))(
+    await importOriginal<typeof import("@hot-updater/cli-tools")>(),
+  ),
   // The server doctor reads is assembled from the config as the CLI does.
   assembleServer: (
     await importOriginal<typeof import("@hot-updater/cli-tools")>()
@@ -114,6 +117,7 @@ vi.mock("@hot-updater/cli-tools", async (importOriginal) => ({
     localSecrets,
     MESSAGE_WIDTH,
     readLoadedHotUpdaterEnv,
+    resolvePackageVersion,
     registerCredentialValue,
     secret,
     secretVariableName,
@@ -136,6 +140,7 @@ vi.mock("@hot-updater/cli-tools", async (importOriginal) => ({
     localSecrets,
     MESSAGE_WIDTH,
     readLoadedHotUpdaterEnv,
+    resolvePackageVersion,
     registerCredentialValue,
     secret,
     secretVariableName,
@@ -1517,6 +1522,42 @@ describe("doctor", () => {
     });
   });
 
+  it("compares package versions inside preview and local tarball installs", async () => {
+    const cwd = await createTempProject();
+    tempProjects.push(cwd);
+    const dependencies = {
+      "hot-updater": "https://pkg.pr.new/hot-updater@123",
+      "@hot-updater/native-core": path.join(cwd, "core.tgz"),
+      "@hot-updater/nitro-ui": "file:nitro-ui.tgz",
+    };
+    for (const name of Object.keys(dependencies)) {
+      await writeFile(
+        path.join(cwd, "node_modules", name, "package.json"),
+        JSON.stringify({
+          name,
+          version: name === "@hot-updater/native-core" ? "2.0.0" : "1.0.0",
+        }),
+      );
+    }
+    mockReadPackageUp.mockResolvedValue({
+      packageJson: { dependencies },
+      path: path.join(cwd, "package.json"),
+    });
+    const result = await doctor({ cwd });
+    expect(result).toMatchObject({
+      details: {
+        hotUpdaterVersion: "1.0.0",
+        versionMismatches: [
+          {
+            packageName: "@hot-updater/native-core",
+            currentVersion: "2.0.0",
+            expectedVersion: "1.0.0",
+          },
+        ],
+      },
+    });
+  });
+
   it("should detect version mismatches", async () => {
     mockReadPackageUp.mockResolvedValue({
       packageJson: {
@@ -2030,6 +2071,160 @@ describe("doctor", () => {
           ],
         },
       },
+    });
+  });
+
+  describe("Nitro UI projects", () => {
+    const iosPath = "ios/Phone/AppDelegate.swift";
+    const androidPath = "android/app/src/main/java/com/example/Phone.kt";
+    async function nitroProject(
+      options: { alsoReactNative?: boolean; devOnly?: boolean } = {},
+    ) {
+      const cwd = await createTempProject();
+      tempProjects.push(cwd);
+      mockGetCwd.mockReturnValue(cwd);
+      const nitro = { "@hot-updater/nitro-ui": "0.31.0" };
+      mockReadPackageUp.mockResolvedValue({
+        path: path.join(cwd, "package.json"),
+        packageJson: {
+          dependencies: {
+            "hot-updater": "0.31.0",
+            ...(options.devOnly ? {} : nitro),
+            ...(options.alsoReactNative
+              ? { "@hot-updater/react-native": "0.31.0" }
+              : {}),
+          },
+          devDependencies: options.devOnly ? nitro : {},
+        },
+      });
+      mockLoadConfig.mockResolvedValue(
+        createConfig({
+          build: () => ({ name: "nitro-ui" }),
+          database: { name: "memory", adapter: createMemoryAdapter() },
+          plugins: [insights()],
+          platform: {
+            ios: { infoPlistPaths: ["ios/App/Info.plist"] },
+            android: {
+              androidManifestPaths: [
+                "android/app/src/main/AndroidManifest.xml",
+              ],
+            },
+          },
+        }),
+      );
+      await writeInfoPlist(cwd, "");
+      await writeAndroidManifest(cwd, "");
+      return cwd;
+    }
+
+    it.each([false, true])(
+      "checks the Nitro release host and skips RN client plugins (RN SDK present: %s)",
+      async (alsoReactNative) => {
+        const cwd = await nitroProject({ alsoReactNative });
+        await writeFile(
+          path.join(cwd, iosPath),
+          `class Phone: NitroUIAppDelegate {
+        override func releaseBundleURL() -> URL { updater.launchURL(embedded: super.releaseBundleURL()) }
+        func start() { HotUpdaterBridge.configure(updater) }
+      }`,
+        );
+        await writeFile(
+          path.join(cwd, "ios/Phone/SceneDelegate.swift"),
+          "func appeared() { updater.markLaunchCompleted() }",
+        );
+        await writeFile(
+          path.join(cwd, androidPath),
+          `class Phone : NitroActivity() {
+        override fun onCreate(state: Bundle?) { HotUpdaterBridge.configure(updater); super.onCreate(state) }
+        override fun releaseBundleFile() = updater.launchFile() ?: super.releaseBundleFile()
+        override fun onReleaseWindowShown() = updater.markLaunchCompleted()
+      }`,
+        );
+        await expect(doctor()).resolves.toMatchObject({
+          success: true,
+          details: {
+            native: {
+              runtime: "nitro-ui",
+              ios: { bundleProviderConfigured: true, appVersion: "1.2.3" },
+              android: { bundleProviderConfigured: true, appVersion: "1.2.4" },
+              issues: [],
+            },
+          },
+        });
+      },
+    );
+
+    it("reports Nitro-specific missing hooks and still checks signing", async () => {
+      const cwd = await nitroProject();
+      await writeFile(
+        path.join(cwd, iosPath),
+        `class Phone: NitroUIAppDelegate {}
+        // override func releaseBundleURL() -> URL { updater.launchURL(embedded: super.releaseBundleURL()) }
+        /* HotUpdaterBridge.configure(updater); updater.markLaunchCompleted() */`,
+      );
+      await writeFile(
+        path.join(cwd, androidPath),
+        "class Phone : NitroActivity()",
+      );
+      await writeInfoPlist(
+        cwd,
+        "<key>HOT_UPDATER_PUBLIC_KEY</key><string>orphan</string>",
+      );
+      const result = await doctor();
+      expect(result).toMatchObject({
+        success: false,
+        details: {
+          native: {
+            ios: { bundleProviderConfigured: false },
+            android: { bundleProviderConfigured: false },
+          },
+        },
+      });
+      const codes =
+        result !== true &&
+        result.details?.native?.issues.map(({ code }) => code);
+      expect(codes).toEqual(
+        expect.arrayContaining([
+          "MISSING_IOS_BUNDLE_PROVIDER",
+          "MISSING_ANDROID_BUNDLE_PROVIDER",
+          "MISSING_NITRO_UI_BRIDGE",
+          "MISSING_NITRO_UI_LAUNCH_CONFIRMATION",
+          "ORPHAN_PUBLIC_KEY",
+        ]),
+      );
+      expect(codes).not.toContain("MISSING_CLIENT_PLUGIN");
+      expect(codes).not.toContain("MAIN_APPLICATION_NOT_FOUND");
+    });
+
+    it("marks a custom host unchecked and detects when prepare cannot discover the SDK", async () => {
+      const cwd = await nitroProject({ devOnly: true });
+      await writeFile(
+        path.join(cwd, iosPath),
+        "class Phone: CustomDelegate {}",
+      );
+      const result = await doctor();
+      expect(result).toMatchObject({
+        success: false,
+        details: {
+          native: {
+            runtime: "nitro-ui",
+            issues: expect.arrayContaining([
+              expect.objectContaining({
+                code: "NITRO_UI_HOST_UNCHECKED",
+                type: "warning",
+              }),
+              expect.objectContaining({
+                code: "NITRO_UI_SDK_DEV_DEPENDENCY",
+                type: "error",
+              }),
+            ]),
+          },
+        },
+      });
+      if (result !== true)
+        expect(
+          result.details?.native?.ios?.bundleProviderConfigured,
+        ).toBeUndefined();
     });
   });
 

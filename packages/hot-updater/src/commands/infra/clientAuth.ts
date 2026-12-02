@@ -26,6 +26,7 @@ export type InfraClientPlugin = {
 
 /** What agent instructions depend on in the server's plugins. */
 export interface AgentInstructionsContext {
+  readonly runtime?: "react-native" | "nitro-ui";
   readonly clientAuth: InfraClientAuth;
   readonly clientPlugins: readonly InfraClientPlugin[];
 }
@@ -115,7 +116,11 @@ const expandClientPlugins = (
  */
 export const renderAgentInstructions = (
   text: string,
-  { clientAuth, clientPlugins }: AgentInstructionsContext,
+  {
+    clientAuth,
+    clientPlugins,
+    runtime = "react-native",
+  }: AgentInstructionsContext,
 ): string => {
   const holds: Record<Condition, boolean> = {
     credential: clientAuth !== null,
@@ -123,7 +128,12 @@ export const renderAgentInstructions = (
   };
   const lines: string[] = [];
   let block: { condition: Condition; branch: "if" | "else" } | undefined;
-  for (const [index, line] of text.split("\n").entries()) {
+  // Runtime sections may contain server-specific credential/plugin blocks.
+  const applicable = text.replace(
+    /^<!-- runtime (react-native|nitro-ui) -->\n([\s\S]*?)^<!-- endruntime -->\n/gm,
+    (_, target: string, section: string) => (target === runtime ? section : ""),
+  );
+  for (const [index, line] of applicable.split("\n").entries()) {
     const marker = line.trim();
     const at = `line ${index + 1}`;
     const opened = /^<!-- if (\w+) -->$/u.exec(marker)?.[1];

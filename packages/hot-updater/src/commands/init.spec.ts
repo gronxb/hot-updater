@@ -150,6 +150,20 @@ describe("init choices", () => {
     );
   });
 
+  it("installs the Nitro runtime packages, forwards the adapter, and skips RN fingerprint setup", async () => {
+    mocks.readHotUpdaterInitEnv.mockResolvedValue({ env: {} });
+    await init({ build: "nitro-ui", provider: "aws" });
+    expect(mocks.ensureInstallPackages).toHaveBeenCalledWith({
+      dependencies: ["@hot-updater/nitro-ui", "@hot-updater/native-core"],
+      devDependencies: expect.arrayContaining(["@hot-updater/aws"]),
+    });
+    expect(mocks.runAwsInit).toHaveBeenCalledWith({
+      build: "nitro-ui",
+      envFile: undefined,
+    });
+    expect(mocks.prepareInitFingerprint).not.toHaveBeenCalled();
+  });
+
   it("collects missing build and provider in one prompt group", async () => {
     // Given
     mocks.readHotUpdaterInitEnv.mockResolvedValue({

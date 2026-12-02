@@ -10,6 +10,7 @@ import {
   makeEnv,
   p,
   printAppSetup,
+  appSetupUrl,
   provisionClientCredential,
   type ProvisionedClientCredential,
   readHotUpdaterInitEnv,
@@ -468,6 +469,7 @@ export const runInit = async ({
 
   // The app's server URL is the CloudFront domain.
   printAppSetup({
+    build,
     baseURL: `https://${distributionDomain}`,
     ...(credential === undefined ? {} : { credential }),
     clientPlugins: server.clientPlugins,
@@ -476,7 +478,10 @@ export const runInit = async ({
   return {
     nextSteps: [
       link(
-        "https://hot-updater.dev/docs/managed/aws#step-3-add-hotupdater-to-your-project",
+        appSetupUrl(
+          "https://hot-updater.dev/docs/managed/aws#step-3-add-hotupdater-to-your-project",
+          build,
+        ),
       ),
     ],
   };

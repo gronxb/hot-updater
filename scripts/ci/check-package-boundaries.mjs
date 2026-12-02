@@ -14,7 +14,8 @@
  * - @hot-updater/protocol has no dependencies, and exports its root and
  *   `./native-artifact`, the artifact reader of `native-build import`, which
  *   no app imports;
- * - @hot-updater/react-native exports its app SDK and its Node-only build adapter, and neither it nor the
+ * - the React Native and Nitro UI SDKs export their app API and Node-only
+ *   build adapter, and neither they nor the
  *   packages it pulls in (dependencies, optional dependencies, and peers that
  *   are not optional) depend on @hot-updater/plugin-core or
  *   @hot-updater/server;
@@ -265,20 +266,19 @@ const installed = (/** @type {Package} */ pkg) => {
 };
 
 // The app root and config-time adapter are separate entrypoints.
-const reactNative = byName.get("@hot-updater/react-native");
-if (reactNative) {
-  const keys = exportKeys(reactNative).filter(
-    (key) => key !== "./package.json",
-  );
+for (const sdkName of ["@hot-updater/react-native", "@hot-updater/nitro-ui"]) {
+  const sdk = byName.get(sdkName);
+  if (!sdk) continue;
+  const keys = exportKeys(sdk).filter((key) => key !== "./package.json");
   if (keys.length !== 2 || !keys.includes(".") || !keys.includes("./adapter")) {
     fail(
-      "react-native-root",
-      `@hot-updater/react-native exports ${keys.join(", ")}; expected the app root and ./adapter.`,
+      "app-sdk-root",
+      `${sdkName} exports ${keys.join(", ")}; expected the app root and ./adapter.`,
     );
   }
   /** @type {Map<string, string[]>} */
-  const seen = new Map([[reactNative.name, [reactNative.name]]]);
-  const queue = [reactNative];
+  const seen = new Map([[sdk.name, [sdk.name]]]);
+  const queue = [sdk];
   while (queue.length > 0) {
     const pkg = /** @type {Package} */ (queue.shift());
     for (const dep of installed(pkg)) {
@@ -288,8 +288,8 @@ if (reactNative) {
       seen.set(dep, chain);
       if (dep === "@hot-updater/plugin-core" || dep === "@hot-updater/server") {
         fail(
-          "react-native-closure",
-          `@hot-updater/react-native pulls in ${dep} (${chain.join(" -> ")}); the app never runs server code.`,
+          "app-sdk-closure",
+          `${sdkName} pulls in ${dep} (${chain.join(" -> ")}); the app never runs server code.`,
         );
         continue;
       }

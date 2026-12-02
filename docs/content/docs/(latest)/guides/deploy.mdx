@@ -10,15 +10,13 @@ icon: Upload
 
 Deploy builds and uploads the update files for each platform and publishes its
 delivery policy. Each platform gets one **ID**, shared by the deployment output,
-the console, and [`hotUpdater.getBundleId()`](/docs/react-native-api/getBundleId).
+the Console, and the selected update returned by the app SDK. React Native also exposes it through [`hotUpdater.getBundleId()`](/docs/react-native-api/getBundleId).
 
 ## Checklist
 
 1. Complete [manual setup](/docs/get-started/basic-usage) or
    [agent setup](/docs/guides/ai-agents), including the server and client key.
-2. Connect the app with `HotUpdater.init` and implement the
-   [custom update flow](/docs/guides/custom-update), then apply the
-   [native integration](/docs/get-started/app-setup).
+2. Connect the runtime SDK and release loader for [React Native](/docs/get-started/app-setup) or [Nitro UI](/docs/get-started/nitro-ui). Use the matching build adapter in the CLI config.
 3. Install a release build with the intended channel and compatibility target.
 
 For your first deployment, follow [Test an OTA update](/docs/get-started/test-ota)

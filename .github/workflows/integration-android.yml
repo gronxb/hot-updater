@@ -4,12 +4,14 @@ on:
       - main
     paths:
       - "packages/native-core/android/**"
+      - "plugins/nitro-ui/android/**"
       - "packages/react-native/scripts/sync-native-core.mjs"
       - "packages/react-native/android/**"
       - "examples/v0.88.0/**"
   pull_request:
     paths:
       - "packages/native-core/android/**"
+      - "plugins/nitro-ui/android/**"
       - "packages/react-native/scripts/sync-native-core.mjs"
       - "packages/react-native/android/**"
       - "examples/v0.88.0/**"
@@ -30,7 +32,7 @@ jobs:
           chmod +x "${RUNNER_TEMP}/ktlint"
           echo "${RUNNER_TEMP}" >> "${GITHUB_PATH}"
       - run: ktlint --version
-      - run: ktlint "packages/react-native/android/src/**/*.kt" "packages/native-core/android/src/**/*.kt"
+      - run: ktlint "packages/react-native/android/src/**/*.kt" "packages/native-core/android/src/**/*.kt" "plugins/nitro-ui/android/src/**/*.kt"
 
   build-new-arch:
     runs-on: ubuntu-latest

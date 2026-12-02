@@ -15,7 +15,7 @@ of objects:
   has one adapter per slot; the server's `storage` takes a list so it can read
   Bundles that different adapters stored.
 - A **plugin** is one entry of a list: the `plugins` of `createHotUpdater`, of
-  `hot-updater.config.ts`, or of the app's `HotUpdater.init`, or an integration
+  `hot-updater.config.ts`, or of a React Native app's `HotUpdater.init`, or an integration
   that wraps a build adapter. A configuration can have any number.
 
 Both are plain objects that a factory function returns, such as
@@ -32,7 +32,7 @@ Plugins are configured in three places:
   `database` reach the server's bucket and database, or the server's admin API
   through `standaloneRepository`, and its `plugins` tell the CLI and the
   Console which plugins the server runs.
-- The app's **`HotUpdater.init({ plugins })`**, for client plugins.
+- A React Native app's **`HotUpdater.init({ plugins })`**, for client plugins. The [Nitro UI SDK](/docs/nitro-ui-api) uses its host's native update client.
 
 A managed project lists plugins in two places: `hot-updater.config.ts`, where
 init imports `apiKeys`, `insights`, and `remoteConfig` from
@@ -120,6 +120,7 @@ Build adapters generate JavaScript bundles when you run `hot-updater deploy`.
 
 - `@hot-updater/react-native/adapter`: Runs the project's configured bundler through the
   React Native CLI `bundle` command.
+- `@hot-updater/nitro-ui/adapter`: Runs Nitro UI’s release bundler and packages standalone Hermes bytecode.
 - `@hot-updater/rock`: Runs the project's configured bundler through the
   [Rock CLI](https://github.com/callstack/rock) `bundle` command.
 - `@hot-updater/expo`: Executes the bundle command through Expo.

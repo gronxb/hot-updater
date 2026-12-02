@@ -15,6 +15,7 @@ import {
   moduleSpecifiersOf,
   p,
   printAppSetup,
+  appSetupUrl,
   provisionClientCredential,
   type ProvisionedClientCredential,
   readHotUpdaterInitEnv,
@@ -1187,6 +1188,7 @@ const runInitWithoutCliMetadata = async ({
   });
 
   printAppSetup({
+    build,
     baseURL: getSupabaseFunctionUrl({ functionName, projectId: project.id }),
     ...(credential === undefined ? {} : { credential }),
     clientPlugins,
@@ -1196,7 +1198,10 @@ const runInitWithoutCliMetadata = async ({
   return {
     nextSteps: [
       link(
-        "https://hot-updater.dev/docs/managed/supabase#step-3-add-hotupdater-to-your-project",
+        appSetupUrl(
+          "https://hot-updater.dev/docs/managed/supabase#step-3-add-hotupdater-to-your-project",
+          build,
+        ),
       ),
     ],
   };

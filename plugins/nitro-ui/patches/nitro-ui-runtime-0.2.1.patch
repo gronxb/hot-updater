@@ -54,3 +54,15 @@ diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt 
  
    private fun reload() {
      // Fragments can't change once the Activity has saved its state, so a reload in the background waits for its next start.
+diff --git a/android/consumer-rules.pro b/android/consumer-rules.pro
+--- a/android/consumer-rules.pro
++++ b/android/consumer-rules.pro
+@@ -2,3 +2,8 @@
+ -keepclassmembers class * { @com.facebook.proguard.annotations.DoNotStrip *; }
+ -keep class com.facebook.hermes.intl.** { *; }
+ -keep class com.margelo.nitroui.runtime.** { *; }
++
++# fbjni 0.7 uses its own annotations on the Java peers loaded by JNI_OnLoad.
++-keep @com.facebook.jni.annotations.DoNotStrip class com.facebook.jni.** { *; }
++-keep @com.facebook.jni.annotations.DoNotStripAny class com.facebook.jni.** { *; }
++-keepclassmembers class com.facebook.jni.** { @com.facebook.jni.annotations.DoNotStrip *; }

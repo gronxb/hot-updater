@@ -19,10 +19,7 @@ workspace directory.
 
 ### Step 1: Install hot-updater
 
-First [choose infrastructure](/docs/get-started/choose-provider), then follow
-[Install packages](/docs/get-started/installation) to install the
-`@hot-updater/react-native` SDK, `hot-updater` CLI, your selected build
-adapter and provider package. Complete all four package choices before init.
+First [choose infrastructure](/docs/get-started/choose-provider), then [install packages](/docs/get-started/installation) for your app runtime. Install the CLI as a development dependency and the SDK as an app dependency. The CLI uses your build adapter to create the bundle and your provider package to deploy it.
 
 ### Step 2: Initialize your provider
 
@@ -32,7 +29,9 @@ Run the interactive initializer after installation:
 npx hot-updater init
 ```
 
-Select the app build system and provider you prepared. The provider guide explains access,
+For a Nitro UI 0.2.1 project, choose the Nitro UI build system or use `bunx hot-updater init --build nitro-ui`. After provisioning, [connect the native host and JS SDK](/docs/get-started/nitro-ui).
+
+The provider guide explains access,
 resources, deployment and the exact update server URL:
 
 - [Cloudflare](/docs/managed/cloudflare)
@@ -66,7 +65,7 @@ If it cannot safely merge an existing config, it keeps the file and prints the
 imports and settings to add. A later spread or computed property must not
 override the `plugins` list.
 
-A new config sets `updateStrategy: "fingerprint"`, and `init` then writes
+A new Nitro UI config uses `updateStrategy: "appVersion"`. A new React Native config uses `updateStrategy: "fingerprint"`, and `init` then writes
 `fingerprint.json`, which native builds embed and `deploy` targets. If it can't
 compute the fingerprint, it prints `npx hot-updater fingerprint create` as the
 next step. An existing config keeps its strategy. To target store versions
@@ -91,52 +90,28 @@ installed binaries no longer depend on them.
 
 ### Step 4: Initialize your application
 
-Follow [Connect your app](/docs/get-started/app-setup#configure-the-update-client)
-for the complete `HotUpdater.init()` flow: initialize once at module scope and
-export the instance it returns, call `hotUpdater.checkForUpdate()`, await the
-selected update's `updateBundle()`, then reload at a deliberate point. Initialization alone does not check for updates.
-
-That page also configures the client URL/key, native and OTA build variables,
-build adapter, native loading, compatibility and test channel.
+| Runtime | App integration |
+| --- | --- |
+| React Native CLI, Expo, Rock, One | [Connect React Native](/docs/get-started/app-setup). Configure the SDK once with `HotUpdater.init()`; use the returned instance to check from JS, stage the result and choose when to reload. |
+| Nitro UI | [Connect Nitro UI](/docs/get-started/nitro-ui). Prepare the release loader, register the native client, and call `HotUpdater.checkForUpdate()` from JS. Its next cold launch can then run the staged file. |
 
 ## Build configuration
 
-The [build configuration](/docs/get-started/app-setup#build-configuration)
-section covers Bare, Rock, Expo and One. Keep its build setting alongside your
-provider's storage, database and plugins settings.
+Keep the [build adapter](/docs/concepts/plugin-system#build-adapter) for the runtime you selected alongside the provider’s storage, database and plugin settings.
 
 ## Native code setup
 
-Native integration is required before the first Release build. Expo applies the
-native changes through its config plugin during prebuild, and One through
-`hotUpdaterPatches`; bare and Rock apps configure native bundle loading
-directly.
-
-### Android
-
-Follow the [Android native setup](/docs/get-started/app-setup#android) for your
-React Native version and Kotlin or Java project.
-
-### iOS
-
-Follow the [iOS native setup](/docs/get-started/app-setup#ios) for Swift or
-Objective-C.
+Connect the native loader before building the Release binary. For React Native follow the [Android](/docs/get-started/app-setup#android) or [iOS](/docs/get-started/app-setup#ios) instructions for the chosen build system. For Nitro UI follow [Connect the native host](/docs/get-started/nitro-ui#connect-the-native-host).
 
 ## Next steps
 
 ### Deploy your first update
 
-Complete [Test an OTA update](/docs/get-started/test-ota). Use a native Release
-build on a dedicated test channel, change visible JavaScript and an asset,
-deploy to the matching platform/compatibility target and verify the change on
-the device. A successful upload alone does not complete onboarding.
+Use a dedicated test channel, change visible app text, deploy to that channel and verify the new text on the installed binary. Follow [Test an OTA update](/docs/get-started/test-ota) for React Native or [Verify the next launch](/docs/get-started/nitro-ui#verify-the-next-launch) for Nitro UI.
 
 ### Monitor and manage updates
 
-Open the [Console](/docs/guides/console) and verify received
-[Insights](/docs/guides/insights) reports. The app sends them with the
-[Insights plugin](/docs/react-native-api/insights); the guide explains setup
-and verification.
+Use the [Console](/docs/guides/console) to inspect releases for either runtime. React Native apps with the [Insights client plugin](/docs/react-native-api/insights) can also [verify their reports](/docs/guides/insights).
 
 ### Explore advanced features
 

@@ -4,12 +4,19 @@ import type { ReactNode } from "react";
 
 import { Provider } from "@/components/provider";
 
+const siteTitle =
+  "Hot Updater - Self-hosted OTA updates for React Native and Nitro UI";
+const siteDescription =
+  "Self-hosted over-the-air updates for React Native and Nitro UI";
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <>
       <meta charSet="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
-      <title>Hot Updater - Self-hosted OTA updates for React Native</title>
+      <title>
+        Hot Updater - Self-hosted OTA updates for React Native and Nitro UI
+      </title>
 
       {/* Favicon */}
       <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -32,26 +39,14 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       />
 
       {/* Primary Meta Tags */}
-      <meta
-        name="title"
-        content="Hot Updater - Self-hosted OTA updates for React Native"
-      />
-      <meta
-        name="description"
-        content="Self-hosted over-the-air updates for React Native"
-      />
+      <meta name="title" content={siteTitle} />
+      <meta name="description" content={siteDescription} />
 
       {/* Open Graph / Facebook */}
       <meta property="og:type" content="website" />
       <meta property="og:url" content={"https://hot-updater.dev"} />
-      <meta
-        property="og:title"
-        content="Hot Updater - Self-hosted OTA updates for React Native"
-      />
-      <meta
-        property="og:description"
-        content="Self-hosted over-the-air updates for React Native"
-      />
+      <meta property="og:title" content={siteTitle} />
+      <meta property="og:description" content={siteDescription} />
       <meta property="og:image" content="https://hot-updater.dev/og.png" />
       <meta property="og:image:width" content="4800" />
       <meta property="og:image:height" content="2520" />
@@ -63,14 +58,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       {/* Twitter */}
       <meta name="twitter:card" content="summary_large_image" />
       <meta name="twitter:url" content="https://hot-updater.dev" />
-      <meta
-        name="twitter:title"
-        content="Hot Updater - Self-hosted OTA updates for React Native"
-      />
-      <meta
-        name="twitter:description"
-        content="Self-hosted over-the-air updates for React Native"
-      />
+      <meta name="twitter:title" content={siteTitle} />
+      <meta name="twitter:description" content={siteDescription} />
       <meta name="twitter:image" content="https://hot-updater.dev/og.png" />
 
       <Provider>

@@ -22,6 +22,11 @@ public final class HotUpdaterClient: @unchecked Sendable {
         host.markLaunchCompleted()
     }
 
+    /// Clears the staged selection and restores the build-time channel for future checks.
+    public func resetChannel() async -> Bool {
+        await checker.resetChannel()
+    }
+
     public func checkForUpdate(_ check: HotUpdaterCheckOptions) async throws -> HotUpdaterUpdate? {
         try await checker.checkForUpdate(NativeCheckRequest(options, check))
     }

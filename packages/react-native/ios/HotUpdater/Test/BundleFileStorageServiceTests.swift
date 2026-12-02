@@ -4778,6 +4778,26 @@ struct BundleFileStorageServiceTests {
         #expect(widgetService.peekLaunchBundleId() == (resetMain ? "widget-bundle" : nil))
     }
 
+    @Test
+    func deferredInstallCleanupKeepsNewerPromotedBundleAndRollbackTarget() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let ids = ["old-target", "obsolete", "rollback", "latest"]
+        for id in ids {
+            let bundle = try createBundleDirectory(documentsDirectory: root, bundleId: id)
+            try writeBundle(in: bundle, bundleFileName: "index.ios.bundle")
+            try writeManifest(in: bundle, bundleId: id)
+        }
+        try writeMetadata(documentsDirectory: root, BundleMetadata(
+            isolationKey: testIsolationKey, stableBundleId: "rollback", stagingBundleId: "latest", verificationPending: true
+        ))
+        let service = makeStorageService(documentsDirectory: root)
+        try service.cleanupAfterInstall(keeping: ["old-target"]).get()
+        #expect(service.prepareLaunch(bundle: .main, pendingRecovery: nil).launchedBundleId == "latest")
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("bundle-store/rollback/index.ios.bundle").path))
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("bundle-store/obsolete").path))
+    }
+
     @Test(arguments: [true, false])
     func cleaningOldBundlesLeavesTheOtherInstancesBundles(cleanMain: Bool) throws {
         let root = try makeWorkingDirectory()

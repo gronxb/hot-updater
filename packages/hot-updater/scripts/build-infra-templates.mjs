@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
   assembleServer,
+  BUILD_TYPES,
   buildAdapterSpecifier,
   clientAuthOf,
   renderImportStatements,
@@ -30,7 +31,7 @@ const packageRoot = fileURLToPath(new URL("..", import.meta.url));
 const repoRoot = path.resolve(packageRoot, "../..");
 const outputRoot = path.join(packageRoot, "dist/infra-templates");
 const providers = ["cloudflare", "supabase", "aws", "firebase", "vercel", "azure"];
-const builds = ["bare", "rock", "expo", "one"];
+const builds = BUILD_TYPES;
 const upgradeFiles = await readInfrastructureUpgradeFiles(
   path.join(packageRoot, "infrastructure-upgrades"),
   INFRASTRUCTURE_UPDATES,
@@ -100,6 +101,7 @@ for (const directory of [
   "packages/hot-updater",
   "packages/server",
   "packages/react-native",
+  "packages/native-core",
   ...[...providers, ...builds.filter((build) => build !== "bare")].map((name) => `plugins/${name}`),
 ]) {
   const pkg = await json(path.join(repoRoot, directory, "package.json"));
@@ -160,12 +162,9 @@ for (const provider of providers) {
   const output = path.join(outputRoot, provider);
   await mkdir(output, { recursive: true });
   await cp(path.join(root, "agent"), output, { recursive: true });
-  for (const [source, file] of [
-    ...(await readdir(output))
-      .filter((name) => name.endsWith(".md"))
-      .map((name) => [path.join(output, name), name]),
-    [path.join(packageRoot, "agent/COMMON.md"), "COMMON.md"],
-  ]) {
+  // COMMON.md is rendered during extraction, once the target runtime is known.
+  for (const file of (await readdir(output)).filter((name) => name.endsWith(".md"))) {
+    const source = path.join(output, file);
     await save(
       path.join(output, file),
       renderAgentInstructions(await readFile(source, "utf8"), {
@@ -174,6 +173,7 @@ for (const provider of providers) {
       }),
     );
   }
+  await cp(path.join(packageRoot, "agent/COMMON.md"), path.join(output, "COMMON.md"));
   const templateModule = await moduleAt(
     path.join(
       root,

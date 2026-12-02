@@ -2,7 +2,7 @@
   "name": "@hot-updater/nitro-ui",
   "type": "module",
   "version": "1.2.0-rc.63",
-  "description": "Build Hot Updater OTA bundles for Nitro UI apps",
+  "description": "Native OTA SDK and build adapter for Nitro UI",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.cts",
@@ -19,24 +19,45 @@
   "files": [
     "dist",
     "patches",
-    "package.json"
+    "package.json",
+    "android/nitro-ui.gradle",
+    "android/src",
+    "ios",
+    "specs",
+    "nitro.json",
+    "Package.swift",
+    "THIRD_PARTY_NOTICES"
   ],
   "scripts": {
     "build": "tsdown",
     "test:type": "tsc --noEmit"
   },
   "dependencies": {
-    "@hot-updater/plugin-core": "workspace:*",
-    "uuidv7": "catalog:"
+    "@hot-updater/native-core": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "catalog:"
+    "@types/node": "catalog:",
+    "@hot-updater/plugin-core": "workspace:*",
+    "uuidv7": "catalog:"
   },
   "exports": {
     ".": {
       "import": "./dist/index.mjs",
       "require": "./dist/index.cjs"
     },
+    "./adapter": {
+      "import": "./dist/adapter.mjs",
+      "require": "./dist/adapter.cjs"
+    },
     "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8"
+  },
+  "imports": {
+    "#nitro/*": "./nitrogen/generated/shared/javascript/*.cjs"
+  },
+  "inlinedDependencies": {
+    "uuidv7": "1.2.1"
   }
 }

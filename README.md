@@ -20,8 +20,10 @@
 
   ## Documentation
 
-  Full documentation is available at:
-  https://hot-updater.dev
+  Hot Updater delivers JavaScript updates to React Native and Nitro UI apps on iOS and Android. Both use the same self-hosted server, CLI and Console.
+
+  - [Connect React Native](https://hot-updater.dev/docs/get-started/app-setup) · [React Native SDK](https://hot-updater.dev/docs/react-native-api)
+  - [Connect Nitro UI](https://hot-updater.dev/docs/get-started/nitro-ui) · [Nitro UI SDK](https://hot-updater.dev/docs/nitro-ui-api)
 
   ## AI Skills
 
@@ -67,7 +69,7 @@
     for smaller OTA downloads
   - **Plugin System**: Support for various storage providers (AWS S3, Cloudflare R2 + D1, etc.)
   - **Version Control**: Robust app version management through semantic versioning
-  - **New Architecture**: Support for new architecture like React Native
+  - **React Native architecture support**: Integrates with both legacy and new architecture apps
 
 
   ## Bundle Diffing
@@ -96,7 +98,7 @@
 
   ### Adapters
 
-  - **Build Adapter**: Support for bundlers like Metro, Expo, Rock, One
+  - **Build Adapter**: Support for React Native CLI, Expo, Rock, One and Nitro UI
   - **Storage Adapter**: Support for bundle storage like AWS S3, Supabase Storage, Cloudflare R2 Storage, Vercel Blob, Neon Object Storage, Azure Blob Storage
   - **Database Adapter**: Support for metadata storage like Supabase Database, PostgreSQL, Cloudflare D1, Azure Cosmos DB
 
@@ -105,7 +107,7 @@
   * [Supabase](https://hot-updater.dev/docs/managed/supabase)
   ```tsx
   import { existsSync } from "node:fs";
-  import { bare } from "@hot-updater/bare";
+  import { reactNativeCli } from "@hot-updater/react-native/adapter";
   import { supabaseDatabase, supabaseStorage } from "@hot-updater/supabase";
   import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
   import { defineConfig, secret } from "hot-updater";
@@ -115,7 +117,7 @@
   }
 
   export default defineConfig({
-    build: bare({ enableHermes: true }),
+    build: reactNativeCli(),
     updateStrategy: "appVersion",
     storage: supabaseStorage({
       supabaseUrl: process.env.HOT_UPDATER_SUPABASE_URL!,
@@ -133,7 +135,7 @@
 * [Cloudflare](https://hot-updater.dev/docs/managed/cloudflare)
 ```tsx
 import { existsSync } from "node:fs";
-import { bare } from "@hot-updater/bare";
+import { reactNativeCli } from "@hot-updater/react-native/adapter";
 import { d1Database, r2Storage } from "@hot-updater/cloudflare";
 import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
 import { defineConfig, secret } from "hot-updater";
@@ -143,7 +145,7 @@ if (existsSync(".env.hotupdater")) {
 }
 
 export default defineConfig({
-  build: bare({ enableHermes: true }),
+  build: reactNativeCli(),
   updateStrategy: "appVersion",
   storage: r2Storage({
     bucketName: process.env.HOT_UPDATER_CLOUDFLARE_R2_BUCKET_NAME!,
@@ -165,7 +167,7 @@ export default defineConfig({
 * [AWS S3 + Lambda@Edge](https://hot-updater.dev/docs/managed/aws)
 ```tsx
 import { existsSync } from "node:fs";
-import { bare } from "@hot-updater/bare";
+import { reactNativeCli } from "@hot-updater/react-native/adapter";
 import { dynamoDB, s3Storage } from "@hot-updater/aws";
 import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
 import { defineConfig, secret } from "hot-updater";
@@ -183,7 +185,7 @@ const awsOptions = {
 };
 
 export default defineConfig({
-  build: bare({ enableHermes: true }),
+  build: reactNativeCli(),
   updateStrategy: "appVersion",
   storage: s3Storage({
     ...awsOptions,
@@ -237,7 +239,7 @@ export default defineConfig({
 * [Vercel Blob + Functions + Postgres](https://hot-updater.dev/docs/managed/vercel)
 ```tsx
 import { existsSync } from "node:fs";
-import { bare } from "@hot-updater/bare";
+import { reactNativeCli } from "@hot-updater/react-native/adapter";
 import { postgres, vercelBlobStorage } from "@hot-updater/vercel";
 import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
 import { defineConfig, secret } from "hot-updater";
@@ -247,7 +249,7 @@ if (existsSync(".env.hotupdater")) {
 }
 
 export default defineConfig({
-  build: bare({ enableHermes: true }),
+  build: reactNativeCli(),
   updateStrategy: "appVersion",
   storage: vercelBlobStorage({
     token: secret("HOT_UPDATER_VERCEL_BLOB_READ_WRITE_TOKEN"),

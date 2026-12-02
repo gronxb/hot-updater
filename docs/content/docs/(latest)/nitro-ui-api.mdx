@@ -1,0 +1,49 @@
+---
+title: "Nitro UI API"
+description: "Check for a release and stage it for the next launch from Nitro UI JavaScript."
+icon: Smartphone
+---
+
+Import `HotUpdater` from `@hot-updater/nitro-ui` in the app. The native host registers the update server, credentials and storage before starting JavaScript. Follow [Connect Nitro UI](/docs/get-started/nitro-ui) to configure it.
+
+```ts
+import { HotUpdater } from "@hot-updater/nitro-ui";
+
+const update = await HotUpdater.checkForUpdate({
+  updateStrategy: "appVersion",
+});
+if (update && await update.updateBundle()) {
+  console.log("Ready for the next launch", update.id);
+}
+```
+
+## checkForUpdate
+
+`HotUpdater.checkForUpdate(options)` returns a promise. It resolves to `null` when the current selection needs no change, or to a `HotUpdaterUpdate` for the selected update or rollback. Configuration and request errors reject the promise.
+
+| Option | Meaning |
+| --- | --- |
+| `updateStrategy` | Required. Use `"appVersion"` with the Nitro UI adapter. Use `"fingerprint"` only with a custom fingerprint provider, a matching embedded fingerprint and its deployed catalog. |
+| `channel` | Optional channel to check. A switch takes effect after successfully staging the selection. Call `resetChannel()` before checking a different channel again. |
+
+## HotUpdaterUpdate
+
+| Member | Meaning |
+| --- | --- |
+| `id` | The selected release ID, or the bundle ID for a selection without a release. |
+| `releaseId` | The release ID when present. |
+| `status` | `"UPDATE"` or `"ROLLBACK"`. |
+| `message` | Optional release message. |
+| `shouldForceUpdate` | Whether the release was marked as required. The app chooses when to act. |
+| `transitionKind` | `"INSTALL"` stages artifact files, `"ADOPT_RELEASE"` commits a receipt for files already on the device, and `"USE_BUILTIN"` selects the embedded bundle. Older native bindings can omit this field. |
+| `updateBundle()` | Applies the transition selected by this particular check. Resolves to `true` when staged and `false` if another selection superseded it. Installation errors reject the promise. |
+
+A receipt-only selection can appear on the first check after starting a staged bundle. Apply it with `updateBundle()` to record the current selection without downloading the same artifact again.
+
+A successful install leaves the running JS unchanged. On the next cold launch, the native loader selects the staged file before starting Hermes. React Native's `init`, `wrap`, `reload` and client plugin hooks belong to the [React Native API](/docs/react-native-api).
+
+## resetChannel
+
+`await HotUpdater.resetChannel()` clears the selected OTA and any runtime channel override, even on the default channel. It waits for an in-progress check or install and resolves to `true` when the reset succeeds. A native SDK without the reset method returns `false`. The currently running code stays active until the process restarts. On the next cold launch the loader uses the embedded bundle unless the app has staged another selection.
+
+Use this when leaving a preview channel. After the reset succeeds, omit `channel` in the next check to use the channel configured in the installed binary.

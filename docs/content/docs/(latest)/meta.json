@@ -29,6 +29,7 @@
     "plugins",
     "plugins/publish",
     "---Reference---",
-    "react-native-api"
+    "react-native-api",
+    "nitro-ui-api"
   ]
 }

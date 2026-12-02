@@ -70,7 +70,7 @@ export function LandingSponsors() {
           <p className="mx-auto mt-3 max-w-2xl text-base leading-relaxed text-fd-muted-foreground sm:mt-4 sm:text-lg">
             {hasSponsors
               ? "Thank you to everyone who has supported Hot Updater development."
-              : "Support Hot Updater development for React Native."}
+              : "Support Hot Updater development."}
           </p>
         </div>
 

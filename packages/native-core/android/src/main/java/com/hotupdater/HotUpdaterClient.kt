@@ -18,6 +18,9 @@ class HotUpdaterClient(
 
     fun markLaunchCompleted() = host.markLaunchCompleted()
 
+    /** Clears the staged selection and restores the build-time channel for future checks. */
+    suspend fun resetChannel(): Boolean = checker.resetChannel(host::resetChannel)
+
     suspend fun checkForUpdate(check: HotUpdaterCheckOptions): HotUpdaterUpdate? =
         checker.checkForUpdate(NativeCheckRequest(options, check))
 }
@@ -105,9 +108,19 @@ private class RuntimeUpdateHost(
 
     override suspend fun commitReleaseSelection(selection: PersistedSelection) = storage.commitReleaseSelection(selection)
 
-    override suspend fun resetChannelIfSelectionCurrent(guard: ReleaseSelectionGuard) =
-        with(guard) {
-            storage.resetChannelIfSelectionCurrent(catalogId, scopeKey, generation, catalogHash, channel, selectionContextHash)
+    private suspend fun resetStorage(reset: suspend () -> Boolean): Boolean {
+        val success = reset()
+        if (success) preferences.setItem("HotUpdaterChannel", null)
+        return success
+    }
+
+    suspend fun resetChannel(): Boolean = resetStorage(storage::resetChannel)
+
+    override suspend fun resetChannelIfSelectionCurrent(guard: ReleaseSelectionGuard): Boolean =
+        resetStorage {
+            with(guard) {
+                storage.resetChannelIfSelectionCurrent(catalogId, scopeKey, generation, catalogHash, channel, selectionContextHash)
+            }
         }
 
     override suspend fun updateBundle(

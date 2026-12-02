@@ -1,9 +1,21 @@
-export type BuildType = "bare" | "rock" | "expo" | "one";
+export const BUILD_TYPES = ["bare", "rock", "expo", "one", "nitro-ui"] as const;
+export type BuildType = (typeof BUILD_TYPES)[number];
+
+const buildAdapters = {
+  bare: { pkg: "@hot-updater/react-native/adapter", name: "reactNativeCli" },
+  rock: { pkg: "@hot-updater/rock", name: "rock" },
+  expo: { pkg: "@hot-updater/expo", name: "expo" },
+  one: { pkg: "@hot-updater/one", name: "one" },
+  "nitro-ui": { pkg: "@hot-updater/nitro-ui/adapter", name: "nitroUI" },
+} as const;
 
 export const buildAdapterSpecifier = (build: BuildType) =>
-  build === "bare"
-    ? "@hot-updater/react-native/adapter"
-    : `@hot-updater/${build}`;
+  buildAdapters[build].pkg;
+
+export const runtimePackages = (build: BuildType) =>
+  build === "nitro-ui"
+    ? ["@hot-updater/nitro-ui", "@hot-updater/native-core"]
+    : ["@hot-updater/react-native"];
 
 export type ImportInfo = {
   pkg: string;
@@ -108,6 +120,7 @@ export const renderImportStatements = (imports: ImportInfo[]) => {
 
 export type ConfigBuilderScaffold = {
   imports: ImportInfo[];
+  updateStrategy: UpdateStrategy;
   buildConfigString: string;
   storageConfigString: string;
   storageRemovedOptions: readonly string[];
@@ -131,7 +144,7 @@ export class ConfigBuilder {
   private databaseInfo: ProviderConfig | null = null;
   private pluginsInfo: ProviderConfig | null = null;
   private intermediateCode = "";
-  private updateStrategy: UpdateStrategy = "fingerprint";
+  private updateStrategy?: UpdateStrategy;
   private readonly imports: ImportInfo[] = [
     { pkg: "hot-updater", named: ["defineConfig", "localSecrets"] },
     { pkg: "node:fs", named: ["existsSync"] },
@@ -143,29 +156,12 @@ export class ConfigBuilder {
     return this;
   }
 
-  private generateBuildConfigString(): string {
-    if (!this.buildType)
-      throw new Error("Build type must be set using .setBuildType()");
-    switch (this.buildType) {
-      case "bare":
-        return "reactNativeCli()";
-      case "rock":
-        return "rock()";
-      case "expo":
-        return "expo()";
-      case "one":
-        return "one()";
-      default:
-        throw new Error(`Invalid build type: ${this.buildType}`);
-    }
-  }
-
-  /** Sets the build type ('bare', 'rock', 'expo', or 'one') and its import. */
+  /** Sets the app's build adapter and imports its config-time factory. */
   setBuildType(buildType: BuildType): this {
     this.buildType = buildType;
     this.imports.push({
       pkg: buildAdapterSpecifier(buildType),
-      named: [buildType === "bare" ? "reactNativeCli" : buildType],
+      named: [buildAdapters[buildType].name],
     });
     return this;
   }
@@ -192,8 +188,7 @@ export class ConfigBuilder {
   }
 
   /**
-   * Sets the config's `updateStrategy`. A new project gets `fingerprint`;
-   * `appVersion` is the alternative the config's comment names.
+   * Overrides the adapter's default update strategy.
    */
   setUpdateStrategy(updateStrategy: UpdateStrategy): this {
     this.updateStrategy = updateStrategy;
@@ -217,7 +212,14 @@ export class ConfigBuilder {
       throw new Error("Plugins config must be set using .setPlugins()");
 
     const imports = normalizeImportInfos(this.imports);
-    const buildConfigString = this.generateBuildConfigString();
+    const buildConfigString = `${buildAdapters[this.buildType].name}()`;
+    const updateStrategy =
+      this.updateStrategy ??
+      (this.buildType === "nitro-ui" ? "appVersion" : "fingerprint");
+    const strategyComment =
+      this.buildType === "nitro-ui"
+        ? ""
+        : ` // or "${updateStrategy === "fingerprint" ? "appVersion" : "fingerprint"}"`;
     const plugins = this.pluginsInfo.configString;
     const text = `
 ${renderImportStatements(imports)}
@@ -232,14 +234,13 @@ ${this.intermediateCode ? `${this.intermediateCode}\n\n` : ""}export default def
   database: ${this.databaseInfo.configString},
   ${plugins === "plugins" ? "plugins" : `plugins: ${plugins}`},
   secrets: localSecrets(),
-  updateStrategy: "${this.updateStrategy}", // or "${
-    this.updateStrategy === "fingerprint" ? "appVersion" : "fingerprint"
-  }"
+  updateStrategy: "${updateStrategy}",${strategyComment}
 });
 `.trim();
 
     return {
       imports,
+      updateStrategy,
       buildConfigString,
       storageConfigString: this.storageInfo.configString,
       storageRemovedOptions: this.storageInfo.removedOptions ?? [],

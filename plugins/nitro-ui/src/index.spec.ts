@@ -1,0 +1,103 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { hasHybridClass, getHybridClass, checkForUpdate, resetChannel } =
+  vi.hoisted(() => ({
+    hasHybridClass: vi.fn(),
+    getHybridClass: vi.fn(),
+    checkForUpdate: vi.fn(),
+    resetChannel: vi.fn(),
+  }));
+
+vi.mock("nitro-core", () => ({
+  NitroModules: { hasHybridClass, getHybridClass },
+}));
+
+import { HotUpdater } from "./index";
+
+describe("Nitro UI app SDK", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    hasHybridClass.mockReturnValue(true);
+    getHybridClass.mockReturnValue({ checkForUpdate, resetChannel });
+  });
+
+  it("stages the handle from that check even after checking another release", async () => {
+    const apply = vi.fn(function (this: { id: string }) {
+      return this.id === "release-one";
+    });
+    const handle = {
+      id: "release-one",
+      releaseId: "release-one",
+      message: "First",
+      shouldForceUpdate: false,
+      status: "UPDATE",
+      transitionKind: "ADOPT_RELEASE",
+      updateBundle: apply,
+    };
+    checkForUpdate.mockResolvedValueOnce(handle).mockResolvedValueOnce({
+      ...handle,
+      id: "release-two",
+      transitionKind: "INSTALL",
+    });
+
+    const update = await HotUpdater.checkForUpdate({
+      updateStrategy: "appVersion",
+      channel: "beta",
+    });
+    expect(update).toMatchObject({
+      id: "release-one",
+      message: "First",
+      transitionKind: "ADOPT_RELEASE",
+    });
+    expect(checkForUpdate).toHaveBeenCalledWith("appVersion", "beta");
+
+    await HotUpdater.checkForUpdate({ updateStrategy: "fingerprint" });
+    const { updateBundle } = update!;
+    expect(await updateBundle()).toBe(true);
+    expect(apply.mock.contexts).toEqual([handle]);
+  });
+
+  it("returns null for no change and rejects a failed check", async () => {
+    checkForUpdate
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("offline"));
+    const options = { updateStrategy: "appVersion" } as const;
+    expect(await HotUpdater.checkForUpdate(options)).toBeNull();
+    await expect(HotUpdater.checkForUpdate(options)).rejects.toThrow("offline");
+  });
+
+  it("propagates a stale install and a failed install", async () => {
+    const updateBundle = vi
+      .fn()
+      .mockResolvedValueOnce(false)
+      .mockRejectedValueOnce(new Error("verification failed"));
+    checkForUpdate.mockResolvedValue({
+      id: "release",
+      status: "UPDATE",
+      shouldForceUpdate: false,
+      updateBundle,
+    });
+    const update = await HotUpdater.checkForUpdate({
+      updateStrategy: "appVersion",
+    });
+    expect(update?.transitionKind).toBeUndefined();
+    expect(await update!.updateBundle()).toBe(false);
+    await expect(update!.updateBundle()).rejects.toThrow("verification failed");
+  });
+
+  it("reports native reset success and gracefully declines an older binding without reset", async () => {
+    resetChannel.mockResolvedValue(true);
+    expect(await HotUpdater.resetChannel()).toBe(true);
+    expect(resetChannel).toHaveBeenCalledOnce();
+    getHybridClass.mockReturnValue({ checkForUpdate });
+    expect(await HotUpdater.resetChannel()).toBe(false);
+  });
+
+  it("explains the required native integration when the app binary lacks it", async () => {
+    hasHybridClass.mockReturnValue(false);
+    await expect(
+      HotUpdater.checkForUpdate({ updateStrategy: "appVersion" }),
+    ).rejects.toThrow("Rebuild the native app");
+    expect(getHybridClass).not.toHaveBeenCalled();
+  });
+});

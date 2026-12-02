@@ -1,55 +1,57 @@
-import { execFile } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { promisify } from "node:util";
+import { NitroModules } from "nitro-core";
 
-import type {
-  BuildAdapter,
-  BuildAdapterArgs,
-  BuildAdapterConfig,
-} from "@hot-updater/plugin-core";
-import { uuidv7 } from "uuidv7";
+import type { Updater } from "../specs/Updater.nitro";
 
-const run = promisify(execFile);
+export interface CheckForUpdateOptions {
+  updateStrategy: "appVersion" | "fingerprint";
+  channel?: string;
+}
 
-export const nitroUI =
-  ({ outDir = ".hot-updater/nitro-ui" }: BuildAdapterConfig = {}) =>
-  ({ cwd }: BuildAdapterArgs): BuildAdapter => ({
-    name: "nitro-ui",
-    async build({ platform }) {
-      const scratch = await mkdtemp(path.join(tmpdir(), "nitro-ui-"));
-      const bytecode = path.join(scratch, "main.hbc");
-      try {
-        // Standalone HBC runs on the app's Hermes without depending on
-        // chunk IDs from the machine that compiled its static framework.
-        const { stdout } = await run(
-          "bun",
-          [
-            "run",
-            "nitro-ui",
-            "bundle",
-            "--release",
-            "--platform",
-            platform,
-            "--output",
-            bytecode,
-            ...(platform === "ios"
-              ? ["--asset-catalog", path.join(scratch, "Images.xcassets")]
-              : ["--android-assets-dir", path.join(scratch, "res")]),
-          ],
-          { cwd },
-        );
-        const bundleId = uuidv7();
-        const buildPath = path.resolve(cwd, outDir, platform, bundleId);
-        await mkdir(buildPath, { recursive: true });
-        await copyFile(
-          bytecode,
-          path.join(buildPath, `index.${platform}.bundle`),
-        );
-        return { buildPath, bundleId, stdout };
-      } finally {
-        await rm(scratch, { recursive: true, force: true });
-      }
-    },
-  });
+export interface HotUpdaterUpdate {
+  readonly id: string;
+  readonly releaseId?: string;
+  readonly message?: string;
+  readonly shouldForceUpdate: boolean;
+  readonly transitionKind?: "INSTALL" | "ADOPT_RELEASE" | "USE_BUILTIN";
+  readonly status: "UPDATE" | "ROLLBACK";
+  updateBundle(): Promise<boolean>;
+}
+
+function getUpdater() {
+  const name = "hotupdater.Updater";
+  if (!NitroModules.hasHybridClass(name)) {
+    throw new Error(
+      "Rebuild the native app with @hot-updater/nitro-ui to use its JS SDK.",
+    );
+  }
+  return NitroModules.getHybridClass<typeof Updater>(name);
+}
+
+export const HotUpdater = {
+  async resetChannel(): Promise<boolean> {
+    const updater = getUpdater();
+    if (typeof updater.resetChannel !== "function") return false;
+    return updater.resetChannel();
+  },
+
+  async checkForUpdate({
+    updateStrategy,
+    channel,
+  }: CheckForUpdateOptions): Promise<HotUpdaterUpdate | null> {
+    const update = await getUpdater().checkForUpdate(updateStrategy, channel);
+    if (!update) return null;
+    const kind = update.transitionKind;
+    return {
+      id: update.id,
+      releaseId: update.releaseId,
+      message: update.message,
+      shouldForceUpdate: update.shouldForceUpdate,
+      status: update.status,
+      transitionKind:
+        kind === "INSTALL" || kind === "ADOPT_RELEASE" || kind === "USE_BUILTIN"
+          ? kind
+          : undefined,
+      updateBundle: () => update.updateBundle(),
+    };
+  },
+};

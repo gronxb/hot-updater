@@ -2164,6 +2164,15 @@ class BundleFileStorageService: BundleStorageService {
         return .success(())
     }
 
+    /// The queued cleanup for an install can run after another install has
+    /// promoted its bundle. Keep the current selections as well as the
+    /// original install's base and target.
+    func cleanupAfterInstall(keeping bundleIds: [String]) -> Result<Void, Error> {
+        let metadata = loadMetadataOrNull()
+        let selected = [metadata?.stagingBundleId, metadata?.stableBundleId].compactMap { $0 }
+        return cleanupOldBundles(bundleIdsToKeep: bundleIds + selected)
+    }
+
     private func scheduleCleanupOldBundles(bundleIdsToKeep: [String]) {
         let uniqueBundleIdsToKeep = Array(Set(bundleIdsToKeep.filter { !$0.isEmpty }))
         guard !uniqueBundleIdsToKeep.isEmpty else {
@@ -2171,7 +2180,7 @@ class BundleFileStorageService: BundleStorageService {
         }
 
         self.fileOperationQueue.async(flags: .barrier) {
-            let cleanupResult = self.cleanupOldBundles(bundleIdsToKeep: uniqueBundleIdsToKeep)
+            let cleanupResult = self.cleanupAfterInstall(keeping: uniqueBundleIdsToKeep)
             if case .failure(let error) = cleanupResult {
                 NSLog("[BundleStorage] Error during deferred cleanup: \(error)")
             }
@@ -2294,9 +2303,7 @@ class BundleFileStorageService: BundleStorageService {
         return embeddedURL(bundle)
     }
 
-    private func selectLaunch(bundle: Bundle) -> LaunchSelection {
-        releaseStateLock.lock()
-        defer { releaseStateLock.unlock() }
+    private func selectLaunchLocked(bundle: Bundle) -> LaunchSelection {
         guard let metadata = loadMetadataOrNull() else {
             return LaunchSelection(
                 bundleURL: getFallbackBundleURL(bundle: bundle),
@@ -2320,7 +2327,7 @@ class BundleFileStorageService: BundleStorageService {
             }
 
             if metadata.verificationPending, rollbackPendingBundle(stagingId) {
-                return selectLaunch(bundle: bundle)
+                return selectLaunchLocked(bundle: bundle)
             }
         }
 
@@ -2452,11 +2459,12 @@ class BundleFileStorageService: BundleStorageService {
             settlePreviousLaunch { pendingRecovery }
         }
         hasPreparedLaunch = true
-        // A launch is recorded only once it can show UI (markLaunchStarted).
-        let selection = selectLaunch(bundle: bundle)
-        pendingLaunchBundleId = selection.shouldRollbackOnCrash ? selection.launchedBundleId : nil
+        // Select and retain the file in one critical section. An install
+        // cleanup or built-in commit can run before the runtime opens it.
         releaseStateLock.lock()
         defer { releaseStateLock.unlock() }
+        let selection = selectLaunchLocked(bundle: bundle)
+        pendingLaunchBundleId = selection.shouldRollbackOnCrash ? selection.launchedBundleId : nil
         removeRetainedBundle(launching: selection.launchedBundleId)
         runningBundleId = selection.launchedBundleId
         hasRunningSelection = true
@@ -2473,9 +2481,8 @@ class BundleFileStorageService: BundleStorageService {
     /// retained one.
     private func bundlesInUseUntilNextLaunch(in storeDir: String) -> Set<String> {
         releaseStateLock.lock()
-        let running = runningBundleId
-        releaseStateLock.unlock()
-        return Set([running, retainedBundleId(in: storeDir)].compactMap { $0 })
+        defer { releaseStateLock.unlock() }
+        return Set([runningBundleId, retainedBundleId(in: storeDir)].compactMap { $0 })
     }
 
     /// The bundle directory retainedBundleFilename names, nil without a valid one.

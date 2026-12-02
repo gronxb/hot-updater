@@ -30,13 +30,15 @@ Ask for the complete setup and test:
 
 ```text
 $hot-updater Install Hot Updater and set up this app, including its infrastructure.
-Use HotUpdater.init with a custom flow; verify OTA and rollback in a native Release build on a test channel.
+Use this app's runtime SDK. Verify OTA and rollback in a native Release build on a dedicated test channel.
 ```
 
 The agent can leave the provider choice until after discovery. It reuses suitable
 existing resources and creates missing projects, databases, buckets and services
 when its tools and access permit it. If a choice remains unresolved, use
 [Choose infrastructure](/docs/get-started/choose-provider).
+
+For a Nitro UI app, select `--build nitro-ui` in the infrastructure setup command. Complete the runtime patch and native host registration in [Connect Nitro UI](/docs/get-started/nitro-ui).
 
 The shared [installation contract](/docs/get-started/installation) includes the
 CLI, SDK, selected build/provider packages and helper runtime prerequisites.
@@ -46,13 +48,13 @@ to specify the desired app behavior and outcome.
 
 ## What the agent should complete
 
-| Phase                    | Evidence to report                                                                                                                                                                                                                               |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Inspect and install      | App workspace, build system, provider and resolved package versions                                                                                                                                                                              |
-| Provision infrastructure | Actual resource identifiers, deployed base URL, passing scaffold/infrastructure doctor results and remaining checks outside their scope                                                                                                          |
-| Connect the app          | Top-level init, explicit check/download/reload flow, native loading, client key, matching strategy/channel and signing key when enabled                                                                                                          |
-| Test OTA                 | Release app launch, visible JavaScript and asset changes after application, matching deployment ID and rollback result                                                                                                                           |
-| Observe and hand off     | Ready-to-copy HotUpdater.init configuration with the verified base URL, registered client x-api-key and Insights plugin; received Insights reports when the app runs that plugin; remaining store/native release steps and any specific blockers |
+| Phase | Evidence to report |
+| --- | --- |
+| Inspect and install | App runtime, build system, provider and resolved package versions |
+| Provision infrastructure | Resource identifiers, deployed URL and results of the scaffold and infrastructure checks |
+| Connect the app | Client configuration, native loader, matching strategy and channel for the selected runtime |
+| Test OTA | Release binary, deployment ID, visible change after launch and rollback result |
+| Hand off | Integration files, location of the client credential, and outstanding checks. Include Insights reports for React Native apps with the Insights client plugin. |
 
 The agent uses [doctor's scoped checks](/docs/guides/doctor#verify-infrastructure-scaffolding)
 as completion gates: `scaffold` after filling deployment inputs, then
@@ -68,21 +70,12 @@ not supply a pass. Its `notChecked` field identifies remaining provider, storage
 artifact and app checks. The agent completes the applicable checks separately
 and reports any outstanding work.
 
-[Connect your app](/docs/get-started/app-setup) is the canonical integration
-procedure. Its `init` flow lets check timing and reload behavior fit the app.
-`init` alone does not download updates.
-[Test an OTA update](/docs/get-started/test-ota) defines the device checks. A generated scaffold, a successful doctor check or an uploaded bundle
-alone does not prove that a device applied an OTA update.
+Follow the integration and verification path for the runtime:
 
-If the agent cannot build or interact with the native app, it should complete
-available setup work and identify the exact remaining device check.
+- [React Native](/docs/get-started/app-setup) configures the returned SDK instance in JS. Verify its [check, apply and rollback flow](/docs/get-started/test-ota).
+- [Nitro UI](/docs/get-started/nitro-ui) registers the client in the native host. Verify the [JS-triggered install and cold launch](/docs/get-started/nitro-ui#verify-the-next-launch). Imported images and fonts are packaged with the native binary.
 
-After infrastructure verification, the agent finishes like `hot-updater init`:
-it shows a `HotUpdater.init(...)` snippet with your deployed `baseURL`, the
-actual client API key it issued or reused in `requestHeaders["x-api-key"]`,
-and the [Insights plugin](/docs/react-native-api/insights) in `plugins`.
-This handoff also applies to infrastructure-only setup. See the
-[completion example](/docs/guides/agent-infrastructure#verify-completion).
+Record the server base URL, how the client API key is provided, and which Release app and channel received the published update. If only infrastructure was provisioned, record the remaining app integration and device tests.
 
 ## Safety Rules
 
