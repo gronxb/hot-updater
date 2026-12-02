@@ -1342,6 +1342,33 @@ async function ensureSizeAwareLargeAsset(marker: string) {
   });
 }
 
+// Nitro packages matching files on disk even when the entry point doesn't
+// import them. Reconcile the inputs under the same lock as the build so that
+// a prior deployment (successful or interrupted) cannot add files to this one.
+export async function prepareDeployFixtureAssets(
+  profile: BundleProfile,
+  marker: string,
+) {
+  if (profile === "multiAssetReplacement") {
+    await ensureMultiAssetFixtures(marker);
+  } else {
+    await restoreMultiAssetFixtures();
+  }
+  if (profile === "sizeAwareLargeDiff") {
+    await ensureSizeAwareLargeAsset(marker);
+  } else if (fixtureSession.sizeAwareLargeAssetBackupCaptured) {
+    await restoreFile(
+      fixtureSession.sizeAwareLargeAssetBackupPath,
+      fixtureSession.sizeAwareLargeAssetPath,
+    );
+  }
+  if (profile === "assetHeavy") {
+    await ensureAssetHeavyFixtures(marker);
+  } else {
+    await removeAssetHeavyFixtures();
+  }
+}
+
 function resolveBundleProfile(value: BundleProfile | undefined): BundleProfile {
   return value ?? "default";
 }
@@ -6955,18 +6982,8 @@ async function deployFixtureBundle(
     "deploy",
     signal,
     async () => {
-      if (bundleProfile === "multiAssetReplacement") {
-        throwIfAborted(signal);
-        await ensureMultiAssetFixtures(request.marker);
-      }
-      if (bundleProfile === "sizeAwareLargeDiff") {
-        throwIfAborted(signal);
-        await ensureSizeAwareLargeAsset(request.marker);
-      }
-      if (bundleProfile === "assetHeavy") {
-        throwIfAborted(signal);
-        await ensureAssetHeavyFixtures(request.marker);
-      }
+      throwIfAborted(signal);
+      await prepareDeployFixtureAssets(bundleProfile, request.marker);
       throwIfAborted(signal);
       await applyDeployConfig(deployConfig);
       await applyAppScenario(appScenario);

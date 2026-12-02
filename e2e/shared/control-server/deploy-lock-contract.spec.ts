@@ -66,9 +66,7 @@ describe("E2E control-server deploy lock", () => {
     for (const write of [
       "await applyDeployConfig(",
       "await applyAppScenario(",
-      "await ensureMultiAssetFixtures(",
-      "await ensureSizeAwareLargeAsset(",
-      "await ensureAssetHeavyFixtures(",
+      "await prepareDeployFixtureAssets(",
     ]) {
       expect(deploy.indexOf(write)).toBeGreaterThan(lockIndex);
     }

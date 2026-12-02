@@ -12,6 +12,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repo = fileURLToPath(new URL("../../", import.meta.url));
+// Fingerprints include the Bun version. Direct node invocations and pnpm
+// scripts must generate bindings with the same workspace toolchain.
+const bin = path.join(repo, "node_modules", ".bin");
+const bun = path.join(bin, "bun");
+process.env.PATH = [bin, process.env.PATH].filter(Boolean).join(path.delimiter);
 const app = process.cwd();
 const manifest = JSON.parse(await readFile("package.json", "utf8"));
 if (manifest.name !== "nitrohotupdateqa") {
@@ -47,7 +52,7 @@ await copyFile(
   path.join(repo, "plugins/nitro-ui/patches", patch),
   path.join(packs, patch),
 );
-execFileSync("bun", ["install", "--frozen-lockfile", "--ignore-scripts"], {
+execFileSync(bun, ["install", "--frozen-lockfile", "--ignore-scripts"], {
   stdio: "inherit",
 });
 
@@ -65,7 +70,7 @@ for (const { name, archive } of archives) {
     destination,
   ]);
 }
-execFileSync("bun", ["run", "nitro-ui", "prepare"], { stdio: "inherit" });
+execFileSync(bun, ["run", "nitro-ui", "prepare"], { stdio: "inherit" });
 
 // The local server and CLI use this checkout's compiled packages.
 for (const directory of [
