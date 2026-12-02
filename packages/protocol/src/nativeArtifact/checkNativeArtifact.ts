@@ -116,10 +116,12 @@ export const checkNativeArtifact = (
   {
     updateStrategy,
     appIds = [],
+    embeddedBundleFile,
     channel: channelOverride,
   }: {
     readonly updateStrategy: "fingerprint" | "appVersion";
     readonly appIds?: readonly string[];
+    readonly embeddedBundleFile?: string;
     /**
      * The channel the app reports, when it isn't the one the artifact
      * compiled in: one its code sets, such as `HotUpdaterOptions(channel)`,
@@ -136,14 +138,14 @@ export const checkNativeArtifact = (
   if (info.builtInBundle === null) {
     refuse(
       "NO_BUILT_IN_BUNDLE",
-      `The .${info.kind} has no ${builtInBundlePathOf(info.kind)}. Import a release build with this embedded bundle path.`,
+      `The .${info.kind} has no ${builtInBundlePathOf(info.kind, undefined, embeddedBundleFile)}. Import a release build with this embedded bundle path.`,
     );
   }
   const [minBundleId, ...otherMinBundleIds] = info.minBundleIdCandidates;
   if (minBundleId === undefined) {
     refuse(
       "NO_MIN_BUNDLE_ID",
-      "The app's code holds no MIN_BUNDLE_ID. Import requires the built-in bundle's UUIDv7 compiled into the app.",
+      "The native artifact holds no MIN_BUNDLE_ID. Import requires the built-in bundle's UUIDv7 from the runtime's build configuration.",
     );
   } else if (otherMinBundleIds.length > 0) {
     refuse(
@@ -159,7 +161,7 @@ export const checkNativeArtifact = (
     if (fingerprint === undefined) {
       refuse(
         "NO_FINGERPRINT",
-        "The app's code holds no fingerprint for the configured update strategy. Rebuild it with the fingerprint from fingerprint.json compiled into the app.",
+        "The native artifact holds no fingerprint for the configured update strategy. Embed the fingerprint from fingerprint.json in the release build.",
       );
     } else if (others.length > 0) {
       refuse(

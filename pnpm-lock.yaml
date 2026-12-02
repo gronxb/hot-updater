@@ -2110,18 +2110,12 @@ importers:
       '@hot-updater/cli-tools':
         specifier: workspace:*
         version: link:../cli-tools
-      '@hot-updater/plugin-core':
-        specifier: workspace:*
-        version: link:../../plugins/plugin-core
-      execa:
-        specifier: catalog:tools
-        version: 9.5.2
-      uuidv7:
-        specifier: 'catalog:'
-        version: 1.2.1
       '@hot-updater/native-core':
         specifier: workspace:*
         version: link:../native-core
+      '@hot-updater/plugin-core':
+        specifier: workspace:*
+        version: link:../../plugins/plugin-core
       '@react-native-community/cli':
         specifier: 18.0.0
         version: 18.0.0(@typescript/typescript6@6.0.2)
@@ -2149,6 +2143,9 @@ importers:
       del-cli:
         specifier: ^6.0.0
         version: 6.0.0
+      execa:
+        specifier: catalog:tools
+        version: 9.5.2
       jsdom:
         specifier: 29.1.1
         version: 29.1.1(@noble/hashes@2.2.0)
@@ -2170,6 +2167,9 @@ importers:
       typescript:
         specifier: npm:@typescript/typescript6@^6.0.2
         version: '@typescript/typescript6@6.0.2'
+      uuidv7:
+        specifier: 'catalog:'
+        version: 1.2.1
 
   packages/server:
     dependencies:
@@ -2740,6 +2740,15 @@ importers:
       '@hot-updater/native-core':
         specifier: workspace:*
         version: link:../../packages/native-core
+      '@hot-updater/plugin-insights':
+        specifier: workspace:*
+        version: link:../insights
+      '@hot-updater/plugin-remote-config':
+        specifier: workspace:*
+        version: link:../remote-config
+      '@hot-updater/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
       nitro-core:
         specifier: 1.0.0-alpha.nightly.137.gd4793c40b8b8
         version: 1.0.0-alpha.nightly.137.gd4793c40b8b8
@@ -2750,6 +2759,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 20.19.43
+      fast-glob:
+        specifier: 3.3.3
+        version: 3.3.3
       uuidv7:
         specifier: 'catalog:'
         version: 1.2.1

@@ -8,5 +8,7 @@ export default defineConfig([
     dts: true,
     exports: true,
     failOnWarn: true,
+    // Nitrogen writes these app-specific bindings after the SDK is installed.
+    deps: { neverBundle: [/^#nitro\//u] },
   },
 ]);

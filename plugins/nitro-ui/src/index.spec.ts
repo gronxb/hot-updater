@@ -21,6 +21,37 @@ describe("Nitro UI app SDK", () => {
     getHybridClass.mockReturnValue({ checkForUpdate, resetChannel });
   });
 
+  it("reads the running receipt even while a different release is staged", async () => {
+    const state = {
+      bundleId: "running-artifact",
+      releaseId: "running-release",
+      releaseLabel: 2,
+      activeReleaseId: "staged-release",
+    };
+    const setCohort = vi.fn().mockResolvedValue(undefined);
+    getHybridClass.mockReturnValue({
+      getRuntimeState: () => Promise.resolve(state),
+      setCohort,
+    });
+    expect(await HotUpdater.getRuntimeState()).toEqual(state);
+    expect(await HotUpdater.setCohort("qa")).toBe(true);
+    expect(setCohort).toHaveBeenCalledWith("qa");
+  });
+
+  it("detects state and cohort methods when OTA JavaScript runs on an older binary", async () => {
+    expect(await HotUpdater.getRuntimeState()).toBeNull();
+    expect(await HotUpdater.setCohort("qa")).toBe(false);
+  });
+
+  it("keeps the update API on binaries built before client plugins", async () => {
+    expect(HotUpdater.supportsClientPlugins()).toBe(false);
+    const updater = HotUpdater.init({ plugins: [] });
+    checkForUpdate.mockResolvedValue(null);
+    await expect(
+      updater.checkForUpdate({ updateStrategy: "appVersion" }),
+    ).resolves.toBeNull();
+  });
+
   it("stages the handle from that check even after checking another release", async () => {
     const apply = vi.fn(function (this: { id: string }) {
       return this.id === "release-one";

@@ -19,6 +19,8 @@
   "files": [
     "dist",
     "patches",
+    "scripts/fingerprint-inputs.mjs",
+    "scripts/bundle-ios.sh",
     "package.json",
     "android/nitro-ui.gradle",
     "android/src",
@@ -33,11 +35,15 @@
     "test:type": "tsc --noEmit"
   },
   "dependencies": {
-    "@hot-updater/native-core": "workspace:*"
+    "@hot-updater/native-core": "workspace:*",
+    "@hot-updater/protocol": "workspace:*",
+    "@hot-updater/plugin-insights": "workspace:*",
+    "@hot-updater/plugin-remote-config": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "catalog:",
     "@hot-updater/plugin-core": "workspace:*",
+    "fast-glob": "3.3.3",
     "uuidv7": "catalog:"
   },
   "exports": {
@@ -58,6 +64,24 @@
     "#nitro/*": "./nitrogen/generated/shared/javascript/*.cjs"
   },
   "inlinedDependencies": {
+    "@nodelib/fs.scandir": "2.1.5",
+    "@nodelib/fs.stat": "2.0.5",
+    "@nodelib/fs.walk": "1.2.8",
+    "braces": "3.0.3",
+    "fast-glob": "3.3.3",
+    "fastq": "1.20.1",
+    "fill-range": "7.1.1",
+    "glob-parent": "5.1.2",
+    "is-extglob": "2.1.1",
+    "is-glob": "4.0.3",
+    "is-number": "7.0.0",
+    "merge2": "1.4.1",
+    "micromatch": "4.0.8",
+    "picomatch": "2.3.2",
+    "queue-microtask": "1.2.3",
+    "reusify": "1.1.0",
+    "run-parallel": "1.2.0",
+    "to-regex-range": "5.0.1",
     "uuidv7": "1.2.1"
   }
 }

@@ -1,3 +1,24 @@
 dependencies {
     implementation project(":hot-updater-core")
 }
+
+// The Nitro task produces both a static framework for the native linker and
+// its app-only bytecode. Keep the framework and compile the store's main.js
+// with the standalone bundler used by the OTA adapter.
+tasks.withType(Exec).configureEach { bundle ->
+    if (bundle.name.startsWith("bundle") && bundle.name.endsWith("JavaScript") && bundle.hasProperty("frameworkSource")) {
+        bundle.doLast {
+            def args = new ArrayList(bundle.args)
+            def split = args.indexOf("--static-framework-output")
+            if (split < 0) return
+            args.subList(split, split + 2).clear()
+            def compile = new ProcessBuilder([bundle.executable] + args)
+                    .directory(bundle.workingDir)
+                    .inheritIO()
+                    .start()
+            if (compile.waitFor() != 0) {
+                throw new GradleException("Building the standalone Hot Updater release bytecode failed.")
+            }
+        }
+    }
+}

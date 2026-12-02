@@ -94,3 +94,11 @@ class KeyValueStorageService(
         }
     }
 }
+
+/** The client plugins' key-value store, which also holds the native update event queue. */
+internal fun HotUpdaterInstanceEnvironment.keyValueStorageFile(context: Context): File =
+    if (isMain) {
+        NoBackupStorage.file(context, KeyValueStorageService.FILENAME)
+    } else {
+        File(noBackupRoot(context), KeyValueStorageService.FILENAME)
+    }

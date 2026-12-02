@@ -3712,6 +3712,23 @@ class BundleFileStorageService: BundleStorageService {
         return getActiveBundleMetadataSnapshot()?.bundleId
     }
 
+    func readAsset(path: String, bundleId: String?, embedded: Bundle) throws -> Data {
+        guard FileUtilities.normalizedRelativePath(from: path) == path else { throw CocoaError(.fileReadInvalidFileName) }
+        let root: URL
+        if let bundleId {
+            guard case .success(let store) = bundleStoreDir() else { throw CocoaError(.fileNoSuchFile) }
+            root = URL(fileURLWithPath: store, isDirectory: true).appendingPathComponent(bundleId, isDirectory: true)
+            guard let manifest = readManifest(in: root.path).flatMap(parseBundleManifest(from:)),
+                  manifest.bundleId == bundleId, manifest.assets[path] != nil else { throw CocoaError(.fileNoSuchFile) }
+        } else {
+            guard path.hasPrefix("assets/"), let resources = embedded.resourceURL else { throw CocoaError(.fileNoSuchFile) }
+            root = resources
+        }
+        let url = root.appendingPathComponent(path).resolvingSymlinksInPath().standardizedFileURL
+        guard url.path.hasPrefix(root.resolvingSymlinksInPath().standardizedFileURL.path + "/") else { throw CocoaError(.fileReadNoPermission) }
+        return try Data(contentsOf: url)
+    }
+
     func getManifest() -> ManifestAssets {
         return getActiveBundleMetadataSnapshot()?.manifest ?? [:]
     }

@@ -21,6 +21,7 @@ import {
 import { resolveSandboxApplicationId } from "../version/getAndroidVersion";
 import { resolveNativeAppVersion } from "../version/getNativeAppVersion";
 import { nativeBuildAppVersionScope } from "./appVersionScope";
+import { assertSandboxRuntimeAllowed } from "./sandbox";
 
 /** What a sandbox scope reads of a `nativeBuild` scheme, of either platform. */
 interface SandboxSchemeConfig {
@@ -110,11 +111,14 @@ export const resolveNativeBuildScope = async (
   },
 ): Promise<NativeBuildScope> => {
   const buildAdapter = await config.build({ cwd: getCwd() });
+  const schemeConfig =
+    scheme === undefined ? undefined : config.nativeBuild[platform][scheme];
+  if (scheme !== undefined && schemeConfig?.sandbox) {
+    assertSandboxRuntimeAllowed(buildAdapter.name, scheme);
+  }
   const prebuildValues =
     (await buildAdapter.nativeBuild?.getNativeProjectValues?.({ platform })) ??
     {};
-  const schemeConfig =
-    scheme === undefined ? undefined : config.nativeBuild[platform][scheme];
   const buildChannel =
     channel ?? prebuildValues.channel ?? (await getChannel(platform)).value;
   const sandbox = await resolveSandboxScope(platform, schemeConfig);

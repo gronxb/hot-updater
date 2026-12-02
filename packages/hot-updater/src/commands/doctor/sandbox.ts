@@ -9,6 +9,7 @@ import {
 } from "@hot-updater/cli-tools";
 
 import {
+  nitroSandboxIssue,
   sandboxRockRefusal,
   usesSwiftPackageManager,
 } from "../../utils/native/sandbox";
@@ -119,6 +120,7 @@ const hasAppExtension = (iosDir: string) =>
 export const checkSandboxSchemes = async (
   config: ConfigResponse,
   cwd: string,
+  runtime?: "react-native" | "nitro-ui",
 ): Promise<NativeCheckIssue[]> => {
   const ios = Object.entries(config.nativeBuild?.ios ?? {}).filter(
     ([, scheme]) => scheme?.sandbox,
@@ -139,9 +141,28 @@ export const checkSandboxSchemes = async (
     resolution: "Check the sandbox build on a device before you rely on it.",
   });
 
-  const adapter = await Promise.resolve(config.build({ cwd }))
-    .then(({ name }) => name)
-    .catch(() => undefined);
+  const adapter =
+    runtime === "nitro-ui"
+      ? "nitro-ui"
+      : await Promise.resolve(config.build({ cwd }))
+          .then(({ name }) => name)
+          .catch(() => undefined);
+  if (adapter === "nitro-ui") {
+    for (const [platform, schemes] of [
+      ["ios", ios],
+      ["android", android],
+    ] as const) {
+      for (const [scheme] of schemes) {
+        issues.push({
+          type: "error",
+          code: "SANDBOX_BUILD_BLOCKED",
+          platform,
+          ...nitroSandboxIssue(scheme),
+        });
+      }
+    }
+    return issues;
+  }
   if (adapter && UNQUALIFIED_ADAPTERS.has(adapter) && ios.length > 0) {
     issues.push(unqualified("ios", `the ${adapter} build adapter`));
   }

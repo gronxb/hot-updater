@@ -11,6 +11,7 @@ const NOT_APP_CODE = [
   "**/dist/**",
   "**/build/**",
   "**/.hot-updater/**",
+  "**/.nitro/**",
   "**/*.d.ts",
 ];
 
@@ -44,9 +45,11 @@ export const importsClientPlugin = (
 export const findMissingClientPlugins = async ({
   clientPlugins,
   cwd,
+  runtime = "react-native",
 }: {
   readonly clientPlugins: readonly PluginClientPlugin[];
   readonly cwd: string;
+  readonly runtime?: "react-native" | "nitro-ui";
 }): Promise<PluginClientPlugin[]> => {
   if (clientPlugins.length === 0) return [];
   const files = await fg("**/*.{ts,tsx,js,jsx,mjs,cjs}", {
@@ -57,11 +60,28 @@ export const findMissingClientPlugins = async ({
   const sources = await Promise.all(
     files.map((file) => fs.readFile(file, "utf8")),
   );
-  return clientPlugins.filter(
-    (plugin) =>
-      !sources.some(
-        (source) =>
-          source.includes(plugin.module) && importsClientPlugin(source, plugin),
+  return clientPlugins.flatMap((plugin) => {
+    // Both device SDKs re-export the built-in factories from their client entries.
+    const builtIn =
+      plugin.module === "@hot-updater/react-native" &&
+      (plugin.name === "insights" || plugin.name === "remoteConfig");
+    const preferred = builtIn
+      ? { ...plugin, module: `@hot-updater/${runtime}` }
+      : plugin;
+    const modules = builtIn
+      ? [
+          preferred.module,
+          `@hot-updater/plugin-${plugin.name === "insights" ? "insights" : "remote-config"}/client`,
+        ]
+      : [preferred.module];
+    return sources.some((source) =>
+      modules.some(
+        (module) =>
+          source.includes(module) &&
+          importsClientPlugin(source, { module, name: plugin.name }),
       ),
-  );
+    )
+      ? []
+      : [preferred];
+  });
 };

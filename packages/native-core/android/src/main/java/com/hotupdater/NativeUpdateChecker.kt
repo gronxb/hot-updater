@@ -249,6 +249,13 @@ internal class NativeUpdateChecker(
         private const val HTTP_RESPONSE_BODY_LIMIT = 4_096
         private const val INVALID_COHORT_MESSAGE =
             "Invalid cohort. Use 1-1000 or a lowercase slug without spaces, up to ${ReleaseSelector.MAX_COHORT_LENGTH} characters."
+
+        fun normalizeAndValidateCohort(cohort: String): String {
+            val normalized = ReleaseSelector.normalizeCohortValue(cohort)
+            val isNumeric = normalized.isNotEmpty() && normalized.all { it in '0'..'9' } && normalized.toIntOrNull() in 1..1000
+            require(isNumeric || ReleaseSelector.isCustomCohort(normalized)) { INVALID_COHORT_MESSAGE }
+            return normalized
+        }
     }
 
     private class StagingOutcome(
@@ -1136,12 +1143,7 @@ internal class NativeUpdateChecker(
     private fun resolveBundleId(bundleId: String?): String =
         if (bundleId.isNullOrEmpty() || bundleId == NIL_UUID) state.getMinBundleId() else bundleId
 
-    private fun normalizeAndValidateCohort(cohort: String): String {
-        val normalized = ReleaseSelector.normalizeCohortValue(cohort)
-        val isNumeric = normalized.isNotEmpty() && normalized.all { it in '0'..'9' } && normalized.toIntOrNull() in 1..1000
-        require(isNumeric || ReleaseSelector.isCustomCohort(normalized)) { INVALID_COHORT_MESSAGE }
-        return normalized
-    }
+
 }
 
 internal fun JSONObject.putNullable(

@@ -277,6 +277,9 @@ export const registerNativeBuild = async (
           : extractIosBuiltInBundle
       )({
         artifactPath: build.artifactPath,
+        ...(build.embeddedBundleFile && {
+          embeddedBundleFile: build.embeddedBundleFile,
+        }),
         outputPath: builtInBundlePath,
       });
     }

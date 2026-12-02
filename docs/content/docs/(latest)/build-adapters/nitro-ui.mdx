@@ -17,8 +17,25 @@ export default defineConfig({
 });
 ```
 
-The built-in adapter supports `updateStrategy: "appVersion"`. The adapter runs the installed `nitro-ui bundle --release` for the selected platform and packages standalone Hermes bytecode. `outDir` defaults to `.hot-updater/nitro-ui`. Nitro UI compiles imported images and fonts into the native binary. When these resources, Hermes bytecode compatibility or native interfaces change, ship a new binary and target its app version.
+The adapter supports both `appVersion` and `fingerprint` targeting. The adapter runs the installed `nitro-ui bundle --release` for the selected platform and packages standalone Hermes bytecode. `outDir` defaults to `.hot-updater/nitro-ui`. Nitro UI compiles imported images and fonts into the native binary. When these inputs change, ship a new binary. Fingerprint targeting accounts for the native host, linked Nitro modules, compiler packages and images and fonts retained by the bundler.
 
 When sharing a server across runtimes, give each incompatible binary family its own channel. For a Nitro host configured with `nitro-qa`, deploy with `bunx hot-updater deploy -c nitro-qa -p ios -t 1.0.0`. App-version catalogs use platform, channel and version to select releases.
 
+Use a regular native scheme for Nitro UI, including for TestFlight. The
+`sandbox: true` launcher, QR links and sandbox TestFlight group automation
+require the React Native SDK.
+
 For the app dependency, loader patch and first update, follow [Connect Nitro UI](/docs/get-started/nitro-ui). App JavaScript imports the SDK from [`@hot-updater/nitro-ui`](/docs/nitro-ui-api).
+
+## Ship files with the update
+
+For images, fonts or data that change over the air, configure `assets` in the build adapter and load the bytes using [readAsset](/docs/nitro-ui-api#read-a-bundled-asset). Each project-relative glob contributes its matched files at `assets/<project-relative-path>`. You can also provide separate `ios` and `android` lists or map an individual source to a manifest path using `{ from, to }`.
+
+```ts
+const assets = ["media/**/*"];
+const build = nitroUI({ assets });
+```
+
+To ship the initial bytes in a store build, share that same list with `prepareNitroUIAssets(appDirectory, platform, assets)` from `@hot-updater/nitro-ui/adapter`. Run it before packaging the target. On iOS, copy the contents of `.nitro/hot-updater/ios/resources` into the application resources. On Android, add `.nitro/hot-updater/android/assets` and `.nitro/hot-updater/android/res` to the application’s main asset and resource source sets. The example’s native build phases show both integrations.
+
+An Android `to` path such as `drawable-mdpi/icon.png` declares an Android resource. The adapter records original PNG hashes so an OTA can reuse the bytes AAPT2 losslessly re-encoded. XML drawables compiled by AAPT2 download in their original form for an OTA. Nitro UI’s standard static asset imports keep using the native resource catalog.

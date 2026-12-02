@@ -23,6 +23,10 @@ import { DEFAULT_FINGERPRINT_ADAPTER, type FingerprintInputs } from "./common";
 const ADAPTER_FINGERPRINTS: Readonly<
   Record<string, { readonly packageName: string; readonly exportName: string }>
 > = {
+  "nitro-ui": {
+    packageName: "@hot-updater/nitro-ui/adapter",
+    exportName: "nitroUIFingerprint",
+  },
   "react-native-cli": {
     packageName: "@hot-updater/react-native/adapter",
     exportName: "reactNativeCliFingerprint",

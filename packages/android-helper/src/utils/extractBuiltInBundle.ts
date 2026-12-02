@@ -110,23 +110,23 @@ const findEntry = async (
 };
 
 /**
- * Copies the JavaScript bundle React Native's Gradle build packed into an
- * `.apk` (`assets/index.android.bundle`) or an `.aab`
- * (`base/assets/index.android.bundle`) to `outputPath`: the built-in bundle,
+ * Copies the configured runtime asset from an APK or AAB to `outputPath`: the built-in bundle,
  * byte for byte, which no rebuild reproduces. It reads only the archive's
  * directory and that entry, streamed, so a large artifact stays on disk.
  */
 export const extractBuiltInBundle = async ({
   artifactPath,
   outputPath,
+  embeddedBundleFile = "index.android.bundle",
 }: {
+  embeddedBundleFile?: string;
   artifactPath: string;
   outputPath: string;
 }): Promise<void> => {
   const name =
     path.extname(artifactPath) === ".aab"
-      ? "base/assets/index.android.bundle"
-      : "assets/index.android.bundle";
+      ? `base/assets/${embeddedBundleFile}`
+      : `assets/${embeddedBundleFile}`;
   const file = await fs.promises.open(artifactPath, "r");
   let entry: ZipEntry | null;
   let dataOffset: number;
@@ -134,7 +134,7 @@ export const extractBuiltInBundle = async ({
     entry = await findEntry(file, name);
     if (entry === null) {
       throw new Error(
-        `${path.basename(artifactPath)} has no ${name}. A release build packs its JavaScript bundle there unless the app's react { bundleAssetName } names another file.`,
+        `${path.basename(artifactPath)} has no ${name}. Check the release build's embedded bundle name.`,
       );
     }
     const local = await read(file, entry.localHeaderOffset, 30);

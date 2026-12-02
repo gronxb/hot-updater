@@ -1695,6 +1695,25 @@ struct BundleFileStorageServiceTests {
     }
 
     @Test
+    func readingAnOtaAssetUsesTheRunningManifestsFiles() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let service = makeStorageService(documentsDirectory: root)
+        for (id, bytes) in [("running", "old"), ("staged", "new")] {
+            let directory = try createBundleDirectory(documentsDirectory: root, bundleId: id)
+            let assets = directory.appendingPathComponent("assets")
+            try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
+            try Data(bytes.utf8).write(to: assets.appendingPathComponent("image.bmp"))
+            try Data("unlisted".utf8).write(to: assets.appendingPathComponent("extra.bmp"))
+            try writeManifest(in: directory, bundleId: id, assetPaths: ["assets/image.bmp"])
+        }
+        #expect(try service.readAsset(path: "assets/image.bmp", bundleId: "running", embedded: .main) == Data("old".utf8))
+        #expect(try service.readAsset(path: "assets/image.bmp", bundleId: "staged", embedded: .main) == Data("new".utf8))
+        #expect(throws: (any Error).self) { try service.readAsset(path: "assets/extra.bmp", bundleId: "running", embedded: .main) }
+        #expect(throws: (any Error).self) { try service.readAsset(path: "assets/../image.bmp", bundleId: "running", embedded: .main) }
+    }
+
+    @Test
     func coldLaunchUsesTheConfiguredArtifactEntryAlongsideAnotherBundleAsset() throws {
         let root = try makeWorkingDirectory()
         defer { cleanupWorkingDirectory(root) }

@@ -112,12 +112,14 @@ internal class PostCrashUpdateCheck(
     private val check: suspend (NativeCheckRequest) -> HotUpdaterUpdate?,
     private val isRestartProcess: () -> Boolean,
     private val background: (Runnable) -> Unit = defaultBackground,
+    private val pendingBuild: String = PENDING_VALUE,
+    private val readRequest: () -> NativeCheckRequest? = { RecoveryCheckConfig.parse(getItem(RecoveryCheckConfig.KEY))?.toRequest() },
 ) {
     private val started = AtomicBoolean(false)
 
     /** Main's launch preparation consumed a crash marker that doesn't ask to roll back. */
     fun markPending() {
-        setItem(PENDING_KEY, PENDING_VALUE)
+        setItem(PENDING_KEY, pendingBuild)
     }
 
     /**
@@ -139,10 +141,10 @@ internal class PostCrashUpdateCheck(
             Runnable {
                 // Hot Updater's restart process only relaunches the app.
                 if (isRestartProcess()) return@Runnable
-                if (getItem(PENDING_KEY) != PENDING_VALUE) return@Runnable
+                if (getItem(PENDING_KEY) != pendingBuild) return@Runnable
                 // Without a server there is nothing to ask, and the check
                 // waits for a launch whose JavaScript left one.
-                if (RecoveryCheckConfig.parse(getItem(RecoveryCheckConfig.KEY)) == null) {
+                if (readRequest() == null) {
                     log("skipped no config")
                     return@Runnable
                 }
@@ -155,14 +157,14 @@ internal class PostCrashUpdateCheck(
 
     private fun run() {
         // Read again: JavaScript may have saved a newer one while the app came up.
-        val config = RecoveryCheckConfig.parse(getItem(RecoveryCheckConfig.KEY))
-        if (config == null) {
+        val request = readRequest()
+        if (request == null) {
             log("skipped no config")
             return
         }
         log("started")
         try {
-            val update = runBlocking { check(config.toRequest()) }
+            val update = runBlocking { check(request) }
             when {
                 update == null -> log("no update")
                 runBlocking { update.updateBundle() } -> log("staged ${update.id}")

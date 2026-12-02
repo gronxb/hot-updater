@@ -336,6 +336,15 @@ android {
       );
     });
 
+    it("reads the release app version from a Kotlin DSL host for PR previews", async () => {
+      mockFsReadFile.mockImplementation(async (file: string) => {
+        if (file.endsWith("build.gradle.kts"))
+          return 'android { defaultConfig { versionName = "1.0.0" } }';
+        throw new Error("Missing file");
+      });
+      expect(await getNativeAppVersion("android")).toBe("1.0.0");
+    });
+
     it("should handle versionName with different formatting", async () => {
       // Arrange
       const buildGradleContent = `

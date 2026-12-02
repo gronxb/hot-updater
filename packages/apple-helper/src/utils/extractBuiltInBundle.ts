@@ -9,23 +9,34 @@ import { escapeUnzipPattern } from "./escapeUnzipPattern";
 const BUILT_IN_BUNDLE = "main.jsbundle";
 
 /**
- * Copies the JavaScript bundle React Native's Xcode build phase wrote into a
- * `.app` or an `.ipa` (`Payload/<App>.app/main.jsbundle`) to `outputPath`:
+ * Copies the runtime adapter’s embedded bundle from a simulator app or IPA to `outputPath`:
  * the built-in bundle, byte for byte, which no rebuild reproduces.
  */
 export const extractBuiltInBundle = async ({
   artifactPath,
   outputPath,
+  embeddedBundleFile = BUILT_IN_BUNDLE,
 }: {
+  embeddedBundleFile?: string;
   artifactPath: string;
   outputPath: string;
 }): Promise<void> => {
+  if (
+    !embeddedBundleFile ||
+    embeddedBundleFile.includes("/") ||
+    embeddedBundleFile.includes("\\") ||
+    embeddedBundleFile.includes("\0") ||
+    embeddedBundleFile === "." ||
+    embeddedBundleFile === ".."
+  ) {
+    throw new Error("The embedded bundle must be a file name inside the app.");
+  }
   await fs.promises.mkdir(path.dirname(outputPath), { recursive: true });
   if (path.extname(artifactPath) === ".app") {
-    const source = path.join(artifactPath, BUILT_IN_BUNDLE);
+    const source = path.join(artifactPath, embeddedBundleFile);
     if (!fs.existsSync(source)) {
       throw new Error(
-        `${path.basename(artifactPath)} has no ${BUILT_IN_BUNDLE}. A debug build loads its bundle from Metro instead.`,
+        `${path.basename(artifactPath)} has no ${embeddedBundleFile}. Import a release build.`,
       );
     }
     await fs.promises.copyFile(source, outputPath);
@@ -34,11 +45,15 @@ export const extractBuiltInBundle = async ({
   const { stdout } = await execa("unzip", ["-Z1", artifactPath]);
   const entry = stdout
     .split("\n")
-    .find((name) => /^Payload\/[^/]+\.app\/main\.jsbundle$/u.test(name.trim()))
+    .find(
+      (name) =>
+        /^Payload\/[^/]+\.app\/[^/]+$/u.test(name.trim()) &&
+        name.trim().endsWith(`/${embeddedBundleFile}`),
+    )
     ?.trim();
   if (entry === undefined) {
     throw new Error(
-      `${path.basename(artifactPath)} has no Payload/<App>.app/${BUILT_IN_BUNDLE}.`,
+      `${path.basename(artifactPath)} has no Payload/<App>.app/${embeddedBundleFile}.`,
     );
   }
   await execa("unzip", ["-p", artifactPath, escapeUnzipPattern(entry)], {

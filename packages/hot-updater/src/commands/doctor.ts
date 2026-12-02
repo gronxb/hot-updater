@@ -861,9 +861,7 @@ async function checkNativeStatus({
       ? signing.issues.map(toNativeIssue)
       : []),
     ...checkUnusedFingerprintJson(cwd, config.updateStrategy),
-    ...(runtime === "react-native"
-      ? await checkSandboxSchemes(config, cwd)
-      : []),
+    ...(await checkSandboxSchemes(config, cwd, runtime)),
     ...(await checkTestFlightCompliance(config, cwd)),
   ];
   const fingerprint = await checkProjectFingerprint(
@@ -964,9 +962,11 @@ const labelSchemaRepair = async (
 async function checkClientPlugins({
   cwd,
   context,
+  runtime,
 }: {
   cwd: string;
   context: DoctorContext;
+  runtime: Runtime;
 }): Promise<NativeCheckIssue[]> {
   let missing: readonly PluginClientPlugin[];
   try {
@@ -975,6 +975,7 @@ async function checkClientPlugins({
     missing = await findMissingClientPlugins({
       clientPlugins: server.clientPlugins,
       cwd,
+      runtime,
     });
   } catch (error) {
     return [
@@ -1141,9 +1142,7 @@ async function checkProject(
         runtime,
         config: nativeConfig,
       });
-      const appIssues: NativeCheckIssue[] = usesNitro
-        ? []
-        : await checkClientPlugins({ cwd, context });
+      const appIssues = await checkClientPlugins({ cwd, context, runtime });
       if (usesNitro && !nitroRuntimeDependency) {
         appIssues.push({
           type: "error",

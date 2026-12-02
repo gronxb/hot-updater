@@ -1,11 +1,27 @@
 import Foundation
 
+/// State read from the native selection and persisted receipts for this client.
+public struct HotUpdaterRuntimeState: Sendable {
+    public let bundleId: String
+    public let minBundleId: String
+    public let releaseId: String?
+    public let releaseLabel: Int64?
+    public let activeReleaseId: String?
+    public let channel: String
+    public let defaultChannel: String
+    public let cohort: String
+    public let appVersion: String?
+    public let fingerprintHash: String?
+    public let launchStatus: String
+    public let crashHistory: [String]
+}
+
 /// An app-owned native runtime. Keep one client for the process and call
 /// launchURL once before starting the runtime, then confirm its first content.
 public final class HotUpdaterClient: @unchecked Sendable {
     private let host: RuntimeUpdateHost
     private let checker: NativeUpdateChecker
-    private let options: HotUpdaterOptions
+    public let options: HotUpdaterOptions
 
     /// `artifactEntryPath` is the path in the update manifest, independent of the embedded resource's name.
     public init(options: HotUpdaterOptions, builtInBundleId: UUID, artifactEntryPath: String = "index.ios.bundle") throws {
@@ -13,10 +29,22 @@ public final class HotUpdaterClient: @unchecked Sendable {
         self.options = options
         host = try RuntimeUpdateHost(options: options, builtInBundleId: builtInBundleId, artifactEntryPath: artifactEntryPath)
         checker = NativeUpdateChecker(host: host)
+        host.configureRecovery(checker, options: options)
     }
 
     @MainActor public func launchURL(embedded: URL) -> URL {
         host.launchURL(embedded: embedded)
+    }
+
+    /// Select once for each new JavaScript runtime, including in-process reloads.
+    @MainActor public func beginRuntime(embedded: URL, verifiesContent: Bool = true) -> URL {
+        host.launchURL(embedded: embedded, newRuntime: true, verifiesContent: verifiesContent)
+    }
+
+    /// Call only when the native loader failed to run this file. A true result
+    /// permits one fresh runtime to load the release selected by the next beginRuntime.
+    @MainActor public func rejectFailedLaunch(_ failedURL: URL) -> Bool {
+        host.rejectFailedLaunch(failedURL)
     }
 
     @MainActor public func markLaunchCompleted() {
@@ -28,31 +56,94 @@ public final class HotUpdaterClient: @unchecked Sendable {
         await checker.resetChannel()
     }
 
+    public var installId: String { host.installId }
+    public func storageItem(_ key: String) -> String? { host.storageItem(key) }
+    public func setStorageItem(_ key: String, value: String?) { host.setStorageItem(key, value: value) }
+    public func launchReport() -> [String: Any] { host.launchReport() }
+    public func takeUpdateEvents() -> String? {
+        NativeUpdateEvents.take(from: host, build: NativeUpdateEvents.build(
+            appVersion: host.appVersion, minBundleId: host.minBundleId, cohort: host.cohort()))
+    }
+
+    public func readAsset(_ path: String) throws -> Data { try host.readAsset(path) }
+
+    public func runtimeState() -> HotUpdaterRuntimeState {
+        host.runtimeState()
+    }
+
+    public func setCohort(_ value: String) throws {
+        host.setCohort(try NativeUpdateChecker.normalizeAndValidateCohort(value))
+    }
+
     public func checkForUpdate(_ check: HotUpdaterCheckOptions) async throws -> HotUpdaterUpdate? {
         try await checker.checkForUpdate(NativeCheckRequest(options, check))
     }
 }
 
-private final class RuntimeUpdateHost: NativeUpdateHost {
+private final class RuntimeUpdateHost: QueuedNativeUpdateHost {
     let minBundleId: String
     var appVersion: String? { HotUpdaterInstanceEnvironment.appVersion }
 
+    private let pluginStorage: KeyValueStorageService
+    var installId: String { storage.getInstallId() }
+    func storageItem(_ key: String) -> String? { pluginStorage.getItem(key) }
+    func setStorageItem(_ key: String, value: String?) { pluginStorage.setItem(key, value: value) }
+    func launchReport() -> [String: Any] { storage.notifyAppReady() }
     private let storage: BundleFileStorageService
     private let environment: HotUpdaterInstanceEnvironment
     private let cache: ReleaseCatalogCacheService
     private let cohorts = CohortService()
     private let lock = LaunchPreparationLock()
     private var launch: LaunchSelection?
+    private var visibleLaunch = false
+    private var firstContentShown = false
+    private let crashWatch: RuntimeCrashMonitor
+    private var recovery: HotUpdaterPostCrashUpdateCheck?
+
+    private static let recoveryStrategyKey = "hot-updater/runtime-recovery-strategy"
+
+    func configureRecovery(_ checker: NativeUpdateChecker, options: HotUpdaterOptions) {
+        // A UI launch starts recovery. Keep only the strategy on disk and use the current
+        // native host's credentials and server, which may change with a binary upgrade.
+        recovery = HotUpdaterPostCrashUpdateCheck(
+            storage: pluginStorage,
+            pendingBuild: minBundleId,
+            whenShown: { $0() },
+            readRequest: { [pluginStorage] in
+                let strategy: RuntimeUpdateStrategy
+                switch pluginStorage.getItem(Self.recoveryStrategyKey) {
+                case "appVersion": strategy = .appVersion
+                case "fingerprint": strategy = .fingerprint
+                default: return nil
+                }
+                return NativeCheckRequest(options, HotUpdaterCheckOptions(updateStrategy: strategy))
+            },
+            check: { [weak checker] request in
+                guard let update = try await checker?.checkForUpdate(request) else { return .noUpdate }
+                return try await update.updateBundle() ? .staged(bundleId: update.bundleId) : .superseded
+            }
+        )
+    }
+
+    func recordRecoveryRequest(_ request: NativeCheckRequest) {
+        setStorageItem(Self.recoveryStrategyKey, value: request.updateStrategy.name)
+    }
+
+    private func consumeCrash() -> PendingCrashRecovery? { recovery?.consumeMarker(crashWatch.consume) }
+
 
     init(options: HotUpdaterOptions, builtInBundleId: UUID, artifactEntryPath: String) throws {
         let config = RuntimeConfiguration(bundle: options.bundle, overrides: .init(
-            fingerprintHash: options.fingerprintHash, publicKey: options.publicKey, channel: options.channel
+            fingerprintHash: options.fingerprintHash ?? RuntimeConfiguration.infoValue(forKey: "HOT_UPDATER_FINGERPRINT_HASH", bundle: options.bundle),
+            publicKey: options.publicKey, channel: options.channel
         ))
         let instance = try HotUpdaterInstanceEnvironment(options: options, config: config)
         environment = instance
         let floor = builtInBundleId.uuidString.lowercased()
         minBundleId = floor
         let files = FileManagerService()
+        crashWatch = RuntimeCrashMonitor(marker: HotUpdaterCrashMarker.url(for: instance, documentsPath: files.documentsPath()), build: floor)
+        pluginStorage = KeyValueStorageService(directory: instance.keyValueStorageDirectory(in: files))
         let preferences = VersionedPreferencesService()
         let key = instance.isolationKey(appVersion: HotUpdaterInstanceEnvironment.appVersion, minBundleId: floor)
         preferences.configure(isolationKey: key)
@@ -65,27 +156,81 @@ private final class RuntimeUpdateHost: NativeUpdateHost {
         cache = ReleaseCatalogCacheService(rootDirectory: instance.releaseCatalogCacheDirectory(in: files))
     }
 
-    func launchURL(embedded: URL) -> URL {
-        lock.withLock {
-            let selected = launch ?? storage.prepareLaunch(bundle: environment.bundle, pendingRecovery: nil, embedded: embedded)
+    func launchURL(embedded: URL, newRuntime: Bool = false, verifiesContent: Bool = true) -> URL {
+        let result = lock.withLock {
+            if newRuntime {
+                launch = nil
+                visibleLaunch = false
+                firstContentShown = false
+                crashWatch.disarm()
+            }
+            let selected = launch ?? storage.prepareLaunch(bundle: environment.bundle, pendingRecovery: consumeCrash(), embedded: embedded)
             launch = selected
-            storage.markLaunchStarted(bundleId: selected.launchedBundleId)
+            if verifiesContent && !visibleLaunch {
+                storage.markLaunchStarted(bundleId: selected.launchedBundleId)
+                crashWatch.arm(selected.launchedBundleId, shouldRollback: selected.shouldRollbackOnCrash)
+                visibleLaunch = true
+            }
             return selected.launchedBundleId == nil ? embedded : selected.bundleURL ?? embedded
+        }
+        if verifiesContent { recovery?.startIfNeeded() }
+        return result
+    }
+
+    func rejectFailedLaunch(_ url: URL) -> Bool {
+        lock.withLock {
+            guard visibleLaunch, !firstContentShown, let failed = launch,
+                  failed.shouldRollbackOnCrash, let id = failed.launchedBundleId,
+                  failed.bundleURL?.standardizedFileURL == url.standardizedFileURL,
+                  crashWatch.reject(id) else { return false }
+            launch = nil
+            visibleLaunch = false
+            crashWatch.disarm()
+            return true
         }
     }
 
     func markLaunchCompleted() {
         lock.withLock {
-            if let launch { storage.markLaunchCompleted(bundleId: launch.launchedBundleId) }
+            guard visibleLaunch, !firstContentShown, let launch else { return }
+            firstContentShown = true
+            storage.markLaunchCompleted(bundleId: launch.launchedBundleId)
+            crashWatch.arm(launch.launchedBundleId, shouldRollback: false)
         }
     }
 
     func bundleId() -> String? {
         lock.withLock {
             if let launch { return launch.launchedBundleId }
-            storage.settlePreviousLaunch { nil }
+            storage.settlePreviousLaunch(pendingRecovery: consumeCrash)
             return storage.peekLaunchBundleId()
         }
+    }
+
+    func readAsset(_ path: String) throws -> Data {
+        try lock.withLock {
+            guard let launch else { throw CocoaError(.fileNoSuchFile) }
+            return try storage.readAsset(path: path, bundleId: launch.launchedBundleId, embedded: environment.bundle)
+        }
+    }
+
+    func setCohort(_ cohort: String) { cohorts.setCohort(cohort) }
+
+    func runtimeState() -> HotUpdaterRuntimeState {
+        let bundle = bundleId()
+        let state = activeUpdateState()
+        let active = state["activeSelection"] as? [String: Any]
+        let running = state["runningSelection"] as? [String: Any]
+        let receipt = bundle != nil && running?["bundleId"] as? String == bundle ? running : nil
+        return HotUpdaterRuntimeState(
+            bundleId: bundle ?? minBundleId, minBundleId: minBundleId,
+            releaseId: receipt?["releaseId"] as? String, releaseLabel: releaseLabel(receipt?["label"]),
+            activeReleaseId: active?["releaseId"] as? String,
+            channel: active?["channel"] as? String ?? defaultChannel(), defaultChannel: defaultChannel(),
+            cohort: cohort(), appVersion: appVersion, fingerprintHash: fingerprintHash(),
+            launchStatus: storage.notifyAppReady()["status"] as? String ?? "UNCHANGED",
+            crashHistory: crashHistory()
+        )
     }
 
     func defaultChannel() -> String { environment.defaultChannel() }

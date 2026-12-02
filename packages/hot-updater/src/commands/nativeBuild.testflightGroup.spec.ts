@@ -48,6 +48,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   process.exitCode = 0;
   loadConfig.mockResolvedValue({
+    build: () => ({ name: "react-native-cli" }),
     nativeBuild: {
       ios: {
         sandbox: { bundleIdentifier: "com.example.app", sandbox: true },
@@ -92,6 +93,21 @@ describe("native-build testflight-group", () => {
       "testflight-group takes a sandbox scheme, and release isn't one.\nSet sandbox: true on it, or add the build to QA in TestFlight.",
     );
     expect(getNativeBuild).not.toHaveBeenCalled();
+    expect(applyStoreTestFlightGroup).not.toHaveBeenCalled();
+  });
+
+  it("stops a Nitro UI sandbox scheme before contacting the server or TestFlight", async () => {
+    loadConfig.mockResolvedValue({
+      build: () => ({ name: "nitro-ui" }),
+      nativeBuild: { ios: { preview: { sandbox: true } } },
+    });
+    await failing(() =>
+      handleNativeBuildTestFlightGroup("build-1", "QA", { scheme: "preview" }),
+    );
+    expect(log.error).toHaveBeenCalledWith(
+      expect.stringContaining("Nitro UI does not support the sandbox launcher"),
+    );
+    expect(loadServer).not.toHaveBeenCalled();
     expect(applyStoreTestFlightGroup).not.toHaveBeenCalled();
   });
 

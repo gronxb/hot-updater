@@ -11,13 +11,32 @@ import type {
 } from "@hot-updater/plugin-core";
 import { uuidv7 } from "uuidv7";
 
+import { copyNitroUIAssets, type NitroUIAssets } from "./assets";
+export { prepareNitroUIAssets, type NitroUIAssets } from "./assets";
+import { nitroUIFingerprint, resolveNitroSwiftPackages } from "./fingerprint";
+
+export { nitroUIFingerprint };
+
 const run = promisify(execFile);
 
 export const nitroUI =
-  ({ outDir = ".hot-updater/nitro-ui" }: BuildAdapterConfig = {}) =>
+  ({
+    outDir = ".hot-updater/nitro-ui",
+    assets = [],
+  }: BuildAdapterConfig & { assets?: NitroUIAssets } = {}) =>
   ({ cwd }: BuildAdapterArgs): BuildAdapter => ({
     name: "nitro-ui",
-    nativeBuild: { allowDefaultFingerprint: false },
+    nativeBuild: {
+      fingerprint: (options) => nitroUIFingerprint(cwd, options),
+      linkedNativeHash: async (platform) =>
+        (await nitroUIFingerprint(cwd, { platform })).hash,
+      embeddedBundle: { ios: "main.hbc", android: "main.js" },
+      iosInfoPlistIdentity: true,
+      async prebuild({ platform }) {
+        await run("bun", ["run", "nitro-ui", "prepare"], { cwd });
+        if (platform === "ios") await resolveNitroSwiftPackages(cwd);
+      },
+    },
     async build({ platform }) {
       const scratch = await mkdtemp(path.join(tmpdir(), "nitro-ui-"));
       const bytecode = path.join(scratch, "main.hbc");
@@ -48,6 +67,7 @@ export const nitroUI =
           bytecode,
           path.join(buildPath, `index.${platform}.bundle`),
         );
+        await copyNitroUIAssets(cwd, platform, assets, buildPath);
         return { buildPath, bundleId, stdout };
       } finally {
         await rm(scratch, { recursive: true, force: true });

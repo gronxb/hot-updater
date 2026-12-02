@@ -57,6 +57,12 @@ const readNamedBlocks = (body: string) => {
   return blocks;
 };
 
+async function readAppBuildScript(directory: string) {
+  return fs
+    .readFile(path.join(directory, "build.gradle"), "utf8")
+    .catch(() => fs.readFile(path.join(directory, "build.gradle.kts"), "utf8"));
+}
+
 /** The first block called `name`, in file order, at any depth. */
 const findBlock = (source: string, name: string): NamedBlock | undefined =>
   readNamedBlocks(source)
@@ -111,11 +117,7 @@ export const resolveSandboxApplicationId = async ({
   appModuleName?: string;
 }): Promise<string> => {
   const moduleDir = path.join(getCwd(), "android", appModuleName);
-  const source = await Promise.any(
-    ["build.gradle", "build.gradle.kts"].map((file) =>
-      fs.readFile(path.join(moduleDir, file), "utf8"),
-    ),
-  ).catch(() => "");
+  const source = await readAppBuildScript(moduleDir).catch(() => "");
   const android = findBlock(stripComments(source), "android")?.body ?? "";
   const defaultConfig = findBlock(android, "defaultConfig")?.body ?? "";
   const flavorsBlock = findBlock(android, "productFlavors");
@@ -153,16 +155,14 @@ const getAndroidVersionFromAppBuildGradle = async (
   scope: AndroidAppVersionScope = {},
   baseVersion?: string,
 ): Promise<ResolvedAppVersion> => {
-  const buildGradlePath = path.join(
+  const moduleDir = path.join(
     getCwd(),
     "android",
     scope.appModuleName ?? "app",
-    "build.gradle",
   );
-
   let buildGradle: string;
   try {
-    buildGradle = stripComments(await fs.readFile(buildGradlePath, "utf8"));
+    buildGradle = stripComments(await readAppBuildScript(moduleDir));
   } catch {
     return baseVersion === undefined
       ? { version: null, candidates: [] }

@@ -1436,7 +1436,7 @@ final class NativeUpdateChecker {
             && first.selectionContextHash.jsEquals(second.selectionContextHash)
     }
 
-    private static func normalizeAndValidateCohort(_ cohort: String) throws -> String {
+    static func normalizeAndValidateCohort(_ cohort: String) throws -> String {
         let normalized = normalizeCohortValue(cohort)
         let isNumeric = Int(normalized).map { (1...ReleaseCatalogLimits.numericCohortSize).contains($0) } ?? false
         guard isNumeric || isCustomCohort(normalized) else {

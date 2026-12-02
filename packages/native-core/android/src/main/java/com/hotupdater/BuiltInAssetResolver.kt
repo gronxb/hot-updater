@@ -10,6 +10,9 @@ import java.security.MessageDigest
 import java.util.zip.ZipFile
 
 interface BuiltInAssetResolver {
+    /** Read bytes retained by the native target for the initial app. */
+    fun readAsset(assetPath: String): ByteArray? = null
+
     fun copyIfMatches(
         assetPath: String,
         expectedHash: String,
@@ -153,7 +156,16 @@ internal class AndroidBuiltInAssetResolver(
             emptyMap()
         }
 
+    override fun readAsset(assetPath: String): ByteArray? = resolveLocator(assetPath)?.let(::openLocator)?.use { it.readBytes() }
+
     private fun resolveLocator(assetPath: String): String? {
+        if (assetPath.startsWith("assets/") && RelativePathResolver.normalizeRelativePath(assetPath) == assetPath) {
+            try {
+                context.assets.open(assetPath).use { return "asset:$assetPath" }
+            } catch (_: java.io.FileNotFoundException) {
+                return null
+            }
+        }
         if (assetPath == artifactEntryPath) {
             return try {
                 context.assets.open(embeddedBundleAsset).close()

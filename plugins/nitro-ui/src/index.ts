@@ -1,6 +1,32 @@
+import type {
+  ClientPluginApis,
+  HotUpdaterClientPlugin,
+} from "@hot-updater/protocol";
 import { NitroModules } from "nitro-core";
 
+import type { RuntimeState } from "../specs/RuntimeState";
 import type { Updater } from "../specs/Updater.nitro";
+import {
+  createNitroPluginHost,
+  type PluginOptions,
+  supportsClientPlugins,
+} from "./pluginHost";
+
+export {
+  insights,
+  type InsightsClient,
+  type InsightsOptions,
+} from "@hot-updater/plugin-insights/client";
+export {
+  remoteConfig,
+  type RemoteConfigClient,
+} from "@hot-updater/plugin-remote-config/client";
+export {
+  defineClientPlugin,
+  type HotUpdaterClientPlugin,
+} from "@hot-updater/protocol";
+
+export type { RuntimeState as HotUpdaterRuntimeState } from "../specs/RuntimeState";
 
 export interface CheckForUpdateOptions {
   updateStrategy: "appVersion" | "fingerprint";
@@ -27,7 +53,48 @@ function getUpdater() {
   return NitroModules.getHybridClass<typeof Updater>(name);
 }
 
-export const HotUpdater = {
+let pluginHost: ReturnType<typeof createNitroPluginHost> | undefined;
+
+async function observeUpdate<T>(operation: () => Promise<T>): Promise<T> {
+  try {
+    return await operation();
+  } finally {
+    pluginHost?.afterNativeOperation();
+  }
+}
+
+const sdk = {
+  async readAsset(path: string): Promise<ArrayBuffer> {
+    const updater = getUpdater();
+    if (typeof updater.readAsset !== "function")
+      throw new Error(
+        "The installed native SDK cannot read OTA assets. Rebuild the app to use readAsset().",
+      );
+    return updater.readAsset(path);
+  },
+  getRunningBundleId(): string | null {
+    const updater = getUpdater();
+    if (typeof updater.getPluginContext !== "function") return null;
+    const { bundleId } = JSON.parse(updater.getPluginContext()) as {
+      bundleId: string;
+    };
+    return bundleId;
+  },
+
+  async getRuntimeState(): Promise<RuntimeState | null> {
+    const updater = getUpdater();
+    return typeof updater.getRuntimeState === "function"
+      ? updater.getRuntimeState()
+      : null;
+  },
+
+  async setCohort(value: string): Promise<boolean> {
+    const updater = getUpdater();
+    if (typeof updater.setCohort !== "function") return false;
+    await updater.setCohort(value);
+    return true;
+  },
+
   async resetChannel(): Promise<boolean> {
     const updater = getUpdater();
     if (typeof updater.resetChannel !== "function") return false;
@@ -38,7 +105,9 @@ export const HotUpdater = {
     updateStrategy,
     channel,
   }: CheckForUpdateOptions): Promise<HotUpdaterUpdate | null> {
-    const update = await getUpdater().checkForUpdate(updateStrategy, channel);
+    const update = await observeUpdate(() =>
+      getUpdater().checkForUpdate(updateStrategy, channel),
+    );
     if (!update) return null;
     const kind = update.transitionKind;
     return {
@@ -51,7 +120,33 @@ export const HotUpdater = {
         kind === "INSTALL" || kind === "ADOPT_RELEASE" || kind === "USE_BUILTIN"
           ? kind
           : undefined,
-      updateBundle: () => update.updateBundle(),
+      updateBundle: () => observeUpdate(() => update.updateBundle()),
     };
+  },
+};
+
+export const HotUpdater = {
+  ...sdk,
+  supportsClientPlugins: () => supportsClientPlugins(getUpdater()),
+  init<const TPlugins extends readonly HotUpdaterClientPlugin[]>(
+    options: PluginOptions<TPlugins>,
+  ): typeof sdk & ClientPluginApis<TPlugins> {
+    const native = getUpdater();
+    if (!supportsClientPlugins(native)) {
+      if (options.plugins.length === 0)
+        return { ...sdk } as typeof sdk & ClientPluginApis<TPlugins>;
+      throw new Error(
+        "Rebuild the native app with client plugin support before configuring plugins.",
+      );
+    }
+    for (const plugin of options.plugins) {
+      if (Object.prototype.hasOwnProperty.call(sdk, plugin.id)) {
+        throw new Error(
+          `[HotUpdater] Plugin id "${plugin.id}" conflicts with an SDK method.`,
+        );
+      }
+    }
+    pluginHost ??= createNitroPluginHost(native);
+    return { ...sdk, ...pluginHost.configure(options) };
   },
 };

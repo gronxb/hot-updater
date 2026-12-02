@@ -6,7 +6,8 @@ let package = Package(
     platforms: [.iOS(.v13), .macOS(.v10_15)],
     products: [.library(name: "HotUpdaterCore", targets: ["HotUpdaterCore"])],
     targets: [
-        .target(name: "HotUpdaterCore", dependencies: ["HotUpdaterBsdiffPatch"]),
+        .target(name: "HotUpdaterCore", dependencies: ["HotUpdaterBsdiffPatch", "HotUpdaterCrashMarker"]),
+        .target(name: "HotUpdaterCrashMarker"),
         .target(name: "HotUpdaterBsdiffPatch", linkerSettings: [.linkedLibrary("bz2")]),
     ]
 )

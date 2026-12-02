@@ -23,7 +23,7 @@ if (update && await update.updateBundle()) {
 
 | Option | Meaning |
 | --- | --- |
-| `updateStrategy` | Required. Use `"appVersion"` with the Nitro UI adapter. Use `"fingerprint"` only with a custom fingerprint provider, a matching embedded fingerprint and its deployed catalog. |
+| `updateStrategy` | Required. Use the strategy selected in the Nitro UI build configuration, `"appVersion"` or `"fingerprint"`. |
 | `channel` | Optional channel to check. A switch takes effect after successfully staging the selection. Call `resetChannel()` before checking a different channel again. |
 
 ## HotUpdaterUpdate
@@ -40,10 +40,51 @@ if (update && await update.updateBundle()) {
 
 A receipt-only selection can appear on the first check after starting a staged bundle. Apply it with `updateBundle()` to record the current selection without downloading the same artifact again.
 
-A successful install leaves the running JS unchanged. On the next cold launch, the native loader selects the staged file before starting Hermes. React Native's `init`, `wrap`, `reload` and client plugin hooks belong to the [React Native API](/docs/react-native-api).
+A successful install leaves the current JS runtime active. The native loader selects the staged file on the next cold launch. To apply it immediately, connect the [release loader and first-window callbacks](/docs/get-started/nitro-ui#connect-the-native-host), then call `Application.reloadRuntime()` from `nitro-ui-renderer` after installation.
+
+## Client plugins
+
+Configure plugins once per JavaScript runtime. They use the update server URL, request headers and timeout configured in the native host. Plugin storage and the installation ID persist across launches on the device.
+
+```ts
+import { HotUpdater, insights, remoteConfig } from "@hot-updater/nitro-ui";
+
+const updater = HotUpdater.init({
+  plugins: [insights(), remoteConfig({ defaults: { greeting: "Hello" } })],
+});
+updater.insights.setUser({ userId: "example-user" });
+await updater.remoteConfig.fetchAndActivate();
+const greeting = updater.remoteConfig.getString("greeting");
+```
+
+Install the matching server plugins to collect Insights events and publish Remote Config values. Insights receives the native launch result and replays recorded update checks, HTTP responses, downloads and failures. When delivering JavaScript to an older binary, check `HotUpdater.supportsClientPlugins()` before configuring plugins. The static update methods continue to work with the original native bridge.
 
 ## resetChannel
 
-`await HotUpdater.resetChannel()` clears the selected OTA and any runtime channel override, even on the default channel. It waits for an in-progress check or install and resolves to `true` when the reset succeeds. A native SDK without the reset method returns `false`. The currently running code stays active until the process restarts. On the next cold launch the loader uses the embedded bundle unless the app has staged another selection.
+`await HotUpdater.resetChannel()` clears the selected OTA and any runtime channel override, even on the default channel. It waits for an in-progress check or install and resolves to `true` when the reset succeeds. A native SDK without the reset method returns `false`. The next runtime starts from the embedded bundle unless the app stages another selection first.
 
 Use this when leaving a preview channel. After the reset succeeds, omit `channel` in the next check to use the channel configured in the installed binary.
+
+## Read the running release
+
+`await HotUpdater.getRuntimeState()` reads the runtime's native state, including its running artifact ID (`bundleId`), built-in artifact ID (`minBundleId`), optional running `releaseId` and numeric `releaseLabel`, and the selected `activeReleaseId`. A staged update can change `activeReleaseId` while the current runtime continues to report its own release. A fresh launch reads its receipt offline. The snapshot also includes the native app version and optional fingerprint, the current and default channel, the cohort, the launch status and the crashed artifact IDs.
+
+`HotUpdater.getRunningBundleId()` reads the current artifact ID synchronously, including during JS startup. Both readers return `null` on a native binding that predates their method.
+
+## Set the rollout cohort
+
+`await HotUpdater.setCohort("qa")` persists the app-wide cohort used for subsequent checks. Pass a numeric cohort from 1 to 1000 or a valid custom slug. Invalid values reject the promise. The method resolves to `true` on success and to `false` on an older native binding. To restore the device's previous cohort, save `(await HotUpdater.getRuntimeState())?.cohort` before changing it.
+
+
+## Read a bundled asset
+
+`await HotUpdater.readAsset(path)` returns an `ArrayBuffer` from the running installation. The path is the asset’s name in the OTA manifest. A staged release's bytes become visible on the next launch. A missing file rejects the promise.
+
+For a bitmap, pass the bytes to Nitro UI's `ImageLoader`. For a font, pass them to `Fonts.registerFont(name, bytes)` from `nitro-ui-renderer/hybrids`.
+
+```ts
+import { HotUpdater } from "@hot-updater/nitro-ui";
+import { ImageLoader } from "nitro-ui-renderer/hybrids";
+
+const illustration = new ImageLoader(() => HotUpdater.readAsset("assets/media/illustration.png"));
+```

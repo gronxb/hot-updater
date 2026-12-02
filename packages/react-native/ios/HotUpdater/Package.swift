@@ -7,13 +7,10 @@ let coreSources = [
     "HotUpdaterLaunchRecovery.swift",
     "HotUpdaterMainBundle.swift",
     "LaunchSelections.swift",
-    "KeyValueStorageService.swift",
-    "NativeUpdateEvents.swift",
     "HotUpdaterObjCAPI.swift",
     "HotUpdaterConfig.swift",
     "JavaScriptBackgroundTasks.swift",
     "NotificationExtension.swift",
-    "PostCrashUpdateCheck.swift",
 ]
 
 let coreExcludedFiles = [

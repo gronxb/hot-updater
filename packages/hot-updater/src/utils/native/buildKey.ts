@@ -117,6 +117,7 @@ export interface NativeBuildKeyInput {
    * native project's autolinking command lists what the build links.
    */
   readonly buildAdapter?: string;
+  readonly linkedNativeHash?: (platform: Platform) => Promise<string>;
   readonly env?: NodeJS.ProcessEnv;
   /** The build tools' versions; tests replace the real probes. */
   readonly readToolchain?: (
@@ -1700,13 +1701,12 @@ export const computeNativeBuildKey = async (
       root,
       env,
     );
-    const autolinking = readAutolinking(
-      realCwd,
-      platform,
-      root,
-      input.buildAdapter,
-      env,
-    );
+    const autolinking = input.linkedNativeHash
+      ? input.linkedNativeHash(platform).then((digest) => ({
+          config: { [input.buildAdapter ?? "runtime"]: digest },
+          packages: [],
+        }))
+      : readAutolinking(realCwd, platform, root, input.buildAdapter, env);
     const [ignored, packages, linked, settings, signing, env_, toolchain] =
       await Promise.all([
         ignoredInputs.then(({ inputs }) => inputs),

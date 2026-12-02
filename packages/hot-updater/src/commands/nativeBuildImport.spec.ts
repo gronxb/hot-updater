@@ -128,6 +128,7 @@ const aab = (overrides: Record<string, Uint8Array | string> = {}) => ({
 });
 
 const config = (overrides: Record<string, unknown> = {}) => ({
+  build: () => ({ name: "test" }),
   updateStrategy: "fingerprint",
   nativeBuild: { ios: {}, android: {} },
   ...overrides,

@@ -17,11 +17,11 @@ bun add @hot-updater/nitro-ui @hot-updater/native-core
 bun add --dev hot-updater
 ```
 
-Select [the Nitro UI build adapter](/docs/build-adapters/nitro-ui) in your provider's `hot-updater.config.ts` and use the `appVersion` strategy.
+Select [the Nitro UI build adapter](/docs/build-adapters/nitro-ui) in your provider's `hot-updater.config.ts` and select `appVersion` or `fingerprint`.
 
 ### Enable release bundle selection
 
-The stock 0.2.1 release loader always opens the embedded bundle. The SDK ships a patch for this version so the app delegate or activity can select a staged file **before JavaScript starts**. On Android the patch also preserves the Java classes that the runtime looks up through JNI when R8 minifies the Release build.
+The stock 0.2.1 release loader always opens the embedded bundle. The SDK ships a patch for this version so the app delegate or activity can select a staged file **before JavaScript starts**. The patch also lets the host confirm the first mounted window after a cold launch or an in-process reload. On Android the patch also preserves the Java classes that the runtime looks up through JNI when R8 minifies the Release build.
 
 ```sh
 # Run from the app. Set BUN_WORKSPACE_ROOT to the directory containing bun.lock.
@@ -61,7 +61,18 @@ xcodebuild -project ios/NitroUI.xcodeproj -scheme NitroUI -configuration Release
   HOT_UPDATER_MIN_BUNDLE_ID="$(bun -p 'Bun.randomUUIDv7()')" build
 ```
 
-Pass the same build setting to archive jobs. Generating the UUID when the app launches would put the floor ahead of previously deployed updates.
+With fingerprint targeting, also add the Info.plist string `HOT_UPDATER_FINGERPRINT_HASH` with the value `$(HOT_UPDATER_FINGERPRINT_HASH)`. Resolve the Swift packages in Xcode, commit `Package.resolved`, then run `bunx hot-updater fingerprint create` and commit `fingerprint.json`. For a direct Xcode build or archive, set `HOT_UPDATER_FINGERPRINT_HASH="$(bunx hot-updater fingerprint hash -p ios)"`. The Hot Updater native-build command passes both Xcode settings. Android's core Gradle build step reads the fingerprint from the app project.
+
+Pass the same settings to archive jobs. Generating the UUID when the app launches would put the floor ahead of previously deployed updates.
+
+To use the store build as an efficient patch base, replace the generated target’s **Bundle JavaScript** script with the SDK script below. It preserves Nitro’s native framework and packs standalone bytecode in `main.hbc`, matching OTA builds. Android’s SDK Gradle integration applies the same release mode.
+
+```sh
+set -e
+cd "$NITRO_PROJECT_ROOT"
+sdk_dir=$("$NITRO_BUN_BINARY" -p "require('node:path').dirname(require.resolve('@hot-updater/nitro-ui/package.json'))")
+/bin/sh "$sdk_dir/scripts/bundle-ios.sh"
+```
 
 In the template's `AppDelegate.swift`, add `import HotUpdaterCore` and `import HotUpdaterNitro`, then add these members to `AppDelegate`.
 
@@ -78,7 +89,7 @@ let updater = try! HotUpdaterClient(
 )
 
 override func releaseBundleURL() -> URL {
-    updater.launchURL(embedded: super.releaseBundleURL())
+    updater.beginRuntime(embedded: super.releaseBundleURL())
 }
 ```
 
@@ -94,12 +105,8 @@ return super.application(application, didFinishLaunchingWithOptions: launchOptio
 In `SceneDelegate.swift`, import `UIKit` and `HotUpdaterCore`. Confirm the launch once Nitro UI mounts the root window.
 
 ```swift
-override func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
-                    options connectionOptions: UIScene.ConnectionOptions) {
-    super.scene(scene, willConnectTo: session, options: connectionOptions)
-    if window != nil {
-        (UIApplication.shared.delegate as? AppDelegate)?.updater.markLaunchCompleted()
-    }
+override func didMountRootWindow(_ window: UIWindow) {
+    (UIApplication.shared.delegate as? AppDelegate)?.updater.markLaunchCompleted()
 }
 ```
 
@@ -146,7 +153,7 @@ class MainActivity : NitroActivity() {
         super.onCreate(savedInstanceState)
     }
 
-    override fun releaseBundleFile(): File = updater.launchFile() ?: super.releaseBundleFile()
+    override fun releaseBundleFile(): File = updater.beginRuntime() ?: super.releaseBundleFile()
 
     override fun onReleaseWindowShown() = updater.markLaunchCompleted()
 }

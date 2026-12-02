@@ -125,9 +125,11 @@ final class HotUpdaterPostCrashUpdateCheck: @unchecked Sendable {
         case superseded
     }
 
+    private let pendingBuild: String
     private let storage: KeyValueStorageService
     private let queue: DispatchQueue
     private let whenShown: (@escaping () -> Void) -> Void
+    private let readRequest: () -> NativeCheckRequest?
     private let check: (NativeCheckRequest) async throws -> Outcome
     private let log: (String) -> Void
     private let lock = NSLock()
@@ -147,20 +149,26 @@ final class HotUpdaterPostCrashUpdateCheck: @unchecked Sendable {
     ///   - check: checks with the request, and stages an update it finds.
     init(
         storage: KeyValueStorageService,
+        pendingBuild: String = HotUpdaterPostCrashUpdateCheck.pendingValue,
         queue: DispatchQueue = DispatchQueue.global(qos: .utility),
         whenShown: @escaping (@escaping () -> Void) -> Void,
+        readRequest: (() -> NativeCheckRequest?)? = nil,
         check: @escaping (NativeCheckRequest) async throws -> Outcome,
         log: @escaping (String) -> Void = { NSLog("[HotUpdaterRecovery] Post-crash update check: \($0)") }
     ) {
+        self.pendingBuild = pendingBuild
         self.storage = storage
         self.queue = queue
         self.whenShown = whenShown
+        self.readRequest = readRequest ?? {
+            HotUpdaterRecoveryCheckConfig(json: storage.getItem(HotUpdaterRecoveryCheckConfig.storageKey))?.request
+        }
         self.check = check
         self.log = log
     }
 
     var isPending: Bool {
-        storage.getItem(Self.pendingKey) == Self.pendingValue
+        storage.getItem(Self.pendingKey) == pendingBuild
     }
 
     /// Consumes main's crash marker with `consume`. A marker that doesn't
@@ -173,7 +181,7 @@ final class HotUpdaterPostCrashUpdateCheck: @unchecked Sendable {
     func consumeMarker(_ consume: () -> PendingCrashRecovery?) -> PendingCrashRecovery? {
         let recovery = consume()
         if let recovery {
-            storage.setItem(Self.pendingKey, value: recovery.shouldRollback ? nil : Self.pendingValue)
+            storage.setItem(Self.pendingKey, value: recovery.shouldRollback ? nil : pendingBuild)
         }
         return recovery
     }
@@ -204,13 +212,11 @@ final class HotUpdaterPostCrashUpdateCheck: @unchecked Sendable {
     /// already ran in this process, or JavaScript left no valid config.
     func request() -> NativeCheckRequest? {
         guard !started, isPending else { return nil }
-        guard let config = HotUpdaterRecoveryCheckConfig(
-            json: storage.getItem(HotUpdaterRecoveryCheckConfig.storageKey)
-        ) else {
+        guard let request = readRequest() else {
             log("skipped no config")
             return nil
         }
-        return config.request
+        return request
     }
 
     /// Runs the check, then clears the flag, whatever the outcome.

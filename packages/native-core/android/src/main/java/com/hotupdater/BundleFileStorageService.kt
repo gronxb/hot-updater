@@ -3141,6 +3141,18 @@ class BundleFileStorageService(
             null
         }
 
+    internal fun readAsset(
+        bundleId: String?,
+        path: String,
+    ): ByteArray {
+        require(RelativePathResolver.normalizeRelativePath(path) == path) { "Invalid asset path: $path" }
+        if (bundleId == null) return builtInAssetResolver.readAsset(path) ?: throw java.io.FileNotFoundException(path)
+        val directory = File(getBundleStoreDir(), bundleId)
+        val manifest = parseBundleManifestFromFile(File(directory, "manifest.json"))
+        require(manifest?.bundleId == bundleId && path in manifest.assets) { "Missing asset in the running manifest: $path" }
+        return requireNotNull(RelativePathResolver.resolveInside(directory, path)).readBytes()
+    }
+
     override fun getManifest(): Map<String, Any?> =
         try {
             getActiveBundleMetadataSnapshot()?.manifest ?: emptyMap()

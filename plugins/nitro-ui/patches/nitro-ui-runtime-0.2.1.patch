@@ -1,13 +1,15 @@
 diff --git a/Sources/NitroUIRuntime/NitroUIAppDelegate.swift b/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
+index 93dd014..587a4bc 100644
 --- a/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
 +++ b/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
-@@ -56,13 +56,16 @@
-     }
-   }
- 
+@@ -58,9 +58,15 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+
 +  open func releaseBundleURL() -> URL {
 +    Bundle.main.bundleURL.appendingPathComponent("main.hbc")
 +  }
++
++  /// Gives the app one chance to select a fallback after startup evaluation fails.
++  open func shouldRetryReleaseBundle(at url: URL, after error: Error) -> Bool { false }
 +
    private func runJavaScript() {
      #if DEBUG
@@ -19,29 +21,79 @@ diff --git a/Sources/NitroUIRuntime/NitroUIAppDelegate.swift b/Sources/NitroUIRu
      #endif
 -    let url = Bundle.main.bundleURL.appendingPathComponent(file)
      do {
-       _ = try runtime.runJavaScript(fromFileURL: url, sourceURL: url)
+@@ -68,2 +74,14 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
      } catch {
++      #if !DEBUG
++      if shouldRetryReleaseBundle(at: url, after: error) {
++        runtime = JSRuntime()
++        let fallback = releaseBundleURL()
++        do {
++          _ = try runtime.runJavaScript(fromFileURL: fallback, sourceURL: fallback)
++          return
++        } catch {
++          fatalError("Could not start fallback NitroUI release: \(error)")
++        }
++      }
++      #endif
+       fatalError("Could not start NitroUI: \(error)")
+diff --git a/Sources/NitroUIRuntime/NitroUISceneDelegate.swift b/Sources/NitroUIRuntime/NitroUISceneDelegate.swift
+index fa0ca59..e43311f 100644
+--- a/Sources/NitroUIRuntime/NitroUISceneDelegate.swift
++++ b/Sources/NitroUIRuntime/NitroUISceneDelegate.swift
+@@ -35,2 +35,3 @@ open class NitroUISceneDelegate: UIResponder, UIWindowSceneDelegate {
+       self.window = window
++      didMountRootWindow(window)
+     } catch {
+@@ -39,2 +40,5 @@ open class NitroUISceneDelegate: UIResponder, UIWindowSceneDelegate {
+   }
++
++  /// Runs after mounting the root on initial launch and after an in-process reload.
++  open func didMountRootWindow(_ window: UIWindow) {}
+ }
+diff --git a/android/consumer-rules.pro b/android/consumer-rules.pro
+index 0771844..607ad7e 100644
+--- a/android/consumer-rules.pro
++++ b/android/consumer-rules.pro
+@@ -4 +4,6 @@
+ -keep class com.margelo.nitroui.runtime.** { *; }
++
++# fbjni 0.7 uses its own annotations on the Java peers loaded by JNI_OnLoad.
++-keep @com.facebook.jni.annotations.DoNotStrip class com.facebook.jni.** { *; }
++-keep @com.facebook.jni.annotations.DoNotStripAny class com.facebook.jni.** { *; }
++-keepclassmembers class com.facebook.jni.** { @com.facebook.jni.annotations.DoNotStrip *; }
 diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
+index 33461cb..0b42500 100644
 --- a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
 +++ b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
-@@ -58,17 +58,25 @@
- 
-   private fun startBundled() {
-     session.close()
+@@ -58,8 +58,18 @@ open class NitroActivity : AppCompatActivity() {
+
+-  private fun startBundled() {
+-    session.close()
 -    val source = filesDir.resolve(bundleAsset)
 -    assets.open(bundleAsset).use { input ->
 -      source.outputStream().use { output -> input.copyTo(output) }
--    }
++  private fun startBundled(reloading: Boolean = false) {
 +    val source = releaseBundleFile()
++    try {
++      openRelease(source)
++      if (reloading) android.util.Log.i("NitroUI", "Reloaded Nitro UI release runtime")
++    } catch (error: Exception) {
++      if (!shouldRetryReleaseBundle(source, error)) throw error
++      openRelease(releaseBundleFile())
++      android.util.Log.i("NitroUI", "Started fallback Nitro UI runtime after failed bundle")
+     }
++  }
++
++  protected open fun shouldRetryReleaseBundle(source: java.io.File, error: Exception): Boolean = false
++
++  private fun openRelease(source: java.io.File) {
++    session.close()
      val runtime = JSRuntime(this)
-     session.runtime = runtime
-     runtime.evaluateFile(source.absolutePath)
-     val window = HybridApplication.createWindow()
-     session.window = window
+@@ -70,4 +80,15 @@ open class NitroActivity : AppCompatActivity() {
      window.makeKeyAndVisible()
 +    onReleaseWindowShown()
    }
-+
+
 +  protected open fun releaseBundleFile(): java.io.File {
 +    val source = filesDir.resolve(bundleAsset)
 +    assets.open(bundleAsset).use { input ->
@@ -51,18 +103,10 @@ diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt 
 +  }
 +
 +  protected open fun onReleaseWindowShown() {}
- 
-   private fun reload() {
-     // Fragments can't change once the Activity has saved its state, so a reload in the background waits for its next start.
-diff --git a/android/consumer-rules.pro b/android/consumer-rules.pro
---- a/android/consumer-rules.pro
-+++ b/android/consumer-rules.pro
-@@ -2,3 +2,8 @@
- -keepclassmembers class * { @com.facebook.proguard.annotations.DoNotStrip *; }
- -keep class com.facebook.hermes.intl.** { *; }
- -keep class com.margelo.nitroui.runtime.** { *; }
 +
-+# fbjni 0.7 uses its own annotations on the Java peers loaded by JNI_OnLoad.
-+-keep @com.facebook.jni.annotations.DoNotStrip class com.facebook.jni.** { *; }
-+-keep @com.facebook.jni.annotations.DoNotStripAny class com.facebook.jni.** { *; }
-+-keepclassmembers class com.facebook.jni.** { @com.facebook.jni.annotations.DoNotStrip *; }
+   private fun reload() {
+@@ -86,3 +107,3 @@ open class NitroActivity : AppCompatActivity() {
+     // Starting closes the old runtime, after a Debug app has started downloading its next scripts.
+-    start()
++    if (BuildConfig.DEBUG) start() else startBundled(reloading = true)
+   }

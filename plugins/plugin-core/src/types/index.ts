@@ -100,6 +100,12 @@ export type NativeFingerprintProvider = (
 
 export interface BuildAdapter {
   nativeBuild?: {
+    /** Digest of the runtime’s linked native modules, used in the native build cache key. */
+    linkedNativeHash?: (platform: Platform) => Promise<string>;
+    /** The executable bundle file name inside each platform’s native artifact. */
+    embeddedBundle?: { ios: string; android: string };
+    /** Read the built-in UUID and fingerprint from the Apple host's Info.plist. */
+    iosInfoPlistIdentity?: boolean;
     /**
      * Fingerprints the native interface JavaScript depends on. The CLI
      * records the adapter's name and result in fingerprint.json.

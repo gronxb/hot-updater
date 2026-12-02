@@ -93,6 +93,50 @@ const RELEASE_ANDROID = {
 } as const;
 
 describe("readNativeArtifact", () => {
+  it("imports the native bytes and the identity used by a Nitro UI Apple host", async () => {
+    const floor = OTHER_UUID_V7;
+    const plist = fixture("Info.xml.plist")
+      .toString()
+      .replace(
+        "</dict>\n</plist>",
+        `<key>HOT_UPDATER_MIN_BUNDLE_ID</key><string>${floor}</string><key>HOT_UPDATER_FINGERPRINT_HASH</key><string>${FINGERPRINT}</string></dict>\n</plist>`,
+      );
+    const files = ipa({
+      "Payload/App.app/Info.plist": plist,
+      "Payload/App.app/main.hbc": BUNDLE,
+    });
+    const info = await readNativeArtifact(
+      bytesSource(await zip(files)),
+      "app.ipa",
+      {
+        embeddedBundle: { ios: "main.hbc", android: "main.js" },
+        iosInfoPlistIdentity: true,
+      },
+    );
+    expect(info.minBundleIdCandidates).toEqual([floor]);
+    expect(
+      checkNativeArtifact(info, { updateStrategy: "fingerprint" }),
+    ).toMatchObject({
+      ok: true,
+      build: {
+        minBundleId: floor,
+        fingerprintHash: FINGERPRINT,
+        builtInBundlePath: "Payload/App.app/main.hbc",
+      },
+    });
+  });
+
+  it("imports the bytes packed by the configured Android runtime", async () => {
+    const info = await readNativeArtifact(
+      bytesSource(await zip(aab({ "base/assets/main.js": BUNDLE }))),
+      "app.aab",
+      {
+        embeddedBundle: { ios: "main.hbc", android: "main.js" },
+      },
+    );
+    expect(info.builtInBundle?.path).toBe("base/assets/main.js");
+  });
+
   it("reads an .apk's binary manifest and its dex string pool", async () => {
     expect(await read(apk(), "app-release.apk")).toEqual({
       ...RELEASE_ANDROID,

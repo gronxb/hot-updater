@@ -2078,7 +2078,11 @@ describe("doctor", () => {
     const iosPath = "ios/Phone/AppDelegate.swift";
     const androidPath = "android/app/src/main/java/com/example/Phone.kt";
     async function nitroProject(
-      options: { alsoReactNative?: boolean; devOnly?: boolean } = {},
+      options: {
+        alsoReactNative?: boolean;
+        devOnly?: boolean;
+        sandbox?: boolean;
+      } = {},
     ) {
       const cwd = await createTempProject();
       tempProjects.push(cwd);
@@ -2100,6 +2104,20 @@ describe("doctor", () => {
       mockLoadConfig.mockResolvedValue(
         createConfig({
           build: () => ({ name: "nitro-ui" }),
+          ...(options.sandbox
+            ? {
+                nativeBuild: {
+                  ios: {
+                    preview: {
+                      scheme: "Phone",
+                      bundleIdentifier: "com.example.phone",
+                      sandbox: true,
+                    },
+                  },
+                  android: {},
+                },
+              }
+            : {}),
           database: { name: "memory", adapter: createMemoryAdapter() },
           plugins: [insights()],
           platform: {
@@ -2117,10 +2135,33 @@ describe("doctor", () => {
       return cwd;
     }
 
+    it("reports the unavailable sandbox launcher in a Nitro UI app", async () => {
+      await nitroProject({ sandbox: true });
+      await expect(doctor()).resolves.toMatchObject({
+        success: false,
+        details: {
+          native: {
+            runtime: "nitro-ui",
+            issues: expect.arrayContaining([
+              expect.objectContaining({
+                platform: "ios",
+                type: "error",
+                code: "SANDBOX_BUILD_BLOCKED",
+              }),
+            ]),
+          },
+        },
+      });
+    });
+
     it.each([false, true])(
-      "checks the Nitro release host and skips RN client plugins (RN SDK present: %s)",
+      "checks the Nitro release host and its client plugins (RN SDK present: %s)",
       async (alsoReactNative) => {
         const cwd = await nitroProject({ alsoReactNative });
+        await writeFile(
+          path.join(cwd, "src/plugins.ts"),
+          'import { insights } from "@hot-updater/nitro-ui";',
+        );
         await writeFile(
           path.join(cwd, iosPath),
           `class Phone: NitroUIAppDelegate {
@@ -2192,7 +2233,20 @@ describe("doctor", () => {
           "ORPHAN_PUBLIC_KEY",
         ]),
       );
-      expect(codes).not.toContain("MISSING_CLIENT_PLUGIN");
+      expect(result).toMatchObject({
+        details: {
+          native: {
+            issues: expect.arrayContaining([
+              expect.objectContaining({
+                code: "MISSING_CLIENT_PLUGIN",
+                resolution: expect.stringContaining(
+                  'from "@hot-updater/nitro-ui"',
+                ),
+              }),
+            ]),
+          },
+        },
+      });
       expect(codes).not.toContain("MAIN_APPLICATION_NOT_FOUND");
     });
 

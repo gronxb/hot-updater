@@ -191,6 +191,34 @@ describe("assertSandboxBuildAllowed", () => {
     );
   });
 
+  it.each(["ios", "android"] as const)(
+    "refuses the Nitro UI sandbox before %s build checks",
+    async (platform) => {
+      await expect(
+        assertSandboxBuildAllowed({
+          platform,
+          scheme: "preview",
+          buildAdapter: "nitro-ui",
+          iosScheme: { ...ios, sandbox: true },
+          androidScheme: { ...android, sandbox: true },
+        }),
+      ).rejects.toThrow(/Nitro UI.*sandbox launcher/);
+      expect(findSandboxGradleBlocker).not.toHaveBeenCalled();
+    },
+  );
+
+  it("allows a regular Nitro UI TestFlight scheme through the sandbox check", async () => {
+    await expect(
+      assertSandboxBuildAllowed({
+        platform: "ios",
+        scheme: "release",
+        buildAdapter: "nitro-ui",
+        iosScheme: ios,
+        submit: "testflight",
+      }),
+    ).resolves.toBeUndefined();
+  });
+
   it("refuses Swift Package Manager before any work", async () => {
     const project = path.join(root, "ios/App.xcodeproj/project.pbxproj");
     fs.mkdirSync(path.dirname(project), { recursive: true });

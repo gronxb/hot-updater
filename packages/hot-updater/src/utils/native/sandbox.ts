@@ -39,6 +39,22 @@ const SANDBOX_SUBMIT_TARGETS: Readonly<
   android: ["play-internal"],
 };
 
+/** The launcher that opens sandbox previews is supplied by the React Native SDK. */
+export const nitroSandboxIssue = (scheme: string) => ({
+  message: `Nitro UI does not support the sandbox launcher requested by scheme ${scheme}.`,
+  resolution: "Remove sandbox: true from the scheme.",
+});
+
+export const assertSandboxRuntimeAllowed = (
+  adapter: string | undefined,
+  scheme: string,
+) => {
+  if (adapter === "nitro-ui") {
+    const { message, resolution } = nitroSandboxIssue(scheme);
+    throw new Error(`${message}\n${resolution}`);
+  }
+};
+
 /** Whether an Xcode project builds with Swift Package Manager, not CocoaPods. */
 export const usesSwiftPackageManager = (iosDir: string): boolean => {
   if (!fs.existsSync(iosDir)) return false;
@@ -77,6 +93,7 @@ export const assertSandboxBuildAllowed = async ({
 }): Promise<void> => {
   const schemeConfig = platform === "ios" ? iosScheme : androidScheme;
   if (!schemeConfig?.sandbox) return;
+  assertSandboxRuntimeAllowed(buildAdapter, scheme);
   const type =
     platform === "ios"
       ? iosScheme?.configuration
@@ -115,6 +132,7 @@ export const sandboxRockRefusal = (scheme: string) =>
 /** Reads a built artifact: a simulator `.app` is read as its zip archive. */
 export const readBuiltArtifact = async (
   artifactPath: string,
+  layout?: Parameters<typeof readNativeArtifact>[2],
 ): Promise<NativeArtifactInfo> => {
   if (
     !artifactPath.endsWith(".app") ||
@@ -123,6 +141,7 @@ export const readBuiltArtifact = async (
     return readNativeArtifact(
       blobSource(await fs.openAsBlob(artifactPath)),
       path.basename(artifactPath),
+      layout,
     );
   }
   const directory = await fs.promises.mkdtemp(
@@ -134,6 +153,7 @@ export const readBuiltArtifact = async (
     return await readNativeArtifact(
       blobSource(await fs.openAsBlob(zip)),
       path.basename(zip),
+      layout,
     );
   } finally {
     await fs.promises.rm(directory, { recursive: true, force: true });
@@ -176,6 +196,7 @@ export const assertBuiltArtifact = async ({
   scheme,
   sandbox,
   fingerprintHash,
+  runtimeArtifact,
 }: {
   artifactPath: string;
   platform: Platform;
@@ -183,12 +204,16 @@ export const assertBuiltArtifact = async ({
   sandbox: boolean;
   /** The fingerprint computed before the build; null under appVersion. */
   fingerprintHash: string | null;
+  runtimeArtifact?: NonNullable<Parameters<typeof readNativeArtifact>[2]> & {
+    minBundleId: string;
+  };
 }): Promise<NativeArtifactInfo | null> => {
   let info: NativeArtifactInfo;
   try {
-    info = await readBuiltArtifact(artifactPath);
+    info = await readBuiltArtifact(artifactPath, runtimeArtifact);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
+    if (runtimeArtifact) throw error;
     if (sandbox) {
       throw new Error(`Couldn't check the sandbox build.\n${reason}`, {
         cause: error,
@@ -196,6 +221,24 @@ export const assertBuiltArtifact = async ({
     }
     p.log.warn(`Couldn't check the build for the sandbox layer.\n${reason}`);
     return null;
+  }
+  if (runtimeArtifact) {
+    if (
+      !info.builtInBundle ||
+      !info.minBundleIdCandidates.includes(runtimeArtifact.minBundleId)
+    ) {
+      throw new Error(
+        "The release artifact must contain the adapter's embedded bundle and the built-in UUID issued for this build.",
+      );
+    }
+    if (
+      fingerprintHash &&
+      !info.fingerprintCandidates.includes(fingerprintHash)
+    ) {
+      throw new Error(
+        "The release artifact's embedded fingerprint does not match the native build's fingerprint.",
+      );
+    }
   }
   // What this scheme can do about it first: the shared check only knows the
   // artifact.

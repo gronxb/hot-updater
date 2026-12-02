@@ -1,58 +1,5 @@
 import Foundation
 
-/// The file a launch leaves when its process dies before first content. Each
-/// instance keeps its own in its own bundle store, so only that instance's
-/// next start reads it, rolls back the bundle it names, and records the crash
-/// in its own history. The file's location says whose it is.
-enum HotUpdaterCrashMarker {
-    static let filename = PendingCrashRecovery.markerFilename
-
-    /// `<documents>/bundle-store/recovery-crash-marker.json` for main,
-    /// `<documents>/hot-updater-instances/<name>/bundle-store/...` otherwise.
-    static func url(for environment: HotUpdaterInstanceEnvironment, documentsPath: String) -> URL {
-        URL(fileURLWithPath: environment.bundleStorePath(documentsPath: documentsPath), isDirectory: true)
-            .appendingPathComponent(filename)
-    }
-
-    /// Reads and deletes the marker; nil when there is none.
-    static func consume(at url: URL) -> PendingCrashRecovery? {
-        guard FileManager.default.fileExists(atPath: url.path) else {
-            return nil
-        }
-
-        defer {
-            try? FileManager.default.removeItem(at: url)
-        }
-
-        do {
-            let data = try Data(contentsOf: url)
-            let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
-            return PendingCrashRecovery.from(json: json)
-        } catch {
-            NSLog("[HotUpdaterRecovery] Failed to read crash marker: \(error)")
-            return nil
-        }
-    }
-
-    static func write(bundleId: String?, shouldRollback: Bool, to url: URL) {
-        do {
-            try FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(),
-                withIntermediateDirectories: true,
-                attributes: nil
-            )
-
-            let payload: [String: Any] = [
-                "bundleId": bundleId ?? NSNull(),
-                "shouldRollback": shouldRollback,
-            ]
-            let data = try JSONSerialization.data(withJSONObject: payload)
-            try data.write(to: url, options: .atomic)
-        } catch {
-            NSLog("[HotUpdaterRecovery] Failed to write crash marker: \(error)")
-        }
-    }
-}
 
 /// Where crash recovery mirrors its slots for the native signal handler,
 /// which can't call into Swift: HotUpdater.mm keeps a fixed array of C slots

@@ -130,6 +130,25 @@ describe("checkSandboxSchemes", () => {
     );
   });
 
+  it("reports both Nitro UI sandbox schemes without suggesting RN build changes", async () => {
+    write("android/gradle.properties", "android.newDsl=true\n");
+    const issues = await checkSandboxSchemes(
+      config({ ...androidSandbox, ...iosSandbox }, "nitro-ui"),
+      root,
+      "nitro-ui",
+    );
+    expect(issues).toEqual(
+      ["ios", "android"].map((platform) => ({
+        platform,
+        type: "error",
+        code: "SANDBOX_BUILD_BLOCKED",
+        message:
+          "Nitro UI does not support the sandbox launcher requested by scheme beta.",
+        resolution: "Remove sandbox: true from the scheme.",
+      })),
+    );
+  });
+
   it("refuses an Android scheme on the rock adapter", async () => {
     const issues = await checkSandboxSchemes(
       config(androidSandbox, "rock"),

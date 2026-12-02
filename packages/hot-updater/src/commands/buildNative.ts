@@ -516,6 +516,7 @@ const buildNativeInternal = async ({
                 channel,
                 noCache: !useCache,
                 buildAdapter: buildAdapter.name,
+                linkedNativeHash: buildAdapter.nativeBuild?.linkedNativeHash,
               });
         // A store refuses a version it closed since this build was cached.
         const closedVersion = await closedVersionOfCachedBuild(
@@ -584,6 +585,14 @@ const buildNativeInternal = async ({
                     scheme,
                     sandbox,
                     fingerprintHash: target.fingerprintHash,
+                    ...(buildAdapter.nativeBuild?.embeddedBundle && {
+                      runtimeArtifact: {
+                        embeddedBundle: buildAdapter.nativeBuild.embeddedBundle,
+                        iosInfoPlistIdentity:
+                          buildAdapter.nativeBuild.iosInfoPlistIdentity,
+                        minBundleId: built.minBundleId,
+                      },
+                    }),
                   }),
                 stays(built.artifactPath),
               );
@@ -1142,7 +1151,17 @@ const buildNow = async ({
               ...(channel === undefined ? {} : { channel }),
             })
           : await buildIos({
-              schemeConfig: iosSchemeConfig!,
+              schemeConfig:
+                buildAdapter.nativeBuild?.iosInfoPlistIdentity &&
+                target.fingerprintHash
+                  ? {
+                      ...iosSchemeConfig!,
+                      extraParams: [
+                        ...(iosSchemeConfig!.extraParams ?? []),
+                        `HOT_UPDATER_FINGERPRINT_HASH=${target.fingerprintHash}`,
+                      ],
+                    }
+                  : iosSchemeConfig!,
               minBundleId,
               credentials,
               sandbox: sandboxArchive,
