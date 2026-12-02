@@ -265,6 +265,16 @@ generated credentials; share the results subdirectory only. If the process is
 forcibly killed or cleanup fails, inspect the retained checkout lock and use
 the manifest to restore the original files before removing that lock.
 
+## Choosing regression coverage
+
+For a change shared by the mobile clients, run the full greenfield suite on one provider with both app targets. This exercises the same release and recovery assertions in React Native and Nitro UI on iOS and Android:
+
+```sh
+hot-updater-agent verify -platform full -profile standalone-kysely -target v0.85.0,nitro-ui
+```
+
+When a change affects the native host, also select the brownfield cases for required and optional native updates, independent instances, rollback and crash recovery. For provider-specific risk, select the scenario that reaches the relevant infrastructure. For example, `multi-asset-replacement` exercises individual object downloads and manifest reuse, and `runtime-channel-switch-reset` exercises catalog selection across channels. A passing provider connectivity probe and a passing device scenario are separate results.
+
 ## Prepared bot runs
 
 The bot keeps ownership of its provider provisioning, native build cache and
