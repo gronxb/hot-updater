@@ -19,7 +19,7 @@ if (update && await update.updateBundle()) {
 
 ## checkForUpdate
 
-`HotUpdater.checkForUpdate(options)` returns a promise. It resolves to `null` when the current selection needs no change, or to a `HotUpdaterUpdate` for the selected update or rollback. Configuration and request errors reject the promise.
+`HotUpdater.checkForUpdate(options)` returns a promise. It resolves to `null` when the current selection needs no change, or to a `HotUpdaterUpdate` for the selected update or rollback. A failed check rejects by default. Supply `onError(error)` to handle a rejected native check, such as an unavailable server. When the handler returns, the check resolves to `null`. A missing native binding and an error thrown by the handler still reject.
 
 | Option | Meaning |
 | --- | --- |

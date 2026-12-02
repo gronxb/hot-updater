@@ -31,6 +31,8 @@ export type { RuntimeState as HotUpdaterRuntimeState } from "../specs/RuntimeSta
 export interface CheckForUpdateOptions {
   updateStrategy: "appVersion" | "fingerprint";
   channel?: string;
+  /** Handle a rejected native check and return no selection. Without a handler the check rejects. */
+  onError?: (error: Error) => void;
 }
 
 export interface HotUpdaterUpdate {
@@ -55,7 +57,10 @@ function getUpdater() {
 
 let pluginHost: ReturnType<typeof createNitroPluginHost> | undefined;
 
-async function observeUpdate<T>(operation: () => Promise<T>): Promise<T> {
+async function observeUpdate<T>(
+  operation: () => Promise<T>,
+  handleFailure?: (error: Error) => T,
+): Promise<T> {
   try {
     return await operation();
   } catch (error) {
@@ -64,8 +69,15 @@ async function observeUpdate<T>(operation: () => Promise<T>): Promise<T> {
     const message =
       error instanceof Error &&
       /^[\w.$]+: ([^\r\n]+)\r?\n\tat /u.exec(error.message)?.[1];
-    if (message) throw new Error(message, { cause: error });
-    throw error;
+    const reason = message ? new Error(message, { cause: error }) : error;
+    if (handleFailure) {
+      return handleFailure(
+        reason instanceof Error
+          ? reason
+          : new Error(String(reason), { cause: reason }),
+      );
+    }
+    throw reason;
   } finally {
     pluginHost?.afterNativeOperation();
   }
@@ -112,9 +124,18 @@ const sdk = {
   async checkForUpdate({
     updateStrategy,
     channel,
+    onError,
   }: CheckForUpdateOptions): Promise<HotUpdaterUpdate | null> {
-    const update = await observeUpdate(() =>
-      getUpdater().checkForUpdate(updateStrategy, channel),
+    // A missing native binding or invalid call fails before a check starts.
+    const request = getUpdater().checkForUpdate(updateStrategy, channel);
+    const update = await observeUpdate(
+      () => request,
+      onError
+        ? (error) => {
+            onError(error);
+            return undefined;
+          }
+        : undefined,
     );
     if (!update) return null;
     const kind = update.transitionKind;

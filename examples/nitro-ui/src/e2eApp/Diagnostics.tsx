@@ -136,6 +136,9 @@ export function Diagnostics({
       const update = await HotUpdater.checkForUpdate({
         updateStrategy: strategy,
         channel,
+        ...(channel === undefined && strategy === "appVersion"
+          ? { onError: (error: Error) => console.error(error) }
+          : {}),
       });
       if (!update) {
         await write({ updateActionResult: `${label} -> no-update` });

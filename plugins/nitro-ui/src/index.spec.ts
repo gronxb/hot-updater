@@ -117,6 +117,50 @@ describe("Nitro UI app SDK", () => {
     await expect(HotUpdater.checkForUpdate(options)).rejects.toThrow("offline");
   });
 
+  it("returns no selection after a handler receives the rejected native catalog check", async () => {
+    const onError = vi.fn();
+    const cause = new Error(
+      "java.io.IOException: unexpected end of stream\n\tat okhttp3.RealCall.run(Unknown Source:3)",
+    );
+    checkForUpdate.mockRejectedValue(cause);
+    await expect(
+      HotUpdater.checkForUpdate({ updateStrategy: "appVersion", onError }),
+    ).resolves.toBeNull();
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "unexpected end of stream", cause }),
+    );
+    const failure = new Error("retry later");
+    onError.mockImplementation(() => {
+      throw failure;
+    });
+    await expect(
+      HotUpdater.checkForUpdate({ updateStrategy: "appVersion", onError }),
+    ).rejects.toBe(failure);
+  });
+
+  it("keeps native binding, argument and installation failures outside the check handler", async () => {
+    const onError = vi.fn();
+    const options = { updateStrategy: "appVersion", onError } as const;
+    hasHybridClass.mockReturnValueOnce(false);
+    await expect(HotUpdater.checkForUpdate(options)).rejects.toThrow("Rebuild");
+    checkForUpdate.mockImplementationOnce(() => {
+      throw new TypeError("Invalid strategy");
+    });
+    await expect(HotUpdater.checkForUpdate(options)).rejects.toThrow(
+      "Invalid strategy",
+    );
+    checkForUpdate.mockResolvedValue({
+      id: "staged",
+      status: "UPDATE",
+      updateBundle: async () => {
+        throw new Error("invalid signature");
+      },
+    });
+    const update = await HotUpdater.checkForUpdate(options);
+    await expect(update!.updateBundle()).rejects.toThrow("invalid signature");
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it("propagates a stale install and a failed install", async () => {
     const updateBundle = vi
       .fn()
