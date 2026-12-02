@@ -1,5 +1,15 @@
 # @hot-updater/expo
 
+## 1.2.0-rc.64
+
+### Patch Changes
+
+- Updated dependencies [b70e4ef]
+  - @hot-updater/bare@1.2.0-rc.64
+  - @hot-updater/cli-tools@1.2.0-rc.64
+  - @hot-updater/plugin-core@1.2.0-rc.64
+  - hot-updater@1.2.0-rc.64
+
 ## 1.2.0-rc.63
 
 ### Patch Changes
