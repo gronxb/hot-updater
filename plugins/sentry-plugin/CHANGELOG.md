@@ -1,5 +1,13 @@
 # @hot-updater/sentry-plugin
 
+## 0.36.20
+
+### Patch Changes
+
+- @hot-updater/cli-tools@0.36.20
+- @hot-updater/core@0.36.20
+- @hot-updater/plugin-core@0.36.20
+
 ## 0.36.19
 
 ### Patch Changes
