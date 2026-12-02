@@ -289,6 +289,7 @@ describe("E2E navigation stack contract", () => {
       "apply-captured-update-action-route.tsx",
       "apply-captured-update-in-background-action-route.tsx",
       "apply-cohort-input-action-route.tsx",
+      "arm-headless-transfer-action-route.tsx",
       "capture-current-channel-update-action-route.tsx",
       "channel-action-result-route.tsx",
       "clear-crash-history-action-route.tsx",
@@ -329,7 +330,7 @@ describe("E2E navigation stack contract", () => {
     const stackScreens = routeModuleSources.flatMap(
       (source) => source.match(/<Stack\.Screen/g) ?? [],
     );
-    expect(stackScreens).toHaveLength(40);
+    expect(stackScreens).toHaveLength(routeModuleFiles.length);
     expect(e2eAppRoutesSource).not.toContain("routeGroups");
     expect(e2eAppRoutesSource).not.toContain("routeScreens");
     for (const [index, source] of routeModuleSources.entries()) {

@@ -1,9 +1,9 @@
+import { armHeadlessTransferActionRoute } from "../arm-headless-transfer-action-route";
 import { clearCrashHistoryActionRoute } from "../clear-crash-history-action-route";
 import { resetRuntimeChannelActionRoute } from "../reset-runtime-channel-action-route";
-import { restoreInitialCohortActionRoute } from "../restore-initial-cohort-action-route";
 
 export const actionRecoveryRouteElements = [
-  restoreInitialCohortActionRoute,
+  armHeadlessTransferActionRoute,
   clearCrashHistoryActionRoute,
   resetRuntimeChannelActionRoute,
 ] as const;
