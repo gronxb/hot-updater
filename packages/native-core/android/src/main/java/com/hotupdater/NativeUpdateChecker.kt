@@ -1142,8 +1142,6 @@ internal class NativeUpdateChecker(
 
     private fun resolveBundleId(bundleId: String?): String =
         if (bundleId.isNullOrEmpty() || bundleId == NIL_UUID) state.getMinBundleId() else bundleId
-
-
 }
 
 internal fun JSONObject.putNullable(

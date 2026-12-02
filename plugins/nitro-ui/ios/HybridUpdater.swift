@@ -31,7 +31,7 @@ final class HybridUpdater: HybridUpdaterSpec {
     static func readAsset(path: String) throws -> any Promise<ArrayBuffer> {
         .async {
             let data = try HotUpdaterBridge.configuredClient().readAsset(path)
-            return data.isEmpty ? ArrayBuffer.allocate(0) : try ArrayBuffer.copy(data: data)
+            return try ArrayBuffer.copy(data: data)
         }
     }
 
