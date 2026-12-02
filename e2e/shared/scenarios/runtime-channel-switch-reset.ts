@@ -36,6 +36,7 @@ export const runtimeChannelSwitchResetScenario: ScenarioDefinition = {
       "deploy runtime channel bundle",
       "/e2e/jobs/deploy-bundle",
       {
+        bundleProfile: "multiAssetReplacement",
         channel: "beta",
         marker: "runtime-channel-beta-detox",
         message: "Detox runtime channel bundle",
@@ -106,6 +107,14 @@ export const runtimeChannelSwitchResetScenario: ScenarioDefinition = {
       "assert runtime channel reset",
       "channel-action-result",
       "reset -> true",
+    );
+    await app.control(
+      "read running OTA asset after channel reset",
+      "/e2e/assert-bundle-assets-stored",
+      {
+        assetPaths: ["assets/src/test/_fixture-multi-asset-a.bmp"],
+        bundleId: "$runtimeBundleId",
+      },
     );
     await app.reload("reload default channel");
     await app.assertText(
