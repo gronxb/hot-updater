@@ -509,7 +509,7 @@ class HotUpdaterImpl {
     suspend fun commitReleaseSelection(selection: PersistedSelection): Boolean {
         if (selection.kind == "BUNDLE") return bundleStorage.commitReleaseSelection(selection)
 
-        // Committing the built-in bundle deletes every downloaded bundle, so it
+        // Committing the built-in bundle removes unused bundle directories, so it
         // runs under the launch lock as a channel reset does: React Native never
         // selects a bundle the commit is about to delete, and its next read picks
         // the built-in bundle. The storage commit runs on another IO thread, so
@@ -557,7 +557,7 @@ class HotUpdaterImpl {
      * @return Base URL string (e.g., "file:///data/.../bundle-store/abc123/") or null
      */
     fun getBaseURL(): String? {
-        val launchSelection = currentLaunchSelection
+        val launchSelection = runningLaunchSelection
         if (launchSelection != null) {
             val baseURL = bundleStorage.getBaseURLForBundle(launchSelection.launchedBundleId)
             return baseURL
@@ -616,7 +616,7 @@ class HotUpdaterImpl {
      * Gets the current manifest from bundle storage.
      */
     fun getManifest(): Map<String, Any?> {
-        val launchSelection = currentLaunchSelection
+        val launchSelection = runningLaunchSelection
         if (launchSelection != null) {
             return bundleStorage.getManifestForBundle(launchSelection.launchedBundleId)
         }

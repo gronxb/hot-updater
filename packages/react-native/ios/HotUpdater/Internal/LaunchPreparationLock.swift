@@ -31,7 +31,7 @@ final class LaunchPreparationLock {
     }
 
     /// Commits `selection` in `storage`. Committing anything but a bundle, such
-    /// as the built-in bundle, deletes every downloaded bundle, so it runs
+    /// as the built-in bundle, removes unused bundle directories, so it runs
     /// under the lock as a channel reset does. Once it commits,
     /// `clearNextLaunch` runs under the lock, so React Native's next read picks
     /// the built-in bundle.
