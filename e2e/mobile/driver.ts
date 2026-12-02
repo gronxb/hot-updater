@@ -80,6 +80,9 @@ type DriverOptions = {
   readonly platform: "ios" | "android";
   readonly signal: AbortSignal;
   readonly initialValues?: JsonObject;
+  readonly installNativeBuild?: (
+    build: "previous" | "upgraded",
+  ) => Promise<void>;
 };
 
 export class MobileAppDriver implements ScenarioAppDriver {
@@ -255,6 +258,16 @@ export class MobileAppDriver implements ScenarioAppDriver {
       );
       await this.openApp({ relaunch: true });
       await this.waitForStartupCheck(stage, launchState);
+    });
+  }
+
+  async replaceNativeBuild(stage: string, build: "previous" | "upgraded") {
+    await this.runStage(stage, async () => {
+      const install = this.options.installNativeBuild;
+      if (!install) throw new Error("Missing native upgrade fixture");
+      this.options.signal.throwIfAborted();
+      await install(build);
+      this.activeScreenPath = undefined;
     });
   }
 

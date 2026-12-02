@@ -12,6 +12,7 @@ import {
   listScenarioNames,
   resolveSuiteScenarioNames,
 } from "../shared/scenarios.ts";
+import { sameVersionNativeUpgradeScenario } from "../shared/scenarios/same-version-native-upgrade.ts";
 import {
   buildControlServerEnv,
   startControlServer,
@@ -27,6 +28,7 @@ import { assertAndroidPageSize } from "./android-page-size.ts";
 import { acquireAndroidReverses } from "./android-reverse.ts";
 import { collectAttemptEvidence } from "./attempt.ts";
 import type { MobileContext } from "./context.ts";
+import { buildAppVersionUpgrade } from "./native-upgrade.ts";
 import { normalizeMobileResult, writeMobileResult } from "./result.ts";
 
 const repoDir = path.resolve(
@@ -297,7 +299,6 @@ export async function runMobile(
     cleanupTimeoutMs: 120_000,
   };
   const contextPath = path.join(internalDir, "context.json");
-  await fs.writeFile(contextPath, JSON.stringify(context));
   const cancellation = new AbortController();
   const interrupt = () => cancellation.abort(new Error("Mobile run cancelled"));
   process.on("SIGINT", interrupt);
@@ -315,6 +316,16 @@ export async function runMobile(
     await fs.access(context.appPath);
     if (platform === "android")
       await assertAndroidPageSize(options.target, deviceId, childEnv);
+    if (options.scenarios.includes(sameVersionNativeUpgradeScenario.name)) {
+      context.nativeUpgrade = await buildAppVersionUpgrade(
+        { platform, deviceId, target: options.target, dryRun: false },
+        repoDir,
+        env,
+        path.join(internalDir, "native-upgrade"),
+        cancellation.signal,
+      );
+    }
+    await fs.writeFile(contextPath, JSON.stringify(context));
     daemon = await startOwnedAgentDeviceDaemon(childEnv, cancellation.signal);
     server = await startControlServer(platform, childEnv, {
       detached: true,

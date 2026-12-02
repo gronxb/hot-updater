@@ -105,6 +105,7 @@ const defaultScenarioNames = [
   "skipped-force-update-propagates",
   "disabled-bundle-rollback-to-builtin",
   "disabled-bundle-rollback-to-previous-ota",
+  "same-version-native-upgrade",
   "fingerprint-initial-install",
   "catalog-only-no-update",
   "same-bundle-release-adoption",
@@ -162,6 +163,7 @@ type RecordedScenarioCall =
       readonly kind:
         | "background"
         | "reload"
+        | "replaceNativeBuild"
         | "resetAppState"
         | "tap"
         | "terminate"
@@ -202,6 +204,10 @@ async function recordScenarioCalls(
     platform: "ios",
     reload: (stage) => {
       calls.push({ kind: "reload", stage });
+      return Promise.resolve();
+    },
+    replaceNativeBuild: (stage) => {
+      calls.push({ kind: "replaceNativeBuild", stage });
       return Promise.resolve();
     },
     resetAppState: (stage) => {
@@ -295,7 +301,7 @@ describe("E2E scenario contract", () => {
 
     expect(scenarios).toEqual(defaultScenarioNames);
     expect(listScenarioNames()).toEqual(defaultScenarioNames);
-    expect(new Set(listScenarioNames()).size).toBe(37);
+    expect(new Set(listScenarioNames()).size).toBe(38);
   });
 
   it("runs every default scenario a native app shell can host in the brownfield suite", () => {
@@ -309,6 +315,8 @@ describe("E2E scenario contract", () => {
       // host's runtime may outlive a fatal of the React Native it embeds.
       "post-content-crash-native-recovery",
       "post-content-crash-native-rollback",
+      // The appVersion replacement fixture builds the example app directly.
+      "same-version-native-upgrade",
     ]);
 
     expect(listSuiteNames()).toEqual(["default", "brownfield"]);

@@ -13,13 +13,14 @@ import {
   resolveE2eTargetName,
 } from "../shared/targets.ts";
 
-const minBundleId = "00000000-0000-7000-8000-000000000000";
+const defaultMinBundleId = "00000000-0000-7000-8000-000000000000";
 
 export type NativeBuildOptions = {
   platform: "ios" | "android";
   target: E2eTarget;
   deviceId?: string;
   dryRun: boolean;
+  appVersionBuild?: { appRoot: string; minBundleId: string };
 };
 
 export type NativeBuildCommand = {
@@ -82,7 +83,8 @@ export function createNativeBuildPlan(
   repositoryRoot: string,
   env: NodeJS.ProcessEnv = process.env,
 ): NativeBuildCommand[] {
-  const { target } = options;
+  const { appVersionBuild, target } = options;
+  const minBundleId = appVersionBuild?.minBundleId ?? defaultMinBundleId;
   const appDir = path.join(repositoryRoot, target.appDir);
   const bundleEnv = { NODE_ENV: "production", BABEL_ENV: "production" };
   if (options.platform === "android") {
@@ -138,6 +140,9 @@ export function createNativeBuildPlan(
           `-PreactNativeArchitectures=${architectures}`,
           "-PHOT_UPDATER_E2E_DEBUGGABLE=true",
           `-PMIN_BUNDLE_ID=${minBundleId}`,
+          ...(appVersionBuild
+            ? [`-PHOT_UPDATER_APP_ROOT=${appVersionBuild.appRoot}`]
+            : []),
         ],
         cwd: projectDir,
         env: bundleEnv,
@@ -241,6 +246,9 @@ export function createNativeBuildPlan(
         env.HOT_UPDATER_E2E_IOS_DERIVED_DATA_PATH || "build",
         "-quiet",
         `HOT_UPDATER_MIN_BUNDLE_ID=${minBundleId}`,
+        ...(appVersionBuild
+          ? [`HOT_UPDATER_APP_ROOT=${appVersionBuild.appRoot}`]
+          : []),
       ],
       cwd: projectDir,
       env: bundleEnv,
@@ -248,10 +256,15 @@ export function createNativeBuildPlan(
   ];
 }
 
-async function runCommand(command: NativeBuildCommand): Promise<number> {
+export async function runNativeBuildCommand(
+  command: NativeBuildCommand,
+  env = process.env,
+  signal?: AbortSignal,
+): Promise<number> {
+  signal?.throwIfAborted();
   const child = spawn(command.command, command.args, {
     cwd: command.cwd,
-    env: { ...process.env, ...command.env },
+    env: { ...env, ...command.env },
     detached: true,
     stdio: "inherit",
   });
@@ -279,6 +292,8 @@ async function runCommand(command: NativeBuildCommand): Promise<number> {
   };
   process.on("SIGINT", interrupt);
   process.on("SIGTERM", terminate);
+  signal?.addEventListener("abort", terminate, { once: true });
+  if (signal?.aborted) terminate();
   try {
     return await new Promise<number>((resolve, reject) => {
       child.once("error", reject);
@@ -290,6 +305,7 @@ async function runCommand(command: NativeBuildCommand): Promise<number> {
     if (interruptedExitCode !== undefined) stopGroup("SIGKILL");
     process.off("SIGINT", interrupt);
     process.off("SIGTERM", terminate);
+    signal?.removeEventListener("abort", terminate);
   }
 }
 
@@ -311,7 +327,7 @@ async function main(): Promise<number> {
     return 0;
   }
   for (const command of plan) {
-    const code = await runCommand(command);
+    const code = await runNativeBuildCommand(command);
     if (code !== 0) return code;
   }
   return 0;

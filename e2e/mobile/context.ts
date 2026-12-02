@@ -13,6 +13,7 @@ export interface MobileContext {
   profile: string;
   resultsDir: string;
   appPath: string;
+  nativeUpgrade?: { previous: string; upgraded: string };
   appId: string;
   scenarioNames: string[];
   controlBaseUrl: string;

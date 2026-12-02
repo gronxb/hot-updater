@@ -41,6 +41,10 @@ async function recordRecoveryCalls(
       calls.push({ kind: "device", stage });
       return Promise.resolve();
     },
+    replaceNativeBuild: (stage) => {
+      calls.push({ kind: "device", stage });
+      return Promise.resolve();
+    },
     resetAppState: (stage) => {
       calls.push({ kind: "device", stage });
       return Promise.resolve();

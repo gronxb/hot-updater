@@ -33,6 +33,10 @@ export type ScenarioAppDriver = {
   readonly launch: (stage: string, options?: LaunchOptions) => Promise<void>;
   readonly platform: "ios" | "android";
   readonly reload: (stage: string) => Promise<void>;
+  readonly replaceNativeBuild: (
+    stage: string,
+    build: "previous" | "upgraded",
+  ) => Promise<void>;
   readonly resetAppState: (stage: string) => Promise<void>;
   readonly tap: (stage: string, testID: string) => Promise<void>;
   readonly terminate: (stage: string) => Promise<void>;

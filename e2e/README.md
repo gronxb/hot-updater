@@ -1,6 +1,6 @@
 # End-to-end tests
 
-Run the same 37 OTA, Remote Config, and Console Insights scenarios locally and in the E2E bot
+Run the same 38 OTA, Remote Config, and Console Insights scenarios locally and in the E2E bot
 with `pnpm -w e2e`. Local mode prepares the example app, a PGlite provider and
 real S3-compatible storage. It requires no provider account, private bot setup,
 or model credentials: the scenarios are deterministic `e2e` tests, described in
@@ -147,8 +147,8 @@ pnpm -w e2e -- --platform android --track brownfield --device emulator-5554
 The target runs the `brownfield` suite,
 [`brownfield-scenario-names.json`](brownfield-scenario-names.json): every
 default scenario except a headless launch, the two that reload from
-JavaScript, and the two of the native check after a crash past main's launch
-monitoring, plus the two brownfield-only
+JavaScript, the appVersion native upgrade, and the two of the native check
+after a crash past main's launch monitoring, plus the two brownfield-only
 scenarios of the native update check (`HotUpdaterInstance`), a required update
 staged before React Native starts and a minor one that applies at the next
 start, and three that run a second instance. `/e2e/jobs/enable-widget` turns

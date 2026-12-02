@@ -113,6 +113,16 @@ for (const scenarioName of context.scenarioNames) {
       device,
       iosAlert: createIosAlertReader(context, hotUpdater.signal),
       initialValues: hotUpdater.bootstrap,
+      installNativeBuild: async (build) => {
+        const appPath = context.nativeUpgrade?.[build];
+        if (!appPath) throw new Error("Missing native upgrade build");
+        // The next test's setup reinstalls the standard binary.
+        installed = false;
+        await device.installApp(appPath, {
+          app: context.appId,
+          reinstall: false,
+        });
+      },
       platform: context.platform,
       screen,
       signal: hotUpdater.signal,

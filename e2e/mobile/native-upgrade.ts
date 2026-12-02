@@ -1,0 +1,91 @@
+import { constants, existsSync } from "node:fs";
+import fs from "node:fs/promises";
+import path from "node:path";
+
+import {
+  previousBuildBundleId,
+  upgradedBuildBundleId,
+} from "../shared/scenarios/same-version-native-upgrade.ts";
+import { nativeAppPath } from "../shared/targets.ts";
+import {
+  createNativeBuildPlan,
+  type NativeBuildOptions,
+  runNativeBuildCommand,
+} from "./build.ts";
+
+export async function buildAppVersionUpgrade(
+  options: NativeBuildOptions,
+  repositoryRoot: string,
+  env: NodeJS.ProcessEnv,
+  destination: string,
+  signal: AbortSignal,
+) {
+  if (options.target.brownfield) {
+    throw new Error("The native upgrade fixture requires a greenfield target");
+  }
+  const appRoot = path.join(destination, "app-version");
+  // The native fingerprint generators use appVersion isolation when the
+  // supplied app root has no fingerprint.json.
+  await fs.mkdir(appRoot, { recursive: true });
+  const builtApp = nativeAppPath(
+    options.target,
+    options.platform,
+    repositoryRoot,
+    {
+      HOT_UPDATER_E2E_IOS_DERIVED_DATA_PATH:
+        env.HOT_UPDATER_E2E_IOS_DERIVED_DATA_PATH,
+    },
+  );
+  const basename = path.basename(builtApp);
+  // Gradle replaces the whole APK output directory during packaging.
+  const backupDir = path.join(destination, "prepared");
+  const backup = path.join(backupDir, basename);
+  const copyOptions = {
+    recursive: true,
+    verbatimSymlinks: true,
+    mode: constants.COPYFILE_FICLONE,
+  };
+  const hadPreparedApp = existsSync(builtApp);
+  if (hadPreparedApp) {
+    await fs.mkdir(backupDir);
+    await fs.cp(builtApp, backup, copyOptions);
+  }
+  try {
+    await fs.rm(builtApp, { recursive: true, force: true });
+    const build = async (name: string, minBundleId: string) => {
+      const plan = createNativeBuildPlan(
+        { ...options, appVersionBuild: { appRoot, minBundleId } },
+        repositoryRoot,
+        env,
+      );
+      // A prepared run can use a cached app without a Pods installation.
+      const needsPods =
+        options.platform === "ios" &&
+        !existsSync(
+          path.join(
+            repositoryRoot,
+            options.target.ios.podsDir,
+            "Pods/Manifest.lock",
+          ),
+        );
+      for (const command of needsPods ? plan : plan.slice(-1)) {
+        const code = await runNativeBuildCommand(command, env, signal);
+        if (code !== 0)
+          throw new Error(`Building the ${name} app failed (${code})`);
+      }
+      const artifact = path.join(destination, name, basename);
+      await fs.mkdir(path.dirname(artifact), { recursive: true });
+      await fs.cp(builtApp, artifact, copyOptions);
+      return artifact;
+    };
+    const previous = await build("previous", previousBuildBundleId);
+    const upgraded = await build("upgraded", upgradedBuildBundleId);
+    return { previous, upgraded };
+  } finally {
+    await fs.rm(builtApp, { recursive: true, force: true });
+    if (hadPreparedApp) {
+      await fs.cp(backup, builtApp, copyOptions);
+      await fs.rm(backupDir, { recursive: true });
+    }
+  }
+}
