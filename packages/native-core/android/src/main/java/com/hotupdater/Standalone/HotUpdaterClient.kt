@@ -5,12 +5,14 @@ import java.io.File
 import java.util.UUID
 
 /** Keep one client for the process. Confirm a launch after its first content appears. */
-class HotUpdaterClient(
-    context: Context,
-    private val options: HotUpdaterOptions,
-    builtInBundleId: UUID = UUID.fromString(NativeBuildValues.getMinBundleId()),
-    artifactEntryPath: String = "index.android.bundle",
-) {
+class HotUpdaterClient
+    @JvmOverloads
+    constructor(
+        context: Context,
+        private val options: HotUpdaterOptions,
+        builtInBundleId: UUID = UUID.fromString(NativeBuildValues.getMinBundleId()),
+        artifactEntryPath: String = "index.android.bundle",
+    ) {
     private val host = RuntimeUpdateHost(context.applicationContext, options, builtInBundleId.toString(), artifactEntryPath)
     private val checker = NativeUpdateChecker(host, OkHttpUpdateCheckTransport())
 

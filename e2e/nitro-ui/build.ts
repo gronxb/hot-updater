@@ -55,19 +55,6 @@ export async function buildNitro(
   env: NodeJS.ProcessEnv = process.env,
   signal?: AbortSignal,
 ): Promise<number> {
-  // The standalone build entry has no outer run to forward bot cancellation.
-  if (!signal) {
-    const abort = new AbortController();
-    const interrupt = () => abort.abort(new Error("Nitro UI build cancelled"));
-    process.on("SIGINT", interrupt);
-    process.on("SIGTERM", interrupt);
-    try {
-      return await buildNitro(options, repositoryRoot, env, abort.signal);
-    } finally {
-      process.off("SIGINT", interrupt);
-      process.off("SIGTERM", interrupt);
-    }
-  }
   const { platform, target } = options;
   const device = options.deviceId ?? env.HOT_UPDATER_E2E_DEVICE_ID;
   const minId = createE2eMinBundleId(Date.now());
@@ -79,6 +66,8 @@ export async function buildNitro(
           "NitroUI.xcodeproj",
           "-scheme",
           "NitroUI",
+          "-jobs",
+          "4",
           "-configuration",
           "Release",
           "-destination",
@@ -87,10 +76,12 @@ export async function buildNitro(
             : "generic/platform=iOS Simulator",
           "-derivedDataPath",
           "build",
+          ...(device ? ["ONLY_ACTIVE_ARCH=YES"] : []),
           `HOT_UPDATER_MIN_BUNDLE_ID=${minId}`,
           "build",
         ]
       : [
+          "--max-workers=2",
           ":app:assembleRelease",
           `-PMIN_BUNDLE_ID=${minId}`,
           `-PnitroUIAbis=${env.HOT_UPDATER_E2E_ANDROID_ARCHITECTURES || "arm64-v8a,x86_64"}`,
@@ -117,32 +108,43 @@ export async function buildNitro(
     );
     return 0;
   }
-  await withNitroExample(repositoryRoot, env, signal, async (app) => {
-    await localCommand(command, args, {
-      cwd: path.join(app, platform),
-      env,
-      signal,
+  const cancellation = new AbortController();
+  const interrupt = () =>
+    cancellation.abort(new Error("Nitro UI build cancelled"));
+  const buildSignal = signal ?? cancellation.signal;
+  process.on("SIGINT", interrupt);
+  process.on("SIGTERM", interrupt);
+  try {
+    await withNitroExample(repositoryRoot, env, buildSignal, async (app) => {
+      await localCommand(command, args, {
+        cwd: path.join(app, platform),
+        env,
+        signal: buildSignal,
+      });
+      const built = path.join(
+        app,
+        platform === "ios"
+          ? "ios/build/Build/Products/Release-iphonesimulator/NitroUI.app"
+          : "android/app/build/outputs/apk/release/app-release.apk",
+      );
+      await fs.access(built);
+      await fs.mkdir(path.dirname(output), { recursive: true });
+      // Replace the entire product so an older app can't contribute obsolete resources.
+      const staging = await fs.mkdtemp(
+        path.join(path.dirname(output), ".nitro-build-"),
+      );
+      try {
+        const staged = path.join(staging, path.basename(output));
+        await fs.cp(built, staged, { recursive: true, verbatimSymlinks: true });
+        await fs.rm(output, { recursive: true, force: true });
+        await fs.rename(staged, output);
+      } finally {
+        await fs.rm(staging, { recursive: true, force: true });
+      }
     });
-    const built = path.join(
-      app,
-      platform === "ios"
-        ? "ios/build/Build/Products/Release-iphonesimulator/NitroUI.app"
-        : "android/app/build/outputs/apk/release/app-release.apk",
-    );
-    await fs.access(built);
-    await fs.mkdir(path.dirname(output), { recursive: true });
-    // Replace the entire product so an older app can't contribute obsolete resources.
-    const staging = await fs.mkdtemp(
-      path.join(path.dirname(output), ".nitro-build-"),
-    );
-    try {
-      const staged = path.join(staging, path.basename(output));
-      await fs.cp(built, staged, { recursive: true, verbatimSymlinks: true });
-      await fs.rm(output, { recursive: true, force: true });
-      await fs.rename(staged, output);
-    } finally {
-      await fs.rm(staging, { recursive: true, force: true });
-    }
-  });
+  } finally {
+    process.off("SIGINT", interrupt);
+    process.off("SIGTERM", interrupt);
+  }
   return 0;
 }
