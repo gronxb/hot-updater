@@ -4,6 +4,7 @@
   "icon": "Cloud",
   "pages": [
     "docker",
-    "vercel"
+    "vercel",
+    "prisma-compute"
   ]
 }
