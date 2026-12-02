@@ -1,6 +1,6 @@
 {
   "runtime": "nitro-ui",
-  "suite": "nitro-ui",
+  "providerProfiles": true,
   "ios": {
     "scheme": "NitroUI"
   }

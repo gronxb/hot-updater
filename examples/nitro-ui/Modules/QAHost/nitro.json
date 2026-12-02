@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "qahost"
+  ],
+  "apple": {
+    "moduleName": "QAHost"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "qahost"
+    ],
+    "cxxLibName": "QAHost"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

@@ -92,8 +92,9 @@ export function localAppConfig(
   target: E2eTarget,
 ): string {
   const extraSources = JSON.stringify(target.fingerprintExtraSources);
+  const nitro = target.runtime === "nitro-ui";
   return `import { s3Storage } from "@hot-updater/aws";
-import { bare } from "@hot-updater/bare";
+${nitro ? 'import { nitroUI } from "@hot-updater/nitro-ui/adapter";\nimport { otaAssets } from "./ota-assets.mjs";' : 'import { bare } from "@hot-updater/bare";'}
 import { insights, remoteConfig } from "@hot-updater/server/plugins";
 import { standaloneRepository } from "@hot-updater/standalone";
 import { defineConfig, secret } from "hot-updater";
@@ -101,7 +102,7 @@ import { defineConfig, secret } from "hot-updater";
 process.loadEnvFile(process.env.HOT_UPDATER_E2E_ENV_TARGET_PATH ?? ".env.hotupdater");
 
 export default defineConfig({
-  build: bare({ enableHermes: true, resetCache: false }),
+  build: ${nitro ? "nitroUI({ assets: otaAssets })" : "bare({ enableHermes: true, resetCache: false })"},
   storage: s3Storage({
     region: process.env.AWS_REGION!,
     endpoint: process.env.AWS_S3_ENDPOINT!,

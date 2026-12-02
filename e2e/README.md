@@ -8,7 +8,7 @@ or model credentials: the scenarios are deterministic `e2e` tests, described in
 
 ## Nitro UI
 
-The app in [examples/nitro-ui](../examples/nitro-ui) runs a separate OTA scenario on iOS and Android. A fresh Release install checks for an update in JavaScript, stages the preview release, loads it on the next process launch and returns to the embedded app after resetting its channel.
+The app in [examples/nitro-ui](../examples/nitro-ui) runs the same greenfield provider suite on iOS and Android. The explicit `--scenario nitro-ui-next-launch` test starts a fresh Release install, checks for an update in JavaScript, stages the preview release, loads it on the next process launch and returns to the embedded app after resetting its channel.
 
 ```sh
 pnpm -w e2e -- --target nitro-ui --platform ios --device <simulator-UDID>

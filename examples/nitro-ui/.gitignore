@@ -9,3 +9,9 @@ android/local.properties
 android/**/build/
 android/**/.cxx/
 .qa-packages/
+keys/
+!ios/NitroUI.xcodeproj/project.xcworkspace/
+ios/NitroUI.xcodeproj/project.xcworkspace/*
+!ios/NitroUI.xcodeproj/project.xcworkspace/xcshareddata/
+ios/NitroUI.xcodeproj/project.xcworkspace/xcshareddata/*
+!ios/NitroUI.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/

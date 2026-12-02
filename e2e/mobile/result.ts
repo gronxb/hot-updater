@@ -286,7 +286,8 @@ export function normalizeMobileResult(
       const matches = (proofs ?? []).filter((proof) => proof.name === name);
       const proof = matches.length === 1 ? matches[0] : undefined;
       const insights = object(proof?.consoleInsights);
-      const nitro = context.target === "nitro-ui";
+      const nitro =
+        context.target === "nitro-ui" && name === "nitro-ui-next-launch";
       const verified = nitro
         ? typeof input.nitroReleaseId === "string" &&
           input.nitroReleaseId.length > 0 &&

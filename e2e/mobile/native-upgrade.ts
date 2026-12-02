@@ -2,6 +2,7 @@ import { constants, existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import { buildNitro } from "../nitro-ui/build.ts";
 import {
   previousBuildBundleId,
   upgradedBuildBundleId,
@@ -22,6 +23,17 @@ export async function buildAppVersionUpgrade(
 ) {
   if (options.target.brownfield) {
     throw new Error("The native upgrade fixture requires a greenfield target");
+  }
+  if (options.target.runtime === "nitro-ui") {
+    const basename =
+      options.platform === "ios" ? "NitroUI.app" : "app-release.apk";
+    const previous = path.join(destination, "previous", basename);
+    const upgraded = path.join(destination, "upgraded", basename);
+    await buildNitro(options, repositoryRoot, env, signal, [
+      { output: previous, minBundleId: previousBuildBundleId },
+      { output: upgraded, minBundleId: upgradedBuildBundleId },
+    ]);
+    return { previous, upgraded };
   }
   const appRoot = path.join(destination, "app-version");
   // The native fingerprint generators use appVersion isolation when the

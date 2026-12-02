@@ -22,14 +22,25 @@ if (manifest.name !== "nitrohotupdateqa") {
 // example owns its copy because Nitro codegen writes into the SDK directory.
 const packs = path.join(app, ".qa-packages");
 await mkdir(packs, { recursive: true });
-const libraries = ["packages/native-core", "plugins/nitro-ui"];
+const libraries = [
+  "packages/native-core",
+  "packages/protocol",
+  "plugins/insights",
+  "plugins/remote-config",
+  "plugins/nitro-ui",
+];
+const archives = [];
 for (const directory of libraries) {
   const source = path.join(repo, directory);
-  const archive = path.join(packs, path.basename(directory) + ".tgz");
+  const { name } = JSON.parse(
+    await readFile(path.join(source, "package.json"), "utf8"),
+  );
+  const archive = path.join(packs, name.split("/")[1] + ".tgz");
   execFileSync("pnpm", ["pack", "--out", archive], {
     cwd: source,
     stdio: ["ignore", "ignore", "inherit"],
   });
+  archives.push({ name, archive });
 }
 const patch = "nitro-ui-runtime-0.2.1.patch";
 await copyFile(
@@ -42,14 +53,13 @@ execFileSync("bun", ["install", "--frozen-lockfile", "--ignore-scripts"], {
 
 // Bun caches a local tarball by its path even if its bytes have changed.
 // Always pass the contents of this checkout to Nitro codegen and the compiler.
-for (const directory of libraries) {
-  const name = path.basename(directory);
-  const destination = path.join(app, "node_modules/@hot-updater", name);
+for (const { name, archive } of archives) {
+  const destination = path.join(app, "node_modules", name);
   await rm(destination, { recursive: true, force: true });
   await mkdir(destination, { recursive: true });
   execFileSync("tar", [
     "-xzmf",
-    path.join(packs, name + ".tgz"),
+    archive,
     "--strip-components=1",
     "-C",
     destination,

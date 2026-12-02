@@ -13,7 +13,9 @@ import { currentE2eTarget, REPOSITORY_ROOT } from "./targets.ts";
  */
 const appPackageJson = (appDir?: string) =>
   path.join(
-    appDir ?? path.join(REPOSITORY_ROOT, currentE2eTarget().appDir),
+    appDir ??
+      process.env.HOT_UPDATER_E2E_EXAMPLE_DIR ??
+      path.join(REPOSITORY_ROOT, currentE2eTarget().appDir),
     "package.json",
   );
 

@@ -1,23 +1,38 @@
-# Nitro UI OTA test
+# Nitro UI mobile tests
 
-The `nitro-ui` E2E target builds the release app in [examples/nitro-ui](../../examples/nitro-ui) with Nitro UI 0.2.1 and this checkout's packed Hot Updater SDK. It runs the `nitro-ui-next-launch` scenario on a booted iOS simulator or Android emulator.
+The [Nitro UI example](../../examples/nitro-ui) runs the same [greenfield scenarios](../scenario-names.json) as the React Native example on iOS simulators and Android emulators. The target selects the app. The profile selects its infrastructure.
 
-From the repository root, install the workspace and build it with the repository Node.js and pnpm versions. Both platforms need Bun. iOS needs Xcode and an installed simulator runtime. Android needs the example project's Android SDK, NDK, CMake and a JDK compatible with its Gradle wrapper.
+## Run the shared suite locally
+
+Install the repository's Node.js, pnpm and Bun versions. iOS also needs Xcode and a booted simulator. Android needs the example's Android SDK, NDK, CMake and compatible JDK plus a booted emulator. Docker supplies S3-compatible object storage for the local `standalone-kysely` profile.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm -w build
 pnpm -w e2e -- --target nitro-ui --platform ios --device <simulator-udid>
 pnpm -w e2e -- --target nitro-ui --platform android --device <emulator-serial>
 ```
 
-The bot prepares a native Release product, then passes its path, leased device and results directory to the same test. To exercise those two stages separately:
+Local runs prepare the signed Release app, PGlite database and S3 storage. Use `--list` to see the scenario names or `--scenario <name>` to select one.
+
+## Use a prepared provider
+
+The bot writes the selected provider's configuration, dotenv file and signing keys in the example before building. Each test shard deploys from an isolated copy with the provider's database, storage, signing and client endpoint. A prepared iOS job runs this command with the leased simulator and its native build.
 
 ```sh
-pnpm -w e2e:build -- --target nitro-ui --platform ios --device <simulator-udid>
-pnpm -w e2e -- --prepared --target nitro-ui --platform ios --device <simulator-udid>
+pnpm -w e2e -- --prepared --target nitro-ui --profile standalone-kysely --platform ios --device <simulator-udid>
 ```
 
-Use `android` and the emulator serial for the Android build. The runner copies the example into a temporary directory for each native build and each OTA deployment. It publishes the updated screen through the real CLI to an authenticated loopback server with its own port and ephemeral database, storage and credentials. The app receives only the client credential through launch arguments. On Android, the runner forwards this port over the selected emulator's adb connection.
+Use `--results-dir <directory>` for the normalized `hot-updater-result.json`, SDK report and per-scenario evidence.
 
-The scenario installs the embedded app, checks its empty default channel, selects the preview release in JavaScript and checks the exact staged release ID. It verifies the embedded screen persists until cold launch, then checks the OTA screen, resets the channel, cold-launches the embedded app and verifies its default channel again. Teardown removes the example app. The runner prints the path to `hot-updater-result.json`; use `--results-dir <directory>` to retain the normalized result, SDK report and scenario evidence at a known path.
+## Cold-launch smoke
+
+`nitro-ui-next-launch` installs the Release app, checks its default channel from JavaScript, stages a preview release by ID, cold-launches the OTA and resets to the embedded app. Selecting it on a prepared provider deploys to a unique preview channel and deletes that channel on teardown.
+
+For a quick local smoke run, select this scenario without a profile. It uses a loopback server, ephemeral credentials, in-memory storage and the checkout's real CLI and client handlers.
+
+```sh
+pnpm -w build
+pnpm -w e2e -- --target nitro-ui --platform ios --device <simulator-udid> --scenario nitro-ui-next-launch
+```
+
+To run the build and smoke separately, use `pnpm -w e2e:build -- --target nitro-ui --platform ios --device <simulator-udid>` and add `--prepared` to the smoke command. Use `android` with the emulator serial for Android.

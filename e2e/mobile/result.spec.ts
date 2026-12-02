@@ -137,10 +137,26 @@ describe("mobile result contract", () => {
   });
 
   it("requires the deployed release ID for a Nitro UI cold-launch run", () => {
-    const nitro = { ...context, target: "nitro-ui" };
-    const input = inputFixture();
+    const nitro = {
+      ...context,
+      target: "nitro-ui",
+      scenarioNames: ["nitro-ui-next-launch"],
+    };
+    const report = reportFixture();
+    report.run.results = [
+      { ...report.run.results[0]!, titlePath: nitro.scenarioNames },
+    ];
+    for (const key of ["selected", "discovered", "executed", "passed"] as const)
+      report.run.summary[key] = 1;
+    const input = {
+      ...inputFixture(report),
+      cleanupEvidence: {
+        schemaVersion: 1,
+        attempts: [{ name: nitro.scenarioNames[0], cleanupCompleted: true }],
+      },
+    };
+
     const releaseId = "018f1282-10b5-7000-8000-000000000001";
-    const report = input.report;
     const evidence = {
       schemaVersion: 1,
       scenarios: nitro.scenarioNames.map((name) => ({

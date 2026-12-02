@@ -6,8 +6,16 @@ const ANDROID_WATCHDOG_RESTART_MESSAGE =
 export function hasNativeRestartEvidenceAfterMarker(
   logs: string,
   marker: string,
+  nitroEvent?: "reloaded" | "recovered",
 ) {
   const markerIndex = logs.lastIndexOf(marker);
+  if (nitroEvent) {
+    const message =
+      nitroEvent === "recovered"
+        ? "Started fallback Nitro UI runtime after failed bundle"
+        : "Reloaded Nitro UI release runtime";
+    return markerIndex >= 0 && logs.indexOf(message, markerIndex) > markerIndex;
+  }
   return (
     markerIndex >= 0 &&
     (logs.indexOf(ANDROID_NATIVE_RESTART_MESSAGE, markerIndex) > markerIndex ||

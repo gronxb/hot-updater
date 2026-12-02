@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import { runLocal } from "./local/prepare.ts";
 import { selectDevice } from "./local/profile.ts";
 import { parseMobileOptions, runMobile } from "./mobile/run.ts";
-import { runNitro } from "./nitro-ui/run.ts";
+import { smokeScenario } from "./nitro-ui/provider.ts";
+import { runNitroProviderScenarios, runNitro } from "./nitro-ui/run.ts";
 
 const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));
 const usage = `Usage: pnpm e2e --platform ios|android [--device <UDID|serial>]
@@ -16,8 +17,8 @@ const usage = `Usage: pnpm e2e --platform ios|android [--device <UDID|serial>]
 --target runs examples/<example> (one with an e2e.json); the default is v0.85.0.
 --track brownfield is the brownfield target.
 
-Local React Native runs prepare PGlite, S3 storage, signing keys, and the Release app.
-The nitro-ui target builds a Release app and runs the authenticated cold-launch OTA test.
+Local runs prepare standalone-kysely with PGlite, S3 storage, signing keys and the Release app.
+--suite nitro-ui explicitly selects the Nitro UI cold-launch smoke test.
 With no --device, exactly one booted device of the selected platform is required.
 --prepared runs the same suite with a caller-provided provider and native build.
 `;
@@ -29,6 +30,7 @@ export async function runE2e(
     mobile: typeof runMobile;
     local: typeof runLocal;
     nitro?: typeof runNitro;
+    nitroProvider?: typeof runNitroProviderScenarios;
   } = { mobile: runMobile, local: runLocal },
 ): Promise<number> {
   const prepared = argv.includes("--prepared");
@@ -49,12 +51,8 @@ export async function runE2e(
   const device = validated.values.device || undefined;
   const nitroTarget = validated.target.runtime === "nitro-ui";
   const profile = validated.values.profile;
-  if (profile && (profile === "nitro-ui") !== nitroTarget) {
-    throw new Error(
-      "The nitro-ui profile and target must be selected together.",
-    );
-  }
-  if (nitroTarget) {
+  const smoke = nitroTarget && validated.scenarios.includes(smokeScenario);
+  if (smoke && (prepared || !profile)) {
     if (validated.flags.has("--dry-run")) {
       console.log(
         JSON.stringify(
@@ -82,6 +80,18 @@ export async function runE2e(
       validated.values.device = selectDevice(platform, output, device);
     }
     return (runners.nitro ?? runNitro)(validated, prepared, env);
+  }
+  if (prepared && nitroTarget) {
+    if (!profile)
+      throw new Error(
+        "Run a prepared Nitro UI suite with --profile <infrastructure> or HOT_UPDATER_E2E_PROFILE",
+      );
+    if (validated.flags.has("--dry-run")) return runners.mobile(forwarded, env);
+    return (runners.nitroProvider ?? runNitroProviderScenarios)(
+      forwarded,
+      env,
+      runners.mobile,
+    );
   }
   if (prepared) return runners.mobile(forwarded, env);
   if (

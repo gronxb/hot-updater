@@ -27,7 +27,7 @@ describe("shared contributor and bot entry", () => {
     expect(local).not.toHaveBeenCalled();
   });
 
-  it("runs the Nitro OTA scenario for a prepared bot profile", async () => {
+  it("runs the explicitly selected Nitro UI cold-launch smoke", async () => {
     const nitro = vi.fn().mockResolvedValue(0);
     const mobile = vi.fn();
     const env = {
@@ -41,8 +41,8 @@ describe("shared contributor and bot entry", () => {
           "android",
           "--device",
           "emulator-5556",
-          "--profile",
-          "nitro-ui",
+          "--scenario",
+          "nitro-ui-next-launch",
         ],
         env,
         { nitro, mobile, local: vi.fn() },
@@ -53,13 +53,13 @@ describe("shared contributor and bot entry", () => {
         scenarios: ["nitro-ui-next-launch"],
         values: expect.objectContaining({
           device: "emulator-5556",
-          profile: "nitro-ui",
         }),
       }),
       true,
       env,
     );
     expect(mobile).not.toHaveBeenCalled();
+    const local = vi.fn().mockResolvedValue(0);
     await expect(
       runE2e(
         [
@@ -71,39 +71,79 @@ describe("shared contributor and bot entry", () => {
           "release-ota-recovery",
         ],
         {},
-        { mobile, nitro, local: vi.fn() },
+        { mobile, nitro, local },
       ),
-    ).rejects.toThrow("Unknown scenario");
+    ).resolves.toBe(0);
+    expect(local).toHaveBeenCalledOnce();
   });
 
-  it.each([
-    ["nitro-ui", "aws"],
-    ["v0.85.0", "nitro-ui"],
-  ])(
-    "rejects a mismatched target %s and profile %s before running",
-    async (target, profile) => {
-      const runners = { mobile: vi.fn(), nitro: vi.fn(), local: vi.fn() };
-      await expect(
-        runE2e(
-          [
-            "--prepared",
-            "--platform",
-            "android",
-            "--device",
-            "emulator-5556",
-            "--target",
-            target,
-            "--profile",
-            profile,
-          ],
-          {},
-          runners,
-        ),
-      ).rejects.toThrow("must be selected together");
-      expect(runners.nitro).not.toHaveBeenCalled();
-      expect(runners.mobile).not.toHaveBeenCalled();
-    },
-  );
+  it("routes a real provider's Nitro UI target to the shared scenario suite", async () => {
+    const nitroProvider = vi.fn().mockResolvedValue(0);
+    const env = { HOT_UPDATER_E2E_SCENARIOS: "catalog-only-no-update" };
+    const args = [
+      "--prepared",
+      "--platform",
+      "android",
+      "--device",
+      "emulator-5556",
+      "--target",
+      "nitro-ui",
+      "--profile",
+      "standalone-kysely",
+    ];
+    const mobile = vi.fn();
+    await expect(
+      runE2e(args, env, { mobile, nitroProvider, local: vi.fn() }),
+    ).resolves.toBe(0);
+    expect(nitroProvider).toHaveBeenCalledWith(args.slice(1), env, mobile);
+    const local = vi.fn().mockResolvedValue(7);
+    await expect(
+      runE2e(args.slice(1), env, { mobile, nitroProvider, local }),
+    ).resolves.toBe(7);
+    expect(local).toHaveBeenCalledOnce();
+  });
+
+  it("rejects the memory profile for a React Native target", async () => {
+    await expect(
+      runE2e(
+        [
+          "--prepared",
+          "--platform",
+          "android",
+          "--device",
+          "emulator-5556",
+          "--target",
+          "v0.85.0",
+          "--profile",
+          "nitro-ui",
+        ],
+        {},
+        { mobile: vi.fn(), local: vi.fn() },
+      ),
+    ).rejects.toThrow("Choose an infrastructure profile");
+  });
+
+  it("lists the same greenfield scenario universe for either runtime and every provider", async () => {
+    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      for (const args of [
+        ["--target", "v0.85.0"],
+        ["--target", "nitro-ui"],
+        ["--target", "nitro-ui", "--profile", "standalone-kysely"],
+      ]) {
+        await runE2e([...args, "--list"]);
+      }
+      const [rn, nitro, provider] = output.mock.calls.map(([list]) =>
+        list.split("\n"),
+      );
+      expect(nitro).toEqual(rn);
+      expect(provider).toEqual(rn);
+      expect(nitro).toContain("release-ota-recovery");
+      expect(nitro).not.toContain("nitro-ui-next-launch");
+    } finally {
+      output.mockRestore();
+    }
+  });
 
   it("validates a typo in a scenario before any local service starts", async () => {
     const mobile = vi.fn();

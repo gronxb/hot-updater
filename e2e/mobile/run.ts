@@ -8,6 +8,7 @@ import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { smokeScenario } from "../nitro-ui/provider.ts";
 import { listScenarioNames } from "../shared/scenarios.ts";
 import { sameVersionNativeUpgradeScenario } from "../shared/scenarios/same-version-native-upgrade.ts";
 import {
@@ -37,11 +38,9 @@ const shutdownGraceMs = 150_000;
 
 function targetScenarios(
   target: ReturnType<typeof loadE2eTarget>,
-  suite = target.suite,
+  suite?: string,
 ): readonly string[] {
-  if (target.runtime === "nitro-ui") {
-    if (suite !== target.suite)
-      throw new Error(`Unknown E2E suite for ${target.name}: ${suite}`);
+  if (target.runtime === "nitro-ui" && suite === "nitro-ui") {
     return JSON.parse(
       readFileSync(
         new URL("../nitro-ui/scenario-names.json", import.meta.url),
@@ -49,7 +48,9 @@ function targetScenarios(
       ),
     );
   }
-  return listScenarioNames(suite);
+  if (target.runtime === "nitro-ui" && suite && suite !== "default")
+    throw new Error(`Unknown E2E suite for ${target.name}: ${suite}`);
+  return listScenarioNames(suite ?? target.suite);
 }
 
 export function parseMobileOptions(
@@ -96,6 +97,23 @@ export function parseMobileOptions(
   const target = loadE2eTarget(
     resolveE2eTargetName({ target: values.target, track: values.track }, env),
   );
+  if (target.runtime === "nitro-ui") {
+    const preparedProfile = env.HOT_UPDATER_E2E_PROFILE;
+    if (
+      preparedProfile &&
+      values.profile &&
+      preparedProfile !== values.profile
+    ) {
+      throw new Error(
+        "The requested Nitro UI profile differs from the bot's prepared profile",
+      );
+    }
+    if (preparedProfile) values.profile ??= preparedProfile;
+  }
+  if (values.profile === "nitro-ui")
+    throw new Error(
+      "Choose an infrastructure profile. For the local Nitro UI smoke test, use --target nitro-ui --scenario nitro-ui-next-launch without --profile.",
+    );
   if (flags.has("--list"))
     return {
       values,
@@ -112,7 +130,15 @@ export function parseMobileOptions(
     ? scenarios
     : [...targetScenarios(target, values.suite)];
   // A target runs only the scenarios its suite lists.
-  const known = new Set(targetScenarios(target));
+  const known = new Set(targetScenarios(target, values.suite));
+  if (target.runtime === "nitro-ui") {
+    known.add(smokeScenario);
+    if (selected.includes(smokeScenario) && selected.length !== 1) {
+      throw new Error(
+        "Run Nitro UI cold-launch smoke separately from the shared provider scenarios.",
+      );
+    }
+  }
   if (new Set(selected).size !== selected.length)
     throw new Error("Duplicate scenarios are not allowed");
   for (const name of selected)
@@ -369,8 +395,10 @@ export async function runMobile(
         "1",
         "--retries",
         "0",
+        // Independent failures must not hide the other selected scenarios.
+        // The fixture fences the device when a previous cleanup failed.
         "--max-failures",
-        "1",
+        String(options.scenarios.length),
         "--output",
         path.join(internalDir, "runner"),
       ],

@@ -76,6 +76,7 @@ type DriverOptions = {
   >;
   readonly device: Pick<Device, "home" | "openApp" | "openLink">;
   readonly screen: Pick<Screen, "getByTestId" | "getByRole">;
+  readonly nitroScreen?: Pick<Screen, "getByText" | "getByRole">;
   readonly iosAlert: { get(): Promise<IosAlert | null> };
   readonly appId: string;
   readonly platform: "ios" | "android";
@@ -137,7 +138,11 @@ export class MobileAppDriver implements ScenarioAppDriver {
       // The matcher waits up to config.assertionTimeout for one visible node
       // with the text, so no separate visibility check runs first.
       await (options.exactText
-        ? expect(target).toHaveText(expected[0]!)
+        ? expect(target).toHaveText(
+            this.options.nitroScreen
+              ? `${testID}: ${expected[0]}`
+              : expected[0]!,
+          )
         : expect(target).toContainText(containsAnyOf(expected)));
     });
   }
@@ -273,8 +278,9 @@ export class MobileAppDriver implements ScenarioAppDriver {
           "/e2e/screen-state",
           { [field]: "idle" },
         );
-        await this.openScreen(testID, true, true);
-        if (this.options.platform === "ios") {
+        const action = await this.openScreen(testID, true, true);
+        if (this.options.nitroScreen) await action.tap();
+        else if (this.options.platform === "ios") {
           await this.acceptAppLinkUntil(async () => {
             const value = await this.options.client.readScreenStateField(field);
             return value !== undefined && value !== "idle";
@@ -308,12 +314,19 @@ export class MobileAppDriver implements ScenarioAppDriver {
       this.options.signal.throwIfAborted();
       await target.fill(resolved);
       const field = inputFields[testID];
-      if (field)
+      if (field && this.options.nitroScreen) {
+        await this.options.client.waitForScreenStateField(
+          `${stage}: wait for app input`,
+          field,
+          { expectedValue: resolved },
+        );
+      } else if (field) {
         await this.options.client.postJson(
           `${stage}: patch ${field}`,
           "/e2e/screen-state",
           { [field]: resolved },
         );
+      }
     });
   }
 
@@ -328,6 +341,25 @@ export class MobileAppDriver implements ScenarioAppDriver {
     );
     console.log(`[e2e-console-insights] ${JSON.stringify(evidence)}`);
     return evidence;
+  }
+
+  /** Nitro UI exposes native text and textbox roles, and has no RN testID routes. */
+  private async openNitroControl(
+    nitro: Pick<Screen, "getByText" | "getByRole">,
+    testID: string,
+    ensureForeground: boolean,
+  ) {
+    if (ensureForeground && this.activeScreenPath !== testID) {
+      await this.openApp({ relaunch: false });
+      await nitro.getByText("Diagnostics", { exact: true }).tap();
+      await nitro.getByRole("textbox").fill(testID);
+      await nitro.getByText("Open control", { exact: true }).tap();
+      this.activeScreenPath = testID;
+    }
+    if (Object.hasOwn(inputFields, testID)) return nitro.getByRole("textbox");
+    if (testID.startsWith("action-"))
+      return nitro.getByText(testID, { exact: true });
+    return nitro.getByText(`${testID}: `, { exact: false });
   }
 
   private async findVisible(testID: string): Promise<Locator> {
@@ -347,6 +379,13 @@ export class MobileAppDriver implements ScenarioAppDriver {
     this.options.signal.throwIfAborted();
     if (this.pendingRecovery)
       throw new Error("Native recovery must be verified before UI interaction");
+    if (this.options.nitroScreen) {
+      return this.openNitroControl(
+        this.options.nitroScreen,
+        testID,
+        ensureForeground,
+      );
+    }
     const screenPath =
       (TEST_ID_SCREEN_PATHS as Record<string, string>)[testID] ?? "ready";
     let openedLink = false;

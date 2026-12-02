@@ -6,13 +6,16 @@ import { createHotUpdaterReporter } from "../mobile/report.ts";
 
 const context = readMobileContext();
 const platform = context.platform;
-const launchArguments = ["NITRO_QA_CLIENT_KEY", "NITRO_QA_PORT"].flatMap(
-  (key) => {
-    const value = process.env[key];
-    if (!value) throw new Error(`Missing ${key} for the Nitro UI fixture`);
-    return platform === "ios" ? [`-${key}`, value] : ["--es", key, value];
-  },
-);
+const launchArguments = [
+  "NITRO_QA_CLIENT_KEY",
+  "NITRO_QA_BASE_URL",
+  "NITRO_QA_DEFAULT_CHANNEL",
+  "NITRO_QA_PUBLIC_KEY",
+].flatMap((key) => {
+  const value = process.env[key];
+  if (!value) return [];
+  return platform === "ios" ? [`-${key}`, value] : ["--es", key, value];
+});
 
 export default {
   projectId: "nitro-ui-ota",

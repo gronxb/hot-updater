@@ -26,6 +26,9 @@
     "nitro-ui-runtime@0.2.1": ".qa-packages/nitro-ui-runtime-0.2.1.patch"
   },
   "overrides": {
-    "@hot-updater/native-core": "file:./.qa-packages/native-core.tgz"
+    "@hot-updater/native-core": "file:./.qa-packages/native-core.tgz",
+    "@hot-updater/protocol": "file:./.qa-packages/protocol.tgz",
+    "@hot-updater/plugin-insights": "file:./.qa-packages/plugin-insights.tgz",
+    "@hot-updater/plugin-remote-config": "file:./.qa-packages/plugin-remote-config.tgz"
   }
 }

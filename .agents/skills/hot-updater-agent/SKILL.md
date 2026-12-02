@@ -8,26 +8,16 @@ description: Use when an AI agent needs to run or inspect full HotUpdater E2E jo
 Use this skill from the HotUpdater repository root when E2E should run through
 the dashboard queue or manual QA needs prepared provider infrastructure.
 
-The CLI infers the current PR with `gh pr view`; there is no `-pr` flag.
+The CLI infers the current PR with `gh pr view`. Use `-pr <number>` to select a PR explicitly.
 
 ## Profiles
 
-Valid profiles:
+The infrastructure profiles on the MacBook Air are:
 
-- `standalone-dynamodb`
-- `standalone-drizzle`
-- `standalone-prisma`
-- `standalone-kysely`
-- `standalone-mongodb`
-- `supabase`
-- `cloudflare`
-- `firebase`
-- `aws`
-- `vercel`
-- `nitro-ui` (uses the example in `examples/nitro-ui`)
+- `standalone-kysely`, `standalone-drizzle`, `standalone-prisma`, `standalone-mongodb`, `standalone-dynamodb`
+- `aws`, `azure`, `cloudflare`, `firebase`, `supabase`, `vercel`
 
-Use the user-mentioned profile. If none is mentioned, use
-`standalone-kysely`.
+Choose the infrastructure with `-profile` and the app with `-target`. The default app is `v0.85.0`. Use `-target nitro-ui` to exercise the same greenfield suite on the Nitro UI example. With no requested provider, use `standalone-kysely`.
 
 ## Commands
 
@@ -40,7 +30,7 @@ hot-updater-agent verify -platform <full|ios|android> -profile <profile> -env-ta
 To verify both Nitro UI Release apps:
 
 ```bash
-hot-updater-agent verify -platform full -profile nitro-ui -env-target examples/nitro-ui/.env.hotupdater
+hot-updater-agent verify -platform full -profile standalone-kysely -target nitro-ui
 ```
 
 Queue without waiting:
@@ -136,6 +126,6 @@ E2E command execution bottlenecks. Compare `providerBottlenecks[*].totalMs`,
 
 Full-platform `verify` reads the selected target's scenario manifest from the
 checked-out PR commit. React Native's default suite uses `e2e/scenario-names.json`.
-The Nitro UI target uses `e2e/nitro-ui/scenario-names.json`. A missing, empty, malformed, or duplicate
+A Nitro UI target with an actual provider profile uses the same greenfield manifest. The explicit local cold-launch smoke scenario has its own manifest, `e2e/nitro-ui/scenario-names.json`. A missing, empty, malformed, or duplicate
 manifest is a verification failure; do not replace it with an agent-side
 fallback list.

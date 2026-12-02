@@ -37,6 +37,7 @@ import {
   PAX_LONG_ASSET_REQUIRE_PATH,
 } from "../pax-long-path-fixture.ts";
 import { importPublished, publishedBin } from "../published.ts";
+import { runtimeLaunchArguments } from "../scripts/runtime-launch-arguments.ts";
 import {
   currentE2eTarget,
   nativeAppPath,
@@ -280,8 +281,12 @@ const REPO_DIR = path.resolve(__dirname, "../../..");
 // The CLI the example app installs, as `npx hot-updater` runs it there.
 const HOT_UPDATER_CLI_PATH = publishedBin("hot-updater");
 const COMMAND_STDIO_DRAIN_GRACE_MS = 500;
-// The React Native app of this run's E2E target (examples/<target>/e2e.json).
-const EXAMPLE_DIR = path.join(REPO_DIR, currentE2eTarget().appDir);
+// Prepared runs can install a standalone example in their own writable checkout.
+const targetApp = currentE2eTarget();
+const nitro = targetApp.runtime === "nitro-ui";
+const EXAMPLE_DIR =
+  process.env.HOT_UPDATER_E2E_EXAMPLE_DIR ??
+  path.join(REPO_DIR, targetApp.appDir);
 const E2E_PATCH_SOURCE_FILE = path.join(
   EXAMPLE_DIR,
   "src/e2eApp/patchSurface.ts",
@@ -818,8 +823,10 @@ function captureCommand(
   }
 
   if (result.status !== 0 && !options.allowFailure) {
+    const message = `${command} ${args.join(" ")} failed with code ${result.status}\n${result.stderr}`;
+    const apiKey = process.env.NITRO_QA_CLIENT_KEY;
     throw new Error(
-      `${command} ${args.join(" ")} failed with code ${result.status}\n${result.stderr}`,
+      apiKey ? message.replaceAll(apiKey, "[redacted]") : message,
     );
   }
 
@@ -1382,7 +1389,9 @@ async function renderAppScenario({
           CRASH_GUARD_START,
           `  const E2E_SAFE_BUNDLE_IDS = new Set(${JSON.stringify(safeBundleIds, null, 2)});`,
           `  const E2E_BUILT_IN_MIN_BUNDLE_ID_SUFFIX = ${JSON.stringify(BUILT_IN_MIN_BUNDLE_ID_SUFFIX)};`,
-          "  const E2E_CURRENT_BUNDLE_ID = hotUpdater.getManifest().bundleId;",
+          nitro
+            ? "  const E2E_CURRENT_BUNDLE_ID = runningBundleId;"
+            : "  const E2E_CURRENT_BUNDLE_ID = hotUpdater.getManifest().bundleId;",
           "  const E2E_IS_BUILT_IN_BUNDLE =",
           '    typeof E2E_CURRENT_BUNDLE_ID === "string" &&',
           "    E2E_CURRENT_BUNDLE_ID.endsWith(E2E_BUILT_IN_MIN_BUNDLE_ID_SUFFIX);",
@@ -1394,44 +1403,52 @@ async function renderAppScenario({
                 `    const hangUntil = Date.now() + ${mode === "hang" ? 600_000 : SLOW_START_HOLD_MS};`,
                 "    while (Date.now() < hangUntil) {}",
               ]
-            : mode === "crash-after-content"
+            : mode === "crash-after-content" && nitro
               ? [
-                  // Its own update check fails, as a bundle whose update flow
-                  // is broken: a fix reaches it only through a native check.
-                  // The SDK sends it with `fetch`, or on Android with
-                  // XMLHttpRequest, so both refuse the catalog request.
-                  "    const E2E_FETCH = globalThis.fetch;",
-                  "    globalThis.fetch = (input, init) => {",
-                  '      const url = typeof input === "string" ? input : String(input && input.url ? input.url : input);',
-                  '      if (url.includes("/release-catalogs/")) {',
-                  '        return Promise.reject(new Error("hot-updater e2e broken update check"));',
-                  "      }",
-                  "      return E2E_FETCH(input, init);",
-                  "    };",
-                  '    if (typeof globalThis.XMLHttpRequest === "function") {',
-                  "      const E2E_XHR_OPEN = globalThis.XMLHttpRequest.prototype.open;",
-                  "      globalThis.XMLHttpRequest.prototype.open = function (method, url, ...rest) {",
-                  '        if (String(url).includes("/release-catalogs/")) {',
-                  '          throw new Error("hot-updater e2e broken update check");',
-                  "        }",
-                  "        return E2E_XHR_OPEN.call(this, method, url, ...rest);",
-                  "      };",
-                  "    }",
-                  // A timer's fatal leaves React and promises; the log line
-                  // goes out first, so the exit wait can tell it apart.
-                  "    setTimeout(() => {",
-                  `      console.log(${JSON.stringify(POST_CONTENT_CRASH_LOG_PREFIX)} + E2E_CURRENT_BUNDLE_ID);`,
-                  "      setTimeout(() => {",
-                  '        throw new Error("hot-updater e2e post-content crash bundle");',
-                  "      }, 500);",
-                  `    }, ${POST_CONTENT_CRASH_DELAY_MS});`,
+                  `    crashAfterContent(E2E_CURRENT_BUNDLE_ID, ${POST_CONTENT_CRASH_DELAY_MS});`,
                 ]
-              : ['    throw new Error("hot-updater e2e crash bundle");']),
+              : mode === "crash-after-content"
+                ? [
+                    // Its own update check fails, as a bundle whose update flow
+                    // is broken: a fix reaches it only through a native check.
+                    // The SDK sends it with `fetch`, or on Android with
+                    // XMLHttpRequest, so both refuse the catalog request.
+                    "    const E2E_FETCH = globalThis.fetch;",
+                    "    globalThis.fetch = (input, init) => {",
+                    '      const url = typeof input === "string" ? input : String(input && input.url ? input.url : input);',
+                    '      if (url.includes("/release-catalogs/")) {',
+                    '        return Promise.reject(new Error("hot-updater e2e broken update check"));',
+                    "      }",
+                    "      return E2E_FETCH(input, init);",
+                    "    };",
+                    '    if (typeof globalThis.XMLHttpRequest === "function") {',
+                    "      const E2E_XHR_OPEN = globalThis.XMLHttpRequest.prototype.open;",
+                    "      globalThis.XMLHttpRequest.prototype.open = function (method, url, ...rest) {",
+                    '        if (String(url).includes("/release-catalogs/")) {',
+                    '          throw new Error("hot-updater e2e broken update check");',
+                    "        }",
+                    "        return E2E_XHR_OPEN.call(this, method, url, ...rest);",
+                    "      };",
+                    "    }",
+                    // A timer's fatal leaves React and promises; the log line
+                    // goes out first, so the exit wait can tell it apart.
+                    "    setTimeout(() => {",
+                    `      console.log(${JSON.stringify(POST_CONTENT_CRASH_LOG_PREFIX)} + E2E_CURRENT_BUNDLE_ID);`,
+                    "      setTimeout(() => {",
+                    '        throw new Error("hot-updater e2e post-content crash bundle");',
+                    "      }, 500);",
+                    `    }, ${POST_CONTENT_CRASH_DELAY_MS});`,
+                  ]
+                : ['    throw new Error("hot-updater e2e crash bundle");']),
           "  }",
           `  ${CRASH_GUARD_END}`,
         ].join("\n")
       : `${CRASH_GUARD_START}\n  ${CRASH_GUARD_END}`;
   const deployAssetSource = (() => {
+    // Nitro UI's configured asset globs ship the files at their project paths.
+    // Metro discovers them through JS imports and rewrites their native names.
+    if (nitro)
+      return `${DEPLOY_ASSET_GUARD_START}\n  ${DEPLOY_ASSET_GUARD_END}`;
     if (bundleProfile === "multiAssetReplacement") {
       return [
         DEPLOY_ASSET_GUARD_START,
@@ -2978,7 +2995,7 @@ function getManifestAssetFileHash(manifest: JsonSnapshot, assetPath: string) {
 }
 
 function resolveManifestAssetPath(assetPath: string) {
-  if (fixtureSession.platform === "ios") {
+  if (nitro || fixtureSession.platform === "ios") {
     return assetPath;
   }
 
@@ -3285,7 +3302,8 @@ function getAppReachableControlBaseUrl() {
     fixtureSession.platform === "android"
       ? getAndroidControlDevicePort()
       : getControlServerHostPort();
-  return `http://localhost:${port}`;
+  const hostname = nitro ? "127.0.0.1" : "localhost";
+  return `http://${hostname}:${port}`;
 }
 
 function getRuntimeConfigUrl() {
@@ -5766,28 +5784,30 @@ function launchAndroidApp({
     );
   }
 
-  const launchArgs = explicitActivity
-    ? [
-        "-s",
-        deviceId as string,
-        "shell",
-        "am",
-        "start",
-        "-W",
-        "-n",
-        `${fixtureSession.appId}/.MainActivity`,
-      ]
-    : [
-        "-s",
-        deviceId as string,
-        "shell",
-        "monkey",
-        "-p",
-        fixtureSession.appId,
-        "-c",
-        "android.intent.category.LAUNCHER",
-        "1",
-      ];
+  const launchArgs =
+    explicitActivity || nitro
+      ? [
+          "-s",
+          deviceId as string,
+          "shell",
+          "am",
+          "start",
+          "-W",
+          "-n",
+          `${fixtureSession.appId}/.MainActivity`,
+          ...(nitro ? runtimeLaunchArguments("android") : []),
+        ]
+      : [
+          "-s",
+          deviceId as string,
+          "shell",
+          "monkey",
+          "-p",
+          fixtureSession.appId,
+          "-c",
+          "android.intent.category.LAUNCHER",
+          "1",
+        ];
   const launchOutput = captureCommand("adb", launchArgs, {
     cwd: REPO_DIR,
   });
@@ -5815,7 +5835,13 @@ function launchIosApp() {
   });
   captureCommand(
     "xcrun",
-    ["simctl", "launch", deviceId as string, fixtureSession.appId],
+    [
+      "simctl",
+      "launch",
+      deviceId as string,
+      fixtureSession.appId,
+      ...(nitro ? runtimeLaunchArguments("ios") : []),
+    ],
     {
       allowFailure: true,
     },
@@ -5876,6 +5902,7 @@ function readAndroidAutomaticRestartLogs() {
       "HotUpdaterE2E:I",
       "HotUpdaterImpl:I",
       "HotUpdaterRecovery:I",
+      ...(nitro ? ["NitroUI:I"] : []),
       "*:S",
     ],
     { allowFailure: true, maxBuffer: 1024 * 1024 },
@@ -5924,6 +5951,7 @@ async function waitForAndroidRestart(
     lastHasNativeRestartEvidence = hasNativeRestartEvidenceAfterMarker(
       lastNativeLogs,
       launchLogMarker,
+      nitro ? "reloaded" : undefined,
     );
     waitState = advanceAndroidRestartWait(waitState, {
       hasNativeRestartEvidence: lastHasNativeRestartEvidence,
@@ -6432,7 +6460,7 @@ async function waitForAppExit(
             "-v",
             "brief",
             "HotUpdaterE2E:I",
-            "ReactNativeJS:I",
+            nitro ? "NitroUI:I" : "ReactNativeJS:I",
             "*:S",
           ],
           { allowFailure: true, maxBuffer: 1024 * 1024 },
@@ -6566,6 +6594,7 @@ async function waitForCrashRecovery(
           hasNativeRestartEvidenceAfterMarker(
             readAndroidAutomaticRestartLogs(),
             launchLogMarker as string,
+            nitro ? "recovered" : undefined,
           ),
         processId: getAndroidProcessId(),
       });
@@ -7377,7 +7406,7 @@ function readHotUpdaterNativeLogs() {
       "SignatureVerifier:D",
       "HotUpdaterRecovery:D",
       "DecompressService:D",
-      "ReactNativeJS:E",
+      nitro ? "NitroUI:E" : "ReactNativeJS:E",
       "*:S",
     ],
     { allowFailure: true, maxBuffer: 8 * 1024 * 1024 },
@@ -7923,10 +7952,14 @@ async function registerNativeBuildFixture(input: {
   build?: "run" | "other";
   channel?: string;
 }) {
-  await assertDependenciesInCheckout({
-    checkoutDir: REPO_DIR,
-    projectDir: EXAMPLE_DIR,
-  });
+  // Metro derives asset names from its modules' real paths in the checkout.
+  // Nitro generates its native resources in the prepared Bun example.
+  if (!nitro) {
+    await assertDependenciesInCheckout({
+      checkoutDir: REPO_DIR,
+      projectDir: EXAMPLE_DIR,
+    });
+  }
   const platform = fixtureSession.platform;
   const build = input.build ?? "run";
   const artifactPath = (build === "run" ? nativeAppPath : otherNativeAppPath)(
@@ -7935,7 +7968,11 @@ async function registerNativeBuildFixture(input: {
     REPO_DIR,
     process.env,
   );
-  const minBundleId = await readArtifactMinBundleId(artifactPath, platform);
+  const minBundleId = await readArtifactMinBundleId(
+    artifactPath,
+    platform,
+    targetApp.runtime,
+  );
   const channel = input.channel ?? nativeBuildChannel(minBundleId);
   const logPath = path.join(
     fixtureSession.resultsDir,
@@ -8630,8 +8667,16 @@ async function readNativeBuilds() {
       `Missing native build: ${missing.join(", ")}. \`pnpm -w e2e:build\` writes both, and a binary cache must keep both.`,
     );
   }
-  const run = await readArtifactMinBundleId(paths.run, platform);
-  const other = await readArtifactMinBundleId(paths.other, platform);
+  const run = await readArtifactMinBundleId(
+    paths.run,
+    platform,
+    target.runtime,
+  );
+  const other = await readArtifactMinBundleId(
+    paths.other,
+    platform,
+    target.runtime,
+  );
   if (run === other) {
     throw new Error(`Both native builds have MIN_BUNDLE_ID ${run}`);
   }
@@ -9009,6 +9054,7 @@ export async function handleLaunchUninstrumentedApp() {
       "launch",
       deviceId as string,
       fixtureSession.appId,
+      ...(nitro ? runtimeLaunchArguments("ios") : []),
     ]);
   } else {
     launchAndroidApp({ explicitActivity: true });
@@ -9041,7 +9087,7 @@ export async function handleLaunchStartupHang(bundleId: string) {
           "logcat",
           "-v",
           "brief",
-          "ReactNativeJS:I",
+          nitro ? "NitroUI:I" : "ReactNativeJS:I",
           "*:S",
         ],
     { stdio: ["ignore", "pipe", "pipe"] },
@@ -9132,7 +9178,7 @@ export async function handleLaunchHeadlessTask(bundleId: string) {
           "-v",
           "brief",
           "HotUpdaterE2E:I",
-          "ReactNativeJS:I",
+          nitro ? "NitroUI:I" : "ReactNativeJS:I",
           "*:S",
         ],
     { stdio: ["ignore", "pipe", "pipe"] },

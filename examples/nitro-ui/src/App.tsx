@@ -1,23 +1,14 @@
 import { HotUpdater } from "@hot-updater/nitro-ui";
-import { TapGestureRecognizer, Text, View } from "nitro-ui-renderer";
-import { useMemo, useState } from "react";
+import { Text, View } from "nitro-ui-renderer";
+import { useState } from "react";
+
+import { Action } from "./Action";
+import { Diagnostics } from "./e2eApp/Diagnostics";
 
 const screenText = "Edit src/App.tsx to get started.";
 
-function Action({ label, run }: { label: string; run: () => void }) {
-  const gestures = useMemo(() => {
-    const gesture = new TapGestureRecognizer();
-    gesture.onTap = run;
-    return [gesture];
-  }, [run]);
-  return (
-    <Text gestureRecognizers={gestures} layout={{ marginVertical: 12 }}>
-      {label}
-    </Text>
-  );
-}
-
 export function App() {
+  const [diagnostics, setDiagnostics] = useState(false);
   const [status, setStatus] = useState("Ready");
   const [stagedId, setStagedId] = useState("");
 
@@ -46,27 +37,45 @@ export function App() {
 
   return (
     <View layout={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-      <Text>{screenText}</Text>
-      <Action label="Check for updates" run={() => run(() => check())} />
-      <Action
-        label="Check preview"
-        run={() => run(() => check("nitro-qa-preview"))}
+      <Diagnostics
+        open={diagnostics}
+        onOpen={() => setDiagnostics(true)}
+        onClose={() => setDiagnostics(false)}
       />
-      <Action
-        label="Reset channel"
-        run={() =>
-          run(async () => {
-            if (await HotUpdater.resetChannel()) {
-              setStagedId("");
-              setStatus("Channel reset");
-            } else {
-              setStatus("Reset did not complete");
+      {!diagnostics && (
+        <>
+          <Text>{screenText}</Text>
+          <Action label="Check for updates" run={() => run(() => check())} />
+          <Action
+            label="Check preview"
+            run={() =>
+              run(async () => {
+                const state = await HotUpdater.getRuntimeState();
+                if (!state)
+                  throw new Error(
+                    "Rebuild the example with the current Nitro UI SDK.",
+                  );
+                await check(`${state.defaultChannel}-preview`);
+              })
             }
-          })
-        }
-      />
-      {stagedId ? <Text>{`JS staged ${stagedId}`}</Text> : null}
-      <Text>{status}</Text>
+          />
+          <Action
+            label="Reset channel"
+            run={() =>
+              run(async () => {
+                if (await HotUpdater.resetChannel()) {
+                  setStagedId("");
+                  setStatus("Channel reset");
+                } else {
+                  setStatus("Reset did not complete");
+                }
+              })
+            }
+          />
+          {stagedId ? <Text>{`JS staged ${stagedId}`}</Text> : null}
+          <Text>{status}</Text>
+        </>
+      )}
     </View>
   );
 }

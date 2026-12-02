@@ -1,0 +1,13 @@
+import { Android, iOS, type HybridObject } from "nitro-core";
+
+export * from "#nitro/QAHost";
+
+@iOS({ language: "swift", implementation: { className: "HybridQAHost" } })
+@Android({ language: "kotlin", implementation: { className: "HybridQAHost" } })
+export declare class QAHost extends HybridObject {
+  static isHeadless(): boolean;
+  static postContentFatal(bundleId: string): void;
+  static reportHeadlessTask(bundleId: string): void;
+  static runtimeConfigURL(): string | undefined;
+  static waitForBackground(): Promise<void>;
+}

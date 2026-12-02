@@ -518,10 +518,11 @@ describe("E2E scenario contract", () => {
     );
 
     it("names the XML drawable every example app requires, where Metro and Re.Pack put it", async () => {
-      // Every app in the default suite runs the store-install scenarios.
-      const targets = listE2eTargets(repoDir).filter(
-        (name) => loadE2eTarget(name, repoDir).suite === "default",
-      );
+      // Metro and Re.Pack package these React Native fixtures.
+      const targets = listE2eTargets(repoDir).filter((name) => {
+        const t = loadE2eTarget(name, repoDir);
+        return t.suite === "default" && t.runtime === "react-native";
+      });
       expect(targets).toEqual(["v0.74.1", "v0.85.0", "v0.88.0"]);
       const source = "src/test/builtin_reuse_vector.xml";
       for (const target of targets) {
@@ -1414,6 +1415,7 @@ describe("E2E scenario contract", () => {
       const guardSource = new Script(
         `${guardFactory}\ncrashGuardSource;`,
       ).runInNewContext({
+        nitro: false,
         mode: "crash",
         safeBundleIds: ["safe-file"],
         BUILT_IN_MIN_BUNDLE_ID_SUFFIX: "7000-8000-000000000000",
@@ -1460,6 +1462,7 @@ describe("E2E scenario contract", () => {
       const guardSource = new Script(
         `${guardFactory}\ncrashGuardSource;`,
       ).runInNewContext({
+        nitro: false,
         mode: "crash-after-content",
         safeBundleIds: ["safe-file"],
         BUILT_IN_MIN_BUNDLE_ID_SUFFIX: "7000-8000-000000000000",
