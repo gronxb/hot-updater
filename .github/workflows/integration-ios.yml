@@ -28,9 +28,9 @@ jobs:
           node-version-file: .node-version
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile --config.node-linker=hoisted
-      - name: Install Ruby dependencies
-        working-directory: examples/v0.76.1-new-arch
-        run: bundle install
+      # CocoaPods 1.15.2 can fail while resolving pnpm symlinks (CocoaPods#12798).
+      - name: Install CocoaPods
+        run: gem install cocoapods -v 1.17.0 --no-document
 
       - name: Library Build
         run: pnpm nx run @hot-updater/react-native:build
@@ -43,7 +43,7 @@ jobs:
           rm -rf ~/Library/Developer/Xcode/DerivedData
           cd examples/v0.76.1-new-arch
           rm -f ios/Podfile.lock
-          bundle exec pod install --project-directory=ios
+          pod _1.17.0_ install --project-directory=ios
           xcodebuild -workspace ios/HotUpdaterExample.xcworkspace -scheme HotUpdaterExample -configuration Release -sdk iphonesimulator
           cd ../..
         env:

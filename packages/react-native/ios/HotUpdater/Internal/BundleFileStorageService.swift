@@ -359,6 +359,16 @@ class BundleFileStorageService: BundleStorageService {
     // markLaunchStarted can run when the app enters the foreground while JavaScript
     // stages a newer bundle; both read and rewrite metadata.
     private let stagingMetadataLock = NSLock()
+    private let bundleFilesLock = NSLock()
+    private var runningBundleId: String?
+    private static let retainedBundleKey = "HotUpdaterRetainedBundle"
+
+    // Remember which directory a later launch can reclaim, even after a process restart.
+    private func retainRunningBundle(_ name: String) -> Bool {
+        guard name == runningBundleId else { return false }
+        try? preferences.setItem(name, forKey: Self.retainedBundleKey)
+        return true
+    }
     private let activeBundleMetadataLock = NSLock()
     private var activeBundleMetadataSnapshot: ActiveBundleMetadataSnapshot?
 
@@ -1377,6 +1387,8 @@ class BundleFileStorageService: BundleStorageService {
     }
 
     private func cleanupOldBundles(bundleIdsToKeep: [String]) -> Result<Void, Error> {
+        bundleFilesLock.lock()
+        defer { bundleFilesLock.unlock() }
         let storeDirResult = bundleStoreDir()
 
         guard case .success(let storeDir) = storeDirResult else {
@@ -1407,7 +1419,7 @@ class BundleFileStorageService: BundleStorageService {
         bundles.forEach { bundlePath in
             let bundleName = (bundlePath as NSString).lastPathComponent
 
-            if !bundleIdsToKeepSet.contains(bundleName) {
+            if !retainRunningBundle(bundleName) && !bundleIdsToKeepSet.contains(bundleName) {
                 do {
                     try self.fileSystem.removeItem(atPath: bundlePath)
                     NSLog("[BundleStorage] Removing old bundle: \(bundleName)")
@@ -1616,6 +1628,8 @@ class BundleFileStorageService: BundleStorageService {
     }
 
     func prepareLaunch(bundle: Bundle, pendingRecovery: PendingCrashRecovery?) -> LaunchSelection {
+        bundleFilesLock.lock()
+        defer { bundleFilesLock.unlock() }
         saveLaunchReport(nil)
         applyPendingRecoveryIfNeeded(pendingRecovery)
         // Only a new storage instance consumes an unfinished launch. Repeated bundle
@@ -1629,7 +1643,23 @@ class BundleFileStorageService: BundleStorageService {
         }
         hasPreparedLaunch = true
         // A launch is recorded only once it can show UI (markLaunchStarted).
-        return selectLaunch(bundle: bundle)
+        let selection = selectLaunch(bundle: bundle)
+        runningBundleId = selection.launchedBundleId
+        if let retained = try? preferences.getItem(forKey: Self.retainedBundleKey),
+           case .success(let storeDir) = bundleStoreDir() {
+            let metadata = loadMetadataOrNull()
+            if retained != runningBundleId, retained != metadata?.stableBundleId,
+               retained != metadata?.stagingBundleId,
+               (try? fileSystem.contentsOfDirectory(atPath: storeDir))?.contains(retained) == true {
+                let path = (storeDir as NSString).appendingPathComponent(retained)
+                if let attributes = try? fileSystem.attributesOfItem(atPath: path),
+                   attributes[.type] as? FileAttributeType == .typeDirectory {
+                    try? fileSystem.removeItem(atPath: path)
+                }
+            }
+            try? preferences.setItem(nil, forKey: Self.retainedBundleKey)
+        }
+        return selection
     }
     
     // MARK: - Bundle Update
@@ -2708,6 +2738,8 @@ class BundleFileStorageService: BundleStorageService {
     }
 
     func resetChannel() -> Result<Bool, Error> {
+        bundleFilesLock.lock()
+        defer { bundleFilesLock.unlock() }
         guard case .success = setBundleURL(localPath: nil) else {
             return .failure(BundleStorageError.unknown(nil))
         }
@@ -2733,7 +2765,7 @@ class BundleFileStorageService: BundleStorageService {
             for item in try fileSystem.contentsOfDirectory(atPath: storeDir) {
                 if item == BundleMetadata.metadataFilename ||
                     item == CrashedHistory.crashedHistoryFilename ||
-                    item == LaunchReport.launchReportFilename {
+                    item == LaunchReport.launchReportFilename || retainRunningBundle(item) {
                     continue
                 }
 

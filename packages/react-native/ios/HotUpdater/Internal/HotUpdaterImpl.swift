@@ -36,6 +36,8 @@ private func hotUpdaterPerformRecoveryReload() -> Bool {
     private let cohortService: CohortService
     private let recoveryManager: HotUpdaterRecoveryManager
     private var currentLaunchSelection: LaunchSelection?
+    // Assets keep using the previous launch until the bridge actually reloads.
+    private var runningLaunchSelection: LaunchSelection?
     private var launchStartObservers: [NSObjectProtocol] = []
 
     private static let DEFAULT_CHANNEL = "production"
@@ -420,8 +422,8 @@ private func hotUpdaterPerformRecoveryReload() -> Bool {
      * @return Base URL string (e.g., "file:///var/.../bundle-store/abc123/") or nil
      */
     public func getBaseURL() -> String? {
-        if let currentLaunchSelection {
-            let baseURL = bundleStorage.getBaseURL(forBundleId: currentLaunchSelection.launchedBundleId)
+        if let launch = runningLaunchSelection {
+            let baseURL = bundleStorage.getBaseURL(forBundleId: launch.launchedBundleId)
             return baseURL.isEmpty ? nil : baseURL
         }
 
@@ -445,8 +447,8 @@ private func hotUpdaterPerformRecoveryReload() -> Bool {
      * Gets the current manifest from bundle storage.
      */
     public func getManifest() -> ManifestAssets {
-        if let currentLaunchSelection {
-            return bundleStorage.getManifest(forBundleId: currentLaunchSelection.launchedBundleId)
+        if let launch = runningLaunchSelection {
+            return bundleStorage.getManifest(forBundleId: launch.launchedBundleId)
         }
 
         return [:]
@@ -488,6 +490,7 @@ private func hotUpdaterPerformRecoveryReload() -> Bool {
         recoveryManager.startMonitoring(bundleId: selection.launchedBundleId, shouldRollback: selection.shouldRollbackOnCrash) { [weak self] launchedBundleId in
             self?.bundleStorage.markLaunchCompleted(bundleId: launchedBundleId)
         }
+        runningLaunchSelection = selection
         currentLaunchSelection = selection
         return selection
     }

@@ -20,6 +20,9 @@ class HotUpdaterImpl {
     private val activityStartGate: ActivityStartGate
     private var currentLaunchSelection: LaunchSelection? = null
 
+    // Assets keep using the previous launch until the bridge actually reloads.
+    private var runningLaunchSelection: LaunchSelection? = null
+
     /**
      * Primary constructor with dependency injection (for testing)
      */
@@ -392,7 +395,7 @@ class HotUpdaterImpl {
      * @return Base URL string (e.g., "file:///data/.../bundle-store/abc123/") or null
      */
     fun getBaseURL(): String? {
-        val launchSelection = currentLaunchSelection
+        val launchSelection = runningLaunchSelection
         if (launchSelection != null) {
             val baseURL = bundleStorage.getBaseURLForBundle(launchSelection.launchedBundleId)
             return baseURL
@@ -420,7 +423,7 @@ class HotUpdaterImpl {
      * Gets the current manifest from bundle storage.
      */
     fun getManifest(): Map<String, Any?> {
-        val launchSelection = currentLaunchSelection
+        val launchSelection = runningLaunchSelection
         if (launchSelection != null) {
             return bundleStorage.getManifestForBundle(launchSelection.launchedBundleId)
         }
@@ -462,6 +465,7 @@ class HotUpdaterImpl {
                 restartApplication(context)
             },
         )
+        runningLaunchSelection = selection
         currentLaunchSelection = selection
         return selection
     }

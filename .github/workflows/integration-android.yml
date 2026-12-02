@@ -40,6 +40,11 @@ jobs:
           cache: "pnpm"
       - run: pnpm install
 
+      - name: Use JDK 17
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+
       - name: Library Build
         run: pnpm build
 
@@ -64,6 +69,11 @@ jobs:
           node-version-file: .node-version
           cache: "pnpm"
       - run: pnpm install
+
+      - name: Use JDK 17
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
 
       - name: Library Build
         run: pnpm build
