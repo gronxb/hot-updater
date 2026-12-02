@@ -1,5 +1,15 @@
 # @hot-updater/react-native
 
+## 0.36.21
+
+### Patch Changes
+
+- 108939e: Give each iOS update install its own temporary directory so consecutive installs cannot delete each other's downloads.
+  - @hot-updater/cli-tools@0.36.21
+  - @hot-updater/core@0.36.21
+  - @hot-updater/js@0.36.21
+  - @hot-updater/plugin-core@0.36.21
+
 ## 0.36.20
 
 ### Patch Changes

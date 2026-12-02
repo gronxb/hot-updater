@@ -1,5 +1,12 @@
 # @hot-updater/console
 
+## 0.36.21
+
+### Patch Changes
+
+- @hot-updater/bsdiff@0.36.21
+- @hot-updater/server@0.36.21
+
 ## 0.36.20
 
 ### Patch Changes

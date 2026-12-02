@@ -1,5 +1,12 @@
 # @hot-updater/apple-helper
 
+## 0.36.21
+
+### Patch Changes
+
+- @hot-updater/cli-tools@0.36.21
+- @hot-updater/plugin-core@0.36.21
+
 ## 0.36.20
 
 ### Patch Changes
