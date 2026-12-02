@@ -76,6 +76,35 @@ describe("shared contributor and bot entry", () => {
     ).rejects.toThrow("Unknown scenario");
   });
 
+  it.each([
+    ["nitro-ui", "aws"],
+    ["v0.85.0", "nitro-ui"],
+  ])(
+    "rejects a mismatched target %s and profile %s before running",
+    async (target, profile) => {
+      const runners = { mobile: vi.fn(), nitro: vi.fn(), local: vi.fn() };
+      await expect(
+        runE2e(
+          [
+            "--prepared",
+            "--platform",
+            "android",
+            "--device",
+            "emulator-5556",
+            "--target",
+            target,
+            "--profile",
+            profile,
+          ],
+          {},
+          runners,
+        ),
+      ).rejects.toThrow("must be selected together");
+      expect(runners.nitro).not.toHaveBeenCalled();
+      expect(runners.mobile).not.toHaveBeenCalled();
+    },
+  );
+
   it("validates a typo in a scenario before any local service starts", async () => {
     const mobile = vi.fn();
     const local = vi.fn();

@@ -47,7 +47,14 @@ export async function runE2e(
   }
   const platform = validated.values.platform as "ios" | "android";
   const device = validated.values.device || undefined;
-  if (validated.target.runtime === "nitro-ui") {
+  const nitroTarget = validated.target.runtime === "nitro-ui";
+  const profile = validated.values.profile;
+  if (profile && (profile === "nitro-ui") !== nitroTarget) {
+    throw new Error(
+      "The nitro-ui profile and target must be selected together.",
+    );
+  }
+  if (nitroTarget) {
     if (validated.flags.has("--dry-run")) {
       console.log(
         JSON.stringify(
