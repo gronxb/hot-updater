@@ -37,6 +37,7 @@ import { resumedBackgroundArchiveDownloadScenario } from "./scenarios/resumed-ba
 import { runtimeChannelCrashRestoreScenario } from "./scenarios/runtime-channel-crash-restore.ts";
 import { runtimeChannelSwitchResetScenario } from "./scenarios/runtime-channel-switch-reset.ts";
 import { sameBundleReleaseAdoptionScenario } from "./scenarios/same-bundle-release-adoption.ts";
+import { sameVersionNativeUpgradeScenario } from "./scenarios/same-version-native-upgrade.ts";
 import { sizeAwareArtifactSelectionScenario } from "./scenarios/size-aware-artifact-selection.ts";
 import { skippedForceUpdatePropagatesScenario } from "./scenarios/skipped-force-update-propagates.ts";
 import { slowOldArtifactAfterNewerInstallScenario } from "./scenarios/slow-old-artifact-after-newer-install.ts";
@@ -79,6 +80,7 @@ const registeredScenarios: readonly ScenarioDefinition[] = [
   skippedForceUpdatePropagatesScenario,
   disabledBundleRollbackToBuiltinScenario,
   disabledBundleRollbackToPreviousOtaScenario,
+  sameVersionNativeUpgradeScenario,
   fingerprintInitialInstallScenario,
   catalogOnlyNoUpdateScenario,
   sameBundleReleaseAdoptionScenario,

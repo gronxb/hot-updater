@@ -7,13 +7,18 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { loadE2eTarget } from "../shared/targets.ts";
+import {
+  previousBuildBundleId,
+  upgradedBuildBundleId,
+} from "../shared/scenarios/same-version-native-upgrade.ts";
+import { loadE2eTarget, nativeAppPath } from "../shared/targets.ts";
 import {
   COCOAPODS_NULL_BYTE_CRASH,
   createNativeBuildPlan,
   parseNativeBuildArgs,
   shouldRetryNativeBuildStep,
 } from "./build.ts";
+import { buildAppVersionUpgrade } from "./native-upgrade.ts";
 
 const deviceId = "12345678-1234-1234-1234-1234567890AB";
 const minBundleId = "019a0b1c-2d3e-7000-8000-000000000000";
@@ -23,6 +28,59 @@ const app = loadE2eTarget("v0.85.0");
 const brownfield = loadE2eTarget("brownfield-host");
 
 describe("native Release builds", () => {
+  it.each([false, true])(
+    "restores the prepared APK after building appVersion fixtures (upgrade fails: %s)",
+    async (upgradeFails) => {
+      const root = await fs.mkdtemp(path.join(os.tmpdir(), "native-upgrade-"));
+      try {
+        const apk = nativeAppPath(app, "android", root, {});
+        await fs.mkdir(path.dirname(apk), { recursive: true });
+        await fs.writeFile(apk, "prepared build");
+        await fs.writeFile(
+          path.join(root, app.android.projectDir, "gradlew"),
+          `#!/bin/sh
+for arg; do
+  case "$arg" in
+    -PMIN_BUNDLE_ID=*) bundle_id=\${arg#*=} ;;
+    -PHOT_UPDATER_APP_ROOT=*) app_root=\${arg#*=} ;;
+  esac
+done
+test -d "$app_root" && test ! -e "$app_root/fingerprint.json" || exit 3
+rm -rf app/build/outputs/apk/release
+[ "$bundle_id" = "${upgradedBuildBundleId}" ] && [ "$FAIL_UPGRADE" = "yes" ] && exit 2
+mkdir -p app/build/outputs/apk/release
+printf '%s' "$bundle_id" > app/build/outputs/apk/release/app-release.apk
+exit 0
+`,
+          { mode: 0o755 },
+        );
+        const builds = buildAppVersionUpgrade(
+          { platform: "android", target: app, dryRun: false },
+          root,
+          { ...process.env, FAIL_UPGRADE: upgradeFails ? "yes" : "no" },
+          path.join(root, "upgrade"),
+          new AbortController().signal,
+        );
+        if (upgradeFails) {
+          await expect(builds).rejects.toThrow(
+            "Building the upgraded app failed",
+          );
+        } else {
+          const paths = await builds;
+          expect(await fs.readFile(paths.previous, "utf8")).toBe(
+            previousBuildBundleId,
+          );
+          expect(await fs.readFile(paths.upgraded, "utf8")).toBe(
+            upgradedBuildBundleId,
+          );
+        }
+        expect(await fs.readFile(apk, "utf8")).toBe("prepared build");
+      } finally {
+        await fs.rm(root, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("packages the example as an AAR and builds the Android brownfield host", () => {
     expect(
       createNativeBuildPlan(

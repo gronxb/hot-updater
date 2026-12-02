@@ -21,6 +21,7 @@ export type NativeBuildOptions = {
   target: E2eTarget;
   deviceId?: string;
   dryRun: boolean;
+  appVersionRoot?: string;
 };
 
 export type NativeBuildCommand = {
@@ -109,7 +110,7 @@ export function createNativeBuildPlan(
   // A second earlier: each build has its own, and bundles deploy after both.
   otherMinBundleId: string = createE2eMinBundleId(Date.now() - 1000),
 ): NativeBuildCommand[] {
-  const { target } = options;
+  const { appVersionRoot, target } = options;
   const appDir = path.join(repositoryRoot, target.appDir);
   const bundleEnv = { NODE_ENV: "production", BABEL_ENV: "production" };
   if (options.platform === "android") {
@@ -164,6 +165,7 @@ export function createNativeBuildPlan(
         `-PreactNativeArchitectures=${architectures}`,
         "-PHOT_UPDATER_E2E_DEBUGGABLE=true",
         `-PMIN_BUNDLE_ID=${buildMinBundleId}`,
+        ...(appVersionRoot ? [`-PHOT_UPDATER_APP_ROOT=${appVersionRoot}`] : []),
       ],
       cwd: projectDir,
       env: bundleEnv,
@@ -283,6 +285,7 @@ export function createNativeBuildPlan(
       env.HOT_UPDATER_E2E_IOS_DERIVED_DATA_PATH || "build",
       "-quiet",
       `HOT_UPDATER_MIN_BUNDLE_ID=${buildMinBundleId}`,
+      ...(appVersionRoot ? [`HOT_UPDATER_APP_ROOT=${appVersionRoot}`] : []),
     ],
     cwd: projectDir,
     env: bundleEnv,
@@ -323,12 +326,17 @@ export function createNativeBuildPlan(
 
 type CommandResult = { code: number; output: string; interrupted: boolean };
 
-async function runCommand(command: NativeBuildCommand): Promise<CommandResult> {
+async function runCommand(
+  command: NativeBuildCommand,
+  env: NodeJS.ProcessEnv,
+  signal?: AbortSignal,
+): Promise<CommandResult> {
+  signal?.throwIfAborted();
   // A step with a known crash keeps its output to match it, still printing it.
   const capture = command.retryOn !== undefined;
   const child = spawn(command.command, command.args, {
     cwd: command.cwd,
-    env: { ...process.env, ...command.env },
+    env: { ...env, ...command.env },
     detached: true,
     stdio: capture ? ["inherit", "pipe", "pipe"] : "inherit",
   });
@@ -365,6 +373,8 @@ async function runCommand(command: NativeBuildCommand): Promise<CommandResult> {
   };
   process.on("SIGINT", interrupt);
   process.on("SIGTERM", terminate);
+  signal?.addEventListener("abort", terminate, { once: true });
+  if (signal?.aborted) terminate();
   try {
     const code = await new Promise<number>((resolve, reject) => {
       child.once("error", reject);
@@ -384,6 +394,7 @@ async function runCommand(command: NativeBuildCommand): Promise<CommandResult> {
     if (interruptedExitCode !== undefined) stopGroup("SIGKILL");
     process.off("SIGINT", interrupt);
     process.off("SIGTERM", terminate);
+    signal?.removeEventListener("abort", terminate);
   }
 }
 
@@ -412,11 +423,13 @@ async function main(): Promise<number> {
   return 0;
 }
 
-async function runStep(
+export async function runStep(
   command: NativeBuildCommand,
   logDir: string,
+  env = process.env,
+  signal?: AbortSignal,
 ): Promise<number> {
-  const first = await runCommand(command);
+  const first = await runCommand(command, env, signal);
   if (
     first.interrupted ||
     !shouldRetryNativeBuildStep(command, first.code, first.output, 1)
@@ -433,7 +446,7 @@ async function runStep(
   console.error(
     `${command.command} ${command.args.join(" ")} hit "${command.retryOn}"; retrying once. First attempt: ${log}`,
   );
-  return (await runCommand(command)).code;
+  return (await runCommand(command, env, signal)).code;
 }
 
 if (
