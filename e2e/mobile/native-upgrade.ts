@@ -55,6 +55,9 @@ export async function buildAppVersionUpgrade(
   const copyOptions = {
     recursive: true,
     verbatimSymlinks: true,
+    // CoreSimulator delta installs compare size and mtime even for different
+    // same-version executables. Preserve each genuine build's own timestamp.
+    preserveTimestamps: true,
     mode: constants.COPYFILE_FICLONE,
   };
   const hadPreparedApp = existsSync(builtApp);

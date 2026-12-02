@@ -99,6 +99,7 @@ import {
   withSecretSigning,
 } from "./foreign-signing.ts";
 import { HeadlessTransfer } from "./headless-transfer.ts";
+import { installIosNativeBuild } from "./ios-native-build.ts";
 import { headersForApp } from "./loopback-connections.ts";
 import {
   assertDependenciesInCheckout,
@@ -8236,7 +8237,7 @@ async function resetLocalAppState() {
   headlessTransfer = undefined;
   // What an earlier scenario that stopped midway left behind.
   updateServerUnreachable = false;
-  if (alternateNativeBuildInstalled) installNativeBuild("run");
+  if (alternateNativeBuildInstalled) installNativeBuild("run", true);
   resetE2eScreenState();
   fixtureSession.observedInsightsEvents = [];
   if (fixtureSession.platform === "ios") {
@@ -8759,11 +8760,11 @@ type NativeBuildFixture =
   | "app-version-previous"
   | "app-version-upgraded";
 
-/** Whether a scenario left an alternate build on the device. */
+/** Set until a verified install restores the run's baseline. */
 let alternateNativeBuildInstalled = false;
 
 /** Installs over the app, as an update does: its data stays. */
-function installNativeBuild(build: NativeBuildFixture) {
+function installNativeBuild(build: NativeBuildFixture, clean = false) {
   const { platform, appId } = fixtureSession;
   const target = currentE2eTarget();
   const files: Record<NativeBuildFixture, string | undefined> = {
@@ -8779,14 +8780,15 @@ function installNativeBuild(build: NativeBuildFixture) {
   // Set first: if the install fails, the next reset installs the run's build.
   alternateNativeBuildInstalled = true;
   if (platform === "ios") {
-    captureCommand(
-      "xcrun",
-      ["simctl", "terminate", deviceId as string, appId],
-      {
-        allowFailure: true,
-      },
+    // A clean installation gives the simulator app a new data container.
+    fixtureSession.storePath = null;
+    installIosNativeBuild(
+      file,
+      deviceId as string,
+      appId,
+      clean,
+      captureCommand,
     );
-    captureCommand("xcrun", ["simctl", "install", deviceId as string, file]);
   } else {
     captureCommand("adb", [
       "-s",

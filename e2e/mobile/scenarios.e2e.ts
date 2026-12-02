@@ -99,9 +99,11 @@ const test = mobileTest.extend<{ hotUpdater: HotUpdaterAttempt }>({
 
 test.beforeEach(async ({ device, hotUpdater }) => {
   // The engine installs nothing on its own: the run's build goes on the device
-  // once, before any bootstrap, reset, or app launch.
+  // once. iOS needs a fresh install if a previous run stopped on a same-version fixture.
   if (!installed) {
-    await device.installApp();
+    await device.installApp(undefined, {
+      reinstall: context.platform === "ios",
+    });
     installed = true;
   }
   hotUpdater.bootstrap = await hotUpdater.client.runJob(

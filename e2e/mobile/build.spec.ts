@@ -36,6 +36,8 @@ describe("native Release builds", () => {
         const apk = nativeAppPath(app, "android", root, {});
         await fs.mkdir(path.dirname(apk), { recursive: true });
         await fs.writeFile(apk, "prepared build");
+        const modified = new Date("2024-01-01T00:00:00Z");
+        await fs.utimes(apk, modified, modified);
         await fs.writeFile(
           path.join(root, app.android.projectDir, "gradlew"),
           `#!/bin/sh
@@ -75,6 +77,7 @@ exit 0
           );
         }
         expect(await fs.readFile(apk, "utf8")).toBe("prepared build");
+        expect((await fs.stat(apk)).mtimeMs).toBe(modified.valueOf());
       } finally {
         await fs.rm(root, { recursive: true, force: true });
       }
