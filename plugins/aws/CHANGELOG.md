@@ -1,5 +1,14 @@
 # @hot-updater/aws
 
+## 1.1.25
+
+### Patch Changes
+
+- @hot-updater/cli-tools@1.1.25
+  - @hot-updater/server@1.1.25
+  - @hot-updater/plugin-core@1.1.25
+  - @hot-updater/storage-s3@1.1.25
+
 ## 1.1.24
 
 ### Patch Changes

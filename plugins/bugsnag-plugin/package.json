@@ -1,6 +1,6 @@
 {
   "name": "@hot-updater/bugsnag-plugin",
-  "version": "1.1.24",
+  "version": "1.1.25",
   "type": "module",
   "description": "React Native OTA solution for self-hosted",
   "sideEffects": false,
