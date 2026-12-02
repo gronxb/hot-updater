@@ -13,6 +13,31 @@ private func hotUpdaterApplyBsdiffPatchForTest(
 ) -> ObjCBool
 
 struct BundleFileStorageServiceTests {
+    @Test
+    func previousInstallCleanupCannotRemoveTheNextManifest() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let firstService = makeStorageService(documentsDirectory: root)
+        let scratch = URL(fileURLWithPath: try firstService.tempDir().get())
+        let abandoned = scratch.appendingPathComponent("manifest.json")
+        try Data("old".utf8).write(to: abandoned)
+        let first = try firstService.createInstallDirectory().get()
+        #expect(!FileManager.default.fileExists(atPath: abandoned.path))
+
+        let secondService = makeStorageService(documentsDirectory: root)
+        let second = try secondService.createInstallDirectory().get()
+        defer { second.remove() }
+        #expect(first.path != second.path)
+        #expect(FileManager.default.fileExists(atPath: first.path))
+        let manifest = URL(fileURLWithPath: second.path).appendingPathComponent("manifest.json")
+        try Data("second".utf8).write(to: manifest)
+
+        // Force the ordering that failed: A cleans up after B's download.
+        first.remove()
+        #expect(!FileManager.default.fileExists(atPath: first.path))
+        #expect(try Data(contentsOf: manifest) == Data("second".utf8))
+    }
+
 
     @Test(arguments: ["missing", "corrupt", "invalid-format"])
     func failedPatchDownloadsOriginalInSameInstall(failure: String) throws {
