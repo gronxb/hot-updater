@@ -83,6 +83,11 @@ class HotUpdaterImplTest {
             impl.getManifest(),
         )
         assertEquals("file:///bundle-store/launched-bundle", impl.getBaseURL())
+
+        // Reset invalidates the next selection while this bridge still reads its assets.
+        setField(impl, "currentLaunchSelection", null)
+        assertEquals("file:///bundle-store/launched-bundle", impl.getBaseURL())
+        assertEquals("launched-bundle", impl.getManifest()["bundleId"])
     }
 
     @Test
@@ -133,6 +138,7 @@ class HotUpdaterImplTest {
         selection: LaunchSelection,
     ) {
         setField(impl, "currentLaunchSelection", selection)
+        setField(impl, "runningLaunchSelection", selection)
     }
 
     private fun setField(

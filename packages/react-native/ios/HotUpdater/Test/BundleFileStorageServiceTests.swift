@@ -21,6 +21,36 @@ struct BundleFileStorageServiceTests {
         #expect(!metadata.launchInProgress)
     }
 
+    @Test(arguments: [false, true])
+    func resetKeepsRunningAssetsUntilTheNextLaunch(resetChannel: Bool) async throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let preferences = InMemoryPreferencesService()
+        let running = try createBundleDirectory(documentsDirectory: root, bundleId: "running-bundle")
+        try writeBundle(in: running, bundleFileName: "index.ios.bundle")
+        try writeManifest(in: running, bundleId: "running-bundle")
+        let asset = running.appendingPathComponent("deferred.lottie")
+        try Data("deferred".utf8).write(to: asset)
+        try writeMetadata(documentsDirectory: root, BundleMetadata(isolationKey: testIsolationKey, stableBundleId: "running-bundle"))
+        let service = makeStorageService(documentsDirectory: root, preferences: preferences)
+        try #require(service.prepareLaunch(bundle: .main, pendingRecovery: nil).launchedBundleId == "running-bundle")
+        if resetChannel {
+            try #require(try service.resetChannel().get())
+        } else {
+            let result: Bool = try await withCheckedThrowingContinuation { continuation in
+                service.updateBundle(bundleId: "builtin", fileUrl: nil, fileHash: nil, manifestUrl: nil,
+                                     manifestFileHash: nil, changedAssets: nil, progressHandler: { _ in }) {
+                    continuation.resume(with: $0)
+                }
+            }
+            try #require(result)
+        }
+        #expect(try Data(contentsOf: asset) == Data("deferred".utf8))
+        let next = makeStorageService(documentsDirectory: root, preferences: preferences)
+        #expect(next.prepareLaunch(bundle: .main, pendingRecovery: nil).launchedBundleId == nil)
+        #expect(!FileManager.default.fileExists(atPath: running.path))
+    }
+
     // Issue #1321: a hung JS thread never reports content appeared or a crash.
     @Test(arguments: [false, true], [false, true])
     func stagingLaunchRecoversOnlyWhenUnfinished(hasStableBundle: Bool, completesLaunch: Bool) throws {

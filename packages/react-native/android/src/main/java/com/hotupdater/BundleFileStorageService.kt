@@ -177,6 +177,7 @@ class BundleFileStorageService(
 ) : BundleStorageService {
     companion object {
         private const val TAG = "BundleStorage"
+        private const val RETAINED_BUNDLE_KEY = "HotUpdaterRetainedBundle"
     }
 
     private fun emitArchiveProgress(
@@ -492,6 +493,7 @@ class BundleFileStorageService(
         checkAndCleanupIfIsolationKeyChanged()
     }
 
+    private var runningBundleId: String? = null
     private var hasPreparedLaunch = false
     private var currentLaunchReport: LaunchReport? = null
 
@@ -1214,6 +1216,7 @@ class BundleFileStorageService(
 
     override fun getFallbackBundleURL(): String = "assets://index.android.bundle"
 
+    @Synchronized
     override fun prepareLaunch(pendingRecovery: PendingCrashRecovery?): LaunchSelection {
         saveLaunchReport(null)
         applyPendingRecoveryIfNeeded(pendingRecovery)
@@ -1229,6 +1232,14 @@ class BundleFileStorageService(
 
         // A launch is recorded only once it can show UI (markLaunchStarted).
         val selection = selectLaunch()
+        runningBundleId = selection.launchedBundleId
+        preferences.getItem(RETAINED_BUNDLE_KEY)?.let { retained ->
+            val metadata = loadMetadataOrNull()
+            if (retained != runningBundleId && retained != metadata?.stableBundleId && retained != metadata?.stagingBundleId) {
+                getBundleStoreDir().listFiles()?.firstOrNull { it.isDirectory && it.name == retained }?.deleteRecursively()
+            }
+            preferences.setItem(RETAINED_BUNDLE_KEY, null)
+        }
         Log.d(
             TAG,
             "prepareLaunch: bundleId=${selection.launchedBundleId} shouldRollback=${selection.shouldRollbackOnCrash} url=${selection.bundleUrl}",
@@ -1923,6 +1934,15 @@ class BundleFileStorageService(
         }
     }
 
+    // A reset can outlive this process. Remember the directory for the next
+    // launch, when its JavaScript no longer needs to open assets from it.
+    private fun retainRunningBundle(name: String): Boolean {
+        if (name != runningBundleId) return false
+        preferences.setItem(RETAINED_BUNDLE_KEY, name)
+        return true
+    }
+
+    @Synchronized
     private fun cleanupOldBundles(
         bundleStoreDir: File,
         currentBundleId: String?,
@@ -1941,7 +1961,7 @@ class BundleFileStorageService(
 
             bundles.forEach { bundle ->
                 try {
-                    if (bundle.name !in bundleIdsToKeep) {
+                    if (bundle.name !in bundleIdsToKeep && !retainRunningBundle(bundle.name)) {
                         Log.d(TAG, "Removing old bundle: ${bundle.name}")
                         if (bundle.deleteRecursively()) {
                             Log.d(TAG, "Successfully removed old bundle: ${bundle.name}")
@@ -2061,17 +2081,9 @@ class BundleFileStorageService(
 
             saveLaunchReport(null)
 
-            getBundleStoreDir().listFiles()?.forEach { file ->
-                if (
-                    file.name == BundleMetadata.METADATA_FILENAME ||
-                    file.name == CrashedHistory.CRASHED_HISTORY_FILENAME ||
-                    file.name == LaunchReport.LAUNCH_REPORT_FILENAME
-                ) {
-                    return@forEach
-                }
-
-                if (file.isDirectory) {
-                    file.deleteRecursively()
+            synchronized(this@BundleFileStorageService) {
+                getBundleStoreDir().listFiles()?.forEach { file ->
+                    if (file.isDirectory && !retainRunningBundle(file.name)) file.deleteRecursively()
                 }
             }
 

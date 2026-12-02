@@ -626,6 +626,31 @@ class BundleFileStorageServiceTest {
         assertFalse(File(rootDir, "bundle-temp_evil/escape.txt").exists())
     }
 
+    @Test
+    fun `a reset keeps running assets until the next launch`() =
+        runBlocking {
+            for (resetChannel in listOf(true, false)) {
+                val root = temporaryFolder.newFolder()
+                val preferences = InMemoryPreferencesService()
+                val running = createBundleDir(root, "running-bundle")
+                writeFile(running, "index.android.bundle")
+                val asset = writeFile(running, "raw/deferred.lottie", "deferred")
+                writeMetadata(root, BundleMetadata(isolationKey = TEST_ISOLATION_KEY, stableBundleId = running.name))
+                val service = createService(root, preferences)
+                assertEquals(running.name, service.prepareLaunch(null).launchedBundleId)
+
+                if (resetChannel) {
+                    assertTrue(service.resetChannel())
+                } else {
+                    service.updateBundle("builtin", null, null, null, null, null) {}
+                }
+
+                assertEquals("deferred", asset.readText())
+                assertNull(createService(root, preferences).prepareLaunch(null).launchedBundleId)
+                assertFalse(running.exists())
+            }
+        }
+
     private fun createService(
         rootDir: File,
         preferences: InMemoryPreferencesService = InMemoryPreferencesService(),
