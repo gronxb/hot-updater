@@ -34,6 +34,9 @@ class HybridQAHost : HybridQAHostSpec() {
       Log.i("HotUpdaterE2E", "HotUpdaterE2EHeadlessTask:$bundleId")
     }
 
+    override fun armBackgroundTransfer(url: String): Promise<Unit> =
+      Promise.rejected(UnsupportedOperationException("Android uses its background broadcast receiver."))
+
     override fun runtimeConfigURL() = QALaunch.runtimeConfigURL
 
     override fun waitForBackground() = QALaunch.waitForBackground()

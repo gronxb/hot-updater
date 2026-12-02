@@ -32,6 +32,13 @@ final class HybridQAHost: HybridQAHostSpec {
       .info("HotUpdaterE2EHeadlessTask:\(bundleId, privacy: .public)")
   }
 
+  static func armBackgroundTransfer(url: String) throws -> any Promise<Void> {
+    .async {
+      guard let target = URL(string: url) else { throw RuntimeError("Invalid background transfer URL") }
+      try await E2EBackgroundTransfer.shared.arm(url: target)
+    }
+  }
+
   static func runtimeConfigURL() throws -> String? {
     UserDefaults.standard.string(forKey: "HOT_UPDATER_E2E_RUNTIME_CONFIG_URL")
   }

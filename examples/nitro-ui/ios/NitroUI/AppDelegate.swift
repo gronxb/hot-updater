@@ -55,10 +55,24 @@ final class AppDelegate: NitroUIAppDelegate {
     didReceiveRemoteNotification userInfo: [AnyHashable: Any],
     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
   ) {
-    guard !hasForegroundRuntime else {
-      completionHandler(.noData)
-      return
+    completionHandler(runHeadlessBundle() ? .newData : .noData)
+  }
+
+  func application(
+    _ application: UIApplication,
+    handleEventsForBackgroundURLSession identifier: String,
+    completionHandler: @escaping () -> Void
+  ) {
+    let handled = E2EBackgroundTransfer.shared.handle(session: identifier, completion: completionHandler) { [weak self] in
+      self?.runHeadlessBundle() == true
     }
+    if !handled { completionHandler() }
+  }
+
+  private func runHeadlessBundle() -> Bool {
+    guard !hasForegroundRuntime, !UIApplication.shared.connectedScenes.contains(where: {
+      ($0.delegate as? SceneDelegate)?.window != nil
+    }) else { return false }
     QALaunch.shared.isHeadless = true
     defer { QALaunch.shared.isHeadless = false }
     HotUpdaterBridge.configure(updater)
@@ -66,9 +80,9 @@ final class AppDelegate: NitroUIAppDelegate {
     do {
       let runtime = JSRuntime()
       _ = try runtime.runJavaScript(fromFileURL: selected, sourceURL: selected)
-      completionHandler(.newData)
+      return true
     } catch {
-      completionHandler(.failed)
+      return false
     }
   }
 

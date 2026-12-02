@@ -1,4 +1,5 @@
 import HotUpdater
+import HotUpdaterE2EWake
 import React
 import React_RCTAppDelegate
 import ReactAppDependencyProvider
@@ -20,9 +21,23 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
   func application(
     _ application: UIApplication,
+    handleEventsForBackgroundURLSession identifier: String,
+    completionHandler: @escaping () -> Void
+  ) {
+    // A background launch runs our headless React root. Its actual
+    // bundle marker and the download delegate's nonce must agree in the test.
+    if !E2EBackgroundTransfer.shared.handle(session: identifier, completion: completionHandler, run: {
+      application.applicationState == .background
+    }) {
+      completionHandler()
+    }
+  }
+
+  func application(
+    _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
-    // E2E: a silent push launches the app in the background, and no scene
+    // E2E: the system can launch the app in the background, and no scene
     // connects. Like React Native Firebase, start React Native without a
     // window and tell the root, so it renders nothing for that launch.
     if application.applicationState == .background {

@@ -3,6 +3,7 @@ import React
 import React_RCTAppDelegate
 import ReactAppDependencyProvider
 import HotUpdater
+import HotUpdaterE2EWake
 
 
 @main
@@ -11,6 +12,20 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
   var reactNativeDelegate: ReactNativeDelegate?
   var reactNativeFactory: RCTReactNativeFactory?
+
+  func application(
+    _ application: UIApplication,
+    handleEventsForBackgroundURLSession identifier: String,
+    completionHandler: @escaping () -> Void
+  ) {
+    // A background launch runs our headless React root. Its actual
+    // bundle marker and the download delegate's nonce must agree in the test.
+    if !E2EBackgroundTransfer.shared.handle(session: identifier, completion: completionHandler, run: {
+      application.applicationState == .background
+    }) {
+      completionHandler()
+    }
+  }
 
   func application(
     _ application: UIApplication,
@@ -25,7 +40,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     window = UIWindow(frame: UIScreen.main.bounds)
 
-    // E2E: a silent push launches the app in the background. Like React Native
+    // E2E: the system can launch the app in the background. Like React Native
     // Firebase, tell the root so it renders nothing for that launch.
     factory.startReactNative(
       withModuleName: "HotUpdaterExample",

@@ -97,6 +97,7 @@ import {
   withForeignSigning,
   withSecretSigning,
 } from "./foreign-signing.ts";
+import { HeadlessTransfer } from "./headless-transfer.ts";
 import { headersForApp } from "./loopback-connections.ts";
 import {
   assertDependenciesInCheckout,
@@ -3607,10 +3608,51 @@ function rewriteProxiedUpdatePath(pathname: string) {
   return `${targetBasePath}/${segments.join("/")}`;
 }
 
+let headlessTransfer: HeadlessTransfer | undefined;
+
+export function prepareHeadlessTransfer(bundleId: string) {
+  const pid = iosAppPid();
+  if (fixtureSession.platform !== "ios" || !pid)
+    throw new Error("Arm a headless transfer while the iOS app is running");
+  headlessTransfer?.cancel();
+  headlessTransfer = new HeadlessTransfer(bundleId, pid);
+  return { nonce: headlessTransfer.nonce };
+}
+
+export function headlessDownload(
+  nonce: string,
+  sourcePid: string | null,
+): Response {
+  return (
+    headlessTransfer?.download(nonce, sourcePid) ??
+    new Response(null, { status: 404 })
+  );
+}
+
+export async function waitForHeadlessDownload(bundleId: string) {
+  const transfer = headlessTransfer;
+  if (!transfer || transfer.bundleId !== bundleId)
+    throw new FixtureAssertionError(
+      "No background transfer was armed for the staged bundle",
+    );
+  const deadline = Date.now() + 45_000;
+  while (!transfer.requested && Date.now() < deadline) await sleep(150);
+  if (!transfer.requested)
+    throw new FixtureAssertionError(
+      "The foreground app never scheduled its background URLSession download",
+    );
+  return { nonce: transfer.nonce, originalPid: transfer.originalPid };
+}
+
 export function handleRuntimeConfig() {
   return {
     baseURL: `${getAppReachableControlBaseUrl()}/hot-updater`,
     channelNamespace,
+    ...(headlessTransfer
+      ? {
+          headlessTransferURL: `${getAppReachableControlBaseUrl()}/e2e/headless-transfer/${headlessTransfer.nonce}`,
+        }
+      : {}),
     screenState: readE2eScreenStateSnapshot(),
     updateServerBaseURL: fixtureSession.appBaseUrl,
   };
@@ -6287,7 +6329,7 @@ async function waitForAndroidMetadataState(
   });
 }
 
-function isIosAppRunning() {
+function iosAppPid(): string | undefined {
   const jobs = captureCommand(
     "xcrun",
     ["simctl", "spawn", deviceId as string, "launchctl", "list"],
@@ -6295,13 +6337,18 @@ function isIosAppRunning() {
   );
   // `<pid>\t<status>\tUIKitApplication:<bundle ID>[...]`; a stopped app has
   // no pid, or no job at all.
-  return jobs
+  const line = jobs
     .split("\n")
-    .some(
+    .find(
       (line) =>
         line.includes(`\tUIKitApplication:${fixtureSession.appId}[`) &&
         /^\d+\t/.test(line),
     );
+  return line?.split("\t")[0];
+}
+
+function isIosAppRunning() {
+  return iosAppPid() !== undefined;
 }
 
 function isFixtureAppRunning() {
@@ -8194,6 +8241,8 @@ async function mismatchPatchBaseFileHash(input: {
 }
 
 async function resetLocalAppState() {
+  headlessTransfer?.cancel();
+  headlessTransfer = undefined;
   // What an earlier scenario that stopped midway left behind.
   updateServerUnreachable = false;
   if (alternateNativeBuildInstalled) installNativeBuild("run");
@@ -8581,6 +8630,8 @@ async function withSecretSigningKey(
 }
 
 async function cleanup() {
+  headlessTransfer?.cancel();
+  headlessTransfer = undefined;
   remoteAssetProxyTargets.clear();
   if (!fixtureSession.appBackupPath) {
     return {};
@@ -9179,10 +9230,11 @@ export async function handleLaunchStartupHang(bundleId: string) {
 
 // Run the staged bundle in a launch that never shows UI, as a background push
 // does. Android runs a headless JS task through HeadlessJsTaskService while the
-// app has no activity. On iOS a silent push launches the app in the
-// background, and the example renders nothing for that launch.
+// app has no activity. On iOS the background URLSession daemon completes
+// the held download after the app stops. The new process must render no UI.
 export async function handleLaunchHeadlessTask(bundleId: string) {
   const ios = fixtureSession.platform === "ios";
+  const transfer = ios ? headlessTransfer : undefined;
   const marker = `HotUpdaterE2EHeadlessTask:${bundleId}`;
   const adb = (...args: string[]) =>
     captureCommand("adb", ["-s", deviceId as string, ...args]);
@@ -9200,7 +9252,7 @@ export async function handleLaunchHeadlessTask(bundleId: string) {
           "--style",
           "compact",
           "--predicate",
-          'eventMessage CONTAINS "HotUpdaterE2EHeadlessTask:"',
+          'eventMessage CONTAINS "HotUpdaterE2EHeadlessTask:" OR eventMessage CONTAINS "HotUpdaterE2EBackgroundTransfer:"',
         ]
       : [
           "-s",
@@ -9248,24 +9300,32 @@ export async function handleLaunchHeadlessTask(bundleId: string) {
         () => (output.includes("Filtering the log data") ? output : ""),
         Date.now() + 10_000,
       );
-      const payloadPath = writeResultDiagnosticFile(
-        "headless-task-push.json",
-        JSON.stringify({ aps: { "content-available": 1 } }),
-      );
-      try {
-        captureCommand("xcrun", [
-          "simctl",
-          "push",
-          deviceId as string,
-          fixtureSession.appId,
-          payloadPath,
-        ]);
-      } catch (error) {
-        // These simulator verdicts reject delivery before an app can receive
-        // the notification. Other failures leave the outcome unknown.
-        if (isRejectedSimulatedPush(error))
-          throw new FixtureAssertionError(error.message, { bundleId });
-        throw error;
+      if (transfer) {
+        if (transfer.bundleId !== bundleId || isIosAppRunning())
+          throw new FixtureAssertionError(
+            "The foreground app must have stopped before releasing the matching background transfer",
+          );
+        transfer.release();
+      } else {
+        const payloadPath = writeResultDiagnosticFile(
+          "headless-task-push.json",
+          JSON.stringify({ aps: { "content-available": 1 } }),
+        );
+        try {
+          captureCommand("xcrun", [
+            "simctl",
+            "push",
+            deviceId as string,
+            fixtureSession.appId,
+            payloadPath,
+          ]);
+        } catch (error) {
+          // These simulator verdicts reject delivery before an app can receive
+          // the notification. Other failures leave the outcome unknown.
+          if (isRejectedSimulatedPush(error))
+            throw new FixtureAssertionError(error.message, { bundleId });
+          throw error;
+        }
       }
     } else {
       ensureAndroidReverse();
@@ -9297,6 +9357,17 @@ export async function handleLaunchHeadlessTask(bundleId: string) {
       () => (currentRun().includes(marker) ? currentRun() : ""),
       Date.now() + 60_000,
     );
+    if (transfer) {
+      await waitForOutput(
+        () =>
+          transfer.completedInBackground(currentRun(), nitro) ? "verified" : "",
+        Date.now() + 30_000,
+      );
+      if (!transfer.completedInBackground(currentRun(), nitro))
+        throw new FixtureAssertionError(
+          "No cold iOS background URLSession launch verified the held payload",
+        );
+    }
     const run = currentRun();
     if (!run.includes(marker)) {
       throw new FixtureAssertionError(
@@ -9331,6 +9402,10 @@ export async function handleLaunchHeadlessTask(bundleId: string) {
     await captureState("headless-task");
     return {};
   } finally {
+    if (transfer) {
+      transfer.cancel();
+      if (headlessTransfer === transfer) headlessTransfer = undefined;
+    }
     logs.kill();
     await readerClosed;
     await fsPromises.writeFile(

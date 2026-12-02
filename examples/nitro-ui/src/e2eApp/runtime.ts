@@ -29,13 +29,29 @@ export interface ScreenState {
   startupCheckSettledEpoch: string;
 }
 
-export async function readScreenState(): Promise<Partial<ScreenState>> {
-  if (!configURL) return {};
+async function readConfig(): Promise<{
+  screenState: Partial<ScreenState>;
+  headlessTransferURL?: string;
+}> {
+  if (!configURL) return { screenState: {} };
   const response = await fetch(configURL);
   if (!response.ok)
     throw new Error(`Runtime config returned HTTP ${response.status}`);
-  const data = (await response.json()) as { screenState: Partial<ScreenState> };
-  return data.screenState;
+  return (await response.json()) as {
+    screenState: Partial<ScreenState>;
+    headlessTransferURL?: string;
+  };
+}
+
+export async function readScreenState(): Promise<Partial<ScreenState>> {
+  return (await readConfig()).screenState;
+}
+
+export async function armHeadlessTransfer() {
+  const { headlessTransferURL } = await readConfig();
+  if (!headlessTransferURL)
+    throw new Error("The controller has not prepared a background transfer.");
+  await QAHost.armBackgroundTransfer(headlessTransferURL);
 }
 
 export async function publishScreenState(patch: Partial<ScreenState>) {

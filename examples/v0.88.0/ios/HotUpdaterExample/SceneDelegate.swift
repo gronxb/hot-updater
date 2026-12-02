@@ -17,7 +17,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     guard let windowScene = scene as? UIWindowScene else { return }
     window = UIWindow(windowScene: windowScene)
 
-    // E2E: a silent push launches the app in the background, and the system
+    // E2E: the system can launch the app in the background, and the system
     // connects its scene then too. Starting React Native here would render
     // the app in that launch, which the AppDelegate's headless root view
     // runs without UI, so the scene starts it once it enters the foreground.

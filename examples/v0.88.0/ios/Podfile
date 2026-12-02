@@ -17,6 +17,7 @@ if linkage != nil
 end
 
 target 'HotUpdaterExample' do
+  pod 'HotUpdaterE2EWake', :path => '../../e2e-app/ios'
   config = use_native_modules!
 
   use_react_native!(

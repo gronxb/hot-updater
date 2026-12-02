@@ -16,6 +16,7 @@ import { Action } from "../Action";
 import { OtaImage } from "./OtaImage";
 import { E2E_SCENARIO_MARKER } from "./patchSurface";
 import {
+  armHeadlessTransfer,
   configURL,
   initialize,
   plugins,
@@ -191,6 +192,16 @@ export function Diagnostics({
   }
 
   const actions: Record<string, () => void | Promise<void>> = {
+    "action-arm-headless-transfer": async () => {
+      try {
+        await armHeadlessTransfer();
+        await write({ updateActionResult: "headless-transfer -> scheduled" });
+      } catch (error) {
+        await write({
+          updateActionResult: `headless-transfer -> error ${errorMessage(error)}`,
+        });
+      }
+    },
     "action-install-current-channel-update": () =>
       install("current-channel", "appVersion"),
     "action-install-fingerprint-update": () =>

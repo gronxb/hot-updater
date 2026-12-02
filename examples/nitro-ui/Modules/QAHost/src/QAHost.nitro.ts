@@ -9,6 +9,7 @@ export declare class QAHost extends HybridObject {
   static isHeadless(): boolean;
   static postContentFatal(bundleId: string): void;
   static reportHeadlessTask(bundleId: string): void;
+  static armBackgroundTransfer(url: string): Promise<void>;
   static runtimeConfigURL(): string | undefined;
   static waitForBackground(): Promise<void>;
 }

@@ -81,6 +81,22 @@ export const headlessLaunchKeepsStagedBundleScenario: ScenarioDefinition = {
         verificationPending: true,
       },
     );
+    if (app.platform === "ios") {
+      await app.control(
+        "arm a background transfer for the staged bundle",
+        "/e2e/prepare-headless-transfer",
+        { bundleId: "$headlessStagedBundleId" },
+      );
+      await app.tap(
+        "schedule the URLSession transfer while foreground",
+        "action-arm-headless-transfer",
+      );
+      await app.control(
+        "wait for the background daemon to start the transfer",
+        "/e2e/wait-for-headless-transfer",
+        { bundleId: "$headlessStagedBundleId" },
+      );
+    }
     await app.terminate("stop the app before the headless task");
     await app.control(
       "run the staged bundle in a headless task",
