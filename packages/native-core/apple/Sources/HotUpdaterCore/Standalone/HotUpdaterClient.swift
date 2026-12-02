@@ -7,10 +7,11 @@ public final class HotUpdaterClient: @unchecked Sendable {
     private let checker: NativeUpdateChecker
     private let options: HotUpdaterOptions
 
-    public init(options: HotUpdaterOptions, builtInBundleId: UUID) throws {
+    /// `artifactEntryPath` is the path in the update manifest, independent of the embedded resource's name.
+    public init(options: HotUpdaterOptions, builtInBundleId: UUID, artifactEntryPath: String = "index.ios.bundle") throws {
         _ = try NativeUpdateChecker.validatedBaseURL(options.baseURL)
         self.options = options
-        host = try RuntimeUpdateHost(options: options, builtInBundleId: builtInBundleId)
+        host = try RuntimeUpdateHost(options: options, builtInBundleId: builtInBundleId, artifactEntryPath: artifactEntryPath)
         checker = NativeUpdateChecker(host: host)
     }
 
@@ -43,7 +44,7 @@ private final class RuntimeUpdateHost: NativeUpdateHost {
     private let lock = LaunchPreparationLock()
     private var launch: LaunchSelection?
 
-    init(options: HotUpdaterOptions, builtInBundleId: UUID) throws {
+    init(options: HotUpdaterOptions, builtInBundleId: UUID, artifactEntryPath: String) throws {
         let config = RuntimeConfiguration(bundle: options.bundle, overrides: .init(
             fingerprintHash: options.fingerprintHash, publicKey: options.publicKey, channel: options.channel
         ))
@@ -58,14 +59,15 @@ private final class RuntimeUpdateHost: NativeUpdateHost {
         storage = BundleFileStorageService(
             fileSystem: files,
             downloadService: URLSessionDownloadService(backgroundSessionIdentifier: instance.backgroundSessionIdentifier),
-            preferences: preferences, isolationKey: key, instance: instance, builtInBundleIdProvider: { floor }
+            preferences: preferences, isolationKey: key, instance: instance, builtInBundleIdProvider: { floor },
+            artifactEntry: ArtifactEntry(path: artifactEntryPath)
         )
         cache = ReleaseCatalogCacheService(rootDirectory: instance.releaseCatalogCacheDirectory(in: files))
     }
 
     func launchURL(embedded: URL) -> URL {
         lock.withLock {
-            let selected = launch ?? storage.prepareLaunch(bundle: environment.bundle, pendingRecovery: nil)
+            let selected = launch ?? storage.prepareLaunch(bundle: environment.bundle, pendingRecovery: nil, embedded: embedded)
             launch = selected
             storage.markLaunchStarted(bundleId: selected.launchedBundleId)
             return selected.launchedBundleId == nil ? embedded : selected.bundleURL ?? embedded

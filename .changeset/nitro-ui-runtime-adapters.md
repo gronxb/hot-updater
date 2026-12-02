@@ -5,6 +5,7 @@
 "@hot-updater/bare": patch
 "@hot-updater/cli-tools": patch
 "@hot-updater/plugin-core": patch
+"@hot-updater/protocol": patch
 "@hot-updater/aws": patch
 "@hot-updater/azure": patch
 "@hot-updater/cloudflare": patch

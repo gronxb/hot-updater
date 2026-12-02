@@ -189,6 +189,8 @@ class HotUpdaterImpl {
                 fingerprintHashProvider = { environment.fingerprintHash(appContext) },
                 publicKeyProvider = { environment.publicKey(appContext) },
                 fallbackBundleURL = environment.fallbackBundleURL,
+                artifactEntry = reactNativeArtifactEntry,
+                alternateResourceType = ::reactNativeAlternateResourceType,
             )
         }
 

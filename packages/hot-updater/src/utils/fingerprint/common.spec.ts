@@ -32,7 +32,7 @@ describe("ensureFingerprintConfig", () => {
       updateStrategy: "fingerprint",
       build: () => ({
         name: "nitro-ui",
-        nativeBuild: { reactNativeFingerprintFallback: false },
+        nativeBuild: { allowDefaultFingerprint: false },
       }),
       fingerprint: {},
     } as never);
@@ -47,7 +47,7 @@ describe("ensureFingerprintConfig", () => {
       updateStrategy: "fingerprint",
       build: () => ({
         name: "custom",
-        nativeBuild: { reactNativeFingerprintFallback: false, fingerprint },
+        nativeBuild: { allowDefaultFingerprint: false, fingerprint },
       }),
       fingerprint: {},
     } as never);

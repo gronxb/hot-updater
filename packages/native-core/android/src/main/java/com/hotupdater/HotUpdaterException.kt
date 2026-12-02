@@ -303,7 +303,7 @@ class HotUpdaterException(
         fun invalidBundle() =
             HotUpdaterException(
                 "INVALID_BUNDLE",
-                "Bundle missing required platform files (index.ios.bundle or index.android.bundle)",
+                "The manifest must identify one launchable bundle entry",
                 failure = invalidResponse,
             )
 

@@ -3,6 +3,34 @@ package com.hotupdater
 import android.content.Context
 import java.io.File
 
+internal const val REACT_NATIVE_BUNDLE_ASSET = "index.android.bundle"
+private val mainEnvironment = HotUpdaterInstanceEnvironment.main(REACT_NATIVE_BUNDLE_ASSET)
+internal val HotUpdaterInstanceEnvironment.Companion.main get() = mainEnvironment
+
+internal fun HotUpdaterInstanceEnvironment.Companion.main(values: MainImplValues) = main(REACT_NATIVE_BUNDLE_ASSET, values)
+
+// Installed React Native releases used both custom and nested *.android.bundle files.
+// Staging historically requires an index.android.bundle, including in a subdirectory.
+internal val reactNativeArtifactEntry =
+    ArtifactEntry(
+        REACT_NATIVE_BUNDLE_ASSET,
+        legacyLaunchMatch = { File(it).name.endsWith(".android.bundle") },
+        legacyInstallMatch = { File(it).name == REACT_NATIVE_BUNDLE_ASSET },
+    )
+
+/** Metro and Re.Pack can package the same font under different Android resource types. */
+internal fun reactNativeAlternateResourceType(
+    type: String,
+    filename: String,
+): String? {
+    if (filename.substringAfterLast('.') !in setOf("ttf", "otf", "ttc")) return null
+    return when (type) {
+        "raw" -> "font"
+        "font" -> "raw"
+        else -> null
+    }
+}
+
 /**
  * The environment of [options]. `main`'s configuration lives in
  * [HotUpdaterConfig], where `HotUpdater.init` records its options.
@@ -13,13 +41,13 @@ import java.io.File
 internal fun HotUpdaterInstanceEnvironment.Companion.of(options: HotUpdaterOptions): HotUpdaterInstanceEnvironment {
     validateName(options.name)
     if (options.name == MAIN_NAME) {
-        require(options.bundleAssetName == DEFAULT_BUNDLE_ASSET_NAME) {
-            "HotUpdater instance \"main\" launches $DEFAULT_BUNDLE_ASSET_NAME, not \"${options.bundleAssetName}\""
+        require(options.bundleAssetName == REACT_NATIVE_BUNDLE_ASSET) {
+            "HotUpdater instance \"main\" launches $REACT_NATIVE_BUNDLE_ASSET, not \"${options.bundleAssetName}\""
         }
         return main
     }
-    require(options.bundleAssetName != DEFAULT_BUNDLE_ASSET_NAME) {
-        "A named HotUpdater instance needs its own bundleAssetName, not $DEFAULT_BUNDLE_ASSET_NAME: \"${options.name}\""
+    require(options.bundleAssetName != REACT_NATIVE_BUNDLE_ASSET) {
+        "A named HotUpdater instance needs its own bundleAssetName, not $REACT_NATIVE_BUNDLE_ASSET: \"${options.name}\""
     }
     return forRuntime(options)
 }

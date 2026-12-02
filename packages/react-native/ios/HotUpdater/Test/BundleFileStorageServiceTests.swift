@@ -1551,7 +1551,7 @@ struct BundleFileStorageServiceTests {
             version: "1",
             assetData: firstData
         )
-        let resolver = IOSBuiltInAssetResolver(cacheURL: cacheURL)
+        let resolver = IOSBuiltInAssetResolver(cacheURL: cacheURL, artifactEntryPath: ArtifactEntry.reactNative.path)
         resolver.use(bundle: firstBundle)
         let firstDestination = workingDirectory.appendingPathComponent("first.png")
 
@@ -1604,7 +1604,7 @@ struct BundleFileStorageServiceTests {
         )
         let resolver = IOSBuiltInAssetResolver(
             cacheURL: workingDirectory.appendingPathComponent("builtin-index-v1.json"),
-            defaultBundle: { frameworkBundle }
+            defaultBundle: { frameworkBundle }, artifactEntryPath: ArtifactEntry.reactNative.path
         )
         let destination = workingDirectory.appendingPathComponent("destination.png")
 
@@ -1614,6 +1614,21 @@ struct BundleFileStorageServiceTests {
             destination: destination.path
         ))
         #expect(try Data(contentsOf: destination) == assetData)
+    }
+
+    @Test
+    func diffCanReuseTheEmbeddedFileRegisteredAtLaunchUnderItsManifestEntry() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let data = Data("embedded runtime bytes".utf8)
+        let bundle = try makeFixtureBundle(in: root, name: "Host.bundle", version: "1", assetData: data)
+        let embedded = try #require(bundle.url(forResource: "main", withExtension: "jsbundle"))
+        let resolver = IOSBuiltInAssetResolver(cacheURL: root.appendingPathComponent("index.json"), artifactEntryPath: "runtime.bin")
+        resolver.use(bundle: bundle, embedded: embedded)
+        let destination = root.appendingPathComponent("staged.bin")
+        let bytes = try Data(contentsOf: embedded)
+        #expect(resolver.copyIfMatches(assetPath: "runtime.bin", expectedHash: try #require(sha256(bytes, in: root)), destination: destination.path))
+        #expect(try Data(contentsOf: destination) == bytes)
     }
 
     @Test
@@ -1627,7 +1642,7 @@ struct BundleFileStorageServiceTests {
             assetData: Data("image".utf8)
         )
         let resolver = IOSBuiltInAssetResolver(
-            cacheURL: workingDirectory.appendingPathComponent("builtin-index-v1.json")
+            cacheURL: workingDirectory.appendingPathComponent("builtin-index-v1.json"), artifactEntryPath: ArtifactEntry.reactNative.path
         )
         resolver.use(bundle: fixtureBundle)
 
@@ -1677,6 +1692,23 @@ struct BundleFileStorageServiceTests {
 
         #expect(selection.launchedBundleId == "stable-bundle")
         #expect(FileManager.default.fileExists(atPath: stagingDirectory.path) == false)
+    }
+
+    @Test
+    func coldLaunchUsesTheConfiguredArtifactEntryAlongsideAnotherBundleAsset() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let entry = ArtifactEntry(path: "runtime.bin")
+        let directory = try createBundleDirectory(documentsDirectory: root, bundleId: otaBundleId)
+        try writeBundle(in: directory, bundleFileName: entry.path)
+        try writeBundle(in: directory, bundleFileName: "resources.bundle")
+        try writeManifest(in: directory, bundleId: otaBundleId, assetPaths: [entry.path, "resources.bundle"])
+        try writeMetadata(documentsDirectory: root, BundleMetadata(isolationKey: testIsolationKey, stableBundleId: otaBundleId))
+
+        let service = makeStorageService(documentsDirectory: root, artifactEntry: entry)
+        let launch = service.prepareLaunch(bundle: .main, pendingRecovery: nil)
+        #expect(launch.launchedBundleId == otaBundleId)
+        #expect(launch.bundleURL?.lastPathComponent == entry.path)
     }
 
     @Test
@@ -4970,6 +5002,7 @@ private func makeInstanceStorageService(
         isolationKey: isolationKey,
         instance: instance,
         builtInBundleIdProvider: { "builtin-bundle" },
+        artifactEntry: .reactNative,
         embeddedURL: { $0.url(forResource: "main", withExtension: "jsbundle") },
         builtInAssetResolver: builtInAssetResolver,
         downloadRetryDelay: 0,
@@ -5096,6 +5129,7 @@ private func makeStorageService(
     downloadService: DownloadService = UnusedDownloadService(),
     builtInAssetResolver: BuiltInAssetResolver? = nil,
     builtInBundleId: String = "builtin-bundle",
+    artifactEntry: ArtifactEntry = .reactNative,
     metadataWriter: @escaping (BundleMetadata, URL) -> Bool = { metadata, file in metadata.save(to: file) },
     now: @escaping () -> Date = Date.init,
     backgroundExecution: BackgroundExecution = SystemBackgroundExecution()
@@ -5108,6 +5142,7 @@ private func makeStorageService(
         preferences: preferences,
         isolationKey: testIsolationKey,
         builtInBundleIdProvider: { builtInBundleId },
+        artifactEntry: artifactEntry,
         embeddedURL: { $0.url(forResource: "main", withExtension: "jsbundle") },
         builtInAssetResolver: builtInAssetResolver,
         downloadRetryDelay: 0,
@@ -5826,7 +5861,7 @@ private final class MappingBuiltInAssetResolver: BuiltInAssetResolver {
         self.contents = contents
     }
 
-    func use(bundle _: Bundle) {}
+    func use(bundle _: Bundle, embedded _: URL?) {}
 
     func copyIfMatches(
         assetPath: String,

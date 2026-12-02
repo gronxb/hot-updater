@@ -14,7 +14,7 @@ export const getFingerprintProvider = (adapter: BuildAdapter) => {
   const nativeBuild = adapter.nativeBuild;
   if (
     !nativeBuild?.fingerprint &&
-    nativeBuild?.reactNativeFingerprintFallback === false
+    nativeBuild?.allowDefaultFingerprint === false
   ) {
     throw new Error(
       `The ${adapter.name} build adapter has no native fingerprint provider. Set updateStrategy to "appVersion" in hot-updater.config.ts.`,

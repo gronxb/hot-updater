@@ -17,7 +17,7 @@ export const nitroUI =
   ({ outDir = ".hot-updater/nitro-ui" }: BuildAdapterConfig = {}) =>
   ({ cwd }: BuildAdapterArgs): BuildAdapter => ({
     name: "nitro-ui",
-    nativeBuild: { reactNativeFingerprintFallback: false },
+    nativeBuild: { allowDefaultFingerprint: false },
     async build({ platform }) {
       const scratch = await mkdtemp(path.join(tmpdir(), "nitro-ui-"));
       const bytecode = path.join(scratch, "main.hbc");

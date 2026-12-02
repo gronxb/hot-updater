@@ -5,7 +5,7 @@ import java.io.File
 
 /**
  * Where an instance keeps its native state and which configuration it reads,
- * chosen by [HotUpdaterOptions.name].
+ * chosen by [RuntimeClientOptions.name].
  *
  * The main instance reads the host's configured defaults. Named instances use
  * their own options and storage directories beside the main bundle store.
@@ -22,7 +22,6 @@ internal class HotUpdaterInstanceEnvironment private constructor(
 ) {
     companion object {
         const val MAIN_NAME = "main"
-        const val DEFAULT_BUNDLE_ASSET_NAME = "index.android.bundle"
 
         /** The family every main isolation key is in, whatever its version and channel. */
         const val MAIN_PREFERENCES_PREFIX = "HotUpdaterPrefs_"
@@ -38,14 +37,14 @@ internal class HotUpdaterInstanceEnvironment private constructor(
         private const val RELEASE_CATALOG_CACHE_DIRECTORY = "release-catalog-cache"
         private val NAME_PATTERN = Regex("^[a-z0-9-]{1,32}$")
 
-        val main = HotUpdaterInstanceEnvironment(MAIN_NAME, null, null, null, DEFAULT_BUNDLE_ASSET_NAME)
-
-        /** Main, fixed to [values]: what main's impl reads, so a later write to HotUpdaterConfig never reaches it. */
-        fun main(values: MainImplValues) = HotUpdaterInstanceEnvironment(MAIN_NAME, null, null, null, DEFAULT_BUNDLE_ASSET_NAME, values)
+        fun main(
+            bundleAssetName: String,
+            values: MainImplValues? = null,
+        ) = HotUpdaterInstanceEnvironment(MAIN_NAME, null, null, null, bundleAssetName, values)
 
         /** A runtime supplies its own embedded asset, including for the main instance. */
         fun forRuntime(
-            options: HotUpdaterOptions,
+            options: RuntimeClientOptions,
             values: MainImplValues? = null,
         ): HotUpdaterInstanceEnvironment {
             validateName(options.name)
@@ -59,7 +58,7 @@ internal class HotUpdaterInstanceEnvironment private constructor(
         }
 
         private fun environment(
-            options: HotUpdaterOptions,
+            options: RuntimeClientOptions,
             values: MainImplValues?,
         ): HotUpdaterInstanceEnvironment =
             HotUpdaterInstanceEnvironment(

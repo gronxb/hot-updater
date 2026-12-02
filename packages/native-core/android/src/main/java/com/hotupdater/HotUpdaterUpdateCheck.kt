@@ -16,8 +16,7 @@ enum class HotUpdaterUpdateStatus {
 }
 
 /** Server, request defaults and storage namespace for one native runtime. */
-class HotUpdaterOptions
-    @JvmOverloads
+open class RuntimeClientOptions
     constructor(
         /** The update server's absolute HTTP(S) URL. */
         val baseURL: String,
@@ -50,7 +49,7 @@ class HotUpdaterOptions
          * launches when it has no update. Assets of every library merge into the
          * app's, so each named instance embeds its bundle under its own name.
          */
-        val bundleAssetName: String = HotUpdaterInstanceEnvironment.DEFAULT_BUNDLE_ASSET_NAME,
+        val bundleAssetName: String,
     )
 
 /** Options for a single update check. */
@@ -86,7 +85,7 @@ internal class NativeCheckRequest(
      */
     val allowsOlderThanBuiltIn: Boolean = false,
 ) {
-    constructor(instance: HotUpdaterOptions, check: HotUpdaterCheckOptions, allowsOlderThanBuiltIn: Boolean = false) : this(
+    constructor(instance: RuntimeClientOptions, check: HotUpdaterCheckOptions, allowsOlderThanBuiltIn: Boolean = false) : this(
         baseURL = instance.baseURL,
         updateStrategy = check.updateStrategy,
         requestHeaders =

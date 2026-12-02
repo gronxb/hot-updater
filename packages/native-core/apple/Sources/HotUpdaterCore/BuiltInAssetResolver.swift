@@ -1,7 +1,7 @@
 import Foundation
 
 protocol BuiltInAssetResolver: AnyObject {
-    func use(bundle: Bundle)
+    func use(bundle: Bundle, embedded: URL?)
     func copyIfMatches(assetPath: String, expectedHash: String, destination: String) -> Bool
 }
 
@@ -15,6 +15,8 @@ final class IOSBuiltInAssetResolver: BuiltInAssetResolver {
     private let cacheURL: URL
     private let lock = NSLock()
     private var launchBundle: Bundle?
+    private var launchEmbeddedURL: URL?
+    private let artifactEntryPath: String
     private let embeddedURL: (Bundle) -> URL?
     private let defaultBundle: () -> Bundle
     /// The launch's bundle, or before a launch, the one the app registered
@@ -27,15 +29,18 @@ final class IOSBuiltInAssetResolver: BuiltInAssetResolver {
     private var cachedIndex: CachedIndex?
 
     init(cacheURL: URL, defaultBundle: @escaping () -> Bundle = { RuntimeConfiguration.shared.bundle },
+         artifactEntryPath: String,
          embeddedURL: @escaping (Bundle) -> URL? = { _ in nil }) {
         self.cacheURL = cacheURL
+        self.artifactEntryPath = artifactEntryPath
         self.embeddedURL = embeddedURL
         self.defaultBundle = defaultBundle
     }
 
-    func use(bundle: Bundle) {
+    func use(bundle: Bundle, embedded: URL? = nil) {
         lock.lock()
         self.launchBundle = bundle
+        self.launchEmbeddedURL = embedded
         lock.unlock()
     }
 
@@ -77,8 +82,8 @@ final class IOSBuiltInAssetResolver: BuiltInAssetResolver {
     }
 
     private func resolveLocator(assetPath: String) -> String? {
-        if assetPath == "index.ios.bundle" {
-            guard let bundleURL = embeddedURL(bundle),
+        if assetPath == artifactEntryPath {
+            guard let bundleURL = launchEmbeddedURL ?? embeddedURL(bundle),
                   let relativePath = relativePath(of: bundleURL, inside: bundle.bundleURL) else {
                 return nil
             }

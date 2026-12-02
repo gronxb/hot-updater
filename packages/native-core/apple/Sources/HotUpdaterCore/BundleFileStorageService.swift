@@ -238,8 +238,8 @@ public enum BundleStorageError: Error, CustomNSError {
             userInfo[NSLocalizedRecoverySuggestionErrorKey] = "The download was interrupted. Check network connection and try again"
 
         case .invalidBundle:
-            userInfo[NSLocalizedDescriptionKey] = "Bundle missing required platform files (index.ios.bundle or main.jsbundle)"
-            userInfo[NSLocalizedRecoverySuggestionErrorKey] = "Verify the bundle was built correctly with metro bundler"
+            userInfo[NSLocalizedDescriptionKey] = "The manifest must identify one launchable bundle entry"
+            userInfo[NSLocalizedRecoverySuggestionErrorKey] = "Check that the build adapter emitted the configured entry file"
 
         case .signatureVerificationFailed(let underlyingError):
             userInfo[NSLocalizedDescriptionKey] = "Bundle signature verification failed"
@@ -465,6 +465,7 @@ class BundleFileStorageService: BundleStorageService {
     private static let retainedBundleFilename = "retained-bundle"
     private let activeBundleMetadataLock = NSLock()
     private var activeBundleMetadataSnapshot: ActiveBundleMetadataSnapshot?
+    private let artifactEntry: ArtifactEntry
     private let embeddedURL: (Bundle) -> URL?
     private let builtInBundleIdProvider: () -> String
     /// The wall clock, which dates a refused download.
@@ -943,6 +944,7 @@ class BundleFileStorageService: BundleStorageService {
                 isolationKey: String,
                 instance: HotUpdaterInstanceEnvironment = .main,
                 builtInBundleIdProvider: @escaping () -> String = { "" },
+                artifactEntry: ArtifactEntry,
                 embeddedURL: @escaping (Bundle) -> URL? = { _ in nil },
                 builtInAssetResolver: BuiltInAssetResolver? = nil,
                 updateStrategyProvider: (() -> UpdateStrategy)? = nil,
@@ -962,11 +964,12 @@ class BundleFileStorageService: BundleStorageService {
         self.isolationKey = isolationKey
         self.instance = instance
         self.builtInBundleIdProvider = builtInBundleIdProvider
+        self.artifactEntry = artifactEntry
         self.embeddedURL = embeddedURL
         self.builtInAssetResolver = builtInAssetResolver ?? IOSBuiltInAssetResolver(
             cacheURL: URL(fileURLWithPath: instance.bundleStorePath(documentsPath: fileSystem.documentsPath()), isDirectory: true)
                 .appendingPathComponent("builtin-index-v1.json"),
-            defaultBundle: { instance.bundle }, embeddedURL: embeddedURL
+            defaultBundle: { instance.bundle }, artifactEntryPath: artifactEntry.path, embeddedURL: embeddedURL
         )
         self.updateStrategyProvider = updateStrategyProvider ?? { instance.updateStrategy() }
         self.metadataWriter = metadataWriter
@@ -2080,8 +2083,7 @@ class BundleFileStorageService: BundleStorageService {
                     return .success(nil)
                 }
 
-                let fileName = assetURL.lastPathComponent
-                if fileName.hasSuffix(".bundle") || fileName == "main.jsbundle" {
+                if artifactEntry.matches(assetPath) {
                     bundlePaths.append(assetURL.path)
                 }
             }
@@ -2447,7 +2449,11 @@ class BundleFileStorageService: BundleStorageService {
     }
 
     func prepareLaunch(bundle: Bundle, pendingRecovery: PendingCrashRecovery?) -> LaunchSelection {
-        builtInAssetResolver.use(bundle: bundle)
+        prepareLaunch(bundle: bundle, pendingRecovery: pendingRecovery, embedded: embeddedURL(bundle))
+    }
+
+    func prepareLaunch(bundle: Bundle, pendingRecovery: PendingCrashRecovery?, embedded: URL?) -> LaunchSelection {
+        builtInAssetResolver.use(bundle: bundle, embedded: embedded)
         loadOrCreateInstallIdentity()
         if hasPreparedLaunch {
             // A later launch in this process, after a reset or a reload.
@@ -3410,10 +3416,7 @@ class BundleFileStorageService: BundleStorageService {
                     // No single platform bundle file. When the verified
                     // manifest itself names none, or several, it is at fault;
                     // otherwise a local read failed.
-                    let platformBundles = targetManifest.assets.keys.filter {
-                        let fileName = ($0 as NSString).lastPathComponent
-                        return fileName.hasSuffix(".bundle") || fileName == "main.jsbundle"
-                    }
+                    let platformBundles = targetManifest.assets.keys.filter(self.artifactEntry.matches)
                     throw UpdateFailureError(
                         underlying: BundleStorageError.invalidBundle,
                         failure: UpdateFailure.invalidResponse.with(resource: .manifest),

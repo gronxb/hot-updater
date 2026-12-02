@@ -31,7 +31,11 @@ await copy(
   (file) => path.basename(file) !== "Standalone",
 );
 await copy("apple/Sources/HotUpdaterBsdiffPatch", internal + "/Bsdiff");
-await copy("android/src/main/java", "android/core/src/main/java");
+await copy(
+  "android/src/main/java",
+  "android/core/src/main/java",
+  (file) => path.basename(file) !== "Standalone",
+);
 for (const script of [
   "consumer-rules.pro",
   "hot-updater-min-bundle-id.gradle",

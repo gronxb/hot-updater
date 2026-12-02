@@ -101,18 +101,15 @@ export type NativeFingerprintProvider = (
 export interface BuildAdapter {
   nativeBuild?: {
     /**
-     * Fingerprints the native interface JavaScript depends on. Without it, the
-     * CLI uses React Native CLI's: the native interface `react-native config`
-     * reports. fingerprint.json records the adapter's `name`, and a native
-     * build recomputes the fingerprint of `bare`, `rock`, and `expo` with
-     * those official packages, so an adapter with its own fingerprint takes a
-     * name of its own; a native build then embeds the recorded hash.
+     * Fingerprints the native interface JavaScript depends on. The CLI
+     * records the adapter's name and result in fingerprint.json.
      */
     fingerprint?: NativeFingerprintProvider;
-    /** Set false for runtimes that cannot use the default React Native CLI
-     * fingerprint. An explicit fingerprint provider always takes priority.
+    /**
+     * Whether to use the CLI's default when this adapter has no fingerprint
+     * provider. Set false when updates must use appVersion.
      */
-    reactNativeFingerprintFallback?: boolean;
+    allowDefaultFingerprint?: boolean;
     /** Resolves the public key embedded by the native build configuration. */
     getBundleSigningPublicKey?: () => Promise<{
       readonly publicKey: string;

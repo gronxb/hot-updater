@@ -215,6 +215,7 @@ private func hotUpdaterGetMinBundleId() -> String {
             isolationKey: isolationKey,
             instance: environment,
             builtInBundleIdProvider: { HotUpdaterImpl.minBundleId() },
+            artifactEntry: .reactNative,
             embeddedURL: { $0.url(forResource: "main", withExtension: "jsbundle") }
         )
 

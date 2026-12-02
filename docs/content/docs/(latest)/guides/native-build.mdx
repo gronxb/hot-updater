@@ -402,8 +402,8 @@ starts Android's installer. No device registration is needed.
 
 ## Import a build made elsewhere
 
-A release build you didn't make with `native-build`, such as one from another
-build service or an earlier release, can serve as a patch base too.
+A React Native release build from another build service or an earlier release
+can serve as a patch base.
 Import its store artifact, the `.ipa`, `.aab` or `.apk` you upload to a store,
 or a simulator `.app` (the directory, or its `.app.zip`):
 
@@ -411,8 +411,11 @@ or a simulator `.app` (the directory, or its `.app.zip`):
 npx hot-updater native-build import ./app-release.aab
 ```
 
-The CLI reads everything from the artifact, so it imports the build exactly as
-its app reports itself:
+Import requires the React Native bundle layout and compiled identifiers below.
+For Nitro UI, build the binary with its native toolchain and deploy updates with
+the [Nitro UI adapter](/docs/build-adapters/nitro-ui).
+
+The CLI reads these values from the artifact.
 
 | Value           | Where the CLI reads it                                                                     |
 | --------------- | ------------------------------------------------------------------------------------------ |

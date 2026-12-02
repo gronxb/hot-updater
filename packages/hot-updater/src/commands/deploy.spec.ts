@@ -12,7 +12,7 @@ const { mockBuildAdapter, mockCli, mockServer, mockStorageAdapter } =
         | {
             getBundleSigningPublicKey?: ReturnType<typeof vi.fn>;
             getFingerprintExtraSources?: ReturnType<typeof vi.fn>;
-            reactNativeFingerprintFallback?: boolean;
+            allowDefaultFingerprint?: boolean;
           }
         | undefined,
     };
@@ -1903,7 +1903,7 @@ describe("deploy rollout wiring", () => {
   });
 
   it("refuses a fingerprint deployment before building or uploading when the adapter opts out", async () => {
-    mockBuildAdapter.nativeBuild = { reactNativeFingerprintFallback: false };
+    mockBuildAdapter.nativeBuild = { allowDefaultFingerprint: false };
     mockCli.loadConfig.mockResolvedValue({
       build: () => mockBuildAdapter,
       fingerprint: {},
@@ -1925,7 +1925,7 @@ describe("deploy rollout wiring", () => {
   });
 
   it("deploys an app version target for an adapter without fingerprint support", async () => {
-    mockBuildAdapter.nativeBuild = { reactNativeFingerprintFallback: false };
+    mockBuildAdapter.nativeBuild = { allowDefaultFingerprint: false };
     await deploy({
       channel: "production",
       forceUpdate: false,

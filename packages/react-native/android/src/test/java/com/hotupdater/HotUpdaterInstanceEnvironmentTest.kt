@@ -637,7 +637,7 @@ class HotUpdaterInstanceEnvironmentTest {
             if (name ==
                 HotUpdaterInstanceEnvironment.MAIN_NAME
             ) {
-                HotUpdaterInstanceEnvironment.DEFAULT_BUNDLE_ASSET_NAME
+                REACT_NATIVE_BUNDLE_ASSET
             } else {
                 "$name.android.bundle"
             },

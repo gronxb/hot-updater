@@ -275,7 +275,9 @@ class BundleFileStorageService(
     private val minBundleIdProvider: () -> String = { NativeBuildValues.getMinBundleId() },
     // The key bundles must be signed with, or null when signing is off.
     private val publicKeyProvider: () -> String? = { SignatureVerifier.getPublicKeyFromConfig(context) },
-    private val fallbackBundleURL: String = "assets://index.android.bundle",
+    private val fallbackBundleURL: String,
+    private val artifactEntry: ArtifactEntry,
+    alternateResourceType: (String, String) -> String? = { _, _ -> null },
     builtInAssetResolver: BuiltInAssetResolver? = null,
     private val metadataWriter: (BundleMetadata, File) -> Boolean = { metadata, file ->
         metadata.saveToFile(file)
@@ -317,6 +319,8 @@ class BundleFileStorageService(
             context,
             File(getBundleStoreDir(), "builtin-index-v1.json"),
             fallbackBundleURL.removePrefix("assets://"),
+            artifactEntry.path,
+            alternateResourceType,
         )
 
     private fun createDiffProgressFiles(changedAssets: Map<String, ChangedAssetDescriptor>): MutableList<DiffProgressFileSnapshot> =
@@ -820,7 +824,6 @@ class BundleFileStorageService(
 
     private fun extractBundleIdFromCurrentURL(): String? {
         val currentUrl = preferences.getItem("HotUpdaterBundleURL") ?: return null
-        // "bundle-store/abc123/index.android.bundle" -> "abc123"
         val regex = Regex("bundle-store/([^/]+)/")
         return regex.find(currentUrl)?.groupValues?.get(1)
     }
@@ -844,7 +847,7 @@ class BundleFileStorageService(
                         ?: return null
                 }
             return resolvedAssets
-                .filterKeys { assetPath -> File(assetPath).name.endsWith(".android.bundle") }
+                .filterKeys(artifactEntry::matchesLaunch)
                 .values
                 .singleOrNull()
         }
@@ -2917,16 +2920,13 @@ class BundleFileStorageService(
 
                 manifestFile.copyTo(File(tmpDir, "manifest.json"), overwrite = true)
 
-                val extractedIndex = tmpDir.walk().find { it.name == "index.android.bundle" }
-                if (extractedIndex == null) {
-                    // When the verified manifest lists no platform bundle, it
-                    // is at fault; otherwise a local read failed.
-                    val failure = HotUpdaterException.invalidBundle().withResource(UpdateFailureResource.MANIFEST)
-                    throw if (targetManifest.assets.keys.none { File(it).name == "index.android.bundle" }) {
-                        failure.rejectingArtifact()
-                    } else {
-                        failure
-                    }
+                val entryPath = targetManifest.assets.keys.singleOrNull(artifactEntry::matchesLaunch)
+                val invalidEntry = HotUpdaterException.invalidBundle().withResource(UpdateFailureResource.MANIFEST)
+                if (entryPath == null || !artifactEntry.matchesInstall(entryPath)) {
+                    throw invalidEntry.rejectingArtifact()
+                }
+                if (RelativePathResolver.resolveInside(tmpDir, entryPath)?.isFile != true) {
+                    throw invalidEntry
                 }
 
                 val backupDir = installBackupDir(bundleId)

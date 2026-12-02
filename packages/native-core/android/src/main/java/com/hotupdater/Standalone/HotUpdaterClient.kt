@@ -9,8 +9,9 @@ class HotUpdaterClient(
     context: Context,
     private val options: HotUpdaterOptions,
     builtInBundleId: UUID = UUID.fromString(NativeBuildValues.getMinBundleId()),
+    artifactEntryPath: String = "index.android.bundle",
 ) {
-    private val host = RuntimeUpdateHost(context.applicationContext, options, builtInBundleId.toString())
+    private val host = RuntimeUpdateHost(context.applicationContext, options, builtInBundleId.toString(), artifactEntryPath)
     private val checker = NativeUpdateChecker(host, OkHttpUpdateCheckTransport())
 
     /** Null selects the embedded asset. A downloaded file stays in place while the runtime uses it. */
@@ -29,6 +30,7 @@ private class RuntimeUpdateHost(
     private val context: Context,
     options: HotUpdaterOptions,
     private val floor: String,
+    artifactEntryPath: String,
 ) : UpdateCheckState {
     private val defaults = MainImplValues.read(context)
     private val environment =
@@ -55,6 +57,7 @@ private class RuntimeUpdateHost(
             minBundleIdProvider = { floor },
             publicKeyProvider = { environment.publicKey(context) },
             fallbackBundleURL = environment.fallbackBundleURL,
+            artifactEntry = ArtifactEntry(artifactEntryPath),
         )
     private val cohorts = CohortService(context)
     private val cache = ReleaseCatalogCacheService(environment.releaseCatalogCacheDirectory(context))

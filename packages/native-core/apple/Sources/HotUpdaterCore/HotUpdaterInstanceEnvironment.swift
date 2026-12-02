@@ -195,7 +195,7 @@ struct HotUpdaterInstanceEnvironment {
 
     var isMain: Bool { namedBundle == nil }
 
-    /// The bundle with the embedded `main.jsbundle` and, for a named instance,
+    /// The bundle with the embedded entry file and, for a named instance,
     /// the `HOT_UPDATER_*` keys.
     var bundle: Bundle { namedBundle ?? config.bundle }
 

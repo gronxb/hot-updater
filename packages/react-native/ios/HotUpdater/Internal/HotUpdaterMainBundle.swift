@@ -1,5 +1,13 @@
 import Foundation
 
+extension ArtifactEntry {
+    /// Legacy React Native manifests may contain a nested bundle or main.jsbundle.
+    static let reactNative = ArtifactEntry(path: "index.ios.bundle") { path in
+        let name = (path as NSString).lastPathComponent
+        return name.hasSuffix(".bundle") || name == "main.jsbundle"
+    }
+}
+
 /// The bundle and options main works with. Main is one service like any
 /// name: its storage and isolation key come from the first bundle and values
 /// it is given, so a main `HotUpdaterInstance` with another bundle, channel,

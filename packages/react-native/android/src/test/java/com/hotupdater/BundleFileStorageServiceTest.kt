@@ -1078,6 +1078,20 @@ class BundleFileStorageServiceTest {
     }
 
     @Test
+    fun `cold launch uses the host entry alongside another bundle asset`() {
+        val root = temporaryFolder.newFolder()
+        val directory = createBundleDir(root, OTA_BUNDLE_ID)
+        val entry = writeFile(directory, "runtime.bin")
+        writeFile(directory, "resources.android.bundle")
+        writeManifest(directory, listOf("runtime.bin", "resources.android.bundle"))
+        writeMetadata(root, BundleMetadata(isolationKey = TEST_ISOLATION_KEY, stableBundleId = OTA_BUNDLE_ID))
+
+        val launch = createService(root, artifactEntry = ArtifactEntry("runtime.bin")).prepareLaunch(null)
+        assertEquals(OTA_BUNDLE_ID, launch.launchedBundleId)
+        assertEquals(entry.canonicalFile, File(launch.bundleUrl).canonicalFile)
+    }
+
+    @Test
     fun `resolveBundleFile uses single nested manifest bundle`() {
         val rootDir = temporaryFolder.newFolder("nested-manifest-bundle")
         val service = createService(rootDir)
@@ -4367,6 +4381,7 @@ class BundleFileStorageServiceTest {
         isolationKey: String = TEST_ISOLATION_KEY,
         publicKey: String? = null,
         fallbackBundleURL: String = "assets://index.android.bundle",
+        artifactEntry: ArtifactEntry = reactNativeArtifactEntry,
         minBundleId: String = HotUpdaterImpl.getMinBundleId(),
         currentTimeMillis: () -> Long = { System.currentTimeMillis() },
     ): BundleFileStorageService =
@@ -4382,6 +4397,7 @@ class BundleFileStorageServiceTest {
             minBundleIdProvider = { minBundleId },
             publicKeyProvider = { publicKey ?: SignatureVerifier.getPublicKeyFromConfig(ContextWrapper(null)) },
             fallbackBundleURL = fallbackBundleURL,
+            artifactEntry = artifactEntry,
             builtInAssetResolver = builtInAssetResolver,
             metadataWriter = metadataWriter,
             directoryRenamer = directoryRenamer,

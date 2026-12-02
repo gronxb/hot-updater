@@ -43,6 +43,8 @@ internal class AndroidBuiltInAssetResolver(
     private val context: Context,
     private val cacheFile: File,
     private val embeddedBundleAsset: String,
+    private val artifactEntryPath: String,
+    private val alternateResourceType: (String, String) -> String?,
 ) : BuiltInAssetResolver {
     private data class CachedIndex(
         val packageIdentity: String,
@@ -152,7 +154,7 @@ internal class AndroidBuiltInAssetResolver(
         }
 
     private fun resolveLocator(assetPath: String): String? {
-        if (assetPath == "index.android.bundle") {
+        if (assetPath == artifactEntryPath) {
             return try {
                 context.assets.open(embeddedBundleAsset).close()
                 "asset:$embeddedBundleAsset"
@@ -174,12 +176,8 @@ internal class AndroidBuiltInAssetResolver(
 
         return try {
             var resourceId = context.resources.getIdentifier(resourceName, resourceType, context.packageName)
-            // Metro emits fonts in raw/, while Re.Pack emits the same bytes in font/.
-            if (resourceId == 0 &&
-                (resourceType == "raw" || resourceType == "font") &&
-                filename.substringAfterLast('.') in setOf("ttf", "otf", "ttc")
-            ) {
-                val alternateType = if (resourceType == "raw") "font" else "raw"
+            if (resourceId == 0) {
+                val alternateType = alternateResourceType(resourceType, filename) ?: return null
                 resourceId = context.resources.getIdentifier(resourceName, alternateType, context.packageName)
             }
             if (resourceId == 0) return null
