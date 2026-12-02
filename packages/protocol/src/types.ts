@@ -2,6 +2,8 @@ export type Platform = "ios" | "android";
 
 export type BundleMetadata = {
   app_version?: string;
+  /** Name of the build adapter that produced this bundle, when recorded at build time. */
+  build_adapter?: string;
 };
 
 export interface BundlePatchArtifact {

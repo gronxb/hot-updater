@@ -38,14 +38,8 @@ export function BundleMetadata({ bundle, release }: BundleMetadataProps) {
     release.strategy === "APP_VERSION"
       ? release.target_app_version
       : release.fingerprint_hash;
-  const hasMetadata =
-    target ||
-    bundle?.gitCommitHash ||
-    bundle?.manifestFileHash ||
-    hbcPatchBaseFileHash ||
-    hbcPatchFileHash;
-
-  if (!hasMetadata) return null;
+  const buildAdapter = bundle?.metadata?.build_adapter;
+  if (!target && !bundle) return null;
 
   return (
     <Card>
@@ -66,6 +60,20 @@ export function BundleMetadata({ bundle, release }: BundleMetadataProps) {
               </span>
             }
           />
+          {bundle ? (
+            <Row
+              label="Build adapter"
+              value={
+                typeof buildAdapter === "string" && buildAdapter.trim() ? (
+                  <span className="break-all font-mono text-xs" translate="no">
+                    {buildAdapter}
+                  </span>
+                ) : (
+                  "Not recorded"
+                )
+              }
+            />
+          ) : null}
           {bundle?.gitCommitHash ? (
             <Row
               label="Git commit"

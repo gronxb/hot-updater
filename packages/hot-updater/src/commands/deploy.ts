@@ -1098,7 +1098,10 @@ const deployPlatform = async ({
                 platform,
                 gitCommitHash,
                 id: bundleId,
-                metadata: appVersion ? { app_version: appVersion } : {},
+                metadata: {
+                  ...(appVersion ? { app_version: appVersion } : {}),
+                  build_adapter: buildAdapter.name,
+                },
                 assetBaseStorageUri: taskRef.assetBaseStorageUri!,
                 manifestFileHash,
                 manifestStorageUri: taskRef.manifestStorageUri!,

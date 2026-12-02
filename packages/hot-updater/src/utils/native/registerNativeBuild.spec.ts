@@ -213,7 +213,7 @@ describe("registerNativeBuild", () => {
         artifactPath: path.join(dir, "App.app"),
         artifactKind: "app",
       },
-      { buildKey: null, sandbox: false },
+      { buildKey: null, sandbox: false, buildAdapterName: "nitro-ui" },
     );
 
     expect(row).toMatchObject({
@@ -226,7 +226,7 @@ describe("registerNativeBuild", () => {
       storage.objects.get(`bundles/${MIN_BUNDLE_ID}/${row.id}/manifest.json`),
     ).toBeDefined();
     await expect(harness.core.getBundle(MIN_BUNDLE_ID)).resolves.toMatchObject({
-      bundle: { metadata: { app_version: "1.2.0" } },
+      bundle: { metadata: { app_version: "1.2.0", build_adapter: "nitro-ui" } },
     });
   });
 

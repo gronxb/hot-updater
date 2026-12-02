@@ -55,6 +55,25 @@ describe("BundleMetadata", () => {
     cleanup();
   });
 
+  it("shows the artifact’s recorded build adapter and handles older bundles", () => {
+    mockUseConfigQuery.mockReturnValue({ data: undefined, isFetched: false });
+    const { rerender } = render(
+      <BundleMetadata
+        bundle={{ ...bundle, metadata: { build_adapter: "team-bundler" } }}
+        release={release}
+      />,
+    );
+
+    expect(screen.getByText("Build adapter")).toBeDefined();
+    expect(screen.getByText("team-bundler")).toBeDefined();
+
+    rerender(<BundleMetadata bundle={bundle} release={release} />);
+    expect(screen.getByText("Not recorded")).toBeDefined();
+
+    rerender(<BundleMetadata bundle={null} release={release} />);
+    expect(screen.queryByText("Build adapter")).toBeNull();
+  });
+
   it("links git commits when console.gitUrl is configured", () => {
     mockUseConfigQuery.mockReturnValue({
       data: { console: { gitUrl: "https://github.com/acme/app" } },

@@ -242,8 +242,10 @@ export const setupCoreAdminTestSuite = (options: {
     });
 
     it("copies a release into another channel, and moves one", async () => {
+      const bundle = toDeployBundle(bundleRow("30"));
+      const metadata = { ...bundle.metadata, build_adapter: "nitro-ui" };
       const source = await api.deploy({
-        bundle: toDeployBundle(bundleRow("30")),
+        bundle: { ...bundle, metadata },
         release: policy("production"),
       });
 
@@ -273,6 +275,9 @@ export const setupCoreAdminTestSuite = (options: {
         enabled: true,
       });
       expect(moved.data.target.release?.bundle_id).toBe(source.bundle_id);
+      expect(
+        (await adminJson(`/bundles/${bundle.id}`)).data.bundle.metadata,
+      ).toEqual(metadata);
       expect(moved.data.source?.release?.enabled).toBe(false);
       expect(
         ((await adminJson(`/releases/${source.id}`)) as { data: ReleaseRow })

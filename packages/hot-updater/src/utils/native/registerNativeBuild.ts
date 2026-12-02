@@ -204,8 +204,11 @@ export const registerNativeBuild = async (
     sandboxAppId = null,
     gitCommitHash,
     writeBuiltInBundle,
+    buildAdapterName,
   }: {
     readonly buildKey: string | null;
+    /** Available for a local build. An imported artifact does not identify its build adapter. */
+    readonly buildAdapterName?: string;
     /**
      * Whether the artifact is a sandbox build, which the caller has checked
      * against the artifact: the registry records it.
@@ -373,8 +376,14 @@ export const registerNativeBuild = async (
         manifestStorageUri: manifestUpload.storageUri,
         manifestFileHash: await getFileHashFromFile(manifestPath),
         assetBaseStorageUri,
-        metadata:
-          build.appVersion === null ? {} : { app_version: build.appVersion },
+        metadata: {
+          ...(build.appVersion === null
+            ? {}
+            : { app_version: build.appVersion }),
+          ...(buildAdapterName === undefined
+            ? {}
+            : { build_adapter: buildAdapterName }),
+        },
       },
     };
     let row: NativeBuildRow;

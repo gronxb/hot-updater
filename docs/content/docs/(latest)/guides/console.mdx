@@ -72,6 +72,8 @@ platform, wherever the Console names a bundle: the Bundles list and detail
 sheet, Insights, and a native build's **Served now**. A promotion's toast names
 the label the bundle took in its target channel.
 
+Open a bundle and look under **Metadata → Build adapter** to see which adapter built its artifact. Deploy records the configured adapter’s name in `metadata.build_adapter`, such as `nitro-ui`, `react-native-cli` or a custom name. A promotion reuses the artifact and its recorded adapter. Older artifacts without this field show **Not recorded**.
+
 Start the local console, then open the link it prints:
 
 ```package-install

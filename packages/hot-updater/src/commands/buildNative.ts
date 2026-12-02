@@ -686,6 +686,7 @@ const buildNativeInternal = async ({
             : reused?.source === "storage"
               ? reused.nativeBuild
               : await trackBuild(result, upload, {
+                  buildAdapterName: buildAdapter.name,
                   buildKey: cache?.key.key ?? null,
                   sandbox,
                   // The artifact's, read above: what its links can open, and
@@ -1502,6 +1503,7 @@ const trackBuild = async (
   result: NativeBuildResult,
   upload: NativeBuildCreateOptions["submit"],
   options: {
+    readonly buildAdapterName: string;
     readonly buildKey: string | null;
     readonly sandbox: boolean;
     readonly sandboxUrlScheme: string | null;
