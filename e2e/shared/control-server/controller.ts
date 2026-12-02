@@ -119,6 +119,7 @@ import {
   readE2eScreenStateSnapshot,
   resetE2eScreenState,
 } from "./screen-state.ts";
+import { isRejectedSimulatedPush } from "./simulated-push.ts";
 import { terminateApp } from "./terminate-app.ts";
 import {
   shouldProbeUpdateCheckVisibility,
@@ -9251,13 +9252,21 @@ export async function handleLaunchHeadlessTask(bundleId: string) {
         "headless-task-push.json",
         JSON.stringify({ aps: { "content-available": 1 } }),
       );
-      captureCommand("xcrun", [
-        "simctl",
-        "push",
-        deviceId as string,
-        fixtureSession.appId,
-        payloadPath,
-      ]);
+      try {
+        captureCommand("xcrun", [
+          "simctl",
+          "push",
+          deviceId as string,
+          fixtureSession.appId,
+          payloadPath,
+        ]);
+      } catch (error) {
+        // These simulator verdicts reject delivery before an app can receive
+        // the notification. Other failures leave the outcome unknown.
+        if (isRejectedSimulatedPush(error))
+          throw new FixtureAssertionError(error.message, { bundleId });
+        throw error;
+      }
     } else {
       ensureAndroidReverse();
       ensureAndroidControlReverse();
