@@ -223,7 +223,7 @@ struct HotUpdaterInstanceEnvironment {
             .appendingPathComponent(Self.bundleStoreDirectoryName)
     }
 
-    /// Wiped before each update, so each instance needs its own.
+    /// Parent of the instance's per-install scratch directories.
     func tempPath(documentsPath: String) -> String {
         (storageRootPath(documentsPath: documentsPath) as NSString)
             .appendingPathComponent(Self.tempDirectoryName)
