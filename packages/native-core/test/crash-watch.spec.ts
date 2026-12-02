@@ -11,9 +11,11 @@ import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-describe.skipIf(process.platform === "win32")(
-  "standalone fatal crash marker",
-  () => {
+describe
+  .skipIf(process.platform === "win32")
+  .each(["apple", "android"] as const)(
+  "%s standalone fatal crash marker",
+  (platform) => {
     let work: string;
     let executable: string;
     const source = path.resolve(
@@ -25,6 +27,9 @@ describe.skipIf(process.platform === "win32")(
       executable = path.join(work, "watch");
       execFileSync("cc", [
         "-std=gnu11",
+        ...(platform === "android"
+          ? ["-DHU_CRASH_WATCH_TEST_ANDROID", "-Dlink=hu_test_denied_link"]
+          : []),
         "-pthread",
         "-I",
         path.join(source, "include"),
@@ -41,6 +46,10 @@ describe.skipIf(process.platform === "win32")(
     it.each([
       ["normal", false, true],
       ["handled", false, true],
+      ["handled-once", false, true],
+      ["handled-once-fatal", true, false],
+      ["handled-fatal", true, true],
+      ["java-exit", true, false],
       ["headless", false, true],
       ["unverified", true, true],
       ["verified", true, false],
@@ -56,8 +65,15 @@ describe.skipIf(process.platform === "win32")(
           cwd: work,
         });
         expect(result.error).toBeUndefined();
-        if (mode === "normal" || mode === "handled")
+        if (
+          mode === "normal" ||
+          mode === "handled" ||
+          mode === "handled-once" ||
+          mode === "java-exit"
+        )
           expect(result.status).toBe(0);
+        else if (mode === "handled-once-fatal")
+          expect(result.signal).toBe("SIGFPE");
         else if (mode === "prior") expect(result.status).toBe(128 + 6);
         else expect(result.signal).toBe("SIGABRT");
         expect(existsSync(marker)).toBe(marked);
@@ -65,6 +81,19 @@ describe.skipIf(process.platform === "win32")(
           expect(JSON.parse(readFileSync(marker, "utf8"))).toEqual(payload);
       },
     );
+    it("preserves an earlier crash marker across repeated uncaught reports", () => {
+      const candidate = path.join(work, "new-candidate.json");
+      const marker = path.join(work, "earlier-marker.json");
+      writeFileSync(candidate, "new");
+      writeFileSync(marker, "original");
+      expect(
+        spawnSync(executable, ["java-exit", candidate, marker], { cwd: work })
+          .status,
+      ).toBe(0);
+      expect(readFileSync(marker, "utf8")).toBe("original");
+      expect(readFileSync(candidate, "utf8")).toBe("new");
+    });
+
     it.each(["ambiguous", "handoff"])(
       "attributes a fatal only to a sole foreground client (%s)",
       (mode) => {
