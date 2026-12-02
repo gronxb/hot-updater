@@ -13,20 +13,20 @@ class HotUpdaterClient
         builtInBundleId: UUID = UUID.fromString(NativeBuildValues.getMinBundleId()),
         artifactEntryPath: String = "index.android.bundle",
     ) {
-    private val host = RuntimeUpdateHost(context.applicationContext, options, builtInBundleId.toString(), artifactEntryPath)
-    private val checker = NativeUpdateChecker(host, OkHttpUpdateCheckTransport())
+        private val host = RuntimeUpdateHost(context.applicationContext, options, builtInBundleId.toString(), artifactEntryPath)
+        private val checker = NativeUpdateChecker(host, OkHttpUpdateCheckTransport())
 
-    /** Null selects the embedded asset. A downloaded file stays in place while the runtime uses it. */
-    fun launchFile(): File? = host.launchFile()
+        /** Null selects the embedded asset. A downloaded file stays in place while the runtime uses it. */
+        fun launchFile(): File? = host.launchFile()
 
-    fun markLaunchCompleted() = host.markLaunchCompleted()
+        fun markLaunchCompleted() = host.markLaunchCompleted()
 
-    /** Clears the staged selection and restores the build-time channel for future checks. */
-    suspend fun resetChannel(): Boolean = checker.resetChannel(host::resetChannel)
+        /** Clears the staged selection and restores the build-time channel for future checks. */
+        suspend fun resetChannel(): Boolean = checker.resetChannel(host::resetChannel)
 
-    suspend fun checkForUpdate(check: HotUpdaterCheckOptions): HotUpdaterUpdate? =
-        checker.checkForUpdate(NativeCheckRequest(options, check))
-}
+        suspend fun checkForUpdate(check: HotUpdaterCheckOptions): HotUpdaterUpdate? =
+            checker.checkForUpdate(NativeCheckRequest(options, check))
+    }
 
 private class RuntimeUpdateHost(
     private val context: Context,
