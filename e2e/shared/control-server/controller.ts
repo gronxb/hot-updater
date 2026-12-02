@@ -8134,7 +8134,7 @@ async function mismatchPatchBaseFileHash(input: {
 async function resetLocalAppState() {
   // What an earlier scenario that stopped midway left behind.
   updateServerUnreachable = false;
-  if (otherNativeBuildInstalled) installNativeBuild("run");
+  if (alternateNativeBuildInstalled) installNativeBuild("run");
   resetE2eScreenState();
   fixtureSession.observedInsightsEvents = [];
   if (fixtureSession.platform === "ios") {
@@ -8641,21 +8641,31 @@ async function readNativeBuilds() {
   };
 }
 
-/** The other build, when a scenario left it on the device. */
-let otherNativeBuildInstalled = false;
+type NativeBuildFixture =
+  | "run"
+  | "other"
+  | "app-version-previous"
+  | "app-version-upgraded";
+
+/** Whether a scenario left an alternate build on the device. */
+let alternateNativeBuildInstalled = false;
 
 /** Installs over the app, as an update does: its data stays. */
-function installNativeBuild(build: "run" | "other") {
+function installNativeBuild(build: NativeBuildFixture) {
   const { platform, appId } = fixtureSession;
   const target = currentE2eTarget();
-  const file = (build === "run" ? nativeAppPath : otherNativeAppPath)(
-    target,
-    platform,
-    REPO_DIR,
-    process.env,
-  );
+  const files: Record<NativeBuildFixture, string | undefined> = {
+    run: nativeAppPath(target, platform, REPO_DIR, process.env),
+    other: otherNativeAppPath(target, platform, REPO_DIR, process.env),
+    "app-version-previous":
+      process.env.HOT_UPDATER_E2E_APP_VERSION_PREVIOUS_PATH,
+    "app-version-upgraded":
+      process.env.HOT_UPDATER_E2E_APP_VERSION_UPGRADED_PATH,
+  };
+  const file = files[build];
+  if (!file) throw new Error(`Missing native build fixture: ${build}`);
   // Set first: if the install fails, the next reset installs the run's build.
-  otherNativeBuildInstalled = true;
+  alternateNativeBuildInstalled = true;
   if (platform === "ios") {
     captureCommand(
       "xcrun",
@@ -8676,7 +8686,7 @@ function installNativeBuild(build: "run" | "other") {
     ]);
     captureCommand("adb", ["-s", deviceId as string, "install", "-r", file]);
   }
-  otherNativeBuildInstalled = build === "other";
+  alternateNativeBuildInstalled = build !== "run";
   return { build };
 }
 
@@ -8684,7 +8694,7 @@ export function startReadNativeBuildsJob() {
   return createJob(() => readNativeBuilds());
 }
 
-export function startInstallNativeBuildJob(build: "run" | "other") {
+export function startInstallNativeBuildJob(build: NativeBuildFixture) {
   return createJob(async () => installNativeBuild(build));
 }
 

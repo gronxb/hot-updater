@@ -21,6 +21,7 @@
   "skipped-force-update-propagates",
   "disabled-bundle-rollback-to-builtin",
   "disabled-bundle-rollback-to-previous-ota",
+  "same-version-native-upgrade",
   "fingerprint-initial-install",
   "catalog-only-no-update",
   "same-bundle-release-adoption",

@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { listScenarioNames } from "../shared/scenarios.ts";
+import { sameVersionNativeUpgradeScenario } from "../shared/scenarios/same-version-native-upgrade.ts";
 import {
   buildControlServerEnv,
   startControlServer,
@@ -24,6 +25,7 @@ import { assertAndroidPageSize } from "./android-page-size.ts";
 import { acquireAndroidReverses } from "./android-reverse.ts";
 import { collectAttemptEvidence } from "./attempt.ts";
 import type { MobileContext } from "./context.ts";
+import { buildAppVersionUpgrade } from "./native-upgrade.ts";
 import { normalizeMobileResult, writeMobileResult } from "./result.ts";
 
 const repoDir = path.resolve(
@@ -333,6 +335,20 @@ export async function runMobile(
     await fs.access(context.appPath);
     if (platform === "android")
       await assertAndroidPageSize(options.target, deviceId, childEnv);
+    if (options.scenarios.includes(sameVersionNativeUpgradeScenario.name)) {
+      const builds = await buildAppVersionUpgrade(
+        { platform, deviceId, target: options.target, dryRun: false },
+        repoDir,
+        env,
+        path.join(internalDir, "native-upgrade"),
+        cancellation.signal,
+      );
+      childEnv.HOT_UPDATER_E2E_APP_VERSION_PREVIOUS_PATH = builds.previous;
+      childEnv.HOT_UPDATER_E2E_APP_VERSION_UPGRADED_PATH = builds.upgraded;
+      // The controller restores the binary the SDK installed before the scenario.
+      if (platform === "ios")
+        childEnv.HOT_UPDATER_E2E_IOS_BINARY_PATH = context.appPath;
+    }
     daemon = await startOwnedAgentDeviceDaemon(childEnv, cancellation.signal);
     server = await startControlServer(platform, childEnv, {
       detached: true,

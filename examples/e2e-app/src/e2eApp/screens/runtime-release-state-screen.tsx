@@ -26,6 +26,8 @@ export const RuntimeReleaseStateScreen = () => {
       testID="runtime-release-state"
       value={JSON.stringify({
         activeReleaseId: snapshot.activeReleaseId,
+        appVersion: snapshot.appVersion,
+        fingerprintHash: snapshot.fingerprintHash,
         catalogId: snapshot.catalogId,
         channel: snapshot.channel,
         generation: snapshot.generation,

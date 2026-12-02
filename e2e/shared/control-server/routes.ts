@@ -115,8 +115,13 @@ app.post("/e2e/jobs/read-native-builds", (c) =>
 
 app.post("/e2e/jobs/install-native-build", async (c) => {
   const payload = (await c.req.json()) as { build?: unknown };
-  if (payload.build !== "run" && payload.build !== "other") {
-    return c.json({ error: "build must be run or other" }, 400);
+  if (
+    payload.build !== "run" &&
+    payload.build !== "other" &&
+    payload.build !== "app-version-previous" &&
+    payload.build !== "app-version-upgraded"
+  ) {
+    return c.json({ error: "Unsupported native build fixture" }, 400);
   }
   return c.json({ jobId: startInstallNativeBuildJob(payload.build) });
 });

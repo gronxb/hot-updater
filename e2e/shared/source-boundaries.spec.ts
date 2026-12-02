@@ -66,6 +66,7 @@ const expectedScenarioModuleFiles = [
   "runtime-channel-switch-reset.ts",
   "ota-after-going-back-to-a-build.ts",
   "same-bundle-release-adoption.ts",
+  "same-version-native-upgrade.ts",
   "size-aware-artifact-selection.ts",
   "skipped-force-update-propagates.ts",
   "slow-old-artifact-after-newer-install.ts",

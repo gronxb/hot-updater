@@ -109,6 +109,7 @@ const defaultScenarioNames = [
   "skipped-force-update-propagates",
   "disabled-bundle-rollback-to-builtin",
   "disabled-bundle-rollback-to-previous-ota",
+  "same-version-native-upgrade",
   "fingerprint-initial-install",
   "catalog-only-no-update",
   "same-bundle-release-adoption",
@@ -308,6 +309,29 @@ async function controlStepDefinition(
 }
 
 describe("E2E scenario contract", () => {
+  it("replaces a build with a verified OTA in place before disabling the release", async () => {
+    const calls = await recordScenarioCalls("same-version-native-upgrade");
+    const controls = calls.filter((call) => call.kind === "control");
+
+    expect(controls.map(({ pathName }) => pathName)).toEqual([
+      "/e2e/jobs/deploy-bundle",
+      "/e2e/jobs/install-native-build",
+      "/e2e/jobs/wait-for-metadata",
+      "/e2e/jobs/install-native-build",
+      "/e2e/jobs/patch-release",
+    ]);
+    expect(controls[1]?.body).toEqual({ build: "app-version-previous" });
+    expect(controls[2]?.body).toEqual({
+      bundleId: "$otaBundleId",
+      verificationPending: false,
+    });
+    expect(controls[3]?.body).toEqual({ build: "app-version-upgraded" });
+    expect(controls[4]?.body).toEqual({
+      enabled: false,
+      releaseId: "$otaReleaseId",
+    });
+  });
+
   describe("ota-after-going-back-to-a-build", () => {
     const name = "ota-after-going-back-to-a-build";
 
@@ -546,7 +570,7 @@ describe("E2E scenario contract", () => {
 
     expect(scenarios).toEqual(defaultScenarioNames);
     expect(listScenarioNames()).toEqual(defaultScenarioNames);
-    expect(new Set(listScenarioNames()).size).toBe(43);
+    expect(new Set(listScenarioNames()).size).toBe(44);
   });
 
   it("runs every default scenario a native app shell can host in the brownfield suite", () => {
@@ -567,6 +591,7 @@ describe("E2E scenario contract", () => {
       "post-content-crash-native-rollback",
       // Only the example app's build is built a second time, with another key.
       "ota-after-going-back-to-a-build",
+      "same-version-native-upgrade",
     ]);
 
     expect(listSuiteNames()).toEqual(["default", "brownfield"]);
