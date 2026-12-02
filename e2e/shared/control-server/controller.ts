@@ -4362,7 +4362,7 @@ function readChangedManifestAssetPaths(
   targetBundleId: string,
 ): string[] {
   if (currentBundleId === undefined) {
-    throw new ProxyAssertionError(
+    throw new FixtureAssertionError(
       "changed-assets needs the current Bundle to compare manifests",
       { targetBundleId },
     );
@@ -4370,7 +4370,7 @@ function readChangedManifestAssetPaths(
   const current = readBundleManifestSnapshot(currentBundleId);
   const target = readBundleManifestSnapshot(targetBundleId);
   if (current.value === null || target.value === null) {
-    throw new ProxyAssertionError("A Bundle manifest to compare is missing", {
+    throw new FixtureAssertionError("A Bundle manifest to compare is missing", {
       current,
       target,
     });
@@ -4421,10 +4421,13 @@ export function handleAssertBundleArtifactTransfers(input: {
       entry.targetBundleId === input.targetBundleId,
   );
   if (!artifact) {
-    throw new ProxyAssertionError("Bundle artifact request was not observed", {
-      expected: input,
-      observed: [...capturedArtifactSelections],
-    });
+    throw new FixtureAssertionError(
+      "Bundle artifact request was not observed",
+      {
+        expected: input,
+        observed: [...capturedArtifactSelections],
+      },
+    );
   }
 
   const archive = getRemoteTransfer(artifact.archiveUrl);
@@ -4558,7 +4561,7 @@ export function handleAssertBundleArtifactTransfers(input: {
         2,
       ),
     );
-    throw new ProxyAssertionError("Unexpected Bundle artifact transfers", {
+    throw new FixtureAssertionError("Unexpected Bundle artifact transfers", {
       expected: input,
       observed,
     });
@@ -4588,12 +4591,12 @@ export function handleAssertBundleArtifactTransfers(input: {
   return observed;
 }
 
-export class ProxyAssertionError extends Error {
+export class FixtureAssertionError extends Error {
   readonly details: unknown;
 
-  constructor(message: string, details: unknown) {
+  constructor(message: string, details?: unknown) {
     super(message);
-    this.name = "ProxyAssertionError";
+    this.name = "FixtureAssertionError";
     this.details = details;
   }
 }
@@ -4641,7 +4644,7 @@ export function handleAssertProxy(input: {
     input.minCatalogRequests !== undefined &&
     proxyRequestCounts.catalog < input.minCatalogRequests
   ) {
-    throw new ProxyAssertionError("Too few catalog requests", {
+    throw new FixtureAssertionError("Too few catalog requests", {
       expectedMinimum: input.minCatalogRequests,
       observed,
     });
@@ -4650,7 +4653,7 @@ export function handleAssertProxy(input: {
     input.minArtifactRequests !== undefined &&
     proxyRequestCounts.artifact < input.minArtifactRequests
   ) {
-    throw new ProxyAssertionError("The app requested no artifact", {
+    throw new FixtureAssertionError("The app requested no artifact", {
       expectedMinimum: input.minArtifactRequests,
       observed,
     });
@@ -4659,7 +4662,7 @@ export function handleAssertProxy(input: {
     input.minDownloadedBytes !== undefined &&
     downloadedBytes < input.minDownloadedBytes
   ) {
-    throw new ProxyAssertionError("The app downloaded no bundle file", {
+    throw new FixtureAssertionError("The app downloaded no bundle file", {
       expectedMinimum: input.minDownloadedBytes,
       observed,
     });
@@ -4668,7 +4671,7 @@ export function handleAssertProxy(input: {
     input.artifactFailuresRemaining !== undefined &&
     artifactFailuresRemaining !== input.artifactFailuresRemaining
   ) {
-    throw new ProxyAssertionError("Unexpected remaining artifact failures", {
+    throw new FixtureAssertionError("Unexpected remaining artifact failures", {
       expected: input.artifactFailuresRemaining,
       observed,
     });
@@ -4677,7 +4680,7 @@ export function handleAssertProxy(input: {
     input.artifactRequests !== undefined &&
     proxyRequestCounts.artifact !== input.artifactRequests
   ) {
-    throw new ProxyAssertionError("Unexpected artifact request count", {
+    throw new FixtureAssertionError("Unexpected artifact request count", {
       expected: input.artifactRequests,
       observed,
     });
@@ -4686,16 +4689,19 @@ export function handleAssertProxy(input: {
     input.platformBundleRequests !== undefined &&
     platformBundleRequests !== input.platformBundleRequests
   ) {
-    throw new ProxyAssertionError("Unexpected platform bundle request count", {
-      expected: input.platformBundleRequests,
-      observed,
-    });
+    throw new FixtureAssertionError(
+      "Unexpected platform bundle request count",
+      {
+        expected: input.platformBundleRequests,
+        observed,
+      },
+    );
   }
   if (
     input.catalogRequests !== undefined &&
     proxyRequestCounts.catalog !== input.catalogRequests
   ) {
-    throw new ProxyAssertionError("Unexpected catalog request count", {
+    throw new FixtureAssertionError("Unexpected catalog request count", {
       expected: input.catalogRequests,
       observed,
     });
@@ -4704,7 +4710,7 @@ export function handleAssertProxy(input: {
     input.maxPathCardinality !== undefined &&
     proxyPathCounts.size > input.maxPathCardinality
   ) {
-    throw new ProxyAssertionError("Proxy path cardinality exceeded", {
+    throw new FixtureAssertionError("Proxy path cardinality exceeded", {
       expectedMaximum: input.maxPathCardinality,
       observed,
     });
@@ -8832,7 +8838,7 @@ async function waitForArchiveResume(signal?: AbortSignal) {
       return { archiveInterruptions: observed };
     }
     if (Date.now() >= deadline) {
-      throw new ProxyAssertionError(
+      throw new FixtureAssertionError(
         "The interrupted archive download was not resumed",
         { observed },
       );
@@ -9110,6 +9116,9 @@ export async function handleLaunchStartupHang(bundleId: string) {
         ],
     { stdio: ["ignore", "pipe", "pipe"] },
   );
+  const readerClosed = new Promise<void>((resolve) =>
+    logs.once("close", () => resolve()),
+  );
   let output = "";
   let logError: Error | undefined;
   logs.on("error", (error) => {
@@ -9129,7 +9138,9 @@ export async function handleLaunchStartupHang(bundleId: string) {
     }
     if (logError) throw logError;
     if (!output.includes(marker)) {
-      throw new Error(`Startup hang was not reached for ${bundleId}`);
+      throw new FixtureAssertionError(
+        `Startup hang was not reached for ${bundleId}`,
+      );
     }
     const diagnostics = ios
       ? readIosRecoveryDiagnostics()
@@ -9148,7 +9159,7 @@ export async function handleLaunchStartupHang(bundleId: string) {
       crashHistoryHolds(diagnostics.crashHistory.value, bundleId) ||
       diagnostics.launchReport.exists
     ) {
-      throw createEndpointError(
+      throw new FixtureAssertionError(
         "Expected an unverified startup hang without crash recovery",
         diagnostics,
       );
@@ -9157,6 +9168,7 @@ export async function handleLaunchStartupHang(bundleId: string) {
     return {};
   } finally {
     logs.kill();
+    await readerClosed;
     await fsPromises.writeFile(
       path.join(fixtureSession.resultsDir, "startup-hang.log"),
       output,
@@ -9200,6 +9212,9 @@ export async function handleLaunchHeadlessTask(bundleId: string) {
           "*:S",
         ],
     { stdio: ["ignore", "pipe", "pipe"] },
+  );
+  const readerClosed = new Promise<void>((resolve) =>
+    logs.once("close", () => resolve()),
   );
   let output = "";
   let logError: Error | undefined;
@@ -9275,7 +9290,9 @@ export async function handleLaunchHeadlessTask(bundleId: string) {
     );
     const run = currentRun();
     if (!run.includes(marker)) {
-      throw new Error(`Headless task did not run bundle ${bundleId}`);
+      throw new FixtureAssertionError(
+        `Headless task did not run bundle ${bundleId}`,
+      );
     }
     // The Android process that ran the task must not have started the app.
     const pid = ios
@@ -9297,7 +9314,7 @@ export async function handleLaunchHeadlessTask(bundleId: string) {
       diagnostics.crashMarker.exists ||
       diagnostics.crashHistory.exists
     ) {
-      throw createEndpointError(
+      throw new FixtureAssertionError(
         "Expected a launch without UI and without crash recovery",
         diagnostics,
       );
@@ -9306,6 +9323,7 @@ export async function handleLaunchHeadlessTask(bundleId: string) {
     return {};
   } finally {
     logs.kill();
+    await readerClosed;
     await fsPromises.writeFile(
       path.join(fixtureSession.resultsDir, "headless-task.log"),
       output,

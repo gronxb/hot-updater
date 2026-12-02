@@ -1,16 +1,15 @@
 import { HotUpdater } from "@hot-updater/nitro-ui";
-import { registerApp } from "nitro-ui-renderer";
 
 import { QAHost } from "../Modules/QAHost/src";
-import { App } from "./App";
-import {
-  loadE2EDeployBundleAssets,
-  maybeCrashForE2E,
-} from "./e2eApp/patchSurface";
 
-const runningBundleId = HotUpdater.getRunningBundleId();
-if (runningBundleId) maybeCrashForE2E(runningBundleId);
-loadE2EDeployBundleAssets();
-if (QAHost.isHeadless() && runningBundleId)
+// Nitro UI registers its root synchronously. Importing the renderer also
+// initializes Appearance, which needs an attached Activity on Android.
+declare const require: (path: "./foreground") => unknown;
+
+if (QAHost.isHeadless()) {
+  const runningBundleId = HotUpdater.getRunningBundleId();
+  if (!runningBundleId) throw new Error("No native runtime bundle ID");
   QAHost.reportHeadlessTask(runningBundleId);
-registerApp(QAHost.isHeadless() ? () => null : App);
+} else {
+  require("./foreground");
+}

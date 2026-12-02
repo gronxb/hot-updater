@@ -1,8 +1,30 @@
 diff --git a/Sources/NitroUIRuntime/NitroUIAppDelegate.swift b/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
-index 93dd014..587a4bc 100644
+index 93dd014..d1d7fa6 100644
 --- a/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
 +++ b/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
-@@ -58,9 +58,15 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+@@ -7,2 +7,6 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+   private lazy var runtime = JSRuntime()
++  private var hasStartedRuntime = false
++
++  /// A scene-based app can wait for a foreground scene before starting its UI runtime.
++  open var startsRuntimeAtLaunch: Bool { true }
+
+@@ -12,2 +16,10 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+   ) -> Bool {
++    if startsRuntimeAtLaunch { startRuntime() }
++    return true
++  }
++
++  /// Start the UI runtime once. JS evaluation uses the host's release bundle selector.
++  public func startRuntime() {
++    guard !hasStartedRuntime else { return }
++    hasStartedRuntime = true
+     if let devLoader = Self.devLoader {
+@@ -17,3 +29,2 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+     }
+-    return true
+   }
+@@ -58,9 +69,15 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
 
 +  open func releaseBundleURL() -> URL {
 +    Bundle.main.bundleURL.appendingPathComponent("main.hbc")
@@ -21,7 +43,7 @@ index 93dd014..587a4bc 100644
      #endif
 -    let url = Bundle.main.bundleURL.appendingPathComponent(file)
      do {
-@@ -68,2 +74,14 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+@@ -68,2 +85,14 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
      } catch {
 +      #if !DEBUG
 +      if shouldRetryReleaseBundle(at: url, after: error) {

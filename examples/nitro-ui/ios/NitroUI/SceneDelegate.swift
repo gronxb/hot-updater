@@ -1,25 +1,38 @@
 import HotUpdaterCore
 import NitroUIRuntime
-import QAHost
 import UIKit
 
 final class SceneDelegate: NitroUISceneDelegate {
-  private var awaitingForeground = false
+  private var connection: (UISceneSession, UIScene.ConnectionOptions)?
 
-  override func didMountRootWindow(_ window: UIWindow) {
-    awaitingForeground = UIApplication.shared.applicationState == .background
-    guard !awaitingForeground, !QALaunch.shared.isHeadless else { return }
-    (UIApplication.shared.delegate as? AppDelegate)?.updater.markLaunchCompleted()
+  override func scene(
+    _ scene: UIScene,
+    willConnectTo session: UISceneSession,
+    options connectionOptions: UIScene.ConnectionOptions
+  ) {
+    connection = (session, connectionOptions)
+    if scene.activationState == .foregroundActive || scene.activationState == .foregroundInactive {
+      connectForegroundScene(scene)
+    }
+  }
+
+  func sceneWillEnterForeground(_ scene: UIScene) {
+    connectForegroundScene(scene)
   }
 
   override func sceneDidBecomeActive(_ scene: UIScene) {
+    connectForegroundScene(scene)
     super.sceneDidBecomeActive(scene)
-    if QALaunch.shared.isHeadless {
-      // A silent push evaluated JS without a visible app. Start the UI in a fresh runtime.
-      QALaunch.shared.isHeadless = false
-      (UIApplication.shared.delegate as? AppDelegate)?.reloadRuntime()
-    } else if let window, awaitingForeground {
-      didMountRootWindow(window)
-    }
+  }
+
+  private func connectForegroundScene(_ scene: UIScene) {
+    guard let (session, options) = connection else { return }
+    connection = nil
+    (UIApplication.shared.delegate as? AppDelegate)?.startForegroundRuntime()
+    super.scene(scene, willConnectTo: session, options: options)
+  }
+
+  override func didMountRootWindow(_ window: UIWindow) {
+    (UIApplication.shared.delegate as? AppDelegate)?.updater.markLaunchCompleted()
   }
 }

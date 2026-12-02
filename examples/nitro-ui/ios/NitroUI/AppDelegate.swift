@@ -2,12 +2,15 @@ import HotUpdaterCore
 import HotUpdaterNitro
 import NitroUIApp
 import NitroUIDev
-import QAHost
 import NitroUIRuntime
+import QAHost
 import UIKit
 
 @main
 final class AppDelegate: NitroUIAppDelegate {
+  override var startsRuntimeAtLaunch: Bool { false }
+  private var hasForegroundRuntime = false
+
   lazy var updater: HotUpdaterClient = {
     let arguments = UserDefaults.standard
     let port = arguments.string(forKey: "NITRO_QA_PORT").flatMap(UInt16.init) ?? 49628
@@ -33,11 +36,40 @@ final class AppDelegate: NitroUIAppDelegate {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    QALaunch.shared.isHeadless = application.applicationState == .background
     nitroUIRegisterAppModules()
     registerDevLoader()
-    HotUpdaterBridge.configure(updater)
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  // A scene-based app can report .background in didFinishLaunching even when
+  // the user is opening it. Only a foreground scene starts the visible runtime.
+  func startForegroundRuntime() {
+    guard !hasForegroundRuntime else { return }
+    hasForegroundRuntime = true
+    HotUpdaterBridge.configure(updater)
+    startRuntime()
+  }
+
+  func application(
+    _ application: UIApplication,
+    didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+    fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+  ) {
+    guard !hasForegroundRuntime else {
+      completionHandler(.noData)
+      return
+    }
+    QALaunch.shared.isHeadless = true
+    defer { QALaunch.shared.isHeadless = false }
+    HotUpdaterBridge.configure(updater)
+    let selected = updater.beginRuntime(embedded: super.releaseBundleURL(), verifiesContent: false)
+    do {
+      let runtime = JSRuntime()
+      _ = try runtime.runJavaScript(fromFileURL: selected, sourceURL: selected)
+      completionHandler(.newData)
+    } catch {
+      completionHandler(.failed)
+    }
   }
 
   override func shouldRetryReleaseBundle(at url: URL, after error: Error) -> Bool {
@@ -45,6 +77,6 @@ final class AppDelegate: NitroUIAppDelegate {
   }
 
   override func releaseBundleURL() -> URL {
-    updater.beginRuntime(embedded: super.releaseBundleURL(), verifiesContent: !QALaunch.shared.isHeadless)
+    updater.beginRuntime(embedded: super.releaseBundleURL())
   }
 }

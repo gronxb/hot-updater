@@ -47,7 +47,7 @@ import {
   handleWaitForCrashRecovery,
   handleWaitForMetadata,
   handleWriteSummary,
-  ProxyAssertionError,
+  FixtureAssertionError,
   startAcquireRemoteConfigLockJob,
   startBootstrapJob,
   startCreateRepublishedReleaseJob,
@@ -97,7 +97,7 @@ app.onError((error, c) => {
       details,
       error: message,
     },
-    error instanceof ProxyAssertionError ? 422 : 500,
+    error instanceof FixtureAssertionError ? 422 : 500,
   );
 });
 

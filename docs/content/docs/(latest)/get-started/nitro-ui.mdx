@@ -119,6 +119,10 @@ override func didMountRootWindow(_ window: UIWindow) {
 }
 ```
 
+An app that also runs JavaScript for silent pushes can defer its first UI runtime. Override `startsRuntimeAtLaunch` to return `false` in `NitroUIAppDelegate`. Start the UI runtime with `startRuntime()` when its scene enters the foreground, before mounting its root. This method starts the runtime once. UIKit can report `.background` in `didFinishLaunchingWithOptions` while a normal foreground scene is still connecting.
+
+Handle the silent push in the app delegate's `didReceiveRemoteNotification` callback. For a separate background runtime, select its bundle with `beginRuntime(embedded: url, verifiesContent: false)` and complete the notification handler after the background work finishes. Only the visible scene confirms first content. The Nitro UI example implements both callbacks. [Example iOS host](https://github.com/gronxb/hot-updater/tree/next/examples/nitro-ui/ios/NitroUI)
+
 ### Android
 
 In `android/settings.gradle.kts`, include the core project.
