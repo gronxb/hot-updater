@@ -71,6 +71,10 @@ const HOT_UPDATER_EXPORTS = [".", "./package.json", "./plugins"];
  */
 const COMPUTED_IMPORTS = new Map([
   [
+    "plugins/nitro-ui/scripts/fingerprint-inputs.mjs",
+    "loads the installed Nitro UI CLI's app config, native module resolver, and bundler to fingerprint the same native inputs as the app",
+  ],
+  [
     "packages/hot-updater/src/utils/fingerprint/dependency.ts",
     "imports the app's resolved @expo/fingerprint public entry",
   ],

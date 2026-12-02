@@ -371,7 +371,7 @@ const readIos = async (
     }
   }
   const { minBundleIds, fingerprints } = candidatesOf(strings);
-  const floor = info["HOT_UPDATER_MIN_BUNDLE_ID"];
+  const floor = stringValue(info["HOT_UPDATER_MIN_BUNDLE_ID"])?.toLowerCase();
   const fingerprint = info["HOT_UPDATER_FINGERPRINT_HASH"];
   const bundle = findZipEntry(
     entries,

@@ -40,6 +40,7 @@ describe.skipIf(process.platform === "win32")(
 
     it.each([
       ["normal", false, true],
+      ["handled", false, true],
       ["headless", false, true],
       ["unverified", true, true],
       ["verified", true, false],
@@ -55,12 +56,35 @@ describe.skipIf(process.platform === "win32")(
           cwd: work,
         });
         expect(result.error).toBeUndefined();
-        if (mode === "normal") expect(result.status).toBe(0);
+        if (mode === "normal" || mode === "handled")
+          expect(result.status).toBe(0);
         else if (mode === "prior") expect(result.status).toBe(128 + 6);
         else expect(result.signal).toBe("SIGABRT");
         expect(existsSync(marker)).toBe(marked);
         if (marked)
           expect(JSON.parse(readFileSync(marker, "utf8"))).toEqual(payload);
+      },
+    );
+    it.each(["ambiguous", "handoff"])(
+      "attributes a fatal only to a sole foreground client (%s)",
+      (mode) => {
+        const named = (id: string) =>
+          [
+            path.join(work, mode + "-" + id + "-candidate"),
+            path.join(work, mode + "-" + id + "-marker"),
+          ] as const;
+        const first = named("first");
+        const second = named("second");
+        writeFileSync(first[0], "first client");
+        writeFileSync(second[0], "second client");
+        expect(
+          spawnSync(executable, [mode, ...first, ...second], { cwd: work })
+            .signal,
+        ).toBe("SIGABRT");
+        expect(existsSync(first[1])).toBe(false);
+        if (mode === "handoff")
+          expect(readFileSync(second[1], "utf8")).toBe("second client");
+        else expect(existsSync(second[1])).toBe(false);
       },
     );
   },

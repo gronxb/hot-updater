@@ -15,3 +15,5 @@ ios/NitroUI.xcodeproj/project.xcworkspace/*
 !ios/NitroUI.xcodeproj/project.xcworkspace/xcshareddata/
 ios/NitroUI.xcodeproj/project.xcworkspace/xcshareddata/*
 !ios/NitroUI.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
+ios/NitroUI.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/*
+!ios/NitroUI.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved

@@ -58,6 +58,14 @@ let pluginHost: ReturnType<typeof createNitroPluginHost> | undefined;
 async function observeUpdate<T>(operation: () => Promise<T>): Promise<T> {
   try {
     return await operation();
+  } catch (error) {
+    // fbjni puts Throwable.printStackTrace() in the JS Error's message.
+    // Keep that stack as the cause and expose the reason the native client gave.
+    const message =
+      error instanceof Error &&
+      /^[\w.$]+: ([^\r\n]+)\r?\n\tat /u.exec(error.message)?.[1];
+    if (message) throw new Error(message, { cause: error });
+    throw error;
   } finally {
     pluginHost?.afterNativeOperation();
   }

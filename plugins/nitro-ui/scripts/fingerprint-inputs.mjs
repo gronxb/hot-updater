@@ -29,21 +29,20 @@ const workspace = config.ios.project.endsWith(".xcodeproj")
   : config.ios.project;
 const resolved = path.join(workspace, "xcshareddata/swiftpm/Package.resolved");
 if (process.argv[2] === "--resolve-ios") {
-  if (!(await Bun.file(path.resolve(root, resolved)).exists())) {
-    const result = Bun.spawnSync(
-      [
-        "xcodebuild",
-        "-resolvePackageDependencies",
-        config.ios.project.endsWith(".xcodeproj") ? "-project" : "-workspace",
-        config.ios.project,
-        "-scheme",
-        config.ios.scheme,
-      ],
-      { stdio: ["ignore", "inherit", "inherit"] },
-    );
-    process.exit(result.exitCode);
-  }
-  process.exit(0);
+  // Xcode can update even an existing lock when a native module changes its
+  // Swift dependencies. Resolve before recording the fingerprint for this build.
+  const result = Bun.spawnSync(
+    [
+      "xcodebuild",
+      "-resolvePackageDependencies",
+      config.ios.project.endsWith(".xcodeproj") ? "-project" : "-workspace",
+      config.ios.project,
+      "-scheme",
+      config.ios.scheme,
+    ],
+    { stdio: ["ignore", "inherit", "inherit"] },
+  );
+  process.exit(result.exitCode);
 }
 if (
   process.argv[2] === "ios" &&

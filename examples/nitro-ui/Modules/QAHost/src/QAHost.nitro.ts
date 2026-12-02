@@ -1,3 +1,4 @@
+// oxlint-disable-next-line no-unused-vars -- Nitrogen reads this ambient class's HybridObject base.
 import { Android, iOS, type HybridObject } from "nitro-core";
 
 export * from "#nitro/QAHost";

@@ -91,6 +91,14 @@ const getDefaultPlatformConfig = (): ConfigInput["platform"] => {
   };
 };
 
+const missingBuildAdapter = (): never => {
+  throw new Error("build adapter is required");
+};
+
+/** Commands inspecting an existing artifact can use the legacy layout with a storage-only config. */
+export const configuredBuildAdapter = (config: Pick<ConfigResponse, "build">) =>
+  config.build === missingBuildAdapter ? undefined : config.build;
+
 const getDefaultConfig = (): Omit<ConfigInput, "database" | "storage"> => {
   return {
     cacheDir: path.join("node_modules", ".hot-updater"),
@@ -107,9 +115,7 @@ const getDefaultConfig = (): Omit<ConfigInput, "database" | "storage"> => {
     },
     platform: getDefaultPlatformConfig(),
     nativeBuild: { android: {}, ios: {} },
-    build: () => {
-      throw new Error("build adapter is required");
-    },
+    build: missingBuildAdapter,
     plugins: [],
   };
 };

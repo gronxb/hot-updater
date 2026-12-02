@@ -88,3 +88,12 @@ import { ImageLoader } from "nitro-ui-renderer/hybrids";
 
 const illustration = new ImageLoader(() => HotUpdater.readAsset("assets/media/illustration.png"));
 ```
+
+
+## Recover a release
+
+On iOS and Android the native loader can retry once when it fails to evaluate an unverified release. Connect the loader's failure hook to `rejectFailedLaunch` as shown in [Connect Nitro UI](/docs/get-started/nitro-ui). The core checks the failed file against the running selection before it rolls back.
+
+A foreground runtime records fatal process failures against its selected bundle. Before first content, a fatal crash allows the next launch to roll back the staged bundle. After first content, a crash leaves the verified bundle in place. If a previous check reached the update server, the next foreground launch checks the current channel natively and stages an eligible fix or rollback for the following launch. It uses the previous check's strategy and the credentials configured in the current native host. A host starting without UI calls `beginRuntime` with `verifiesContent: false` and defers launch confirmation until it shows content.
+
+Nitro UI 0.2.1 handles exceptions from JavaScript timers internally in Release. Crash recovery observes native loader failures and fatal process exits.

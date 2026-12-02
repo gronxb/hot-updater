@@ -88,6 +88,26 @@ describe("Nitro UI app SDK", () => {
     expect(apply.mock.contexts).toEqual([handle]);
   });
 
+  it("reports the native reason when a captured release loses its selection guard on Android", async () => {
+    const reason =
+      "Release catalog selection became stale before it was committed";
+    const nativeError = new Error(
+      `p.a: ${reason}\n\tat p.b.commit(Unknown Source:5)\n`,
+    );
+    checkForUpdate.mockResolvedValue({
+      id: "old-release",
+      status: "UPDATE",
+      updateBundle: () => Promise.reject(nativeError),
+    });
+    const captured = await HotUpdater.checkForUpdate({
+      updateStrategy: "appVersion",
+    });
+    await expect(captured!.updateBundle()).rejects.toMatchObject({
+      message: reason,
+      cause: nativeError,
+    });
+  });
+
   it("returns null for no change and rejects a failed check", async () => {
     checkForUpdate
       .mockResolvedValueOnce(undefined)

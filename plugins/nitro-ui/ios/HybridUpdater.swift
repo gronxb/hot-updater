@@ -21,6 +21,12 @@ public enum HotUpdaterBridge {
     }
 }
 
+// Nitro converts a Swift error with String(describing:). The native client's
+// LocalizedError and CustomNSError types carry their public reason in localizedDescription.
+private func withUpdateError<T>(_ operation: () async throws -> T) async throws -> T {
+    do { return try await operation() } catch { throw RuntimeError(error.localizedDescription) }
+}
+
 final class HybridUpdater: HybridUpdaterSpec {
     static func readAsset(path: String) throws -> any Promise<ArrayBuffer> {
         .async {
@@ -76,7 +82,9 @@ final class HybridUpdater: HybridUpdaterSpec {
     }
 
     static func setCohort(value: String) throws -> any Promise<Void> {
-        .async { try HotUpdaterBridge.configuredClient().setCohort(value) }
+        .async {
+            try await withUpdateError { try HotUpdaterBridge.configuredClient().setCohort(value) }
+        }
     }
 
     static func resetChannel() throws -> any Promise<Bool> {
@@ -90,7 +98,7 @@ final class HybridUpdater: HybridUpdaterSpec {
         .async {
             let client = try HotUpdaterBridge.configuredClient()
             let check = HotUpdaterCheckOptions(updateStrategy: strategy == .appversion ? .appVersion : .fingerprint, channel: channel)
-            guard let update = try await client.checkForUpdate(check) else { return nil }
+            guard let update = try await withUpdateError({ try await client.checkForUpdate(check) }) else { return nil }
             return try HybridUpdate(update)
         }
     }
@@ -112,6 +120,6 @@ final class HybridUpdate: HybridUpdateSpec {
     var status: UpdateStatus { update.status == .update ? .update : .rollback }
 
     func updateBundle() throws -> any Promise<Bool> {
-        .async { [update] in try await update.updateBundle() }
+        .async { [update] in try await withUpdateError { try await update.updateBundle() } }
     }
 }

@@ -62,50 +62,56 @@ index 0771844..607ad7e 100644
 +-keep @com.facebook.jni.annotations.DoNotStripAny class com.facebook.jni.** { *; }
 +-keepclassmembers class com.facebook.jni.** { @com.facebook.jni.annotations.DoNotStrip *; }
 diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
-index 33461cb..0b42500 100644
+index 33461cb..29004d1 100644
 --- a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
 +++ b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
-@@ -58,8 +58,18 @@ open class NitroActivity : AppCompatActivity() {
+@@ -58,4 +58,30 @@ open class NitroActivity : AppCompatActivity() {
 
 -  private fun startBundled() {
--    session.close()
--    val source = filesDir.resolve(bundleAsset)
--    assets.open(bundleAsset).use { input ->
--      source.outputStream().use { output -> input.copyTo(output) }
 +  private fun startBundled(reloading: Boolean = false) {
 +    val source = releaseBundleFile()
++    val runtime = freshRuntime()
++    var recovered = false
 +    try {
-+      openRelease(source)
-+      if (reloading) android.util.Log.i("NitroUI", "Reloaded Nitro UI release runtime")
++      runtime.evaluateFile(source.absolutePath)
 +    } catch (error: Exception) {
 +      if (!shouldRetryReleaseBundle(source, error)) throw error
-+      openRelease(releaseBundleFile())
-+      android.util.Log.i("NitroUI", "Started fallback Nitro UI runtime after failed bundle")
-     }
++      val fallback = releaseBundleFile()
++      freshRuntime().evaluateFile(fallback.absolutePath)
++      recovered = true
++    }
++    val window = HybridApplication.createWindow()
++    session.window = window
++    window.makeKeyAndVisible()
++    onReleaseWindowShown()
++    if (recovered) android.util.Log.i("NitroUI", "Started fallback Nitro UI runtime after failed bundle")
++    else if (reloading) android.util.Log.i("NitroUI", "Reloaded Nitro UI release runtime")
 +  }
 +
 +  protected open fun shouldRetryReleaseBundle(source: java.io.File, error: Exception): Boolean = false
 +
-+  private fun openRelease(source: java.io.File) {
-+    session.close()
-     val runtime = JSRuntime(this)
-@@ -70,4 +80,15 @@ open class NitroActivity : AppCompatActivity() {
-     window.makeKeyAndVisible()
-+    onReleaseWindowShown()
-   }
-
-+  protected open fun releaseBundleFile(): java.io.File {
-+    val source = filesDir.resolve(bundleAsset)
-+    assets.open(bundleAsset).use { input ->
-+      source.outputStream().use { output -> input.copyTo(output) }
-+    }
-+    return source
++  private fun freshRuntime(): JSRuntime {
+     session.close()
++    return JSRuntime(this).also { session.runtime = it }
 +  }
 +
++  protected open fun releaseBundleFile(): java.io.File {
+     val source = filesDir.resolve(bundleAsset)
+@@ -64,10 +90,7 @@ open class NitroActivity : AppCompatActivity() {
+     }
+-    val runtime = JSRuntime(this)
+-    session.runtime = runtime
+-    runtime.evaluateFile(source.absolutePath)
+-    val window = HybridApplication.createWindow()
+-    session.window = window
+-    window.makeKeyAndVisible()
++    return source
+   }
+
 +  protected open fun onReleaseWindowShown() {}
 +
    private fun reload() {
-@@ -86,3 +107,3 @@ open class NitroActivity : AppCompatActivity() {
+@@ -86,3 +109,3 @@ open class NitroActivity : AppCompatActivity() {
      // Starting closes the old runtime, after a Debug app has started downloading its next scripts.
 -    start()
 +    if (BuildConfig.DEBUG) start() else startBundled(reloading = true)

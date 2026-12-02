@@ -95,8 +95,13 @@ export async function copyNitroUIAssets(
 ) {
   const files = await assetFiles(cwd, platform, assets);
   const hashes: Record<string, string> = {};
+  const keep = new Set<string>();
   for (const [name, source] of files) {
     const isResource = platform === "android" && resource.test(name);
+    if (embedded && isResource) {
+      const [directory, filename] = name.split("/") as [string, string];
+      keep.add(`@${directory.split("-")[0]}/${filename.split(".")[0]}`);
+    }
     const dir = embedded
       ? platform === "ios"
         ? "resources"
@@ -121,6 +126,14 @@ export async function copyNitroUIAssets(
     }
   }
   if (embedded && platform === "android") {
+    if (keep.size) {
+      const raw = path.join(output, "res/raw");
+      await mkdir(raw, { recursive: true });
+      await writeFile(
+        path.join(raw, "com.hotupdater.nitro.keep.xml"),
+        `<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="${[...keep].sort().join(",")}" />\n`,
+      );
+    }
     await mkdir(path.join(output, "assets"), { recursive: true });
     await writeFile(
       path.join(output, "assets/hot-updater-builtin-assets.json"),

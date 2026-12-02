@@ -6,7 +6,13 @@ import { Readable } from "stream";
 import { pipeline } from "stream/promises";
 
 import { archiveAppBundle } from "@hot-updater/apple-helper";
-import { fitText, getCwd, loadConfig, p } from "@hot-updater/cli-tools";
+import {
+  configuredBuildAdapter,
+  fitText,
+  getCwd,
+  loadConfig,
+  p,
+} from "@hot-updater/cli-tools";
 import {
   type HotUpdaterCoreApi,
   type NativeBuildRow,
@@ -264,14 +270,14 @@ export const handleNativeBuildImport = async (
     }
     const byteSize = (await fs.promises.stat(artifactPath)).size;
     const config = await loadConfig(null);
-    const adapter = await config.build({ cwd: getCwd() });
+    const adapter = await configuredBuildAdapter(config)?.({ cwd: getCwd() });
     const source = blobSource(await fs.openAsBlob(artifactPath));
     let info: NativeArtifactInfo;
     try {
       info = await readNativeArtifact(
         source,
         path.basename(artifactPath),
-        adapter.nativeBuild,
+        adapter?.nativeBuild,
       );
     } catch (error) {
       if (error instanceof NativeArtifactError) {
@@ -292,7 +298,7 @@ export const handleNativeBuildImport = async (
     }
     const check = checkNativeArtifact(info, {
       updateStrategy: config.updateStrategy,
-      embeddedBundleFile: adapter.nativeBuild?.embeddedBundle?.[info.platform],
+      embeddedBundleFile: adapter?.nativeBuild?.embeddedBundle?.[info.platform],
       appIds: await declaredAppIds(config, info.platform),
       ...(options.channel === undefined ? {} : { channel: options.channel }),
     });

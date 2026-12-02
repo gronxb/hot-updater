@@ -99,7 +99,7 @@ describe("readNativeArtifact", () => {
       .toString()
       .replace(
         "</dict>\n</plist>",
-        `<key>HOT_UPDATER_MIN_BUNDLE_ID</key><string>${floor}</string><key>HOT_UPDATER_FINGERPRINT_HASH</key><string>${FINGERPRINT}</string></dict>\n</plist>`,
+        `<key>HOT_UPDATER_MIN_BUNDLE_ID</key><string>${floor.toUpperCase()}</string><key>HOT_UPDATER_FINGERPRINT_HASH</key><string>${FINGERPRINT}</string></dict>\n</plist>`,
       );
     const files = ipa({
       "Payload/App.app/Info.plist": plist,

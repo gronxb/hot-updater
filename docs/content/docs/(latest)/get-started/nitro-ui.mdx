@@ -43,7 +43,13 @@ Add this entry to the manifest beside `bun.lock`, then run `bun install`. In a B
 
 ## Connect the native host
 
-Register one client per process before starting the JS runtime. The release loader and the JS SDK share this client's configuration and stored update.
+Register one client per process before starting the JS runtime. The release loader and the JS SDK share this client's configuration and stored update. Set the build-time channel in the native project so a preview build can embed its own channel:
+
+```sh
+bunx hot-updater channel set nitro-qa
+```
+
+The host reads `HOT_UPDATER_CHANNEL` from Info.plist and `com.hotupdater.CHANNEL` from AndroidManifest.xml when `HotUpdaterOptions.channel` is omitted.
 
 ### iOS
 
@@ -80,8 +86,7 @@ In the template's `AppDelegate.swift`, add `import HotUpdaterCore` and `import H
 let updater = try! HotUpdaterClient(
     options: HotUpdaterOptions(
         baseURL: "https://updates.example.com/hot-updater",
-        requestHeaders: ["x-api-key": "<registered client API key>"],
-        channel: "nitro-qa"
+        requestHeaders: ["x-api-key": "<registered client API key>"]
     ),
     builtInBundleId: UUID(uuidString: Bundle.main.object(
         forInfoDictionaryKey: "HOT_UPDATER_MIN_BUNDLE_ID"
@@ -90,6 +95,10 @@ let updater = try! HotUpdaterClient(
 
 override func releaseBundleURL() -> URL {
     updater.beginRuntime(embedded: super.releaseBundleURL())
+}
+
+override func shouldRetryReleaseBundle(at url: URL, after error: Error) -> Bool {
+    updater.rejectFailedLaunch(url)
 }
 ```
 
@@ -143,7 +152,6 @@ class MainActivity : NitroActivity() {
         HotUpdaterOptions(
             baseURL = "https://updates.example.com/hot-updater",
             requestHeaders = mapOf("x-api-key" to "<registered client API key>"),
-            channel = "nitro-qa",
             bundleAssetName = "main.js",
         ),
     ).also { client = it }
@@ -154,6 +162,9 @@ class MainActivity : NitroActivity() {
     }
 
     override fun releaseBundleFile(): File = updater.beginRuntime() ?: super.releaseBundleFile()
+
+    override fun shouldRetryReleaseBundle(source: File, error: Exception): Boolean =
+        updater.rejectFailedLaunch(source)
 
     override fun onReleaseWindowShown() = updater.markLaunchCompleted()
 }

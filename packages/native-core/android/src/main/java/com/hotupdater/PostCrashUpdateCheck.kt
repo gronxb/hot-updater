@@ -103,7 +103,7 @@ internal class RecoveryCheckConfig(
  * when it already does; on the main thread
  * @param check checks with main's native checker, which queues the plugin
  * events JavaScript replays
- * @param background runs work off the thread React Native starts on
+ * @param background runs work off the thread that starts the app runtime
  */
 internal class PostCrashUpdateCheck(
     private val getItem: (String) -> String?,

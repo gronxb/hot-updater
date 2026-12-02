@@ -693,7 +693,9 @@ describe("MobileAppDriver", () => {
     const f = fixture("ios", true);
     await f.app.typeText("edit cohort", "cohort-input", "777");
     expect(f.client.waitForScreenStateField).toHaveBeenCalledWith(
-      "edit cohort: wait for app input", "cohortInput", { expectedValue: "777" },
+      "edit cohort: wait for app input",
+      "cohortInput",
+      { expectedValue: "777" },
     );
     expect(f.client.postJson).not.toHaveBeenCalled();
   });
