@@ -136,6 +136,45 @@ describe("mobile result contract", () => {
     });
   });
 
+  it("requires the deployed release ID for a Nitro UI cold-launch run", () => {
+    const nitro = { ...context, target: "nitro-ui" };
+    const input = inputFixture();
+    const releaseId = "018f1282-10b5-7000-8000-000000000001";
+    const report = input.report;
+    const evidence = {
+      schemaVersion: 1,
+      scenarios: nitro.scenarioNames.map((name) => ({
+        name,
+        stagedReleaseId: releaseId,
+        bodyCompleted: true,
+        cleanupCompleted: true,
+        expectedLaunchFailures: 0,
+      })),
+    };
+    const verified = {
+      ...input,
+      report,
+      receipt: {
+        schemaVersion: 1,
+        identity: mobileResultIdentity(nitro),
+        report,
+      },
+      evidence,
+      nitroReleaseId: releaseId,
+    };
+    expect(normalizeMobileResult(nitro, verified).status).toBe("passed");
+    expect(
+      normalizeMobileResult(nitro, {
+        ...verified,
+        nitroReleaseId: "another-release",
+      }).status,
+    ).toBe("failed");
+    expect(
+      normalizeMobileResult(nitro, { ...verified, evidence: input.evidence })
+        .status,
+    ).toBe("failed");
+  });
+
   it.each<[string, (report: ReturnType<typeof reportFixture>) => void]>([
     [
       "zero results",

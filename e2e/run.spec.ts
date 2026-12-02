@@ -27,6 +27,55 @@ describe("shared contributor and bot entry", () => {
     expect(local).not.toHaveBeenCalled();
   });
 
+  it("runs the Nitro OTA scenario for a prepared bot profile", async () => {
+    const nitro = vi.fn().mockResolvedValue(0);
+    const mobile = vi.fn();
+    const env = {
+      HOT_UPDATER_E2E_ENV_TARGET_RELATIVE_DIR: "examples/nitro-ui",
+    };
+    await expect(
+      runE2e(
+        [
+          "--prepared",
+          "--platform",
+          "android",
+          "--device",
+          "emulator-5556",
+          "--profile",
+          "nitro-ui",
+        ],
+        env,
+        { nitro, mobile, local: vi.fn() },
+      ),
+    ).resolves.toBe(0);
+    expect(nitro).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scenarios: ["nitro-ui-next-launch"],
+        values: expect.objectContaining({
+          device: "emulator-5556",
+          profile: "nitro-ui",
+        }),
+      }),
+      true,
+      env,
+    );
+    expect(mobile).not.toHaveBeenCalled();
+    await expect(
+      runE2e(
+        [
+          "--target",
+          "nitro-ui",
+          "--platform",
+          "ios",
+          "--scenario",
+          "release-ota-recovery",
+        ],
+        {},
+        { mobile, nitro, local: vi.fn() },
+      ),
+    ).rejects.toThrow("Unknown scenario");
+  });
+
   it("validates a typo in a scenario before any local service starts", async () => {
     const mobile = vi.fn();
     const local = vi.fn();

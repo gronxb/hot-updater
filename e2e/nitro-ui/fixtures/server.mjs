@@ -1,3 +1,5 @@
+import { writeFile } from "node:fs/promises";
+
 import { createMemoryAdapter, createStorageUri } from "@hot-updater/plugin-core";
 import { createHotUpdater } from "@hot-updater/server";
 import { apiKeys } from "@hot-updater/server/plugins";
@@ -9,7 +11,7 @@ if (!clientKey || !adminToken || clientKey === adminToken) {
 }
 
 const port = Number(process.env.NITRO_QA_PORT || 49628);
-const baseUrl = `http://127.0.0.1:${port}`;
+
 const objects = new Map();
 const missing = () => new Response(null, { status: 404 });
 
@@ -36,7 +38,7 @@ await hotUpdater.api.apiKeys.register({ apiKey: clientKey, name: "Nitro UI QA" }
 
 // The CLI uses the standard standalone storage and repository adapters. Devices
 // reach the real client handler and the downloadable object URLs it returns.
-Bun.serve({
+const server = Bun.serve({
   hostname: "127.0.0.1",
   port,
   async fetch(request) {
@@ -80,4 +82,8 @@ Bun.serve({
     return hotUpdater.handlers.client(request);
   },
 });
+const baseUrl = `http://127.0.0.1:${server.port}`;
+if (process.env.NITRO_QA_READY_FILE) {
+  await writeFile(process.env.NITRO_QA_READY_FILE, String(server.port), { flag: "wx" });
+}
 console.log(`Nitro UI QA server listening on ${baseUrl}. Configure x-api-key from NITRO_QA_CLIENT_KEY.`);

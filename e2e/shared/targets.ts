@@ -3,8 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
- * The identity every E2E target app shares, so the scenarios' deep links, the
- * driver and the bot need no per-target ids: one app on a device at a time.
+ * React Native test apps share these identifiers for deep links and device automation.
  */
 export const E2E_APP = {
   name: "HotUpdaterExample",
@@ -24,9 +23,10 @@ export const E2E_TARGET_MANIFEST = "e2e.json";
 
 /** `examples/<target>/e2e.json`. Paths are relative to that directory. */
 export type E2eTargetManifest = {
-  /** The scenario suite the target runs: `default` or `brownfield`. */
+  runtime?: "react-native" | "nitro-ui";
+  /** The scenario suite the target runs. */
   suite?: string;
-  /** The React Native app whose JavaScript ships, when it is not this directory. */
+  /** The app whose JavaScript ships, when it is outside the target directory. */
   app?: string;
   ios?: {
     workspace?: string;
@@ -57,8 +57,9 @@ export type E2eTargetManifest = {
 /** A resolved target; every path is relative to the repository root. */
 export type E2eTarget = {
   name: string;
+  runtime: "react-native" | "nitro-ui";
   dir: string;
-  /** The React Native app: hot-updater.config.ts, keys, .env.hotupdater, Gemfile. */
+  /** The app containing the sources and hot-updater.config.ts. */
   appDir: string;
   suite: string;
   kind: "app" | "brownfield";
@@ -114,6 +115,13 @@ export function loadE2eTarget(
     );
   }
   const manifest = readManifest(file);
+  if (
+    manifest.runtime &&
+    manifest.runtime !== "react-native" &&
+    manifest.runtime !== "nitro-ui"
+  ) {
+    throw new Error(`Unknown E2E runtime in ${file}: ${manifest.runtime}`);
+  }
   const appDir = path.posix.normalize(
     path.posix.join(dir, manifest.app ?? "."),
   );
@@ -121,6 +129,7 @@ export function loadE2eTarget(
   const nativeDir = kind === "brownfield" ? dir : appDir;
   return {
     name,
+    runtime: manifest.runtime ?? "react-native",
     dir,
     appDir,
     suite: manifest.suite ?? (kind === "brownfield" ? "brownfield" : "default"),
@@ -266,7 +275,7 @@ export function nativeAppPath(
       env.HOT_UPDATER_E2E_IOS_BINARY_PATH ??
         path.join(
           iosDerivedDataDir(target, repositoryRoot, env),
-          `Build/Products/Release-iphonesimulator/${E2E_APP.name}.app`,
+          `Build/Products/Release-iphonesimulator/${target.runtime === "nitro-ui" ? target.ios.scheme : E2E_APP.name}.app`,
         ),
     );
   }

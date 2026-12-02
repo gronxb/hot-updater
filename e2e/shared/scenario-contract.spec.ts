@@ -14,7 +14,7 @@ import {
   resolveSuiteScenarioNames,
 } from "./scenarios.ts";
 import type { ControlOptions, ScenarioAppDriver } from "./scenarios.ts";
-import { BROWNFIELD_E2E_TARGET, listE2eTargets } from "./targets.ts";
+import { listE2eTargets, loadE2eTarget } from "./targets.ts";
 
 const repoDir = path.resolve(import.meta.dirname, "../..");
 const sharedScreenRoutesDir = path.join(repoDir, "e2e/shared/screen-routes");
@@ -494,9 +494,9 @@ describe("E2E scenario contract", () => {
     );
 
     it("names the XML drawable every example app requires, where Metro and Re.Pack put it", async () => {
-      // The store install scenarios run on every greenfield target.
+      // Every app in the default suite runs the store-install scenarios.
       const targets = listE2eTargets(repoDir).filter(
-        (name) => name !== BROWNFIELD_E2E_TARGET,
+        (name) => loadE2eTarget(name, repoDir).suite === "default",
       );
       expect(targets).toEqual(["v0.74.1", "v0.85.0", "v0.88.0"]);
       const source = "src/test/builtin_reuse_vector.xml";

@@ -8,10 +8,7 @@ import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import {
-  listScenarioNames,
-  resolveSuiteScenarioNames,
-} from "../shared/scenarios.ts";
+import { listScenarioNames } from "../shared/scenarios.ts";
 import {
   buildControlServerEnv,
   startControlServer,
@@ -36,9 +33,27 @@ const repoDir = path.resolve(
 const require = createRequire(import.meta.url);
 const shutdownGraceMs = 150_000;
 
+function targetScenarios(
+  target: ReturnType<typeof loadE2eTarget>,
+  suite = target.suite,
+): readonly string[] {
+  if (target.runtime === "nitro-ui") {
+    if (suite !== target.suite)
+      throw new Error(`Unknown E2E suite for ${target.name}: ${suite}`);
+    return JSON.parse(
+      readFileSync(
+        new URL("../nitro-ui/scenario-names.json", import.meta.url),
+        "utf8",
+      ),
+    );
+  }
+  return listScenarioNames(suite);
+}
+
 export function parseMobileOptions(
   argv: readonly string[],
   env: NodeJS.ProcessEnv = process.env,
+  requireDevice = true,
 ) {
   const values: Record<string, string> = {};
   const scenarios = (env.HOT_UPDATER_E2E_SCENARIOS ?? "")
@@ -79,17 +94,23 @@ export function parseMobileOptions(
   const target = loadE2eTarget(
     resolveE2eTargetName({ target: values.target, track: values.track }, env),
   );
-  if (flags.has("--help") || flags.has("--list"))
-    return { values, flags, scenarios, target };
+  if (flags.has("--list"))
+    return {
+      values,
+      flags,
+      scenarios: [...targetScenarios(target, values.suite)],
+      target,
+    };
+  if (flags.has("--help")) return { values, flags, scenarios, target };
   if (values.platform !== "ios" && values.platform !== "android")
     throw new Error("--platform must be ios or android");
   if (scenarios.length && values.suite)
     throw new Error("Use either --suite or --scenario, not both");
   const selected = scenarios.length
     ? scenarios
-    : [...resolveSuiteScenarioNames(values.suite ?? target.suite)];
+    : [...targetScenarios(target, values.suite)];
   // A target runs only the scenarios its suite lists.
-  const known = new Set(listScenarioNames(target.suite));
+  const known = new Set(targetScenarios(target));
   if (new Set(selected).size !== selected.length)
     throw new Error("Duplicate scenarios are not allowed");
   for (const name of selected)
@@ -104,8 +125,9 @@ export function parseMobileOptions(
       : undefined) ??
     "";
   if (
-    !values.device ||
-    (values.platform === "ios" &&
+    (!values.device && requireDevice) ||
+    (values.device &&
+      values.platform === "ios" &&
       !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(
         values.device,
       ))
@@ -219,11 +241,7 @@ export async function runMobile(
     return 0;
   }
   if (options.flags.has("--list")) {
-    console.log(
-      listScenarioNames(options.values.suite ?? options.target.suite).join(
-        "\n",
-      ),
-    );
+    console.log(options.scenarios.join("\n"));
     return 0;
   }
   if (options.flags.has("--dry-run")) {

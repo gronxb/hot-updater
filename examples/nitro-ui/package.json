@@ -1,0 +1,31 @@
+{
+  "name": "nitrohotupdateqa",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "postinstall": "nitro-ui prepare",
+    "start": "nitro-ui start",
+    "ios": "nitro-ui ios",
+    "android": "nitro-ui android",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hot-updater/native-core": "file:./.qa-packages/native-core.tgz",
+    "@hot-updater/nitro-ui": "file:./.qa-packages/nitro-ui.tgz",
+    "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+    "nitro-ui-cli": "0.2.1",
+    "nitro-ui-core": "0.2.1",
+    "nitro-ui-renderer": "0.2.1",
+    "react": "19.3.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "typescript": "7.0.2"
+  },
+  "patchedDependencies": {
+    "nitro-ui-runtime@0.2.1": ".qa-packages/nitro-ui-runtime-0.2.1.patch"
+  },
+  "overrides": {
+    "@hot-updater/native-core": "file:./.qa-packages/native-core.tgz"
+  }
+}

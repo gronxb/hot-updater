@@ -3,6 +3,8 @@ packages:
   - plugins/*
   - docs
   - examples/*
+  # Nitro UI's bundler and code generator run in the example's own Bun project.
+  - '!examples/nitro-ui'
   - examples-server/*
 
 overrides:

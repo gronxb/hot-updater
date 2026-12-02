@@ -80,6 +80,8 @@ export interface MobileResultInput {
   cancelled?: boolean;
   cleanupStatus: CleanupStatus;
   errors?: string[];
+  /** Nitro UI proves the deployed release on-device through its JS SDK. */
+  nitroReleaseId?: string;
 }
 
 // Exit zero is insufficient: the SDK deliberately does not let reporter failures
@@ -284,14 +286,21 @@ export function normalizeMobileResult(
       const matches = (proofs ?? []).filter((proof) => proof.name === name);
       const proof = matches.length === 1 ? matches[0] : undefined;
       const insights = object(proof?.consoleInsights);
+      const nitro = context.target === "nitro-ui";
+      const verified = nitro
+        ? typeof input.nitroReleaseId === "string" &&
+          input.nitroReleaseId.length > 0 &&
+          proof?.stagedReleaseId === input.nitroReleaseId
+        : insights && Object.keys(insights).length > 0;
       if (
         proof?.bodyCompleted !== true ||
         proof.cleanupCompleted !== true ||
-        !insights ||
-        Object.keys(insights).length === 0
+        !verified
       ) {
         failures.push(
-          "Missing scenario body, Console Insights, or cleanup proof",
+          nitro
+            ? "Missing scenario body, staged Nitro UI release ID, or cleanup proof"
+            : "Missing scenario body, Console Insights, or cleanup proof",
         );
       }
       // A launch disconnect is expected only when the driver subsequently

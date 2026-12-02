@@ -24,6 +24,7 @@ Valid profiles:
 - `firebase`
 - `aws`
 - `vercel`
+- `nitro-ui` (uses the example in `examples/nitro-ui`)
 
 Use the user-mentioned profile. If none is mentioned, use
 `standalone-kysely`.
@@ -34,6 +35,12 @@ Queue and wait for the normal AI verification loop:
 
 ```bash
 hot-updater-agent verify -platform <full|ios|android> -profile <profile> -env-target examples/v0.85.0/.env.hotupdater
+```
+
+To verify both Nitro UI Release apps:
+
+```bash
+hot-updater-agent verify -platform full -profile nitro-ui -env-target examples/nitro-ui/.env.hotupdater
 ```
 
 Queue without waiting:
@@ -127,9 +134,8 @@ E2E command execution bottlenecks. Compare `providerBottlenecks[*].totalMs`,
 
 ## Default suite contract
 
-Full-platform `verify` reads
-`e2e/scenario-names.json` from the exact checked-out PR commit.
-Adding a scenario to that manifest automatically includes it in every
-full-platform verification profile. A missing, empty, malformed, or duplicate
+Full-platform `verify` reads the selected target's scenario manifest from the
+checked-out PR commit. React Native's default suite uses `e2e/scenario-names.json`.
+The Nitro UI target uses `e2e/nitro-ui/scenario-names.json`. A missing, empty, malformed, or duplicate
 manifest is a verification failure; do not replace it with an agent-side
 fallback list.

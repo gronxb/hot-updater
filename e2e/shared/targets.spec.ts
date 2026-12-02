@@ -37,7 +37,18 @@ describe("E2E targets", () => {
     expect(targets).toContain("brownfield-host");
   });
 
-  describe.each(targets)("%s", (name) => {
+  it("resolves the Nitro UI Release app and its own scenario suite", () => {
+    const target = loadE2eTarget("nitro-ui");
+    expect(target.runtime).toBe("nitro-ui");
+    expect(target.suite).toBe("nitro-ui");
+    expect(nativeAppPath(target, "ios", "/checkout", {})).toBe(
+      "/checkout/examples/nitro-ui/ios/build/Build/Products/Release-iphonesimulator/NitroUI.app",
+    );
+  });
+
+  describe.each(
+    targets.filter((name) => loadE2eTarget(name).runtime === "react-native"),
+  )("%s", (name) => {
     const target = loadE2eTarget(name);
 
     it("runs a known suite", () => {

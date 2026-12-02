@@ -6,6 +6,17 @@ real S3-compatible storage. It requires no provider account, private bot setup,
 or model credentials: the scenarios are deterministic `e2e` tests, described in
 [how the suite uses e2e](mobile/README.md#how-the-suite-uses-e2e).
 
+## Nitro UI
+
+The app in [examples/nitro-ui](../examples/nitro-ui) runs a separate OTA scenario on iOS and Android. A fresh Release install checks for an update in JavaScript, stages the preview release, loads it on the next process launch and returns to the embedded app after resetting its channel.
+
+```sh
+pnpm -w e2e -- --target nitro-ui --platform ios --device <simulator-UDID>
+pnpm -w e2e -- --target nitro-ui --platform android --device <emulator-serial>
+```
+
+See the [Nitro UI E2E instructions](nitro-ui/README.md) for prerequisites and the bot build and test commands.
+
 ## First local run
 
 Install the Node version in `.node-version`, enable Corepack, and run

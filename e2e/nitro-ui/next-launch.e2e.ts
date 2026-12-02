@@ -1,25 +1,47 @@
 import { test } from "@e2e-dev/mobile";
 import { expect } from "e2e";
 
-const appId = "com.example.nitrohotupdateqa";
+import { writeAttemptRecord } from "../mobile/attempt.ts";
+import { readMobileContext } from "../mobile/context.ts";
 
-test("JS switches channels, stages an update and resets to the embedded app across cold launches", async ({
-  device,
-  screen,
-}) => {
-  const { NITRO_DEVICE, NITRO_RELEASE_ID, NITRO_APP_PATH } = process.env;
-  if (!NITRO_DEVICE || !NITRO_RELEASE_ID || !NITRO_APP_PATH) {
-    throw new Error(
-      "Set NITRO_DEVICE, NITRO_RELEASE_ID and NITRO_APP_PATH for the QA app.",
-    );
+const context = readMobileContext();
+const appId = context.appId;
+const scenarioName = "nitro-ui-next-launch";
+let verifiedRelease: string | undefined;
+
+test.afterEach(async ({ device }) => {
+  await device.uninstallApp(appId);
+  writeAttemptRecord(context.resultsDir, "cleanup-evidence.json", {
+    schemaVersion: 1,
+    attempts: [{ name: scenarioName, cleanupCompleted: true }],
+  });
+  if (verifiedRelease) {
+    writeAttemptRecord(context.resultsDir, "scenario-evidence.json", {
+      schemaVersion: 1,
+      scenarios: [
+        {
+          name: scenarioName,
+          bodyCompleted: true,
+          stagedReleaseId: verifiedRelease,
+          cleanupCompleted: true,
+          expectedLaunchFailures: 0,
+        },
+      ],
+    });
   }
+});
+
+test(scenarioName, async ({ device, screen }) => {
+  const { NITRO_RELEASE_ID } = process.env;
+  if (!NITRO_RELEASE_ID)
+    throw new Error("Missing deployed Nitro UI release ID");
   const text = (value: string) => screen.getByText(value, { exact: true });
   const embedded = text("Edit src/App.tsx to get started.");
   const updated = text("Installed from Hot Updater OTA.");
 
   await device.uninstallApp(appId);
-  await device.installApp(NITRO_APP_PATH);
-  await device.openApp(appId);
+  await device.installApp(context.appPath);
+  await device.openApp(appId, { relaunch: true });
   await expect(embedded).toBeVisible();
   await text("Check for updates").tap();
   await expect(text("Up to date")).toBeVisible();
@@ -39,4 +61,5 @@ test("JS switches channels, stages an update and resets to the embedded app acro
   await expect(embedded).toBeVisible();
   await text("Check for updates").tap();
   await expect(text("Up to date")).toBeVisible();
+  verifiedRelease = NITRO_RELEASE_ID;
 });

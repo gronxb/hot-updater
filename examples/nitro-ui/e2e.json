@@ -1,0 +1,7 @@
+{
+  "runtime": "nitro-ui",
+  "suite": "nitro-ui",
+  "ios": {
+    "scheme": "NitroUI"
+  }
+}
