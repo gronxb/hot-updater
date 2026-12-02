@@ -1,5 +1,5 @@
 import React from "react";
-import { NativeModules } from "react-native";
+import { NativeModules, Platform } from "react-native";
 
 import { readE2eRuntimeConfig } from "../../e2eRuntimeConfig";
 import { ActionButtonScreen } from "./action-button-screen";
@@ -12,10 +12,11 @@ async function armBackgroundTransfer() {
   );
 }
 
-export const ArmHeadlessTransferActionScreen = () => (
-  <ActionButtonScreen
-    testID="action-arm-headless-transfer"
-    title="Schedule background download"
-    onPress={armBackgroundTransfer}
-  />
-);
+export const ArmHeadlessTransferActionScreen = () =>
+  Platform.OS === "ios" ? (
+    <ActionButtonScreen
+      testID="action-arm-headless-transfer"
+      title="Schedule background download"
+      onPress={armBackgroundTransfer}
+    />
+  ) : null;
