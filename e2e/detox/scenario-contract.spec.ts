@@ -2143,6 +2143,7 @@ describe("Detox scenario contract", () => {
     expect(stages).toEqual([
       "deploy numeric cohort bundle",
       "compute numeric rollout sample",
+      "deploy intermediate cohort bundle",
       "deploy qa cohort bundle",
       "launch targeted cohort app",
       "enter numeric cohort",
@@ -2154,6 +2155,11 @@ describe("Detox scenario contract", () => {
       "reload numeric cohort update",
       "wait numeric cohort metadata stable",
       "assert numeric cohort launch",
+      "enter intermediate cohort",
+      "apply intermediate cohort",
+      "assert intermediate cohort applied",
+      "install intermediate update",
+      "assert intermediate install succeeded",
       "set qa cohort",
       "assert qa cohort applied",
       "assert qa cohort current",
@@ -2173,7 +2179,10 @@ describe("Detox scenario contract", () => {
     ]);
     expect(
       await updateActionResultAssertStages("targeted-cohort-switchback"),
-    ).toEqual(["assert numeric cohort action result"]);
+    ).toEqual([
+      "assert numeric cohort action result",
+      "assert intermediate install succeeded",
+    ]);
     expect(
       (await recordScenarioCalls("targeted-cohort-switchback")).find(
         (call) => call.stage === "assert qa cohort current",

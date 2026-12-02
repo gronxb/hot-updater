@@ -32,6 +32,22 @@ export const targetedCohortSwitchbackScenario: DetoxScenarioDefinition = {
       },
     );
     await app.control(
+      "deploy intermediate cohort bundle",
+      "/e2e/jobs/deploy-bundle",
+      {
+        channel: "production",
+        marker: "targeted-intermediate-detox",
+        mode: "reset",
+        rollout: 0,
+        safeBundleIds: ["$numericBundleId"],
+        targetAppVersion: "1.0.x",
+        targetCohorts: ["intermediate"],
+      },
+      {
+        saveResultAs: "intermediateBundleId",
+      },
+    );
+    await app.control(
       "deploy qa cohort bundle",
       "/e2e/jobs/deploy-bundle",
       {
@@ -39,7 +55,7 @@ export const targetedCohortSwitchbackScenario: DetoxScenarioDefinition = {
         marker: "targeted-qa-detox",
         mode: "reset",
         rollout: 0,
-        safeBundleIds: ["$numericBundleId"],
+        safeBundleIds: ["$numericBundleId", "$intermediateBundleId"],
         targetAppVersion: "1.0.x",
         targetCohorts: ["qa"],
       },
@@ -90,6 +106,28 @@ export const targetedCohortSwitchbackScenario: DetoxScenarioDefinition = {
       "assert numeric cohort launch",
       "runtime-bundle-id",
       "$numericBundleId",
+    );
+    // Stage two different downloads from this running OTA before reloading either.
+    await app.typeText(
+      "enter intermediate cohort",
+      "cohort-input",
+      "intermediate",
+    );
+    await app.tap("apply intermediate cohort", "action-apply-cohort-input");
+    await app.assertText(
+      "assert intermediate cohort applied",
+      "cohort-action-result",
+      "set -> intermediate",
+    );
+    await app.tap(
+      "install intermediate update",
+      "action-install-current-channel-update",
+    );
+    await app.assertText(
+      "assert intermediate install succeeded",
+      "update-action-result",
+      "current-channel -> installed $intermediateBundleId",
+      { exactText: true },
     );
     await app.tap("set qa cohort", "action-set-cohort-qa");
     await app.assertText(
