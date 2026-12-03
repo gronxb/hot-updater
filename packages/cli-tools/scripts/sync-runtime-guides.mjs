@@ -1,6 +1,12 @@
 // Embed the SDKs' tooling data so init can offer setup before installing an SDK.
 // Reading their public manifests at build time avoids a CLI → mobile SDK dependency.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -55,7 +61,11 @@ mkdirSync(dir, { recursive: true });
 // TypeScript literals keep the init choice union available to the public .d.ts.
 const generate = (name, value) => {
   const source = `export default ${JSON.stringify(value, null, 2)} as const;\n`;
-  writeFileSync(path.join(dir, name + ".ts"), source);
+  const file = path.join(dir, name + ".ts");
+  if (existsSync(file) && readFileSync(file, "utf8") === source) return;
+  const temporaryFile = `${file}.${process.pid}.tmp`;
+  writeFileSync(temporaryFile, source);
+  renameSync(temporaryFile, file);
 };
 generate("runtimeGuides", descriptors);
 generate("runtimeOnboarding", onboarding);
