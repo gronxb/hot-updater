@@ -1,76 +1,290 @@
-# Hot Updater
+  # Hot Updater
 
-Self-hosted over-the-air (OTA) updates for mobile frameworks. Build and sign iOS and Android apps for the stores, then deliver compatible JavaScript and asset updates to those installed apps.
+<a href="https://vercel.com/oss">
+  <img alt="Vercel OSS Program" src="https://vercel.com/oss/program-badge-2026.svg" />
+</a>
+  
+<br />
+<br />
 
-[![npm](https://img.shields.io/npm/v/hot-updater)](https://www.npmjs.com/package/hot-updater)
+  
+[![NPM](https://img.shields.io/npm/v/hot-updater)](https://www.npmjs.com/package/hot-updater)
 [![pkg.pr.new](https://pkg.pr.new/badge/gronxb/hot-updater)](https://pkg.pr.new/~/gronxb/hot-updater)
-[![Vercel OSS Program](https://vercel.com/oss/program-badge-2026.svg)](https://vercel.com/oss)
 
-![Hot Updater](./docs/public/og.png)
+  
+  <img width="2594" height="1264" alt="image" src="https://github.com/user-attachments/assets/82c52334-a0c2-48d4-a9f1-8d9c45e79bb2" />
 
-## Supported frameworks
 
-Start with the app you already build. Each guide takes you from installing its SDK to applying an update and rolling it back on the same Release binary.
+  ![hot-updater](https://raw.githubusercontent.com/gronxb/hot-updater/main/demo.gif)
 
-| Framework | Install | Verify on a device | SDK reference |
-| --- | --- | --- | --- |
-| React Native (React Native CLI, Expo, Rock) | [Set up React Native](https://hot-updater.dev/docs/get-started/installation) | [First React Native OTA](https://hot-updater.dev/docs/get-started/test-ota) | [React Native SDK](https://hot-updater.dev/docs/react-native-api) |
-| Nitro UI | [Set up Nitro UI](https://hot-updater.dev/docs/get-started/nitro/installation) | [First Nitro UI OTA](https://hot-updater.dev/docs/get-started/nitro/test-ota) | [Nitro UI SDK](https://hot-updater.dev/docs/nitro-ui-api) |
 
-Working examples are in [examples/v0.85.0](./examples/v0.85.0) and [examples/nitro-ui](./examples/nitro-ui).
+  ## Documentation
 
-## Ship a native build to the stores
+  Hot Updater delivers JavaScript updates to React Native and Nitro UI apps on iOS and Android. Both use the same self-hosted server, CLI and Console.
 
-Configure a [release scheme](https://hot-updater.dev/docs/guides/native-build) and [signing credentials](https://hot-updater.dev/docs/native-builds/credentials) for each platform. With a scheme named `release`, run the command for your store from the app directory.
+  - [Set up React Native](https://hot-updater.dev/docs/get-started/installation) · [React Native SDK](https://hot-updater.dev/docs/react-native-api)
+  - [Set up Nitro UI](https://hot-updater.dev/docs/get-started/nitro/installation) · [Nitro UI SDK](https://hot-updater.dev/docs/nitro-ui-api)
 
-| Platform | Build and upload | Release path |
-| --- | --- | --- |
-| iOS | `npx hot-updater native-build ios --scheme release --submit testflight` | Test the signed IPA in [TestFlight](https://hot-updater.dev/docs/native-builds/testflight). For a public App Store release, select the processed build in App Store Connect and submit it for App Review. |
-| Android | `npx hot-updater native-build android --scheme release --submit play-internal` | Test the signed app bundle on Google Play’s internal track. The CLI also supports closed testing, open testing, and [production rollout](https://hot-updater.dev/docs/native-builds/google-play). |
+  ## AI Skills
 
-To automate this from a release branch, use the [release GitHub Action](https://hot-updater.dev/docs/guides/release-from-ci). For each platform and channel, it deploys an OTA when a compatible store build is on record. Otherwise it builds, signs, and uploads to TestFlight or Google Play internal testing.
+  Attach the Hot Updater agent skill so AI coding agents can use concise CLI
+  context for infrastructure setup, upgrades, deploys, and verification:
+  [`skills/hot-updater/SKILL.md`](https://github.com/hot-updater/skills/blob/main/skills/hot-updater/SKILL.md)
 
-## How updates work
+  ```sh
+  npx skills add hot-updater/skills
+  ```
 
-1. The CLI uses your framework’s build adapter to turn an app change into a bundle and uploads it to your storage.
-2. You publish a release for a platform, channel and compatibility target. Give incompatible apps separate channels when they share a server.
-3. The app’s SDK checks for a compatible release and stages the download. The installed app loads it on the next launch or an explicit reload.
+  Then ask your agent:
 
-The CLI, server and Console are shared across supported frameworks. Each framework integration supplies its SDK, native loader and build tooling. See [how updates work](https://hot-updater.dev/docs/concepts/how-it-works) for the full lifecycle.
+  ```text
+  $hot-updater Set up infrastructure for this project.
+  ```
 
-![Hot Updater demo](./demo.gif)
+  The agent inspects your project and asks which provider to use if it cannot
+  determine one from existing configuration. It generates deployment templates
+  and applies them using available provider tools. It verifies each step and can
+  resume from a failed step. You can also ask it to deploy an update or roll back
+  a bundle.
 
-## Documentation
+  To upgrade an existing server:
 
-- [Choose infrastructure](https://hot-updater.dev/docs/get-started/choose-provider) and configure a provider for your app.
-- [Deploy a release](https://hot-updater.dev/docs/guides/deploy), [roll it out to a cohort](https://hot-updater.dev/docs/guides/rollout-cohorts), and [manage releases in the Console](https://hot-updater.dev/docs/guides/console).
-- [Sign bundles](https://hot-updater.dev/docs/guides/bundle-signing) and learn how [automatic crash rollback](https://hot-updater.dev/docs/concepts/automatic-rollback) restores a working bundle.
+  ```text
+  $hot-updater Upgrade this project's existing server infrastructure.
+  ```
 
-## Adapters and plugins
+  The agent reads the versioned upgrade instructions, including intermediate
+  releases, applies the required changes, and verifies the server with doctor.
 
-Choose the build adapter for your project: [React Native CLI](https://hot-updater.dev/docs/build-adapters/bare), [Expo (React Native)](https://hot-updater.dev/docs/build-adapters/expo), [Nitro UI](https://hot-updater.dev/docs/build-adapters/nitro-ui), or [Rock (React Native)](https://hot-updater.dev/docs/build-adapters/rock).
+  See the [AI Agent Guide](https://hot-updater.dev/docs/guides/ai-agents) for
+  the full workflow, or [choose your app runtime](https://hot-updater.dev/docs/get-started/introduction#choose-your-app-runtime) for the matching terminal setup.
 
-Storage and database adapters are independent of the framework. Follow the setup guide for your provider:
-[Cloudflare](https://hot-updater.dev/docs/managed/cloudflare), [Supabase](https://hot-updater.dev/docs/managed/supabase), [AWS](https://hot-updater.dev/docs/managed/aws), [Firebase](https://hot-updater.dev/docs/managed/firebase), [Vercel](https://hot-updater.dev/docs/managed/vercel), or [Azure](https://hot-updater.dev/docs/managed/azure).
-[Server and client plugins](https://hot-updater.dev/docs/concepts/plugin-system) add features such as Insights, Remote Config, and API keys.
+  ## Key Features
 
-## Bundle diffing
+  - **Self-Hosted**: Complete control over your update infrastructure
+  - **Multi-Platform**: Support for both iOS and Android
+  - **Web Console**: Intuitive update management interface
+  - **Bundle Diffing**: Reuse unchanged files and ship compact Hermes patches
+    for smaller OTA downloads
+  - **Plugin System**: Support for various storage providers (AWS S3, Cloudflare R2 + D1, etc.)
+  - **Version Control**: Robust app version management through semantic versioning
+  - **React Native architecture support**: Integrates with both legacy and new architecture apps
 
-The native runtime can reuse unchanged files and download a BSDiff patch for a changed Hermes bundle. It compares the downloads it needs with the available archive and can fall back to a full download. See [bundle diffing](https://hot-updater.dev/docs/guides/bundle-diffing) for patch eligibility and fallback rules.
 
-## AI skills
+  ## Bundle Diffing
 
-Install the [Hot Updater skill](https://github.com/hot-updater/skills/blob/main/skills/hot-updater/SKILL.md) to set up infrastructure, deploy an update, or upgrade an existing server with your coding agent.
+  Hot Updater can deliver incremental OTA updates instead of making every
+  device download the full archive again. A diff-enabled runtime reuses bundle
+  files that already exist on the device, while deploys prepare `.bsdiff`
+  patches for changed Hermes bundles by default.
 
-```sh
-npx skills add hot-updater/skills
+  The server offers individual files, eligible patches, and an optional
+  archive. When patch and complete-file sizes are known and the complete file
+  is available, the server omits patches that are not strictly smaller. The
+  native runtime checks which files it can reuse locally, then chooses between
+  individual downloads and the archive.
+  Archive selection requires at least two network files and compares their
+  planned download sizes, with bounded TAR overhead allowed for a full download
+  without patches. Manifest bytes are not part of that comparison.
+
+  See the [Bundle Diffing guide](https://hot-updater.dev/docs/guides/bundle-diffing)
+  for the full runtime behavior and fallback rules.
+
+
+  ## Adapters and Plugins
+
+  Hot Updater is extensible through adapters and plugins. Build, storage, database, and secrets are adapters: pick one for each slot of your config. Server and client plugins add features such as Insights and API keys.
+
+  ### Adapters
+
+  - **Build Adapter**: Support for React Native CLI, Expo (React Native), Nitro UI, and Rock (React Native)
+  - **Storage Adapter**: Support for bundle storage like AWS S3, Supabase Storage, Cloudflare R2 Storage, Vercel Blob, Neon Object Storage, Azure Blob Storage
+  - **Database Adapter**: Support for metadata storage like Supabase Database, PostgreSQL, Cloudflare D1, Azure Cosmos DB
+
+  ### React Native CLI configuration examples
+
+  Nitro UI apps use the [Nitro UI adapter](https://hot-updater.dev/docs/build-adapters/nitro-ui) with their provider settings.
+
+  * [Supabase](https://hot-updater.dev/docs/managed/supabase)
+  ```tsx
+  import { existsSync } from "node:fs";
+  import { reactNativeCli } from "@hot-updater/react-native/adapter";
+  import { supabaseDatabase, supabaseStorage } from "@hot-updater/supabase";
+  import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
+  import { defineConfig, secret } from "hot-updater";
+
+  if (existsSync(".env.hotupdater")) {
+    process.loadEnvFile(".env.hotupdater");
+  }
+
+  export default defineConfig({
+    build: reactNativeCli(),
+    updateStrategy: "appVersion",
+    storage: supabaseStorage({
+      supabaseUrl: process.env.HOT_UPDATER_SUPABASE_URL!,
+      supabaseServiceRoleKey: secret("HOT_UPDATER_SUPABASE_SERVICE_ROLE_KEY"),
+      bucketName: process.env.HOT_UPDATER_SUPABASE_BUCKET_NAME!,
+    }),
+    database: supabaseDatabase({
+      supabaseUrl: process.env.HOT_UPDATER_SUPABASE_URL!,
+      supabaseServiceRoleKey: secret("HOT_UPDATER_SUPABASE_SERVICE_ROLE_KEY"),
+    }),
+    plugins: [apiKeys(), insights(), remoteConfig()],
+  });
+  ```
+
+* [Cloudflare](https://hot-updater.dev/docs/managed/cloudflare)
+```tsx
+import { existsSync } from "node:fs";
+import { reactNativeCli } from "@hot-updater/react-native/adapter";
+import { d1Database, r2Storage } from "@hot-updater/cloudflare";
+import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
+import { defineConfig, secret } from "hot-updater";
+
+if (existsSync(".env.hotupdater")) {
+  process.loadEnvFile(".env.hotupdater");
+}
+
+export default defineConfig({
+  build: reactNativeCli(),
+  updateStrategy: "appVersion",
+  storage: r2Storage({
+    bucketName: process.env.HOT_UPDATER_CLOUDFLARE_R2_BUCKET_NAME!,
+    accountId: process.env.HOT_UPDATER_CLOUDFLARE_ACCOUNT_ID!,
+    credentials: {
+      accessKeyId: secret("HOT_UPDATER_CLOUDFLARE_R2_ACCESS_KEY_ID"),
+      secretAccessKey: secret("HOT_UPDATER_CLOUDFLARE_R2_SECRET_ACCESS_KEY"),
+    },
+  }),
+  database: d1Database({
+    databaseId: process.env.HOT_UPDATER_CLOUDFLARE_D1_DATABASE_ID!,
+    accountId: process.env.HOT_UPDATER_CLOUDFLARE_ACCOUNT_ID!,
+    cloudflareApiToken: secret("HOT_UPDATER_CLOUDFLARE_API_TOKEN"),
+  }),
+  plugins: [apiKeys(), insights(), remoteConfig()],
+});
 ```
 
-```text
-$hot-updater Set up infrastructure for this project.
+* [AWS S3 + Lambda@Edge](https://hot-updater.dev/docs/managed/aws)
+```tsx
+import { existsSync } from "node:fs";
+import { reactNativeCli } from "@hot-updater/react-native/adapter";
+import { dynamoDB, s3Storage } from "@hot-updater/aws";
+import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
+import { defineConfig, secret } from "hot-updater";
+
+if (existsSync(".env.hotupdater")) {
+  process.loadEnvFile(".env.hotupdater");
+}
+
+const awsOptions = {
+  region: process.env.HOT_UPDATER_S3_REGION!,
+  credentials: {
+    accessKeyId: secret("HOT_UPDATER_S3_ACCESS_KEY_ID"),
+    secretAccessKey: secret("HOT_UPDATER_S3_SECRET_ACCESS_KEY"),
+  },
+};
+
+export default defineConfig({
+  build: reactNativeCli(),
+  updateStrategy: "appVersion",
+  storage: s3Storage({
+    ...awsOptions,
+    bucketName: process.env.HOT_UPDATER_S3_BUCKET_NAME!,
+  }),
+  database: dynamoDB({
+    ...awsOptions,
+    tableName: process.env.HOT_UPDATER_DYNAMODB_TABLE_NAME!,
+  }),
+  plugins: [apiKeys(), insights(), remoteConfig()],
+});
 ```
 
-The agent inspects the project, configures the provider, and verifies the result. See the [AI agent guide](https://hot-updater.dev/docs/guides/ai-agents) for setup and upgrade workflows.
+* [Firebase](https://hot-updater.dev/docs/managed/firebase)
+```tsx
+import { existsSync } from "node:fs";
+import { reactNativeCli } from "@hot-updater/react-native/adapter";
+import { firebaseStorage, firebaseDatabase } from '@hot-updater/firebase';
+import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
+import { applicationDefault } from 'firebase-admin/app';
+import { defineConfig } from "hot-updater";
+
+if (existsSync(".env.hotupdater")) {
+  process.loadEnvFile(".env.hotupdater");
+}
+
+// https://firebase.google.com/docs/admin/setup?hl=en#initialize_the_sdk_in_non-google_environments
+// Check your .env.hotupdater file and add the credentials
+// Set the GOOGLE_APPLICATION_CREDENTIALS environment variable to your credentials file path
+// Example: GOOGLE_APPLICATION_CREDENTIALS=./firebase-adminsdk-credentials.json
+const credential = applicationDefault();
+
+export default defineConfig({
+  build: reactNativeCli(),
+  updateStrategy: "appVersion",
+  storage: firebaseStorage({
+    projectId: process.env.HOT_UPDATER_FIREBASE_PROJECT_ID!,
+    storageBucket: process.env.HOT_UPDATER_FIREBASE_STORAGE_BUCKET!,
+    credential,
+  }),
+  database: firebaseDatabase({
+    projectId: process.env.HOT_UPDATER_FIREBASE_PROJECT_ID!,
+    credential,
+  }),
+  plugins: [apiKeys(), insights(), remoteConfig()],
+});
+```
+
+* [Vercel Blob + Functions + Postgres](https://hot-updater.dev/docs/managed/vercel)
+```tsx
+import { existsSync } from "node:fs";
+import { reactNativeCli } from "@hot-updater/react-native/adapter";
+import { postgres, vercelBlobStorage } from "@hot-updater/vercel";
+import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
+import { defineConfig, secret } from "hot-updater";
+
+if (existsSync(".env.hotupdater")) {
+  process.loadEnvFile(".env.hotupdater");
+}
+
+export default defineConfig({
+  build: reactNativeCli(),
+  updateStrategy: "appVersion",
+  storage: vercelBlobStorage({
+    token: secret("HOT_UPDATER_VERCEL_BLOB_READ_WRITE_TOKEN"),
+  }),
+  database: postgres({
+    connectionString: secret("HOT_UPDATER_VERCEL_DATABASE_URL"),
+  }),
+  plugins: [apiKeys(), insights(), remoteConfig()],
+});
+```
+
+* [Azure](https://hot-updater.dev/docs/managed/azure)
+```tsx
+import { existsSync } from "node:fs";
+import { azureBlobStorage, cosmosDatabase } from '@hot-updater/azure';
+import { reactNativeCli } from "@hot-updater/react-native/adapter";
+import { apiKeys, insights, remoteConfig } from "hot-updater/plugins";
+import { defineConfig, secret } from "hot-updater";
+
+if (existsSync(".env.hotupdater")) {
+  process.loadEnvFile(".env.hotupdater");
+}
+
+export default defineConfig({
+  build: reactNativeCli(),
+  updateStrategy: "appVersion",
+  storage: azureBlobStorage({
+    connectionString: secret("HOT_UPDATER_AZURE_STORAGE_CONNECTION_STRING"),
+    containerName: "hot-updater",
+  }),
+  database: cosmosDatabase({
+    connectionString: secret("HOT_UPDATER_AZURE_COSMOS_CONNECTION_STRING"),
+  }),
+  plugins: [apiKeys(), insights(), remoteConfig()],
+});
+```
 
 ## End-to-end tests
 
