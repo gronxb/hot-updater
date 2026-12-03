@@ -1,41 +1,14 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
-
 import { getPackageManager, p } from "@hot-updater/cli-tools";
 
-const reactNativeAdapters = new Set([
-  "react-native-cli",
-  "bare",
-  "expo",
-  "rock",
-  "one",
-]);
+import { appRuntime, declaredAppDependencies } from "./appRuntime";
 
 /** Check the target app's own dependencies. A sibling can hoist expo-updates. */
 export function hasExpoUpdates(cwd: string, adapter?: string): boolean {
-  if (adapter === "nitro-ui") return false;
-  try {
-    const manifest = JSON.parse(
-      readFileSync(path.join(cwd, "package.json"), "utf8"),
-    );
-    const sections = [
-      manifest.dependencies,
-      manifest.devDependencies,
-      manifest.optionalDependencies,
-      manifest.peerDependencies,
-    ];
-    const declares = (name: string) =>
-      sections.some((dependencies) => dependencies?.[name] != null);
-    return (
-      declares("expo-updates") &&
-      (adapter === undefined ||
-        reactNativeAdapters.has(adapter) ||
-        declares("react-native") ||
-        declares("@hot-updater/react-native"))
-    );
-  } catch {
-    return false;
-  }
+  const deps = declaredAppDependencies(cwd);
+  return (
+    Boolean(deps["expo-updates"]) &&
+    (adapter === undefined || appRuntime(adapter, deps) === "react-native")
+  );
 }
 
 export function ensureNoConflicts(adapter: string, cwd: string): void {

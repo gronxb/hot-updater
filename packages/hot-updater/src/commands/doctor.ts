@@ -36,6 +36,7 @@ import {
 } from "verkit";
 
 import { packageJsonData } from "../packageJson";
+import { appRuntime, type AppRuntime as Runtime } from "../utils/appRuntime";
 import { type MaybeRow, ui } from "../utils/cli-ui";
 import { AndroidConfigParser } from "../utils/configParser/androidParser";
 import { IosConfigParser } from "../utils/configParser/iosParser";
@@ -46,7 +47,6 @@ import {
   validateSigningConfig,
 } from "../utils/signing/validateSigningConfig";
 import { getNativeAppVersion } from "../utils/version/getNativeAppVersion";
-import { parseBuildFlag } from "./buildAdapterChoices";
 import { findMissingClientPlugins } from "./doctor/clientPlugins";
 import { createDoctorContext, type DoctorContext } from "./doctor/context";
 import {
@@ -131,20 +131,6 @@ interface VersionMismatch {
   packageName: string;
   currentVersion: string;
   expectedVersion: string;
-}
-
-type Runtime = "react-native" | "nitro-ui";
-
-/** Official adapters identify their target even in workspaces with both SDKs. */
-function appRuntime(
-  adapter: string,
-  hasNitro: boolean,
-  hasReactNative: boolean,
-): Runtime | undefined {
-  const build = parseBuildFlag(adapter);
-  if (build) return build === "nitro-ui" ? "nitro-ui" : "react-native";
-  if (hasNitro === hasReactNative) return undefined;
-  return hasNitro ? "nitro-ui" : "react-native";
 }
 
 interface NativePlatformStatus {
@@ -1147,7 +1133,7 @@ async function checkProject(
     if (hasNitro || hasReactNative) {
       nativeConfig = await loadConfig(null);
       const adapter = await nativeConfig.build({ cwd });
-      const runtime = appRuntime(adapter.name, hasNitro, hasReactNative);
+      const runtime = appRuntime(adapter.name, allDependencies);
       const appIssues: NativeCheckIssue[] = [];
       if (runtime) {
         details.native = await checkNativeStatus({

@@ -81,6 +81,7 @@ import {
 } from "@/utils/native/registerNativeBuild";
 import { printBanner } from "@/utils/printBanner";
 
+import { appRuntime, declaredAppDependencies } from "../utils/appRuntime";
 import { ARTIFACT_PATH_WIDTH, ui } from "../utils/cli-ui";
 import { loadServer } from "../utils/loadServer";
 import { ensureAscApiKey } from "../utils/native/ascApiKey";
@@ -437,7 +438,11 @@ const buildNativeInternal = async ({
         const installsPods = platform === "ios" && iosSchemeConfig!.installPods;
         const pods = installsPods
           ? await installPodsIfNeeded(path.join(getCwd(), "ios"), {
-              reactNative: buildAdapter.name !== "nitro-ui",
+              reactNative:
+                appRuntime(
+                  buildAdapter.name,
+                  declaredAppDependencies(getCwd()),
+                ) === "react-native",
             })
           : null;
         preparing.succeed(

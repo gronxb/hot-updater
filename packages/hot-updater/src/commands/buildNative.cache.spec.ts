@@ -313,15 +313,18 @@ describe("native-build ios|android with a cached build", () => {
     );
   });
 
-  it("installs a Nitro UI scheme's pods without React Native codegen", async () => {
-    adapterName = "nitro-ui";
-    installPods = true;
-    await handleNativeBuildCreate("ios", { scheme: "release" });
-    expect(installPodsIfNeeded).toHaveBeenCalledExactlyOnceWith(
-      "/project/ios",
-      { reactNative: false },
-    );
-  });
+  it.each(["nitro-ui", "custom-native"])(
+    "installs %s pods without React Native codegen",
+    async (adapter) => {
+      adapterName = adapter;
+      installPods = true;
+      await handleNativeBuildCreate("ios", { scheme: "release" });
+      expect(installPodsIfNeeded).toHaveBeenCalledExactlyOnceWith(
+        "/project/ios",
+        { reactNative: false },
+      );
+    },
+  );
 
   it("installs pods for a reused build too, since its key needs them", async () => {
     installPods = true;
