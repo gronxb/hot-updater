@@ -1,8 +1,6 @@
 public import HotUpdaterCore
 internal import NitroModules
-internal import NitroUIRenderer
 public import Foundation
-internal import UIKit
 
 /// Hot Updater for a Nitro UI host. The app returns `bundle()` from
 /// `NitroUIAppDelegate.releaseBundleURL()`; its JavaScript passes the server
@@ -87,8 +85,12 @@ public enum HotUpdaterBridge {
                 guard let failed = notification.userInfo?[NSURLErrorKey] as? URL else { return }
                 MainActor.assumeIsolated {
                     // A reload while Nitro UI reports the error runs the previous bundle in this process.
+                    // The object is Nitro UI's app delegate. This module can't link NitroUIRenderer, whose
+                    // C++ interop hides the Nitro types its specs use, so it reloads by selector.
                     guard client.rejectFailedLaunch(failed) else { return }
-                    (UIApplication.shared.delegate as? any RuntimeReloadableAppDelegate)?.reloadRuntime()
+                    let reload = NSSelectorFromString("reloadRuntime")
+                    guard let delegate = notification.object as? NSObject, delegate.responds(to: reload) else { return }
+                    delegate.perform(reload)
                 }
             },
         ]

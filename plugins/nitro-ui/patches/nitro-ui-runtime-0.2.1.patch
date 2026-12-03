@@ -1,5 +1,5 @@
 diff --git a/Sources/NitroUIRuntime/NitroUIAppDelegate.swift b/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
-index 93dd014..35a7865 100644
+index 93dd014..2a2bfe6 100644
 --- a/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
 +++ b/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
 @@ -4,18 +4,41 @@ public import UIKit
@@ -45,7 +45,7 @@ index 93dd014..35a7865 100644
    }
  
    open func application(
-@@ -29,14 +52,20 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+@@ -29,14 +52,22 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
    open func applicationDidReceiveMemoryWarning(_ application: UIApplication) {
      if let devLoader = Self.devLoader {
        devLoader.handleMemoryPressure()
@@ -55,7 +55,10 @@ index 93dd014..35a7865 100644
      }
    }
  
-   public func reloadRuntime() {
+-  public func reloadRuntime() {
++  /// Exposed to Objective-C for native code that can't import `RuntimeReloadableAppDelegate`, such as
++  /// an observer of `runtimeDidFailToStartNotification` that calls it on the notification's object.
++  @objc public func reloadRuntime() {
 +    // A reload requested while a failed start is reported takes that start's place.
 +    if isReportingStartFailure {
 +      isReloadRequested = true
@@ -67,7 +70,7 @@ index 93dd014..35a7865 100644
        if let devLoader = Self.devLoader {
          devLoader.showLauncher { [weak self] in self?.mountRoots() }
          return
-@@ -47,26 +76,50 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+@@ -47,26 +78,50 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
      }
    }
  
