@@ -76,7 +76,8 @@ public struct RuntimeCheckOptions: Sendable {
     /// Seconds each request may take; nil uses the instance's.
     public let requestTimeout: TimeInterval?
     /// The server for this check, over the instance's. A runtime SDK whose
-    /// app passes the server in JavaScript sets it on every check.
+    /// app passes the server in JavaScript sets it on every check. A check
+    /// to another server sends only its own headers, never the instance's.
     public let baseURL: String?
 
     public init(

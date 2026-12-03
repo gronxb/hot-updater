@@ -85,7 +85,7 @@ class HotUpdaterClient
 
 private class RuntimeUpdateHost(
     private val context: Context,
-    options: HotUpdaterOptions,
+    private val options: HotUpdaterOptions,
     private val floor: String,
     artifactEntryPath: String,
 ) : QueuedUpdateCheckState {
@@ -167,18 +167,17 @@ private class RuntimeUpdateHost(
                 readRequest = {
                     val value = getStorageItem(RECOVERY_STRATEGY_KEY)
                     HotUpdaterUpdateStrategy.values().find { it.value == value }?.let { strategy ->
-                        // A host without a server uses the one the app's last JavaScript check sent.
-                        if (options.baseURL.isNotEmpty()) {
+                        // The server a JavaScript check named, such as HotUpdater.init's, is kept
+                        // with its headers and wins; a host without a server has only that one.
+                        recoveryServer()?.let { (baseURL, headers, timeout) ->
+                            NativeCheckRequest(
+                                baseURL,
+                                strategy,
+                                headers,
+                                requestTimeoutMillis = timeout ?: options.requestTimeoutMillis,
+                            )
+                        } ?: options.baseURL.takeIf { it.isNotEmpty() }?.let {
                             NativeCheckRequest(options, HotUpdaterCheckOptions(strategy))
-                        } else {
-                            recoveryServer()?.let { (baseURL, headers, timeout) ->
-                                NativeCheckRequest(
-                                    baseURL,
-                                    strategy,
-                                    headers,
-                                    requestTimeoutMillis = timeout ?: options.requestTimeoutMillis,
-                                )
-                            }
                         }
                     }
                 },
@@ -187,6 +186,10 @@ private class RuntimeUpdateHost(
 
     override fun recordRecoveryRequest(request: NativeCheckRequest) {
         setStorageItem(RECOVERY_STRATEGY_KEY, request.updateStrategy.value)
+        if (request.baseURL == options.baseURL) {
+            setStorageItem(RECOVERY_SERVER_KEY, null)
+            return
+        }
         setStorageItem(
             RECOVERY_SERVER_KEY,
             org.json

@@ -112,10 +112,14 @@ private final class RuntimeUpdateHost: QueuedNativeUpdateHost {
     private static let recoveryStrategyKey = "hot-updater/runtime-recovery-strategy"
     private static let recoveryServerKey = "hot-updater/runtime-recovery-server"
 
+    private var nativeBaseURL = ""
+
     func configureRecovery(_ checker: NativeUpdateChecker, options: HotUpdaterOptions) {
         // A UI launch starts recovery. Keep the strategy on disk and use the current
         // native host's credentials and server, which may change with a binary upgrade.
-        // A host without a server uses the one the app's last JavaScript check sent.
+        // The server a JavaScript check named instead, such as HotUpdater.init's, is kept
+        // with its headers and wins, and a host without a server has only that one.
+        nativeBaseURL = options.baseURL
         recovery = HotUpdaterPostCrashUpdateCheck(
             storage: pluginStorage,
             pendingBuild: minBundleId,
@@ -127,12 +131,12 @@ private final class RuntimeUpdateHost: QueuedNativeUpdateHost {
                 case "fingerprint": strategy = .fingerprint
                 default: return nil
                 }
-                guard options.baseURL.isEmpty else {
-                    return NativeCheckRequest(options, HotUpdaterCheckOptions(updateStrategy: strategy))
-                }
                 guard let json = pluginStorage.getItem(Self.recoveryServerKey)?.data(using: .utf8),
                       let server = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
-                      let baseURL = server["baseURL"] as? String else { return nil }
+                      let baseURL = server["baseURL"] as? String else {
+                    if options.baseURL.isEmpty { return nil }
+                    return NativeCheckRequest(options, HotUpdaterCheckOptions(updateStrategy: strategy))
+                }
                 return NativeCheckRequest(
                     baseURL: baseURL,
                     updateStrategy: strategy,
@@ -149,6 +153,10 @@ private final class RuntimeUpdateHost: QueuedNativeUpdateHost {
 
     func recordRecoveryRequest(_ request: NativeCheckRequest) {
         setStorageItem(Self.recoveryStrategyKey, value: request.updateStrategy.name)
+        guard request.baseURL != nativeBaseURL else {
+            setStorageItem(Self.recoveryServerKey, value: nil)
+            return
+        }
         let server: [String: Any] = [
             "baseURL": request.baseURL,
             "requestHeaders": request.requestHeaders,

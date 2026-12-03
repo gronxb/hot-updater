@@ -1328,6 +1328,26 @@ class NativeUpdateCheckerTest {
     }
 
     @Test
+    fun `a check that names another server sends none of the instance's headers`() {
+        val instance = HotUpdaterOptions(baseURL = BASE_URL, requestHeaders = mapOf("X-API-Key" to "instance"))
+
+        val elsewhere =
+            NativeCheckRequest(
+                instance,
+                HotUpdaterCheckOptions(
+                    HotUpdaterUpdateStrategy.APP_VERSION,
+                    requestHeaders = mapOf("x-tenant" to "b"),
+                    baseURL = "https://other.example.com",
+                ),
+            )
+        assertEquals("https://other.example.com", elsewhere.baseURL)
+        assertEquals(mapOf("x-tenant" to "b"), elsewhere.requestHeaders)
+
+        val same = NativeCheckRequest(instance, HotUpdaterCheckOptions(HotUpdaterUpdateStrategy.APP_VERSION, baseURL = BASE_URL))
+        assertEquals(mapOf("X-API-Key" to "instance"), same.requestHeaders)
+    }
+
+    @Test
     fun `an invalid baseURL throws from checkForUpdate`() =
         runBlocking {
             val transport = FakeTransport(routes(minorCatalog()))

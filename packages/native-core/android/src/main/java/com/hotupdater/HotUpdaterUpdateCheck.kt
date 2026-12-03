@@ -71,7 +71,8 @@ class HotUpdaterCheckOptions(
     val requestTimeoutMillis: Long? = null,
     /**
      * The server for this check, over the instance's. A runtime SDK whose app
-     * passes the server in JavaScript sets it on every check.
+     * passes the server in JavaScript sets it on every check. A check to
+     * another server sends only its own headers, never the instance's.
      */
     val baseURL: String? = null,
 )
@@ -96,8 +97,12 @@ internal class NativeCheckRequest(
     constructor(instance: RuntimeClientOptions, check: HotUpdaterCheckOptions, allowsOlderThanBuiltIn: Boolean = false) : this(
         baseURL = check.baseURL ?: instance.baseURL,
         updateStrategy = check.updateStrategy,
+        // A check that names another server starts from no headers, so the
+        // native server's credentials never reach it.
         requestHeaders =
-            LinkedHashMap(instance.requestHeaders).apply {
+            LinkedHashMap(
+                if ((check.baseURL ?: instance.baseURL) == instance.baseURL) instance.requestHeaders else emptyMap(),
+            ).apply {
                 // Header names are case-insensitive: the check's spelling replaces the instance's.
                 check.requestHeaders.forEach { (name, value) ->
                     keys.removeAll { it.equals(name, ignoreCase = true) }

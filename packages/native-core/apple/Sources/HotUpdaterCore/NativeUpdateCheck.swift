@@ -32,14 +32,17 @@ struct NativeCheckRequest {
     }
 
     init(_ instance: RuntimeClientOptions, _ check: RuntimeCheckOptions, allowsOlderThanBuiltIn: Bool = false) {
-        var headers = instance.requestHeaders
+        // A check that names another server starts from no headers, so the
+        // native server's credentials never reach it.
+        let baseURL = check.baseURL ?? instance.baseURL
+        var headers = baseURL == instance.baseURL ? instance.requestHeaders : [:]
         for (name, value) in check.requestHeaders {
             // Header names are case-insensitive: the check's spelling replaces the instance's.
             headers = headers.filter { $0.key.lowercased() != name.lowercased() }
             headers[name] = value
         }
         self.init(
-            baseURL: check.baseURL ?? instance.baseURL,
+            baseURL: baseURL,
             updateStrategy: check.updateStrategy,
             requestHeaders: headers,
             channel: check.channel,
