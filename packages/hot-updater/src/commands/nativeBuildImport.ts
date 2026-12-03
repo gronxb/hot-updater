@@ -25,6 +25,7 @@ import {
   checkNativeArtifact,
   findZipEntry,
   NativeArtifactError,
+  nativeArtifactKindOf,
   openZipEntry,
   readNativeArtifact,
   readZipDirectory,
@@ -269,7 +270,13 @@ export const handleNativeBuildImport = async (
       throw new Error(`${file} is not a file or a simulator .app.`);
     }
     const byteSize = (await fs.promises.stat(artifactPath)).size;
-    const config = await loadConfig(null);
+    const kind = nativeArtifactKindOf(artifactPath);
+    const config = await loadConfig(
+      kind && {
+        platform: kind === "apk" || kind === "aab" ? "android" : "ios",
+        channel: options.channel ?? "",
+      },
+    );
     const adapter = await configuredBuildAdapter(config)?.({ cwd: getCwd() });
     const source = blobSource(await fs.openAsBlob(artifactPath));
     let info: NativeArtifactInfo;

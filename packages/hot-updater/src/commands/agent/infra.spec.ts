@@ -31,7 +31,7 @@ const providers = [
   "vercel",
   "azure",
 ] as const;
-const builds = ["react-native-cli", "rock", "expo", "nitro-ui"] as const;
+const builds = ["react-native-cli", "expo", "nitro-ui", "rock"] as const;
 const repoRoot = path.resolve(import.meta.dirname, "../../../../..");
 const oxfmt = path.join(repoRoot, "node_modules/.bin/oxfmt");
 const oxfmtConfig = path.join(repoRoot, ".oxfmtrc.json");

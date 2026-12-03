@@ -5,7 +5,11 @@ import path from "node:path";
 import { getCwd } from "@hot-updater/cli-tools";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { FingerprintFile, FingerprintResult } from "./common";
+import {
+  ensureFingerprintConfig,
+  type FingerprintFile,
+  type FingerprintResult,
+} from "./common";
 import {
   createAndInjectFingerprintFiles,
   createFingerprintJSON,
@@ -24,10 +28,6 @@ vi.mock("@hot-updater/cli-tools", async (importOriginal) => ({
 vi.mock("./common", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./common")>()),
   ensureFingerprintConfig: vi.fn(async () => ({ adapter: "bare" })),
-}));
-
-vi.mock("./nativeSdk", () => ({
-  assertNativeSdkEmbedsFingerprint: vi.fn(),
 }));
 
 vi.mock("./nativeFingerprint", () => ({
@@ -77,6 +77,40 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await fs.rm(project, { recursive: true, force: true });
+});
+
+it("writes Nitro fingerprints when a sibling uses a hoisted RN SDK without build-time fingerprints", async () => {
+  const legacySdk = path.join(
+    project,
+    "node_modules/@hot-updater/react-native",
+  );
+  await fs.mkdir(legacySdk, { recursive: true });
+  await fs.writeFile(
+    path.join(legacySdk, "package.json"),
+    JSON.stringify({ version: "1.0.8" }),
+  );
+  const app = path.join(project, "apps/mobile");
+  await fs.mkdir(app, { recursive: true });
+  vi.mocked(getCwd).mockReturnValue(app);
+  vi.mocked(ensureFingerprintConfig).mockResolvedValueOnce({
+    adapter: "nitro-ui",
+    debug: false,
+    ignorePaths: [],
+    nativeVersion: 1,
+    provider: async ({ platform: name }) => platform(name),
+    extraSources: undefined,
+  });
+
+  await createAndInjectFingerprintFiles();
+  const saved = JSON.parse(
+    await fs.readFile(path.join(app, "fingerprint.json"), "utf8"),
+  );
+  expect(saved.inputs.adapter).toBe("nitro-ui");
+  expect(saved.ios.hash).toBe("ios-hash");
+  expect(saved.android.hash).toBe("android-hash");
+  await expect(createAndInjectFingerprintFiles()).rejects.toThrow(
+    "@hot-updater/react-native@1.0.8",
+  );
 });
 
 describe("fingerprint.json format", () => {

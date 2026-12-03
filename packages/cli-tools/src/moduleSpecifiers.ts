@@ -1,5 +1,23 @@
 import { parseSync, Visitor } from "oxc-parser";
 
+/** A static value import of a named export, including through a namespace. */
+export const importsModuleValue = (
+  fileName: string,
+  source: string,
+  moduleName: string,
+  name: string,
+): boolean =>
+  parseSync(fileName, source).module.staticImports.some(
+    ({ moduleRequest, entries }) =>
+      moduleRequest.value === moduleName &&
+      entries.some(
+        ({ importName, isType }) =>
+          !isType &&
+          (importName.kind === "NamespaceObject" ||
+            (importName.kind === "Name" && importName.name === name)),
+      ),
+  );
+
 /**
  * The modules `source` imports or re-exports, statically or with an
  * `import()` of a string literal or a template without substitutions: what a

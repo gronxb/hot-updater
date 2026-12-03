@@ -150,6 +150,7 @@ const runPodInstall = async ({
 
 export const installPodsIfNeeded = async (
   sourceDir: string,
+  { reactNative = true }: { reactNative?: boolean } = {},
 ): Promise<PodInstallSteps> => {
   const podfilePath = path.join(sourceDir, "Podfile");
 
@@ -169,16 +170,15 @@ export const installPodsIfNeeded = async (
     await Promise.all(gemfilePaths.map(checkShouldUseBundler))
   ).some(Boolean);
 
-  const reactNative = getReactNativeMetadatas();
-  const plan = resolvePodInstallPlan({
-    version: reactNative.version,
-    env: process.env,
-  });
+  const metadata = reactNative ? getReactNativeMetadatas() : undefined;
+  const plan = metadata
+    ? resolvePodInstallPlan({ version: metadata.version, env: process.env })
+    : { runCodegen: false, env: {} };
 
-  if (plan.runCodegen) {
+  if (metadata && plan.runCodegen) {
     await runReactNativeCodegen({
       projectRoot: getCwd(),
-      reactNativePath: reactNative.packagePath,
+      reactNativePath: metadata.packagePath,
       sourceDir,
     });
   }

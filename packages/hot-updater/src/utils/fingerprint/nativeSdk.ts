@@ -28,7 +28,12 @@ export const isNativeSdkWithoutBuildFingerprintError = (
  * Throws when the project's React Native SDK can't embed the fingerprint at
  * build time, which it shows by shipping the build step that does.
  */
-export const assertNativeSdkEmbedsFingerprint = (cwd: string) => {
+export const assertNativeSdkEmbedsFingerprint = (
+  cwd: string,
+  buildAdapter?: string,
+) => {
+  // Nitro UI embeds its own fingerprint. A hoisted RN SDK may belong to a sibling app.
+  if (buildAdapter === "nitro-ui") return;
   // The node_modules folders above the project, as autolinking reads them;
   // NODE_PATH, which pnpm points at its store, doesn't count.
   let root: string | null = null;

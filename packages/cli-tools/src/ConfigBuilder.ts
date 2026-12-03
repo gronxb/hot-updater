@@ -1,4 +1,4 @@
-export const BUILD_TYPES = ["bare", "rock", "expo", "nitro-ui"] as const;
+export const BUILD_TYPES = ["bare", "expo", "nitro-ui", "rock"] as const;
 export type BuildType = (typeof BUILD_TYPES)[number];
 
 const buildAdapters = {

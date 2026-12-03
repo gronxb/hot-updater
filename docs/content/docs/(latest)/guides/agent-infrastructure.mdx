@@ -69,13 +69,10 @@ npx hot-updater agent infra upgrade
 Provide both selections to generate deployment files. For React Native CLI on the `1.2.0-rc.64` CLI pinned in the installation guide, use `--build bare`. The current CLI also accepts that alias.
 
 ```bash
-npx hot-updater agent infra setup --provider cloudflare --build expo
 npx hot-updater agent infra setup --provider supabase --build react-native-cli
-npx hot-updater agent infra setup --provider aws --build rock
-npx hot-updater agent infra setup --provider firebase --build react-native-cli
-npx hot-updater agent infra setup --provider vercel --build react-native-cli
-npx hot-updater agent infra setup --provider azure --build react-native-cli
+npx hot-updater agent infra setup --provider cloudflare --build expo
 bunx hot-updater agent infra setup --provider cloudflare --build nitro-ui
+npx hot-updater agent infra setup --provider aws --build rock
 ```
 
 The output prints absolute
@@ -84,7 +81,7 @@ paths to the templates, instructions, manifest, and deployment record.
 | Option                  | Purpose                                                           |
 | ----------------------- | ----------------------------------------------------------------- |
 | `--provider <provider>` | `cloudflare`, `supabase`, `aws`, `firebase`, `vercel`, or `azure` |
-| `--build <adapter>`     | `react-native-cli`, `rock`, `expo`, or `nitro-ui`                 |
+| `--build <adapter>`     | `react-native-cli`, `expo`, `nitro-ui`, or `rock`                 |
 | `--output <directory>`  | Choose an unused scaffold destination                             |
 | `--json`                | Return bootstrap instructions or scaffold paths as JSON           |
 

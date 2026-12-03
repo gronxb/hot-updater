@@ -87,12 +87,12 @@ export async function validateSigningConfig(
   ]);
 
   const usesExternalNativeConfig = Object.hasOwn(options, "nativePublicKey");
-  // A platform without native files reads the Expo app config, even when a
+  // A platform without native files reads the build adapter’s configuration, even when a
   // build of the other platform generated its own native files.
   if (usesExternalNativeConfig) {
     const externalResult = {
       value: options.nativePublicKey ?? null,
-      paths: ["Expo app config"],
+      paths: ["Build adapter configuration"],
     };
     if (!iosExists) iosResult = externalResult;
     if (!androidExists) androidResult = externalResult;

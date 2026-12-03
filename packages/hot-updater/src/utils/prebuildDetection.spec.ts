@@ -74,9 +74,13 @@ describe("warnIfPrebuildGenerated", () => {
   };
   // A build adapter that reads the Expo config, as @hot-updater/expo does:
   // a channel only when the config lists the config plugin.
-  const configListing = (listsPlugin: boolean, publicKeyPath?: string) => ({
+  const configListing = (
+    listsPlugin: boolean,
+    publicKeyPath?: string,
+    adapter = "expo",
+  ) => ({
     build: async () => ({
-      name: "expo",
+      name: adapter,
       build: vi.fn(),
       nativeBuild: {
         getNativeProjectValues: async () =>
@@ -172,6 +176,17 @@ describe("warnIfPrebuildGenerated", () => {
     });
   });
 
+  it("uses Nitro native files when the app also declares Expo", async () => {
+    const cwd = await createCngProject();
+    await expect(
+      warnIfPrebuildGenerated({
+        cwd,
+        config: configListing(false, undefined, "nitro-ui"),
+        publicKey: true,
+      }),
+    ).resolves.toBeNull();
+  });
+
   describe("in a One app", () => {
     const createOneApp = async () => {
       const { projectPath } = await createProject({
@@ -186,7 +201,10 @@ describe("warnIfPrebuildGenerated", () => {
       const cwd = await createOneApp();
 
       const output = await printed(() =>
-        warnIfPrebuildGenerated({ cwd, config: configListing(true) }),
+        warnIfPrebuildGenerated({
+          cwd,
+          config: configListing(true, undefined, "one"),
+        }),
       );
 
       expect(output).toBe("");
@@ -196,7 +214,10 @@ describe("warnIfPrebuildGenerated", () => {
       const cwd = await createOneApp();
 
       const output = await printed(() =>
-        warnIfPrebuildGenerated({ cwd, config: configListing(false) }),
+        warnIfPrebuildGenerated({
+          cwd,
+          config: configListing(false, undefined, "one"),
+        }),
       );
 
       expect(output).toContain(
@@ -213,7 +234,7 @@ describe("warnIfPrebuildGenerated", () => {
       const output = await printed(() =>
         warnIfPrebuildGenerated({
           cwd,
-          config: configListing(true),
+          config: configListing(true, undefined, "one"),
           publicKey: true,
         }),
       );
@@ -230,7 +251,7 @@ describe("warnIfPrebuildGenerated", () => {
       await expect(
         warnIfPrebuildGenerated({
           cwd,
-          config: configListing(true, "./keys/public-key.pem"),
+          config: configListing(true, "./keys/public-key.pem", "one"),
           publicKey: true,
         }),
       ).resolves.toEqual({

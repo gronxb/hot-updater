@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const events: string[] = [];
 /** Whether the iOS scheme sets installPods. */
 let installPods = false;
+let adapterName = "bare";
 
 const ascApiKey = {
   keyPath: "/tmp/AuthKey_ABC.p8",
@@ -119,7 +120,7 @@ vi.mock("@/utils/native/prepareNativeBuild", () => ({
           },
     );
     return {
-      buildAdapter: { name: "bare" },
+      buildAdapter: { name: adapterName },
       config: { cacheDir: "node_modules/.hot-updater" },
       outputPath: "/out",
       scheme: "release",
@@ -241,6 +242,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   events.length = 0;
   installPods = false;
+  adapterName = "bare";
   vi.spyOn(console, "log").mockImplementation(() => {});
 });
 
@@ -294,7 +296,10 @@ describe("native-build ios|android with a cached build", () => {
       "register",
       "remember tracked",
     ]);
-    expect(installPodsIfNeeded).toHaveBeenCalledExactlyOnceWith("/project/ios");
+    expect(installPodsIfNeeded).toHaveBeenCalledExactlyOnceWith(
+      "/project/ios",
+      { reactNative: true },
+    );
     // The key reads the scheme as it is set; the build doesn't install again.
     expect(reuseNativeBuild).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -305,6 +310,16 @@ describe("native-build ios|android with a cached build", () => {
       expect.objectContaining({
         schemeConfig: expect.objectContaining({ installPods: false }),
       }),
+    );
+  });
+
+  it("installs a Nitro UI scheme's pods without React Native codegen", async () => {
+    adapterName = "nitro-ui";
+    installPods = true;
+    await handleNativeBuildCreate("ios", { scheme: "release" });
+    expect(installPodsIfNeeded).toHaveBeenCalledExactlyOnceWith(
+      "/project/ios",
+      { reactNative: false },
     );
   });
 

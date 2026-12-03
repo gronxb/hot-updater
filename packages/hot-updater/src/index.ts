@@ -53,7 +53,6 @@ import {
   type StoreUploadOptions,
 } from "@/commands/storeUpload";
 import { version } from "@/packageJson";
-import { ensureNoConflicts } from "@/utils/conflictDetection";
 import { printBanner } from "@/utils/printBanner";
 
 import {
@@ -1335,10 +1334,7 @@ keysCommand
     "-p, --print-only",
     "only print the public key without writing to native files",
   )
-  .option(
-    "-o, --output <path>",
-    "write the public key to an Expo trust-anchor file",
-  )
+  .option("-o, --output <path>", "write the public key to a PEM file")
   .option("-y, --yes", "skip confirmation prompt when writing to native files")
   .action(keysExportPublic);
 
@@ -1548,16 +1544,5 @@ program
     }
     await handleTestFlight(options);
   });
-
-program.hook("preAction", (_command, actionCommand) => {
-  if (
-    actionCommand.parent === agentInfraCommand ||
-    actionCommand.parent === infraCommand ||
-    (actionCommand.name() === "doctor" &&
-      actionCommand.opts()["scope"] !== undefined)
-  )
-    return;
-  ensureNoConflicts();
-});
 
 program.parseAsync(process.argv).catch(endAtSchemaFence);

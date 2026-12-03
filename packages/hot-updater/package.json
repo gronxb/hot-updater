@@ -38,7 +38,7 @@
     "expo-update",
     "self-hosted"
   ],
-  "description": "React Native OTA solution for self-hosted",
+  "description": "CLI for self-hosted over-the-air updates for React Native and Nitro UI",
   "license": "MIT",
   "repository": "https://github.com/gronxb/hot-updater",
   "author": "gronxb <gron1gh1@gmail.com> (https://github.com/gronxb)",

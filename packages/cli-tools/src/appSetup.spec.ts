@@ -193,7 +193,7 @@ describe("printAppSetup", () => {
     );
   });
 
-  it.each(["bare", "rock", "expo", "nitro-ui"] as const)(
+  it.each(["bare", "expo", "nitro-ui", "rock"] as const)(
     "prints only the %s runtime's SDK and plugin imports",
     async (build) => {
       printAppSetup({

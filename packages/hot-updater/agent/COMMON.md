@@ -364,7 +364,9 @@ separate validation result.
     Include the actual registered client {{CREDENTIAL_LABEL}} under its
     {{CREDENTIAL_HEADER}} request header for the native host.
 <!-- end -->
-    Show the app's JavaScript call and how it stages the selected update:
+    Show the app's JavaScript check with the strategy in its config. A new
+    scaffold uses `appVersion`. For an app configured for `fingerprint`,
+    use that strategy in the check.
 
     ```ts
     {{APP_IMPORTS}}

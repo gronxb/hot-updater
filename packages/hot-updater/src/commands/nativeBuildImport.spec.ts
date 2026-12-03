@@ -160,6 +160,38 @@ describe("native-build import", () => {
     await fs.promises.rm(dir, { recursive: true, force: true });
   });
 
+  it("uses the artifact platform's Nitro adapter to register its OTA patch base", async () => {
+    loadConfig.mockImplementation(async (options) =>
+      config(
+        options?.platform === "android"
+          ? {
+              build: () => ({
+                name: "nitro-ui",
+                nativeBuild: {
+                  embeddedBundle: { android: "main.js", ios: "main.hbc" },
+                },
+              }),
+              updateStrategy: "appVersion",
+            }
+          : {},
+      ),
+    );
+    const file = await writeArtifact(dir, "nitro.aab", {
+      "base/manifest/AndroidManifest.xml": fixture("release.pb"),
+      "base/dex/classes.dex": fixture("classes.dex"),
+      "base/assets/main.js": BUILT_IN,
+    });
+
+    await handleNativeBuildImport(file, { json: true });
+    expect(process.exitCode).toBeUndefined();
+    expect(printedJson(stdout).nativeBuild).toMatchObject({
+      app_version: "1.4.0",
+      fingerprint_hash: null,
+      min_bundle_id: MIN_BUNDLE_ID,
+    });
+    expect(await harness.core.getBundle(MIN_BUNDLE_ID)).toBeTruthy();
+  });
+
   it("uploads an .aab and its built-in bundle, and registers it by what it compiled in", async () => {
     const file = await writeArtifact(dir, "app-release.aab", aab());
 

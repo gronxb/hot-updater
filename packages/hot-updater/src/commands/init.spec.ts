@@ -152,7 +152,7 @@ describe("init choices", () => {
     );
   });
 
-  it("installs the Nitro runtime packages, forwards the adapter, and skips RN fingerprint setup", async () => {
+  it("installs the Nitro runtime packages and checks the resulting config for fingerprint setup", async () => {
     mocks.readHotUpdaterInitEnv.mockResolvedValue({ env: {} });
     await init({ build: "nitro-ui", provider: "aws" });
     expect(mocks.ensureInstallPackages).toHaveBeenCalledWith({
@@ -163,7 +163,7 @@ describe("init choices", () => {
       build: "nitro-ui",
       envFile: undefined,
     });
-    expect(mocks.prepareInitFingerprint).not.toHaveBeenCalled();
+    expect(mocks.prepareInitFingerprint).toHaveBeenCalledOnce();
   });
 
   it("offers four runtime-labelled adapters in the build prompt", async () => {
@@ -178,9 +178,9 @@ describe("init choices", () => {
       message: "Select a build adapter",
       options: [
         { value: "bare", label: "React Native CLI" },
-        { value: "rock", label: "Rock (React Native)" },
         { value: "expo", label: "Expo (React Native)" },
         { value: "nitro-ui", label: "Nitro UI" },
+        { value: "rock", label: "Rock (React Native)" },
       ],
     });
   });

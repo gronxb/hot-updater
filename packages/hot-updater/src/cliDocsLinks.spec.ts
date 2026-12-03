@@ -31,7 +31,7 @@ const readDocsPages = async (): Promise<DocsPage[]> => {
 
 const findDocsLinks = () =>
   fg
-    .globSync(SOURCES, { cwd: repoRoot })
+    .globSync(SOURCES, { cwd: repoRoot, ignore: ["**/*.spec.ts"] })
     .sort()
     .flatMap((file) =>
       fs
@@ -47,22 +47,16 @@ const findDocsLinks = () =>
     );
 
 describe("CLI docs links", () => {
-  it("include the next-step link of every managed provider init flow", () => {
-    const files = findDocsLinks()
-      .filter(({ url }) => url.includes("#"))
-      .map(({ file }) => file);
-
-    expect(files).toEqual(
-      expect.arrayContaining([
-        "plugins/aws/iac/index.ts",
-        "plugins/azure/iac/index.ts",
-        "plugins/cloudflare/iac/index.ts",
-        "plugins/firebase/iac/index.ts",
-        "plugins/supabase/iac/index.ts",
-        "plugins/vercel/iac/index.ts",
-      ]),
-    );
-  });
+  it.each(["aws", "azure", "cloudflare", "firebase", "supabase", "vercel"])(
+    "%s links to the native integration guide for the selected runtime",
+    (provider) => {
+      const source = fs.readFileSync(
+        path.join(repoRoot, "plugins", provider, "iac/index.ts"),
+        "utf8",
+      );
+      expect(source).toContain("link(runtimeSetupGuide(build))");
+    },
+  );
 
   it("point at an existing docs page and heading", async () => {
     const anchorsByPage = new Map(

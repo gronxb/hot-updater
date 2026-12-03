@@ -8,7 +8,7 @@ import { Tabs, Tab } from "fumadocs-ui/components/tabs";
 
 ## Before connecting
 
-This page covers React Native CLI, Rock and Expo apps.
+This page covers React Native CLI, Expo and Rock apps.
 
 Use this page after [agent setup](/docs/guides/ai-agents),
 [manual setup](/docs/get-started/basic-usage), or connecting an existing server.
@@ -206,7 +206,7 @@ Setup configures bundling through the `build` field in `hot-updater.config.ts`.
 Keep the selected build adapter alongside your existing storage, database and
 plugins settings.
 
-<Tabs items={['React Native CLI', 'Rock (React Native)', 'Expo (React Native)']}>
+<Tabs items={['React Native CLI', 'Expo (React Native)', 'Rock (React Native)']}>
   <Tab value="React Native CLI">
 
 Use `reactNativeCli()` from the React Native SDK’s deployment entry point:
@@ -220,23 +220,6 @@ export default defineConfig({
     // [!code ++:3]
     enableHermes: true,
   }),
-  // ... storage, database, plugins, and updateStrategy
-});
-```
-
-No additional Babel plugin setup is required.
-
-  </Tab>
-  <Tab value="Rock (React Native)">
-
-Use the Rock build adapter for Rock projects:
-
-```ts title="hot-updater.config.ts"
-import { rock } from "@hot-updater/rock"; // [!code ++]
-import { defineConfig } from "hot-updater";
-
-export default defineConfig({
-  build: rock(), // [!code ++]
   // ... storage, database, plugins, and updateStrategy
 });
 ```
@@ -292,6 +275,23 @@ npx expo prebuild
   Expo DOM components (`use dom`) need a Babel plugin; see [Expo DOM Components
   (`use dom`)](/docs/build-adapters/expo#expo-dom-components-use-dom).
 </Callout>
+
+  </Tab>
+  <Tab value="Rock (React Native)">
+
+Use the Rock build adapter for Rock projects:
+
+```ts title="hot-updater.config.ts"
+import { rock } from "@hot-updater/rock"; // [!code ++]
+import { defineConfig } from "hot-updater";
+
+export default defineConfig({
+  build: rock(), // [!code ++]
+  // ... storage, database, plugins, and updateStrategy
+});
+```
+
+No additional Babel plugin setup is required.
 
   </Tab>
 </Tabs>

@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { findMissingClientPlugins, importsClientPlugin } from "./clientPlugins";
+import { findMissingClientPlugins } from "./clientPlugins";
 
 const INSIGHTS = {
   module: "@hot-updater/react-native",
@@ -30,26 +30,6 @@ const project = async (files: Record<string, string>) => {
   return dir;
 };
 
-describe("importsClientPlugin", () => {
-  it.each([
-    'import { HotUpdater, insights } from "@hot-updater/react-native";',
-    'import { insights } from "@hot-updater/react-native";',
-    "import { other, insights as withInsights } from '@hot-updater/react-native'",
-    'import * as clientPlugins from "@hot-updater/react-native";',
-  ])("finds %s", (source) => {
-    expect(importsClientPlugin(source, INSIGHTS)).toBe(true);
-  });
-
-  it.each([
-    'import type { insights } from "@hot-updater/react-native";',
-    'import { type insights } from "@hot-updater/react-native";',
-    'import { insights } from "./insights";',
-    'import { insightsLog } from "@hot-updater/react-native";',
-  ])("does not count %s", (source) => {
-    expect(importsClientPlugin(source, INSIGHTS)).toBe(false);
-  });
-});
-
 describe("findMissingClientPlugins", () => {
   it("accepts the Nitro UI entry and reports the Nitro UI import for missing Insights", async () => {
     const options = { runtime: "nitro-ui", clientPlugins: [INSIGHTS] } as const;
@@ -73,6 +53,18 @@ describe("findMissingClientPlugins", () => {
     }
   });
 
+  it("keeps custom modules and omits React Native-only factories for Nitro UI", async () => {
+    const cwd = await project({});
+    const custom = { module: "my-app-plugin/client", name: "myAppPlugin" };
+    await expect(
+      findMissingClientPlugins({
+        cwd,
+        runtime: "nitro-ui",
+        clientPlugins: [custom, { module: INSIGHTS.module, name: "rnOnly" }],
+      }),
+    ).resolves.toEqual([custom]);
+  });
+
   it("finds the client plugins no app source imports, past node_modules and native code", async () => {
     const withInsights = await project({
       "src/App.tsx": `import { HotUpdater } from "@hot-updater/react-native";\nimport { insights } from "${INSIGHTS.module}";\n\nHotUpdater.init({ baseURL, plugins: [insights()] });\n`,
@@ -80,6 +72,10 @@ describe("findMissingClientPlugins", () => {
     const without = await project({
       "src/App.tsx":
         'import { HotUpdater } from "@hot-updater/react-native";\n',
+      "src/App.spec.ts": `import { insights } from "${INSIGHTS.module}";`,
+      "src/__tests__/unit.ts": `import { insights } from "${INSIGHTS.module}";`,
+      "hot-updater.config.ts": `import { insights } from "${INSIGHTS.module}";`,
+      "hot-updater-infra/demo/setup/app.ts": `import { insights } from "${INSIGHTS.module}";`,
       "node_modules/lib/index.js": `import { insights } from "${INSIGHTS.module}";\n`,
       "ios/Pods/x.js": `import { insights } from "${INSIGHTS.module}";\n`,
     });

@@ -22,6 +22,7 @@ import {
 } from "@/utils/git";
 import { printBanner } from "@/utils/printBanner";
 
+import { ensureNoConflicts } from "../utils/conflictDetection";
 import {
   buildAdapterChoices,
   buildFlag,
@@ -134,6 +135,7 @@ export const init = async (options: InitOptions = {}) => {
   let choices: Awaited<ReturnType<typeof collectInitChoices>>;
   try {
     choices = await collectInitChoices(options);
+    ensureNoConflicts(choices.build, process.cwd());
     // A provider package the project already has must match this CLI.
     await assertInstalledInitProvider(choices.provider);
   } catch (error) {
@@ -234,7 +236,7 @@ export const init = async (options: InitOptions = {}) => {
     throw error;
   }
 
-  if (result !== null) await closeInit(result, choices.build);
+  if (result !== null) await closeInit(result);
 };
 
 /**
@@ -247,10 +249,8 @@ export const init = async (options: InitOptions = {}) => {
  */
 export const closeInit = async (
   result: NonNullable<RunInitResult> | undefined,
-  build?: BuildType,
 ): Promise<void> => {
-  const fingerprintSteps =
-    build === "nitro-ui" ? [] : await prepareInitFingerprint();
+  const fingerprintSteps = await prepareInitFingerprint();
   const steps = [...(result?.nextSteps ?? []), ...fingerprintSteps];
   for (const step of steps) {
     p.log.message(`Next step: ${step}`);

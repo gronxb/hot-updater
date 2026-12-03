@@ -6,8 +6,8 @@ the requested setup. Resource IDs are outputs to record, not values the user
 must find before the agent can start.
 
 Use env.example as a reference and set only applicable values in the app's ignored
-.env.hotupdater. Preserve existing values. These are local deployment settings;
-provider credentials must never enter the React Native app.
+.env.hotupdater. Preserve existing values. Keep provider credentials in the
+local deployment environment, outside the mobile app.
 
 | Variable | Purpose and when needed | Where to obtain it |
 | --- | --- | --- |

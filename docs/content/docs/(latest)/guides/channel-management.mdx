@@ -138,7 +138,7 @@ channel.
 
 After setting the channel, rebuild your app in Release mode. For Nitro UI, follow the [release build steps](/docs/get-started/nitro/test-ota). For React Native, select your adapter:
 
-<Tabs items={["React Native CLI", "Rock (React Native)", "Expo (React Native)"]}>
+<Tabs items={["React Native CLI", "Expo (React Native)", "Rock (React Native)"]}>
   <Tab value="React Native CLI">
     **iOS:**
     ```sh
@@ -152,18 +152,6 @@ After setting the channel, rebuild your app in Release mode. For Nitro UI, follo
     ```
 
   </Tab>
-  <Tab value="Rock (React Native)">
-    **iOS:**
-    ```sh
-    npx rock run:ios --configuration Release
-    ```
-
-    **Android:**
-    ```sh
-    npx rock run:android --variant Release
-    ```
-
-  </Tab>
   <Tab value="Expo (React Native)">
     **iOS:**
     ```sh
@@ -173,6 +161,18 @@ After setting the channel, rebuild your app in Release mode. For Nitro UI, follo
     **Android:**
     ```sh
     npx expo run:android --variant release
+    ```
+
+  </Tab>
+  <Tab value="Rock (React Native)">
+    **iOS:**
+    ```sh
+    npx rock run:ios --configuration Release
+    ```
+
+    **Android:**
+    ```sh
+    npx rock run:android --variant Release
     ```
 
   </Tab>

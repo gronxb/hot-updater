@@ -1152,13 +1152,21 @@ export const readToolchain = async (
   { cwd, root, simulator, env }: ToolchainContext,
 ): Promise<Record<string, string>> => {
   if (platform === "ios") {
-    const usesBundler = (
-      await Promise.all(
-        [path.join(cwd, "ios", "Gemfile"), path.join(cwd, "Gemfile")].map(
-          async (file) => (await readIfExists(file))?.includes("cocoapods"),
-        ),
-      )
-    ).some(Boolean);
+    const cocoaPodsVersion = async () => {
+      const iosDir = path.join(cwd, "ios");
+      if (!(await exists(path.join(iosDir, "Podfile")))) return undefined;
+      // A Gemfile pins CocoaPods in the repository's Gemfile.lock.
+      const usesBundler = (
+        await Promise.all(
+          [iosDir, cwd].map(async (dir) =>
+            (await readIfExists(path.join(dir, "Gemfile")))?.includes(
+              "cocoapods",
+            ),
+          ),
+        )
+      ).some(Boolean);
+      return usesBundler ? "bundler" : probe("pod", ["--version"], iosDir);
+    };
     const [xcode, sdk, cocoapods] = await Promise.all([
       probe("xcodebuild", ["-version"], cwd),
       probe(
@@ -1170,12 +1178,13 @@ export const readToolchain = async (
         ],
         cwd,
       ),
-      // A Gemfile pins CocoaPods in its Gemfile.lock, a file of the repository.
-      usesBundler
-        ? Promise.resolve("bundler")
-        : probe("pod", ["--version"], path.join(cwd, "ios")),
+      cocoaPodsVersion(),
     ]);
-    return { xcode: xcode.replace(/\s+/g, " "), sdk, cocoapods };
+    return {
+      xcode: xcode.replace(/\s+/g, " "),
+      sdk,
+      ...(cocoapods !== undefined && { cocoapods }),
+    };
   }
 
   const gradleHome =
@@ -1653,7 +1662,7 @@ export const computeNativeBuildKey = async (
         ? input.schemeConfig["configuration"]
         : input.schemeConfig["variant"];
     if (/debug$/i.test(String(buildType ?? "Release"))) {
-      throw new Uncacheable("a Debug build loads its JavaScript from Metro");
+      throw new Uncacheable("native build caching requires a release build");
     }
     let root: string;
     try {

@@ -200,6 +200,26 @@ describe("createNativeBuild", () => {
     expect(result.channel).toBeUndefined();
   });
 
+  it("reports a Nitro UI debug Apple host's Info.plist build ID", async () => {
+    const floor = "0190a1b2-c3d4-7000-8000-01a1b2c3d4e5";
+    const built = await writeArtifact("app/App.app");
+    const result = await createNativeBuild({
+      platform: "ios",
+      scheme: "simulator",
+      minBundleId: floor,
+      target: { fingerprintHash: null, appVersion: "1.0.0" },
+      debug: true,
+      outputPath: path.join(root, "output"),
+      buildAdapter: {
+        name: "nitro-ui",
+        build: vi.fn(),
+        nativeBuild: { iosInfoPlistIdentity: true },
+      },
+      builder: async () => built,
+    });
+    expect(result.minBundleId).toBe(floor);
+  });
+
   it("reports the nil UUID a debug build's native SDK reports as its MIN_BUNDLE_ID", async () => {
     const built = await writeArtifact("app-debug.apk");
 

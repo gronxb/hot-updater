@@ -1,6 +1,6 @@
 ---
 title: "Install React Native packages"
-description: "Install the v1.2 React Native SDK, CLI and adapters for React Native CLI, Rock or Expo."
+description: "Install the v1.2 React Native SDK, CLI and adapters for React Native CLI, Expo or Rock."
 icon: Download
 ---
 
@@ -17,7 +17,7 @@ This React Native walkthrough uses Hot Updater **1.2.0-rc.64**. Use exact versio
 
 ## Prerequisites
 
-- An existing React Native app using React Native CLI, Rock or Expo.
+- An existing React Native app using React Native CLI, Expo or Rock.
 - Run package commands in the app's workspace directory, using its package
   manager and lockfile.
 - The CLI and its generated infrastructure/client-key helpers require
@@ -44,17 +44,10 @@ npm install --save-dev --save-exact hot-updater@1.2.0-rc.64
 
 Choose the app's build system:
 
-<Tabs items={["React Native CLI", "Rock (React Native)", "Expo (React Native)"]}>
+<Tabs items={["React Native CLI", "Expo (React Native)", "Rock (React Native)"]}>
   <Tab value="React Native CLI">
 
 The React Native SDK includes the adapter at `@hot-updater/react-native/adapter`.
-
-  </Tab>
-  <Tab value="Rock (React Native)">
-
-```package-install
-npm install --save-dev --save-exact @hot-updater/rock@1.2.0-rc.64
-```
 
   </Tab>
   <Tab value="Expo (React Native)">
@@ -67,6 +60,13 @@ npm install --save-dev --save-exact @hot-updater/expo@1.2.0-rc.64
 `@hot-updater/react-native` as the runtime SDK. `@hot-updater/expo` supplies the
 build and native config plugins; configure it during
 [app setup](/docs/get-started/app-setup#build-configuration).
+
+  </Tab>
+  <Tab value="Rock (React Native)">
+
+```package-install
+npm install --save-dev --save-exact @hot-updater/rock@1.2.0-rc.64
+```
 
   </Tab>
 </Tabs>

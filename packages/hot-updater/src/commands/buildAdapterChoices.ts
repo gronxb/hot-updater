@@ -2,15 +2,15 @@ import { BUILD_TYPES, type BuildType } from "@hot-updater/cli-tools";
 
 export const initAdapters = {
   bare: { label: "React Native CLI", devDependencies: [] },
-  rock: {
-    label: "Rock (React Native)",
-    devDependencies: ["@hot-updater/rock"],
-  },
   expo: {
     label: "Expo (React Native)",
     devDependencies: ["@hot-updater/expo"],
   },
   "nitro-ui": { label: "Nitro UI", devDependencies: [] },
+  rock: {
+    label: "Rock (React Native)",
+    devDependencies: ["@hot-updater/rock"],
+  },
 } satisfies Record<BuildType, { label: string; devDependencies: string[] }>;
 
 // Provider initializers and existing infrastructure manifests use "bare".

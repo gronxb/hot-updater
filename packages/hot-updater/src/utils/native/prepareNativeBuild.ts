@@ -39,6 +39,7 @@ import {
 import { resolveNativeAppVersion } from "@/utils/version/getNativeAppVersion";
 
 import { ui } from "../cli-ui";
+import { ensureNoConflicts } from "../conflictDetection";
 import { canPrompt } from "../prompt";
 import { nativeBuildAppVersionScope } from "./appVersionScope";
 import type { NativeBuildTarget } from "./createNativeBuild";
@@ -156,6 +157,7 @@ export async function prepareNativeBuild(
   // Created first, so a check refuses what its adapter can't build before
   // anything is written.
   const buildAdapter = await config.build({ cwd });
+  ensureNoConflicts(buildAdapter.name, cwd);
   await options.beforePrebuild?.(
     platform === "ios"
       ? {

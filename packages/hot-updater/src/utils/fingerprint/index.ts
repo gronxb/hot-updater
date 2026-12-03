@@ -29,7 +29,7 @@ export const generateFingerprints = async (
   );
 
   const projectPath = getCwd();
-  assertNativeSdkEmbedsFingerprint(projectPath);
+  assertNativeSdkEmbedsFingerprint(projectPath, fingerprintConfig.adapter);
   const [ios, android] = await Promise.all([
     nativeFingerprint(projectPath, {
       platform: "ios",
