@@ -1,12 +1,12 @@
 ---
 title: "Connect Nitro UI"
 description: "Connect a Nitro UI app to your update server and verify a JavaScript-initiated update on its next launch."
-icon: Smartphone
+icon: nitro-ui
 ---
 
 ## Before connecting
 
-Connect a Nitro UI 0.2.1 host on iOS or Android. Use the deployed server URL and registered client key from [Configure Nitro UI hosting](/docs/get-started/nitro/configure). The examples below use the `nitro-qa` channel.
+Connect a Nitro UI host on iOS or Android. Use the deployed server URL and registered client key from [Configure Nitro UI hosting](/docs/get-started/nitro/configure). The examples below use the `nitro-qa` channel.
 
 ## Install the SDK
 
@@ -14,25 +14,22 @@ Complete [Install Nitro UI packages](/docs/get-started/nitro/installation) befor
 
 ### Enable release bundle selection
 
-The stock 0.2.1 release loader always opens the embedded bundle. The SDK ships a patch for this version so the app delegate or activity can select a staged file **before JavaScript starts**. The patch also lets the host confirm the first mounted window after a cold launch or an in-process reload. On Android the patch also preserves the Java classes that the runtime looks up through JNI when R8 minifies the Release build.
+The host needs to select a release bundle before JavaScript starts and confirm the first mounted window after launch or reload. If your runtime needs the loader patch, use the one shipped with the SDK for the runtime installed in the app. On Android it also keeps the classes the loader uses through JNI in minified Release builds.
+
+Run this from the app directory. Set `BUN_WORKSPACE_ROOT` to the directory containing `bun.lock` if the app is part of a workspace.
 
 ```sh
-# Run from the app. Set BUN_WORKSPACE_ROOT to the directory containing bun.lock.
-BUN_WORKSPACE_ROOT="${BUN_WORKSPACE_ROOT:-$PWD}"
-mkdir -p "$BUN_WORKSPACE_ROOT/patches"
+root="${BUN_WORKSPACE_ROOT:-$PWD}"
+runtime_version="$(bun -p 'require("nitro-ui-runtime/package.json").version')"
 sdk_dir="$(bun -p 'require("node:path").dirname(require.resolve("@hot-updater/nitro-ui/package.json"))')"
-cp "$sdk_dir/patches/nitro-ui-runtime-0.2.1.patch" "$BUN_WORKSPACE_ROOT/patches/"
+patch="nitro-ui-runtime-$runtime_version.patch"
+
+mkdir -p "$root/patches"
+cp "$sdk_dir/patches/$patch" "$root/patches/$patch" &&
+  printf '"nitro-ui-runtime@%s": "patches/%s"\n' "$runtime_version" "$patch"
 ```
 
-Add this entry to the manifest beside `bun.lock`, then run `bun install`. In a Bun workspace, run the copy command from the app but place the patch in the **workspace root’s** `patches/` directory and add the mapping to the **root** `package.json`. Bun resolves patch paths relative to the lockfile. Commit the patch and lockfile. Run `bun run nitro-ui prepare` in the app to generate the native bindings.
-
-```json
-{
-  "patchedDependencies": {
-    "nitro-ui-runtime@0.2.1": "patches/nitro-ui-runtime-0.2.1.patch"
-  }
-}
-```
+Add the printed entry to `patchedDependencies` in the workspace root’s `package.json`, then run `bun install`. If the SDK has no patch matching your installed runtime, check that release’s loader hooks before proceeding. Commit the patch and lockfile. Run `bun run nitro-ui prepare` from the app directory to generate its native bindings.
 
 ## Connect the native host
 

@@ -88,9 +88,20 @@ const brandIcons: Record<string, () => ReactElement> = {
       ></path>
     </svg>
   ),
+  // Official mark from margelo/nitro-ui's create-nitro-ui template.
+  "nitro-ui": () => (
+    <img
+      src="/frameworks/nitro-ui.svg"
+      alt=""
+      width={18}
+      height={18}
+      className="size-[1.1em] shrink-0 object-contain"
+    />
+  ),
   react: () => (
     <svg
       data-brand="react"
+      aria-hidden="true"
       viewBox="0 0 24 24"
       width="1em"
       height="1em"

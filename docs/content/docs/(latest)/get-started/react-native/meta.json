@@ -1,7 +1,7 @@
 {
   "title": "React Native",
   "description": "Install the React Native SDK, connect the app and verify an OTA and rollback.",
-  "icon": "Smartphone",
+  "icon": "react",
   "pages": [
     "../installation",
     "../basic-usage",
