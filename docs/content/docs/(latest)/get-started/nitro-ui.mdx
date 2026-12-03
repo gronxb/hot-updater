@@ -14,7 +14,7 @@ Complete [Install Nitro UI packages](/docs/get-started/nitro/installation) befor
 
 ### Enable release bundle selection
 
-The host needs to select a release bundle before JavaScript starts and confirm the first mounted window after launch or reload. If your runtime needs the loader patch, use the one shipped with the SDK for the runtime installed in the app. On Android it also keeps the classes the loader uses through JNI in minified Release builds.
+The host needs to select a release bundle before JavaScript starts and confirm the first mounted window after launch or reload. This integration requires the loader patch shipped with the SDK for the tested runtime. On Android it also keeps the classes the loader uses through JNI in minified Release builds.
 
 Run this from the app directory. Set `BUN_WORKSPACE_ROOT` to the directory containing `bun.lock` if the app is part of a workspace.
 
@@ -24,12 +24,16 @@ runtime_version="$(bun -p 'require("nitro-ui-runtime/package.json").version')"
 sdk_dir="$(bun -p 'require("node:path").dirname(require.resolve("@hot-updater/nitro-ui/package.json"))')"
 patch="nitro-ui-runtime-$runtime_version.patch"
 
-mkdir -p "$root/patches"
-cp "$sdk_dir/patches/$patch" "$root/patches/$patch" &&
-  printf '"nitro-ui-runtime@%s": "patches/%s"\n' "$runtime_version" "$patch"
+if [ -f "$sdk_dir/patches/$patch" ]; then
+  mkdir -p "$root/patches" && cp "$sdk_dir/patches/$patch" "$root/patches/$patch" &&
+    printf '"nitro-ui-runtime@%s": "patches/%s"\n' "$runtime_version" "$patch"
+else
+  printf 'The SDK has no loader patch for runtime %s. Use the toolchain in the tested app manifest.\n' "$runtime_version" >&2
+  false
+fi
 ```
 
-Add the printed entry to `patchedDependencies` in the workspace root’s `package.json`, then run `bun install`. If the SDK has no patch matching your installed runtime, check that release’s loader hooks before proceeding. Commit the patch and lockfile. Run `bun run nitro-ui prepare` from the app directory to generate its native bindings.
+Add the printed entry to `patchedDependencies` in the workspace root’s `package.json`, then run `bun install`. Commit the patch and lockfile. Run `bun run nitro-ui prepare` from the app directory to generate its native bindings.
 
 ## Connect the native host
 
