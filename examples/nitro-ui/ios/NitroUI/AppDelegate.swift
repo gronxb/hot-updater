@@ -8,7 +8,6 @@ import UIKit
 
 @main
 final class AppDelegate: NitroUIAppDelegate {
-  override var startsRuntimeAtLaunch: Bool { false }
   private var hasForegroundRuntime = false
 
   // QA only: the controller picks each launch's channel and signing key. An app
@@ -38,7 +37,16 @@ final class AppDelegate: NitroUIAppDelegate {
   ) -> Bool {
     nitroUIRegisterAppModules()
     registerDevLoader()
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    // A Debug build runs the dev server's JavaScript at launch.
+    guard Self.devLoader == nil else {
+      hasForegroundRuntime = true
+      HotUpdaterBridge.configure(updater)
+      return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    }
+    // A silent push can launch the app without a scene. Skipping super defers the
+    // UI runtime to startForegroundRuntime(), so that launch doesn't count as a
+    // launch of the installed bundle.
+    return true
   }
 
   // A scene-based app can report .background in didFinishLaunching even when
@@ -47,7 +55,8 @@ final class AppDelegate: NitroUIAppDelegate {
     guard !hasForegroundRuntime else { return }
     hasForegroundRuntime = true
     HotUpdaterBridge.configure(updater)
-    startRuntime()
+    // Runs the JavaScript in a new runtime, then mounts every connected scene.
+    reloadRuntime()
   }
 
   func application(

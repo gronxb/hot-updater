@@ -1,8 +1,8 @@
 diff --git a/Sources/NitroUIRuntime/NitroUIAppDelegate.swift b/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
-index 93dd014..2a2bfe6 100644
+index 93dd014..9fda48d 100644
 --- a/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
 +++ b/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
-@@ -4,18 +4,41 @@ public import UIKit
+@@ -4,7 +4,17 @@ public import UIKit
  /// Runs the app's JavaScript and reloads it in a new runtime.
  open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor RuntimeReloadableAppDelegate {
    public static var devLoader: (any DevLoader)?
@@ -15,43 +15,12 @@ index 93dd014..2a2bfe6 100644
 +  nonisolated public static let runtimeDidFailToStartNotification = Notification.Name("NitroUIRuntimeDidFailToStart")
 +
    private lazy var runtime = JSRuntime()
-+  private(set) var hasStartedRuntime = false
 +  private var isReportingStartFailure = false
 +  private var isReloadRequested = false
-+
-+  /// Return false to start the runtime later with `startRuntime()`, such as when the app
-+  /// launches in the background. Scenes that connect before then mount their root when it starts.
-+  open var startsRuntimeAtLaunch: Bool { true }
  
    open func application(
      _ application: UIApplication,
-     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
-   ) -> Bool {
-+    if startsRuntimeAtLaunch { startRuntime() }
-+    return true
-+  }
-+
-+  /// Starts the runtime, unless it has already started.
-+  public func startRuntime() {
-+    guard !hasStartedRuntime else { return }
-+    hasStartedRuntime = true
-     if let devLoader = Self.devLoader {
-       devLoader.showLauncher { [weak self] in self?.mountRoots() }
-     } else {
-       runJavaScript()
-+      mountRoots(skippingMounted: true)
-     }
--    return true
-   }
- 
-   open func application(
-@@ -29,14 +52,22 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
-   open func applicationDidReceiveMemoryWarning(_ application: UIApplication) {
-     if let devLoader = Self.devLoader {
-       devLoader.handleMemoryPressure()
--    } else {
-+    } else if hasStartedRuntime {
-       runtime.handleMemoryPressure()
+@@ -34,7 +44,14 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
      }
    }
  
@@ -66,30 +35,21 @@ index 93dd014..2a2bfe6 100644
 +    }
      // JavaScript calls this, so the old runtime is replaced after the call returns.
      DispatchQueue.main.async {
-+      self.hasStartedRuntime = true
        if let devLoader = Self.devLoader {
-         devLoader.showLauncher { [weak self] in self?.mountRoots() }
-         return
-@@ -47,26 +78,50 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+@@ -47,6 +64,12 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
      }
    }
  
--  private func mountRoots() {
 +  /// The bytecode a Release build runs at launch and on each reload. Override it to run a file
 +  /// other than the embedded `main.hbc`.
 +  open func releaseBundleURL() -> URL {
 +    Bundle.main.bundleURL.appendingPathComponent("main.hbc")
 +  }
 +
-+  private func mountRoots(skippingMounted: Bool = false) {
+   private func mountRoots() {
      for scene in UIApplication.shared.connectedScenes {
        guard let windowScene = scene as? UIWindowScene, let delegate = scene.delegate as? NitroUISceneDelegate else {
-         continue
-       }
-+      if skippingMounted && delegate.window != nil { continue }
-       delegate.mountRoot(in: windowScene)
-     }
-   }
+@@ -58,15 +81,32 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
  
    private func runJavaScript() {
      #if DEBUG
@@ -128,7 +88,7 @@ index 93dd014..2a2bfe6 100644
    }
  }
 diff --git a/Sources/NitroUIRuntime/NitroUISceneDelegate.swift b/Sources/NitroUIRuntime/NitroUISceneDelegate.swift
-index fa0ca59..fc99616 100644
+index fa0ca59..2bf9114 100644
 --- a/Sources/NitroUIRuntime/NitroUISceneDelegate.swift
 +++ b/Sources/NitroUIRuntime/NitroUISceneDelegate.swift
 @@ -5,6 +5,12 @@ public import UIKit
@@ -136,26 +96,15 @@ index fa0ca59..fc99616 100644
    public var window: UIWindow?
  
 +  /// Posted on the main thread each time a scene shows the window JavaScript
-+  /// registered: when the scene connects, when a deferred runtime starts, and
-+  /// after each reload. The object is the window. The raw name,
-+  /// "NitroUIRootWindowDidMount", is stable for observers that don't link this module.
++  /// registered: when the scene connects and after each reload. The object is
++  /// the window. The raw name, "NitroUIRootWindowDidMount", is stable for
++  /// observers that don't link this module.
 +  nonisolated public static let rootWindowDidMountNotification = Notification.Name("NitroUIRootWindowDidMount")
 +
    open func scene(
      _ scene: UIScene,
      willConnectTo session: UISceneSession,
-@@ -13,7 +19,9 @@ open class NitroUISceneDelegate: UIResponder, UIWindowSceneDelegate {
-     guard let windowScene = scene as? UIWindowScene else { return }
-     NitroUIAppDelegate.devLoader?.bind(to: windowScene)
-     // A dev loader runs the JavaScript after the scene connects, and mounts it once it has.
--    if NitroUIAppDelegate.devLoader == nil || RegisterRootCallback.isRegistered {
-+    // A deferred runtime mounts the scene when it starts.
-+    let hasStartedRuntime = (UIApplication.shared.delegate as? NitroUIAppDelegate)?.hasStartedRuntime ?? true
-+    if window == nil, hasStartedRuntime, NitroUIAppDelegate.devLoader == nil || RegisterRootCallback.isRegistered {
-       mountRoot(in: windowScene)
-     }
-   }
-@@ -33,6 +41,7 @@ open class NitroUISceneDelegate: UIResponder, UIWindowSceneDelegate {
+@@ -33,6 +39,7 @@ open class NitroUISceneDelegate: UIResponder, UIWindowSceneDelegate {
        let window = try RegisterRootCallback.onSceneCreated(scene)
        window.makeKeyAndVisible()
        self.window = window
