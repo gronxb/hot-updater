@@ -294,6 +294,9 @@ public protocol BundleStorageService {
     /// first, or a bundle the next launch rolls back is returned.
     func peekLaunchBundleId() -> String?
 
+    func getInstallProgress() -> String?
+    func getLastInstallReport() -> String?
+
     // Bundle update
     /// Stages a bundle. `selection` is the Release selection the staging
     /// commits; it travels with this staging, and the staging fails as stale
@@ -355,6 +358,9 @@ public protocol BundleStorageService {
 }
 
 public extension BundleStorageService {
+    func getInstallProgress() -> String? { nil }
+    func getLastInstallReport() -> String? { nil }
+
     func settlePreviousLaunch(pendingRecovery _: () -> PendingCrashRecovery?) {}
     @discardableResult
     func clearLaunchStarted(bundleId _: String?) -> Bool { false }
@@ -503,6 +509,10 @@ class BundleFileStorageService: BundleStorageService {
     private static let retainedBundleFilename = "retained-bundle"
     private let activeBundleMetadataLock = NSLock()
     private var activeBundleMetadataSnapshot: ActiveBundleMetadataSnapshot?
+    private let installs: InstallReports
+    func getInstallProgress() -> String? { installs.progress() }
+    func getLastInstallReport() -> String? { installs.lastReport() }
+
     private let artifactEntry: ArtifactEntry
     private let embeddedURL: (Bundle) -> URL?
     private let builtInBundleIdProvider: () -> String
@@ -858,9 +868,14 @@ class BundleFileStorageService: BundleStorageService {
             files = updatedFiles
         }
 
+        var patchProducedFile = false
+        defer {
+            if !patchProducedFile { installs.processed(path: assetPath, method: .bsdiff, outcome: .failed) }
+        }
         switch self.downloadFileSynchronously(
             from: patch.patchUrl,
             to: patchPath,
+            transfer: (assetPath, .bsdiff),
             progressHandler: { progress in
                 self.updateDiffProgressFile(
                     files: &updatedFiles,
@@ -924,6 +939,7 @@ class BundleFileStorageService: BundleStorageService {
                 assetPath,
                 patch.baseBundleId
             )
+            patchProducedFile = true
             return true
         case .failure:
             resetDiffProgressFile(
@@ -996,6 +1012,7 @@ class BundleFileStorageService: BundleStorageService {
         self.backgroundExecution = backgroundExecution
 
         self.fileSystem = fileSystem
+        self.installs = InstallReports(directory: instance.keyValueStorageDirectory(in: fileSystem))
         self.downloadRetryDelay = downloadRetryDelay
         self.downloadService = downloadService
         self.preferences = preferences
@@ -2020,15 +2037,30 @@ class BundleFileStorageService: BundleStorageService {
         from url: URL,
         to destination: String,
         retrying: Bool = true,
+        transfer: (path: String, method: InstallReports.Method)? = nil,
         progressHandler: @escaping (DownloadProgress) -> Void
     ) -> Result<URL, Error> {
         var attempt = 1
         while true {
-            let result = downloadFileOnce(
-                from: url,
-                to: destination,
-                progressHandler: progressHandler
-            )
+            let index = transfer.flatMap { installs.beginTransfer(path: $0.path, method: $0.method) }
+            let result = downloadFileOnce(from: url, to: destination, transferIndex: index) { progress in
+                if let index {
+                    self.installs.received(index, bytes: progress.downloadedBytes, total: progress.totalBytes)
+                }
+                progressHandler(progress)
+            }
+            if let index {
+                switch result {
+                case .success(let file):
+                    // Some adapters complete small downloads without a progress callback.
+                    if let size = (try? fileSystem.attributesOfItem(atPath: file.path)[.size]) as? NSNumber {
+                        installs.received(index, bytes: size.int64Value, total: size.int64Value)
+                    }
+                    installs.setOutcome(index, .downloaded)
+                case .failure:
+                    installs.setOutcome(index, .failed)
+                }
+            }
             guard case .failure(let error) = result,
                   retrying,
                   attempt < DownloadError.maximumAttempts,
@@ -2047,6 +2079,7 @@ class BundleFileStorageService: BundleStorageService {
     private func downloadFileOnce(
         from url: URL,
         to destination: String,
+        transferIndex: Int?,
         progressHandler: @escaping (DownloadProgress) -> Void
     ) -> Result<URL, Error> {
         let semaphore = DispatchSemaphore(value: 0)
@@ -2060,7 +2093,7 @@ class BundleFileStorageService: BundleStorageService {
             return .failure(URLError(.cancelled))
         }
 
-        _ = downloadService.downloadFile(
+        let task = downloadService.downloadFile(
             from: url,
             to: destination,
             fileSizeHandler: nil,
@@ -2076,6 +2109,16 @@ class BundleFileStorageService: BundleStorageService {
         }
 
         semaphore.wait()
+        if let transferIndex {
+            if let task {
+                let expected = task.countOfBytesExpectedToReceive
+                installs.received(transferIndex, bytes: task.countOfBytesReceived, total: expected >= 0 ? expected : nil)
+            }
+            if case .failure(let error) = finalResult,
+               case DownloadError.incompleteDownload(let expected, let actual) = error {
+                installs.received(transferIndex, bytes: actual, total: expected)
+            }
+        }
         return finalResult
     }
 
@@ -2580,6 +2623,7 @@ class BundleFileStorageService: BundleStorageService {
         }
         let completion: (Result<UpdateDelivery, Error>) -> Void = { result in
             defer { backgroundTime.end() }
+            self.installs.finish(result)
             if case .failure(let error) = result,
                (error as? UpdateFailureError)?.rejectsArtifact == true {
                 self.recordRejectedBundle(bundleId)
@@ -2588,6 +2632,7 @@ class BundleFileStorageService: BundleStorageService {
         }
 
         fileOperationQueue.async(flags: .barrier) {
+            self.installs.begin(releaseId: selection?.releaseId, bundleId: bundleId)
             self.setRunningUpdateDownloads(downloads)
             defer { self.setRunningUpdateDownloads(nil) }
             // Checked in turn: an install queued behind one that refused this
@@ -2701,7 +2746,13 @@ class BundleFileStorageService: BundleStorageService {
             // The patch produced these bytes, so a mismatch is a patch failure.
             // They already match the manifest's hash, so a size or signature
             // that still fails is the manifest's own.
-            try verifyStagedAsset(atPath: destinationPath, asset: expectedAsset, during: .patch, resource: .patch)
+            do {
+                try verifyStagedAsset(atPath: destinationPath, asset: expectedAsset, during: .patch, resource: .patch)
+                installs.processed(path: assetPath, method: .bsdiff, outcome: .applied)
+            } catch {
+                installs.processed(path: assetPath, method: .bsdiff, outcome: .failed)
+                throw error
+            }
             updateDiffProgressFile(
                 files: &diffFiles,
                 assetPath: assetPath,
@@ -2756,9 +2807,15 @@ class BundleFileStorageService: BundleStorageService {
             downloadDestinationPath = destinationPath
         }
 
+        // A patch for the running bundle was unusable, so the original file is requested instead.
+        let patchWasTried = changedAsset.patch.map {
+            isPatchForRunningBundle($0, currentBundleId: currentBundleId)
+        } ?? false
+        if patchWasTried { installs.markPatchFallback() }
         switch self.downloadFileSynchronously(
             from: changedAssetFileUrl,
             to: downloadDestinationPath,
+            transfer: (assetPath, .file),
             progressHandler: { progress in
                 self.updateDiffProgressFile(
                     files: &diffFiles,
@@ -2800,6 +2857,7 @@ class BundleFileStorageService: BundleStorageService {
                     resource: .file
                 )
             } catch {
+                installs.processed(path: assetPath, method: .file, outcome: .failed)
                 updateDiffProgressFile(
                     files: &diffFiles,
                     assetPath: assetPath,
@@ -2813,6 +2871,7 @@ class BundleFileStorageService: BundleStorageService {
                 )
                 throw error
             }
+            installs.processed(path: assetPath, method: .file, outcome: .applied)
             updateDiffProgressFile(
                 files: &diffFiles,
                 assetPath: assetPath,
@@ -2826,11 +2885,6 @@ class BundleFileStorageService: BundleStorageService {
                     : "downloading",
                 files: diffFiles
             )
-            // A patch for the running bundle was offered, but the original
-            // file came instead; a patch for another base was never tried.
-            let patchWasTried = changedAsset.patch.map {
-                isPatchForRunningBundle($0, currentBundleId: currentBundleId)
-            } ?? false
             return .downloaded(patchFallback: patchWasTried)
         case .failure(let error):
             let lastKnownProgress = diffFiles.first(where: { $0.path == assetPath })?.progress ?? 0
@@ -2901,11 +2955,14 @@ class BundleFileStorageService: BundleStorageService {
             files: progressFiles
         )
 
+        var archiveApplied = false
+        defer { installs.processed(path: "bundle.tar.br", method: .archive, outcome: archiveApplied ? .applied : .failed) }
         // One attempt: a failed archive falls back to per-file downloads, which retry.
         switch downloadFileSynchronously(
             from: archiveUrl,
             to: compressedPath,
             retrying: false,
+            transfer: ("bundle.tar.br", .archive),
             progressHandler: { progress in
                 self.updateDiffProgressFile(
                     files: &progressFiles,
@@ -2992,6 +3049,7 @@ class BundleFileStorageService: BundleStorageService {
             phase: "finalizing",
             files: progressFiles
         )
+        archiveApplied = true
         return progressFiles
     }
 
@@ -3181,6 +3239,7 @@ class BundleFileStorageService: BundleStorageService {
             }
 
             failurePhase = .verification
+            installs.setPhase(.verifying)
             let manifestVerificationResult = SignatureVerifier.verifyBundle(
                 fileURL: URL(fileURLWithPath: tempManifestPath),
                 fileHash: manifestFileHash,
@@ -3333,6 +3392,7 @@ class BundleFileStorageService: BundleStorageService {
                 builtInPatchBases: builtInPatchBases
             ), let archive = targetManifest.archive, let archiveUrl {
                 do {
+                    installs.plan(["bundle.tar.br"])
                     diffFiles = try UpdateFailureError.during(.storage, resource: .archive) {
                         try installArchive(
                             archive: archive,
@@ -3353,7 +3413,9 @@ class BundleFileStorageService: BundleStorageService {
             }
 
             if !archiveInstalled {
+                installs.plan(Set(downloads.keys))
                 if let fileResolver {
+                    self.installs.setPhase(.downloading)
                     failurePhase = .transfer
                     failureResource = .file
                     try resolveFileUrls(fileResolver: fileResolver, downloads: &downloads)
@@ -3429,6 +3491,7 @@ class BundleFileStorageService: BundleStorageService {
                 files: diffFiles
             )
 
+            installs.setPhase(.staging)
             let manifestDestination = (tmpDir as NSString).appendingPathComponent("manifest.json")
             try copyVerifiedManifest(from: tempManifestPath, to: manifestDestination)
 

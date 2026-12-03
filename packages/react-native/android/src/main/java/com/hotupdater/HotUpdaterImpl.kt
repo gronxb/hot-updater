@@ -191,6 +191,7 @@ class HotUpdaterImpl {
                 fallbackBundleURL = environment.fallbackBundleURL,
                 artifactEntry = reactNativeArtifactEntry,
                 alternateResourceType = ::reactNativeAlternateResourceType,
+                installReportFile = environment.installReportFile(appContext),
             )
         }
 
@@ -422,6 +423,10 @@ class HotUpdaterImpl {
         )
 
     fun getActiveUpdateState(): Map<String, Any?> = bundleStorage.getActiveUpdateState()
+
+    fun getInstallProgress(): String? = bundleStorage.getInstallProgress()
+
+    fun getLastInstallReport(): String? = bundleStorage.getLastInstallReport()
 
     fun getReleaseCatalogCache(partition: String): String? = releaseCatalogCache.get(partition)
 

@@ -20,6 +20,10 @@ abstract class HotUpdaterSpec internal constructor(
 
     abstract fun acceptReleaseCatalog(params: ReadableMap): Boolean
 
+    abstract fun getInstallProgress(): String?
+
+    abstract fun getLastInstallReport(): String?
+
     abstract fun getActiveUpdateState(): String
 
     abstract fun getReleaseCatalogCache(

@@ -28,6 +28,7 @@
     "getReleaseLabel",
     "notifyAppReady",
     "getActiveUpdateState",
+    "getLastInstallReport",
     "getInstallId",
     "getCrashHistory",
     "clearCrashHistory",

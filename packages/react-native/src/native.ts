@@ -1,4 +1,6 @@
 import {
+  createInstallReporting,
+  type HotUpdaterInstallProgress,
   type ArtifactAsset,
   type CatalogHighWater,
   type ChangedAssetPatch,
@@ -266,14 +268,22 @@ export type HotUpdaterProgressEvent = {
 
 export type HotUpdaterEvent = {
   onProgress: HotUpdaterProgressEvent;
+  onInstallProgress: HotUpdaterInstallProgress;
 };
 
 const eventEmitter = new NativeEventEmitter(HotUpdaterNative);
+const installReporting = createInstallReporting(() => HotUpdaterNative);
+export const getLastInstallReport = installReporting.getLastInstallReport;
 
 export const addListener = <T extends keyof HotUpdaterEvent>(
   eventName: T,
   listener: (event: HotUpdaterEvent[T]) => void,
 ) => {
+  if (eventName === "onInstallProgress") {
+    return installReporting.subscribe(
+      listener as (progress: HotUpdaterInstallProgress) => void,
+    );
+  }
   const subscription = eventEmitter.addListener(eventName, listener);
 
   return () => {

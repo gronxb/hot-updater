@@ -533,6 +533,9 @@ private func hotUpdaterGetMinBundleId() -> String {
         )
     }
 
+    public func getInstallProgress() -> String? { bundleStorage.getInstallProgress() }
+    public func getLastInstallReport() -> String? { bundleStorage.getLastInstallReport() }
+
     public func getActiveUpdateState() -> [String: Any] {
         bundleStorage.getActiveUpdateState()
     }

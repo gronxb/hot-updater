@@ -22,6 +22,7 @@ import {
   getCrashHistory,
   getDefaultChannel,
   getFingerprintHash,
+  getLastInstallReport,
   getInstallId,
   getManifest,
   getMinBundleId,
@@ -88,6 +89,11 @@ export type {
   NotifyAppReadyResult,
   ActiveUpdateState,
 } from "./native";
+export type {
+  HotUpdaterInstallProgress,
+  HotUpdaterInstallReport,
+  HotUpdaterInstallTransfer,
+} from "@hot-updater/protocol";
 export * from "./store";
 export {
   extractSignatureFailure,
@@ -164,6 +170,8 @@ const nativeMethods = {
 
   /** Reads the active and stable Release/Bundle state. */
   getActiveUpdateState: async () => getPublicActiveUpdateState(),
+
+  getLastInstallReport,
 
   /**
    * Returns the selected update ID, matching the ID shown in the console.

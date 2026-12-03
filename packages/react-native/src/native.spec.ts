@@ -50,6 +50,62 @@ vi.mock("./specs/NativeHotUpdater", () => ({
   default: nativeModuleMock,
 }));
 
+it("permits install report queries and listeners on binaries built before install reporting", async () => {
+  vi.useFakeTimers();
+  try {
+    const { addListener, getLastInstallReport } = await import("./native");
+    const notify = vi.fn();
+    const unsubscribe = addListener("onInstallProgress", notify);
+    expect(vi.getTimerCount()).toBe(0);
+    unsubscribe();
+    await expect(getLastInstallReport()).resolves.toBeNull();
+    expect(notify).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("publishes the current native install and reads its terminal report after the snapshot clears", async () => {
+  vi.useFakeTimers();
+  const selection = {
+    releaseId: "release",
+    bundleId: "artifact",
+    downloadedBytes: 42,
+    transfers: [],
+  };
+  const phase = { ...selection, phase: "verifying", totalBytes: null };
+  const getInstallProgress = vi.fn<() => string | null>(() =>
+    JSON.stringify(phase),
+  );
+  const report = {
+    ...selection,
+    outcome: "staged",
+    durationMs: 31,
+    patchFallback: false,
+  };
+  const getLastInstallReport = vi.fn(() => JSON.stringify(report));
+  const native = Object.assign(nativeModuleMock, {
+    getInstallProgress,
+    getLastInstallReport,
+  });
+  let unsub: (() => void) | undefined;
+  try {
+    const client = await import("./native");
+    const notify = vi.fn();
+    unsub = client.addListener("onInstallProgress", notify);
+    vi.advanceTimersByTime(250);
+    expect(notify.mock.calls).toEqual([[phase]]);
+    getInstallProgress.mockReturnValue(null);
+    vi.advanceTimersByTime(250);
+    await expect(client.getLastInstallReport()).resolves.toEqual(report);
+  } finally {
+    unsub?.();
+    Reflect.deleteProperty(native, "getInstallProgress");
+    Reflect.deleteProperty(native, "getLastInstallReport");
+    vi.useRealTimers();
+  }
+});
+
 describe("notifyAppReady", () => {
   beforeEach(() => {
     vi.resetModules();

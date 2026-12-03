@@ -162,6 +162,10 @@ interface BundleStorageService {
 
     fun getActiveUpdateState(): Map<String, Any?> = emptyMap()
 
+    fun getInstallProgress(): String? = null
+
+    fun getLastInstallReport(): String? = null
+
     fun isReleaseSelectionCurrent(
         catalogId: String,
         scopeKey: String,
@@ -285,6 +289,7 @@ class BundleFileStorageService(
     private val directoryRenamer: (File, File) -> Boolean = { source, destination ->
         source.renameTo(destination)
     },
+    installReportFile: File = File(fileSystem.getInternalFilesDir(), "install-report-v1.json"),
     // Wall-clock milliseconds, which date a refused download.
     private val currentTimeMillis: () -> Long = { System.currentTimeMillis() },
 ) : BundleStorageService {
@@ -314,6 +319,16 @@ class BundleFileStorageService(
 
     private val releaseStateLock = Any()
     private val updateMutex = Mutex()
+
+    @Volatile
+    private var installAttempt: InstallAttempt? = null
+
+    override fun getInstallProgress(): String? = installAttempt?.snapshot()
+
+    private val reports = KeyValueStorageService(installReportFile)
+
+    override fun getLastInstallReport(): String? = reports.getItem("last")
+
     private val builtInAssetResolver =
         builtInAssetResolver ?: AndroidBuiltInAssetResolver(
             context,
@@ -621,6 +636,7 @@ class BundleFileStorageService(
 
         val patchFile = patchTempFile(tempDir, assetPath)
 
+        installAttempt?.begin(assetPath, "bsdiff")
         val patched =
             try {
                 when (
@@ -629,6 +645,7 @@ class BundleFileStorageService(
                             URL(patch.patchUrl),
                             patchFile,
                         ) { downloadProgress ->
+                            installAttempt?.progress(assetPath, "bsdiff", downloadProgress)
                             updateDiffProgressFile(
                                 files = diffFiles,
                                 assetPath = assetPath,
@@ -650,6 +667,7 @@ class BundleFileStorageService(
                     }
 
                     is DownloadResult.Success -> {
+                        installAttempt?.received(assetPath, "bsdiff", patchDownloadResult.file.length())
                         if (!HashUtils.verifyHash(patchDownloadResult.file, patch.patchFileHash)) {
                             false
                         } else {
@@ -667,6 +685,8 @@ class BundleFileStorageService(
                         }
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
                 false
             } finally {
@@ -677,6 +697,7 @@ class BundleFileStorageService(
                 }
             }
         if (!patched) {
+            installAttempt?.settle(assetPath, "bsdiff", false)
             resetDiffProgressFile(
                 files = diffFiles,
                 assetPath = assetPath,
@@ -2130,16 +2151,25 @@ class BundleFileStorageService(
             if (selection != null && !isSelectionCurrent(selection)) {
                 throw StaleReleaseSelectionException()
             }
-            updateBundleSerialized(
-                bundleId = bundleId,
-                manifestUrl = manifestUrl,
-                manifestFileHash = manifestFileHash,
-                changedAssets = assets,
-                archiveUrl = archiveUrl,
-                fileResolver = fileResolver,
-                selection = selection,
-                progressCallback = progressCallback,
-            )
+            val attempt = InstallAttempt(bundleId, selection?.releaseId)
+            installAttempt = attempt
+            try {
+                updateBundleSerialized(
+                    bundleId = bundleId,
+                    manifestUrl = manifestUrl,
+                    manifestFileHash = manifestFileHash,
+                    changedAssets = assets,
+                    archiveUrl = archiveUrl,
+                    fileResolver = fileResolver,
+                    selection = selection,
+                    progressCallback = progressCallback,
+                ).also { reports.setItem("last", attempt.finish(it, null)) }
+            } catch (error: Exception) {
+                reports.setItem("last", attempt.finish(null, error))
+                throw error
+            } finally {
+                installAttempt = null
+            }
         }
 
     private suspend fun updateBundleSerialized(
@@ -2318,6 +2348,7 @@ class BundleFileStorageService(
                 expectedAsset,
                 hashMismatch = PATCH_FAILURE,
             )
+            installAttempt?.settle(assetPath, "bsdiff", true)
             updateDiffProgressFile(
                 files = diffFiles,
                 assetPath = assetPath,
@@ -2365,12 +2396,14 @@ class BundleFileStorageService(
                 targetFile
             }
 
+        installAttempt?.begin(assetPath, "file")
         when (
             val assetDownloadResult =
                 downloadService.downloadFile(
                     URL(changedAssetFileUrl),
                     downloadedAssetFile,
                 ) { downloadProgress ->
+                    installAttempt?.progress(assetPath, "file", downloadProgress)
                     updateDiffProgressFile(
                         files = diffFiles,
                         assetPath = assetPath,
@@ -2406,6 +2439,7 @@ class BundleFileStorageService(
             }
 
             is DownloadResult.Success -> {
+                installAttempt?.received(assetPath, "file", assetDownloadResult.file.length())
                 try {
                     if (changedAsset.fileCompression == "br") {
                         try {
@@ -2448,6 +2482,7 @@ class BundleFileStorageService(
                         assetDownloadResult.file.delete()
                     }
                 }
+                installAttempt?.settle(assetPath, "file", true)
                 updateDiffProgressFile(
                     files = diffFiles,
                     assetPath = assetPath,
@@ -2576,6 +2611,8 @@ class BundleFileStorageService(
             )
         emitDiffProgress(progressCallback, "downloading", progressFiles)
 
+        installAttempt?.plan(setOf("bundle.tar.br"))
+        installAttempt?.begin("bundle.tar.br", "archive")
         return try {
             when (
                 val result =
@@ -2583,6 +2620,7 @@ class BundleFileStorageService(
                         URL(archiveUrl),
                         archiveFile,
                     ) { progress ->
+                        installAttempt?.progress("bundle.tar.br", "archive", progress)
                         updateDiffProgressFile(
                             files = progressFiles,
                             assetPath = "bundle.tar.br",
@@ -2599,6 +2637,7 @@ class BundleFileStorageService(
                 is DownloadResult.Success -> Unit
             }
 
+            installAttempt?.received("bundle.tar.br", "archive", archiveFile.length())
             if (archiveFile.length() != archive.downloadByteSize) {
                 throw IllegalStateException("Archive compressed size mismatch")
             }
@@ -2631,6 +2670,7 @@ class BundleFileStorageService(
                 throw IllegalStateException("Cannot promote verified archive extraction")
             }
             localBackupDir.deleteRecursively()
+            installAttempt?.settle("bundle.tar.br", "archive", true)
 
             updateDiffProgressFile(
                 files = progressFiles,
@@ -2642,7 +2682,10 @@ class BundleFileStorageService(
             )
             emitDiffProgress(progressCallback, "finalizing", progressFiles)
             progressFiles
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
+            installAttempt?.settle("bundle.tar.br", "archive", false)
             Log.w(TAG, "Archive optimization failed; using individual files: ${error.message}")
             val canUseIndividualPlan =
                 tmpDir.exists() ||
@@ -2722,6 +2765,7 @@ class BundleFileStorageService(
                         }
                     }
 
+                    installAttempt?.setPhase("verifying")
                     try {
                         SignatureVerifier.verifyBundle(publicKeyProvider(), manifestFile, manifestFileHash)
                     } catch (e: SignatureVerificationException) {
@@ -2870,6 +2914,7 @@ class BundleFileStorageService(
                             resolveFileUrls(fileResolver, downloads)
                         }
                     }
+                    installAttempt?.plan(downloads.keys)
                     diffFiles = createDiffProgressFiles(downloads)
                     emitDiffProgress(progressCallback, "downloading", diffFiles)
                     val progressLock = Any()
@@ -2925,6 +2970,7 @@ class BundleFileStorageService(
                     files = diffFiles,
                 )
 
+                installAttempt?.setPhase("staging")
                 manifestFile.copyTo(File(tmpDir, "manifest.json"), overwrite = true)
 
                 val entryPath = targetManifest.entryFile

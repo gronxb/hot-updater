@@ -282,6 +282,9 @@ export interface Spec extends TurboModule {
    */
   endBackgroundTask: (taskId: number) => void;
 
+  getInstallProgress: () => string | null;
+  getLastInstallReport: () => string | null;
+
   // EventEmitter
   addListener(eventName: string): void;
   removeListeners(count: number): void;

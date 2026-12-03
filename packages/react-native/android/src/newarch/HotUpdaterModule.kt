@@ -426,6 +426,10 @@ class HotUpdaterModule internal constructor(
 
     override fun getActiveUpdateState(): WritableNativeMap = getInstance().getActiveUpdateState().toWritableNativeMap()
 
+    override fun getInstallProgress(): String? = getInstance().getInstallProgress()
+
+    override fun getLastInstallReport(): String? = getInstance().getLastInstallReport()
+
     override fun getReleaseCatalogCache(
         partition: String,
         promise: Promise,

@@ -1,0 +1,26 @@
+---
+title: "getLastInstallReport"
+description: "Read the last finished artifact installation attempt for this React Native instance."
+icon: ClipboardList
+---
+
+## Read a support report
+
+`hotUpdater.getLastInstallReport(): Promise<HotUpdaterInstallReport | null>` reads the report stored on the device. It resolves to `null` before the first finished attempt and on older native binaries without reporting.
+
+```ts
+import { hotUpdater } from "./hotUpdater";
+
+export async function logLastInstall() {
+  const report = await hotUpdater.getLastInstallReport();
+  if (!report) return;
+
+  if (report.outcome === "failed") {
+    console.warn(report.releaseId, report.bundleId, report.error);
+  } else {
+    console.log(report.releaseId, report.durationMs, report.downloadedBytes);
+  }
+}
+```
+
+A check with no update leaves this report in place. Use [checkForUpdate](/docs/react-native-api/checkForUpdate) to check availability and [notifyAppReady](/docs/react-native-api/notifyAppReady) to inspect the launch result. See [install progress and reports](/docs/guides/install-reports) for the transfer fields and patch fallback example.

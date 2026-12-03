@@ -3367,9 +3367,10 @@ class BundleFileStorageServiceTest {
     fun `unanticipated failures report unknown in the stage they happened in`() =
         runBlocking {
             val downloadRoot = temporaryFolder.newFolder("unknown-download-failure")
+            val failedService = createService(downloadRoot)
             val downloadResult =
                 runCatching {
-                    createService(downloadRoot).updateBundle("target", MANIFEST_URL, "hash", emptyMap()) {}
+                    failedService.updateBundle("target", MANIFEST_URL, "hash", emptyMap()) {}
                 }.exceptionOrNull()
             assertUpdateFailure(
                 downloadResult,
@@ -3377,6 +3378,11 @@ class BundleFileStorageServiceTest {
                 UpdateFailure.download(UpdateFailureReason.UNKNOWN).copy(resource = UpdateFailureResource.MANIFEST),
             )
             assertEquals("downloadFile should not be called in these tests", downloadResult?.message)
+            val report = JSONObject(failedService.getLastInstallReport()!!)
+            assertEquals("failed", report.getString("outcome"))
+            assertEquals("UNKNOWN", report.getJSONObject("error").getString("code"))
+            assertEquals(0, report.getJSONArray("transfers").length())
+            assertNull(failedService.getInstallProgress())
 
             val installResult =
                 runOneFileUpdate(
@@ -3428,17 +3434,23 @@ class BundleFileStorageServiceTest {
             val downloads =
                 BinaryMappingDownloadService(mapOf(MANIFEST_URL to manifest.toByteArray(), ARCHIVE_URL to archiveBytes))
 
+            val service = createService(root, downloadService = downloads, builtInAssetResolver = MappingBuiltInAssetResolver(emptyMap()))
+            val observed = mutableListOf<JSONObject>()
             val result =
-                createService(root, downloadService = downloads, builtInAssetResolver = MappingBuiltInAssetResolver(emptyMap()))
-                    .updateBundle(
-                        bundleId = "target",
-                        manifestUrl = MANIFEST_URL,
-                        manifestFileHash = sha256(root, manifest),
-                        assets = hashes.mapValues { (path, hash) -> ChangedAssetDescriptor("https://example.com/$path", hash) },
-                        archiveUrl = ARCHIVE_URL,
-                        progressCallback = {},
-                    )
+                service.updateBundle(
+                    bundleId = "target",
+                    manifestUrl = MANIFEST_URL,
+                    manifestFileHash = sha256(root, manifest),
+                    assets = hashes.mapValues { (path, hash) -> ChangedAssetDescriptor("https://example.com/$path", hash) },
+                    archiveUrl = ARCHIVE_URL,
+                ) { observed += JSONObject(service.getInstallProgress()!!) }
 
+            assertTrue(observed.any { it.optLong("totalBytes", -1) == archiveBytes.size.toLong() })
+            assertNull(service.getInstallProgress())
+            val transfer = JSONObject(service.getLastInstallReport()!!).getJSONArray("transfers").getJSONObject(0)
+            assertEquals("archive", transfer.getString("method"))
+            assertEquals("applied", transfer.getString("outcome"))
+            assertEquals(archiveBytes.size.toLong(), transfer.getLong("downloadedBytes"))
             assertEquals(UpdateBundleResult(BundleDelivery.ARCHIVE, patchFallback = false), result)
             assertEquals(listOf(MANIFEST_URL, ARCHIVE_URL), downloads.calls)
         }
@@ -3464,6 +3476,17 @@ class BundleFileStorageServiceTest {
                 corruptPatch.run(servedPatch = "not a bsdiff patch".toByteArray()).getOrThrow(),
             )
             assertEquals(listOf(MANIFEST_URL, PATCH_URL, BUNDLE_URL), corruptPatch.downloads.calls)
+            val report = JSONObject(createService(corruptPatch.root).getLastInstallReport()!!)
+            val transfers = report.getJSONArray("transfers")
+            assertEquals("staged", report.getString("outcome"))
+            assertTrue(report.getBoolean("patchFallback"))
+            assertEquals("not a bsdiff patch".length + PATCHED_CONTENT.length, report.getInt("downloadedBytes"))
+            assertEquals(2, transfers.length())
+            assertEquals("failed", transfers.getJSONObject(0).getString("outcome"))
+            assertEquals("bsdiff", transfers.getJSONObject(0).getString("method"))
+            assertEquals("applied", transfers.getJSONObject(1).getString("outcome"))
+            assertEquals("file", transfers.getJSONObject(1).getString("method"))
+            assertNull(createService(temporaryFolder.newFolder("isolated-report")).getLastInstallReport())
 
             val unreachablePatch = PatchUpdate(temporaryFolder.newFolder("patch-fallback-http"))
             assertEquals(
