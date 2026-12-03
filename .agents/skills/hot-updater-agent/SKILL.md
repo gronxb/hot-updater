@@ -8,6 +8,11 @@ description: Use when an AI agent needs to run or inspect full HotUpdater E2E jo
 Use this skill from the HotUpdater repository root when E2E should run through
 the dashboard queue or manual QA needs prepared provider infrastructure.
 
+The prepared runner hands each app, profile, and platform combination to e2e.
+For local reproduction, use `pnpm -w e2e -- --devices` to see the inventory and
+`pnpm exec e2e run --target v0.85.0-standalone-kysely-ios` to run one
+combination. See [`e2e/README.md`](../../../e2e/README.md#first-local-run).
+
 The CLI infers the current PR with `gh pr view`. Use `-pr <number>` to select a PR explicitly.
 
 ## Profiles

@@ -6,9 +6,9 @@ import type { MobileContext } from "./context.ts";
 import { isIosLinkMaybeSent, isIosLinkNotSent } from "./ios-link-timeout.ts";
 
 export const RUNNER_VERSIONS = {
-  e2e: "0.25.0",
-  mobile: "0.12.9",
-  agentDevice: "0.21.42",
+  e2e: "0.26.0",
+  mobile: "0.13.0",
+  agentDevice: "0.21.44",
 } as const;
 
 export type CleanupStatus = "passed" | "failed" | "unknown";
@@ -136,12 +136,13 @@ export function normalizeMobileResult(
   if (runner?.name !== "e2e" || runner.version !== RUNNER_VERSIONS.e2e) {
     errors.push("SDK runner version does not match the pinned version");
   }
+  const targetName = context.sdkTargetName ?? context.platform;
   const targets = records(run?.targets);
   const target = targets?.length === 1 ? targets[0] : undefined;
   const engine = object(target?.engine);
   if (
     target?.platform !== context.platform ||
-    target.id !== context.platform ||
+    target.id !== targetName ||
     engine?.name !== "mobile" ||
     engine.version !== RUNNER_VERSIONS.mobile
   ) {
@@ -260,7 +261,7 @@ export function normalizeMobileResult(
           row.selected !== true ||
           row.status !== "passed" ||
           row.repeat !== 0 ||
-          row.targetId !== context.platform ||
+          row.targetId !== targetName ||
           row.platform !== context.platform)
       ) {
         failures.push(

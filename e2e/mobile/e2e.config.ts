@@ -1,13 +1,25 @@
 import { mobile } from "@e2e-dev/mobile";
-import type { E2EConfig } from "e2e";
+import { defineConfig } from "e2e";
 
 import { runtimeLaunchArguments } from "./attempt.ts";
 import { readMobileContext } from "./context.ts";
+import { otaController } from "./control-service.ts";
+import { profileService } from "./profile-service.ts";
 import { createHotUpdaterReporter } from "./report.ts";
 
 const context = readMobileContext();
 
-export default {
+export default defineConfig({
+  services: {
+    profile: context.profileService
+      ? profileService(
+          context.profileService,
+          context.resultsDir,
+          context.runId,
+        )
+      : undefined,
+    controller: otaController(context),
+  },
   projectId: "hot-updater-ota",
   tests: ["e2e/mobile/scenarios.e2e.ts"],
   workers: 1,
@@ -28,7 +40,7 @@ export default {
   reporters: ["list", "markdown", createHotUpdaterReporter(context)],
   targets: [
     {
-      name: context.platform,
+      name: context.sdkTargetName ?? context.platform,
       engine: mobile({
         platform: context.platform,
         device: context.deviceId,
@@ -45,4 +57,4 @@ export default {
       },
     },
   ],
-} satisfies E2EConfig;
+});

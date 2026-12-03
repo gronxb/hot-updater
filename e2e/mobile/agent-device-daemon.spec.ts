@@ -23,7 +23,7 @@ const owner = {
 };
 const registration = {
   ...owner,
-  version: "0.21.42",
+  version: "0.21.44",
   transport: "http",
   httpPort: 43123,
   token: "a".repeat(48),
@@ -162,7 +162,7 @@ describe("private agent-device daemon", () => {
       const response = await fetch(`${daemon.baseUrl}/health`);
       expect(await response.json()).toMatchObject({
         service: "agent-device-daemon",
-        version: "0.21.42",
+        version: "0.21.44",
         rpcProtocolVersion: 3,
       });
     } finally {

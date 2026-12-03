@@ -13,6 +13,7 @@ import {
   type parseMobileOptions,
   type runMobile,
   readOptionalJson,
+  checkMobileReadiness,
   resolveE2eCli,
   runSdkChild,
 } from "../mobile/run.ts";
@@ -353,27 +354,23 @@ export async function runNitro(
             contextFile,
             JSON.stringify({ ...context, controlBaseUrl: baseUrl }),
           );
+          const config = "e2e/nitro-ui/e2e.config.ts";
+          const sdkEnv = {
+            ...daemon.env,
+            HOT_UPDATER_E2E_MOBILE_CONTEXT: contextFile,
+            NITRO_QA_BASE_URL: baseUrl,
+            NITRO_QA_DEFAULT_CHANNEL: channel,
+            NITRO_QA_PUBLIC_KEY: provider?.publicKey,
+            NITRO_QA_CLIENT_KEY: provider
+              ? provider.env.HOT_UPDATER_API_KEY
+              : deployEnv.NITRO_QA_CLIENT_KEY,
+            NITRO_RELEASE_ID: releaseId,
+          };
+          await checkMobileReadiness(config, sdkEnv, signal);
           code = await runSdkChild(
             process.execPath,
-            [
-              resolveE2eCli(),
-              "run",
-              "--config",
-              "e2e/nitro-ui/e2e.config.ts",
-              "--output",
-              sdkOutput,
-            ],
-            {
-              ...daemon.env,
-              HOT_UPDATER_E2E_MOBILE_CONTEXT: contextFile,
-              NITRO_QA_BASE_URL: baseUrl,
-              NITRO_QA_DEFAULT_CHANNEL: channel,
-              NITRO_QA_PUBLIC_KEY: provider?.publicKey,
-              NITRO_QA_CLIENT_KEY: provider
-                ? provider.env.HOT_UPDATER_API_KEY
-                : deployEnv.NITRO_QA_CLIENT_KEY,
-              NITRO_RELEASE_ID: releaseId,
-            },
+            [resolveE2eCli(), "run", "--config", config, "--output", sdkOutput],
+            sdkEnv,
             signal,
           );
         } finally {

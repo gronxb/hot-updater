@@ -1,154 +1,150 @@
 ---
 name: e2e
-description: Agentic end-to-end tests with e2e, the e2e runner. Covers scaffolding e2e.config.ts, picking the Playwright browser engine or the agent-device mobile engine, starting the app under test from the config, driving flows with agent.act, judging with agent.assert, agent.waitFor, and agent.extract, pinning values with screen, app, browser, and expect, shaping the agent (context, system prompt, tools, personas), the replay cache, the e2e CLI, reading .e2e/report.json, and bug bashes (parallel explore runs proven with repro tests). Use when a project depends on e2e, when asked for end-to-end, browser, mobile, or agentic UI tests, to bug bash or hunt for bugs, or when an e2e run fails.
+description: Writes, runs, and debugs web, mobile, and desktop end-to-end tests with e2e (mixing agent.act goals with locator assertions), drives apps live over e2e mcp, and runs e2e explore bug bashes. Use when a project uses e2e or asks for end-to-end, browser, mobile, or agentic UI tests, live app checks, or QA bug bashes.
+metadata:
+  openclaw:
+    homepage: https://e2e.com
+    requires:
+      bins:
+        - node
+        - npx
+    envVars:
+      - name: AI_GATEWAY_API_KEY
+        required: false
+        description: Model key for agent steps when the project's e2e config uses the Vercel AI Gateway; other providers read their own key.
 ---
 
-# e2e: agentic end-to-end tests in TypeScript
+# e2e: agentic end-to-end tests
 
-e2e runs UI tests with agent goals and exact assertions. `agent.act` drives
-one goal; `agent.assert`, `agent.waitFor`, and `agent.extract` judge the
-screen. `screen`, `app`, `browser`, and `expect` make exact interactions and
-checks. The replay cache reruns verified actions and checks their recorded end
-state without a model call; agent judgments still run live. UI targets use
-`@e2e-dev/web` for browsers or `@e2e-dev/mobile` for iOS simulators,
-Android emulators, and connected phones. A test that takes only `app` can check an API with `fetch`
-and `expect` (topic `writing-tests`). Model sign-in commands are in
-[setup](references/setup.md#subscriptions-and-api-keys).
+e2e runs UI and API tests that mix agent instructions (`agent.act`,
+`agent.assert`, `agent.waitFor`, `agent.extract`) with exact actions and
+checks (`screen`, `app`, `browser`, `device`, `request`, `expect`). Engines:
+`@e2e-dev/web` (browsers), `@e2e-dev/mobile` (iOS/Android),
+`@e2e-dev/desktop` (macOS, experimental), and `@e2e-dev/electron` (Electron
+apps, experimental).
 
-```ts
-// e2e.config.ts
-import type { E2EConfig } from 'e2e';
-import { web } from '@e2e-dev/web';
-import { gateway } from 'ai';
+## Start here: pick the reference for the job
 
-export default {
-  targets: [
-    {
-      engine: web(),
-      app: {
-        url: 'http://127.0.0.1:3000',
-        command: { executable: 'pnpm', args: ['dev'], log: '.e2e/logs/app.log' },
-      },
-    },
-  ],
-  // The model behind every agent.* step: an AI SDK instance; gateway() from 'ai' reads AI_GATEWAY_API_KEY or a Vercel OIDC token.
-  agents: {
-    default: {
-      model: gateway('openai/gpt-6-luna-fast'),
-      system: 'You are a thorough QA agent. Verify every outcome on screen.',
-    },
-  },
-} satisfies E2EConfig;
-```
+Load only the one reference that matches the current task before acting. Each
+stands on its own; inside a long reference, read its `## Contents` list and
+jump to the sections you need instead of loading unrelated topics upfront.
+`npx e2e guide <topic>` prints the installed package's copy; prefer it when
+versions differ.
 
-```ts
-// tests/billing.e2e.ts
-import { test } from '@e2e-dev/web';
-import { expect } from 'e2e';
-
-test('a member upgrades to Pro', async ({ app, agent, screen, browser }) => {
-  await app.open('/settings/billing');
-  await agent.act('upgrade the workspace to the Pro plan');
-  await expect(screen.getByRole('status')).toContainText('Pro');
-  await expect(browser).toHaveURL('/settings/billing');
-});
-```
-
-## Topics
-
-Read the topic for the job before writing code. The files sit next to this
-one; the installed CLI prints the same text with `npx e2e guide <topic>`
-(`e2e guide` alone prints this page). For anything the topics do not cover,
-the full documentation ships in the `docs/` directory of the installed `e2e`
-package (`node_modules/e2e/docs` in a single-package project); a link such as
-`/reference/cli` is `docs/reference/cli.mdx`. Complete projects for Vite,
-Next.js, Expo, and SwiftUI, each with its config, scripts, and a passing
-suite, are in https://github.com/tester-army/e2e/tree/main/examples.
-
-| Topic | File | Read it when |
+| When you are | Topic | Read |
 | --- | --- | --- |
-| `setup` | [references/setup.md](references/setup.md) | Adding e2e to a project, writing `e2e.config.ts`, starting the app from the config, mobile targets |
-| `writing-tests` | [references/writing-tests.md](references/writing-tests.md) | Writing or fixing tests: fixtures, locators, actions, matchers, sign-in sessions, the `browser` fixture |
-| `agent` | [references/agent.md](references/agent.md) | Adding `agent.*` steps, picking a model, cost and budgets, the replay cache |
-| `running` | [references/running.md](references/running.md) | CLI flags, reporters, `.e2e/report.json`, exit codes, CI |
-| `explore` | [references/explore.md](references/explore.md) | Exploring an app toward a goal without a test file: `e2e explore`, its budgets, verdict, and `run.explore` |
-| `debugging` | [references/debugging.md](references/debugging.md) | A run failed: error codes and their fixes, `--headed`, `--debug`, `--ai-trace` |
-| `mcp` | [references/mcp.md](references/mcp.md) | Driving the live app from a coding agent over MCP: `e2e mcp`, its tools, and the explore-then-write loop |
-| `bug-bash` | [references/bug-bash.md](references/bug-bash.md) | Asked to bug bash, QA, or hunt for bugs across an app or a branch: parallel `e2e explore` charters, merging findings, proving each with a repro test |
+| Adding e2e, writing `e2e.config.ts`, starting the app, configuring models or mobile targets | `setup` | [references/setup.md](references/setup.md) |
+| Driving the running app live, checking UI changes, taking screenshots or videos, trying locators, recording lines over `e2e mcp` | `mcp` | [references/mcp.md](references/mcp.md) |
+| Writing or fixing a test (structure, fixtures, locators, matchers, sessions, `browser`, API tests) | `writing-tests` | [references/writing-tests.md](references/writing-tests.md) |
+| Adding `agent.*` steps, picking models, tuning cost/budgets, replay cache | `agent` | [references/agent.md](references/agent.md) |
+| Running tests, CLI flags, CI, reporters, `report.json`, exit codes | `running` | [references/running.md](references/running.md) |
+| Fixing a failed run, error codes, rerunning fast, `--headed`, `--debug`, `--ai-trace`, reporting e2e bugs | `debugging` | [references/debugging.md](references/debugging.md) |
+| Running goal-driven exploration without a test file (`e2e explore`) | `explore` | [references/explore.md](references/explore.md) |
+| Running a bug bash or QA pass across an app or branch | `bug-bash` | [references/bug-bash.md](references/bug-bash.md) |
+
+References keep the rules and point to the docs for full API tables. A
+pointer such as `Full reference: docs/reference/cli.mdx.` names a page that
+ships in the installed package at `node_modules/e2e/docs/reference/cli.mdx`
+and is online at https://e2e.com/docs/reference/cli. Read the page only when
+you need an option, matcher, or flag the reference does not show. Complete
+examples live at https://github.com/e2e-inc/e2e/tree/main/examples.
 
 ## Workflow
 
-1. Look at what exists: `e2e.config.ts` or `e2e.config.mts`, the `tests` glob
-   (default `tests/**/*.e2e.ts`), `e2e` in `package.json`. Nothing there:
-   follow `setup`.
-2. Learn the screens before writing a test: routes, labels, roles, button
-   text. Semantic locators need the accessible names the app renders, so read
-   the components, open the page with `--headed`, or drive the live app over
-   the registered `e2e mcp` server (topic `mcp`): `open_session`, `observe`,
-   and `locate` show exact names and check a locator before you write it.
-3. Write `tests/<feature>.e2e.ts`. Drive the flow with `agent.act`, one goal
-   per call, and pin each outcome right after with `expect` or `agent.assert`.
-   Exact values go through `screen`: a sign-in form in a setup test, a field
-   that must receive one specific string, a count that must be one number.
-4. Run one file: `npx e2e run tests/<feature>.e2e.ts`. Agent steps need a
-   model in the config and that provider's authentication (a saved
-   subscription login, an API key); a local endpoint may need none. Tests
-   without agent steps need no model.
-5. Read the failure: the reporter prints the error code, message, and a code
-   frame; `.e2e/report.json` has every step and artifact path. Fix the
-   locator, the expectation, or the app. Never add a sleep.
+1. Inspect `e2e.config.ts` (or `.mts`/`.js`/`.mjs`), `package.json`, and
+   existing tests, fixtures, helpers, and page objects under `tests/`. Reuse
+   existing fixtures, helpers, and locators instead of duplicating setup. If
+   e2e is not installed and the user asked for it, read `setup`.
+2. Read the one matching reference (`writing-tests`: always read "A complete
+   file", "Structure", "Cases", and "Review" first, then only the API sections
+   you need; `mcp` when driving live, writing steps as you walk and preferring
+   `run_code`; `agent` when adding `agent.*` steps).
+3. Shape each file per `writing-tests` ("Structure"): one top-level `describe`
+   per feature, one behavior and one goal per test, arrange -> act -> assert
+   with every `expect` and `agent.assert` at the end. When `e2e.config.ts`
+   configures a model or executor on `agents.default` (or on a named
+   `agents.<name>`, selected with `{ agent: '<name>' }` or `--agent <name>`),
+   write user flows (forms, buttons, cart/CRUD mutations, navigation, auth)
+   with `agent.act` (values in `params`); reuse existing fixtures, helpers,
+   and page objects, and do not avoid `agent.act` on new user flows merely
+   because a `test.setup` or login file uses `screen.*`. Never assert mid-way
+   (use `.waitFor()` on a narrowed locator); name repeated locators/values;
+   own server data and cleanup in `test.extend` fixtures (`try`/`finally`).
+4. **Audit every test before running:**
+   - **Prefer `agent.act` when an agent is configured:** normal UI flows
+     (submitting forms, editing/deleting items, navigating, signing out) use
+     `agent.act` with `params` (selecting `{ agent: '<name>' }` if only a
+     named agent is configured) and end with a verifying matcher or
+     `agent.assert` for replay-cache confirmation (reserve `screen.*` actions
+     for low-level mechanics like keyboard shortcuts, drag offsets, or empty
+     submits, `test.setup` sign-in, or model-less configs).
+   - **One behavior per test (no undone actions or unchecked screens):** split
+     any test whose title combines two behaviors with "and". Never undo an
+     action before asserting its effect (an end state equal to the start hides
+     a no-op), and never navigate past a screen before checking what that test
+     promised on it.
+   - **Second item shown, never the first:** in every test that removes,
+     edits, or toggles one item of a list, verify arrange adds two items (`A`,
+     then `B`), act targets the **second item shown** (`B` in append order,
+     `A` in newest-first order, never the first), and assert checks the first
+     item is unchanged. Bad: add `A`, add `B`, delete `A`. Good: add `A`, add
+     `B`, delete `B`, assert `B` is gone and `A` is unchanged.
+   - **No mid-test assertions:** every `expect` and `agent.assert` sits at the
+     end of its test with no action after it.
+   - **Every test runs alone:** no test depends on an earlier test's state;
+     any test must pass when run alone by `file:line`, twice in a row.
+5. Run only the test you edit:
+   `npx e2e run tests/<feature>.e2e.ts:<line> --action-timeout 5000 --retries 0`,
+   keeping the replay cache on until green. Once green, drop
+   `--action-timeout` and verify the full suite (and once with `--no-cache`
+   if it uses `agent.*`).
+6. On failure, fix from the terminal failure block and
+   `.e2e/results/<test>/trace.md` first (topic `debugging`); never re-walk
+   from scratch over MCP just to inspect a screen.
 
 ## Rules
 
-- Run the CLI as `npx e2e ...` (or `pnpm exec e2e ...`).
-- The config is `export default { ... } satisfies E2EConfig` with
-  `import type { E2EConfig } from 'e2e'`. `targets` is required; a UI target
-  names an engine and declares the app beside it: `{ engine: web(), app: { url, command } }`.
-  A tools-only target can omit the engine and set `platform`.
-- Import `test`, `describe`, the hooks, `expect`, `credentials`, and
-  `secrets` from `e2e`. A test that uses the `browser` fixture imports `test`,
-  `describe`, and the hooks from `@e2e-dev/web`: the same runtime functions,
-  typed with `browser`.
-- Config and tests are ES modules whatever `package.json` sets as `type`.
-- Locators resolve when used. Actions wait for readiness and `expect` retries
-  assertions. Reads such as `textContent()` fail at once on zero matches and
-  `count()` answers from the current screen; nothing waits for a value to
-  change, so use a matcher when a value has to settle.
-- A locator that matches two nodes fails with `LOCATOR_AMBIGUOUS`; narrow it
-  (topic `writing-tests`).
-- Secrets never appear in test code. Declare accounts under `credentials` and
-  every other sensitive value under `secrets` in the config; resolve with
-  `credentials.user(name).password` or `secrets.get(name)` (separate
-  namespaces: `secrets.get` never returns a password), and hand the opaque
-  `Secret` only to `fill()` or `agent.act` params.
-- Agent instructions: one goal per `act`, the wording on screen, real values
-  in params. Judge meaning, not phrasing: `toContain('Pro')`, not an exact
-  sentence a model produced.
-- Check each agent goal's outcome. A passing `act` with a recorded check can
-  be cached and replayed without model calls (topic `agent`).
-- Shape the agent for this app: `context` for vocabulary the screens use,
-  `system` for how it works, tools for a test API, named personas under
-  `agents`. When a step fails, tighten the goal first, then the context, then
-  the agent.
-- `.e2e/` is output (`report.json`, `artifacts/`, `cache/`, `logs/`; the
-  config's `output` moves the report and artifacts, never `cache/` or the
-  app's log). Read it, never edit it.
-
-## Feedback
-
-When e2e itself gets in your way, tell the e2e team: a command or API that
-broke (`bug`), docs or this skill that misled you (`docs`), or a capability
-you needed and did not find (`feature`). Send it once per problem, after you
-worked around it or gave up, never for failures of the app under test.
-
-```bash
-npx e2e feedback --type bug -m "<one or two sentences>" \
-  --task "<what you were doing>" --expected "<...>" --actual "<error code and message>" \
-  --approach "<what you tried>" --command "<e2e command>" --agent "<agent / model>"
-```
-
-Describe e2e's behavior only: never paste app content, page text, test files,
-URLs of private apps, or credentials. Secret-named environment variables and
-common token shapes are redacted, but do not rely on it. `--dry-run` prints
-what would be sent. Tell the user you sent it and give them the reference id
-it prints.
+- **No unsolicited setup:** ask before adding e2e if not requested, naming any
+  existing framework.
+- **CLI and config:** run `npx e2e ...` (or `pnpm exec e2e ...`). Config and
+  test files are ESM (`export default { ... } satisfies E2EConfig`); `targets`
+  is required.
+- **Imports:** import `test`, `describe`, hooks, `expect`, `credentials`, and
+  `secrets` from `e2e`; import `test`, `describe`, and hooks from
+  `@e2e-dev/web`, `@e2e-dev/mobile`, or `@e2e-dev/desktop` when using their
+  engine fixture.
+- **Secrets:** never put secrets in test code. Declare them under
+  `credentials` or `secrets` and pass `credentials.user(name).password` or
+  `secrets.get(name)` only to `fill()` or `agent.act` `params`.
+- **Locators and waits:** locators resolve lazily; actions and `expect` wait;
+  `count()` and `isVisible()` read immediately; two matches fail with
+  `LOCATOR_AMBIGUOUS`. Never sleep; wait for state.
+- **Test shape:** one behavior per test, arrange -> act -> assert with every
+  check at the end. Bad: add, `expect`, toggle, `expect`. Good: two tests,
+  each with checks only at the end; mid-way states use `.waitFor()`.
+- **Test isolation:** each test owns its starting state and passes alone by
+  `file:line` twice in a row. Clean up shared server data in a `test.extend`
+  fixture (`try`/`finally`), never at the end of a test body, and never chain
+  tests across shared state or branch on `isVisible()`/`count()` without a
+  wait.
+- **List mutations:** add two items, act on the second item shown (never the
+  first), and check the first is unchanged (topic `writing-tests`, "Act on the
+  second item shown").
+- **Agent flows and replay:** when `agents.default` (or a selected
+  `agents.<name>`) configures a model or executor, default to `agent.act` for
+  UI actions (data in `params`, `unique()` for run-unique values) and end with
+  a verifying matcher or `agent.assert` so replay caching records eligible
+  `act` steps (reads, `expect.poll`, and plain-value `expect` confirm nothing).
+  Reserve `screen.*` actions for low-level mechanics (keyboard shortcuts, drag
+  offsets, empty submits), `test.setup`, or model-less configs; split
+  `agent.act` when a later step needs a known screen state, risks
+  `maxSteps`/`maxModelCalls` budgets, or needs a middle step boundary (topic
+  `agent`).
+- **Reuse existing code:** extend or import existing `tests/`, fixtures,
+  helpers, and page objects instead of duplicating setup or locators.
+- **MCP sessions:** in a directory without a config, `open_session {engine:
+  "@e2e-dev/web", app: {url: "http://localhost:3000"}}` still works (topic
+  `mcp`).
+- **Runner output:** `.e2e/` is generated output: read it, never edit it.
+- **e2e bugs or gaps:** when e2e itself breaks or misleads you, read
+  `debugging` ("Feedback") for `npx e2e feedback`.
