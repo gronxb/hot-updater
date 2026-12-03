@@ -1,5 +1,14 @@
 # @hot-updater/react-native
 
+## 1.2.0-rc.65
+
+### Patch Changes
+
+- Updated dependencies [13cb1ee]
+  - @hot-updater/protocol@1.2.0-rc.65
+  - @hot-updater/plugin-insights@1.2.0-rc.65
+  - @hot-updater/plugin-remote-config@1.2.0-rc.65
+
 ## 1.2.0-rc.64
 
 ### Minor Changes

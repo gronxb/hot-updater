@@ -1,7 +1,7 @@
 {
   "name": "@hot-updater/plugin-insights",
   "type": "module",
-  "version": "1.2.0-rc.64",
+  "version": "1.2.0-rc.65",
   "description": "Hot Updater's Insights plugin: launch, download, and update failure events, for the server and React Native and Nitro UI apps",
   "exports": {
     "./client": {

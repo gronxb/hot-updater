@@ -1,5 +1,12 @@
 # @hot-updater/bare
 
+## 1.2.0-rc.65
+
+### Patch Changes
+
+- Updated dependencies [13cb1ee]
+  - @hot-updater/protocol@1.2.0-rc.65
+
 ## 1.2.0-rc.64
 
 ### Patch Changes

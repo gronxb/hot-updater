@@ -1,5 +1,18 @@
 # @hot-updater/cloudflare
 
+## 1.2.0-rc.65
+
+### Patch Changes
+
+- c7c9ec0: Offer React Native CLI, Expo (React Native), Nitro UI, and Rock (React Native) during setup. Use `--build react-native-cli` for React Native CLI projects. The existing `bare` alias still works. Defer the One adapter package and its setup option. Setup prints the selected SDK, supported client plugin imports, and its native integration guide.
+- Updated dependencies [13cb1ee]
+- Updated dependencies [c7c9ec0]
+  - @hot-updater/cli-tools@1.2.0-rc.65
+  - @hot-updater/protocol@1.2.0-rc.65
+  - @hot-updater/plugin-core@1.2.0-rc.65
+  - @hot-updater/server@1.2.0-rc.65
+  - @hot-updater/storage-s3@1.2.0-rc.65
+
 ## 1.2.0-rc.64
 
 ### Patch Changes

@@ -1,5 +1,16 @@
 # @hot-updater/apple-helper
 
+## 1.2.0-rc.65
+
+### Patch Changes
+
+- 13cb1ee: Respect the selected app runtime in CLI diagnostics, fingerprints, artifact imports and native builds. A SwiftPM-only iOS app can build without CocoaPods, and a Nitro UI app using pods skips React Native Codegen. Scope expo-updates conflict checks to the app being initialized, bundled or built. An iOS scheme with no `installPods` setting installs pods when the project has a Podfile after prebuild.
+- Updated dependencies [13cb1ee]
+- Updated dependencies [c7c9ec0]
+  - @hot-updater/cli-tools@1.2.0-rc.65
+  - @hot-updater/protocol@1.2.0-rc.65
+  - @hot-updater/plugin-core@1.2.0-rc.65
+
 ## 1.2.0-rc.64
 
 ### Patch Changes
