@@ -174,10 +174,19 @@ index 0771844..3c39dd0 100644
 +-keep @com.facebook.jni.annotations.DoNotStripAny class com.facebook.jni.** { *; }
 +-keepclassmembers class com.facebook.jni.** { @com.facebook.jni.annotations.DoNotStrip *; }
 diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
-index 33461cb..24ff3bd 100644
+index 33461cb..ac467f4 100644
 --- a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
 +++ b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
-@@ -11,12 +11,16 @@ import androidx.fragment.app.FragmentContainerView
+@@ -2,6 +2,8 @@ package com.margelo.nitroui.runtime
+ 
+ import android.content.ComponentCallbacks2
+ import android.os.Bundle
++import android.os.Handler
++import android.os.Looper
+ import android.view.View
+ import androidx.activity.enableEdgeToEdge
+ import androidx.appcompat.app.AppCompatActivity
+@@ -11,15 +13,19 @@ import androidx.fragment.app.FragmentContainerView
  import androidx.lifecycle.Lifecycle
  import androidx.lifecycle.LifecycleEventObserver
  import androidx.lifecycle.ViewModelProvider
@@ -193,8 +202,21 @@ index 33461cb..24ff3bd 100644
 +  private var isReloadRequested = false
    protected open val bundleAsset = "main.js"
    private val reloadOnStart = LifecycleEventObserver { _, event ->
-     if (event == Lifecycle.Event.ON_START) reload()
-@@ -56,21 +60,54 @@ open class NitroActivity : AppCompatActivity() {
+-    if (event == Lifecycle.Event.ON_START) reload()
++    if (event == Lifecycle.Event.ON_START) reloadNow()
+   }
+ 
+   override fun onCreate(savedInstanceState: Bundle?) {
+@@ -42,7 +48,7 @@ open class NitroActivity : AppCompatActivity() {
+     container.id = View.generateViewId()
+     setContentView(container)
+     container.doOnLayout {
+-      AndroidHost.attach(this, ::reload)
++      AndroidHost.attach(this, ::reloadNow)
+       val window = session.window
+       if (window == null) start()
+       else {
+@@ -56,21 +62,61 @@ open class NitroActivity : AppCompatActivity() {
      if (BuildConfig.DEBUG) DevServerStart.start(this) else startBundled()
    }
  
@@ -247,45 +269,41 @@ index 33461cb..24ff3bd 100644
 +    return source
 +  }
 +
-+  /** Starts the JavaScript again in a new runtime, as `Application.reloadRuntime()` does. */
++  /**
++   * Starts the JavaScript again in a new runtime, as `Application.reloadRuntime()` does: after the
++   * current main-thread task, or in place of a failed start while its error is reported.
++   */
 +  fun reload() {
-+    // A reload requested while a failed start is reported takes that start's place.
 +    if (isReportingStartError) {
 +      isReloadRequested = true
 +      return
 +    }
++    // A caller inside JavaScript returns before its runtime closes.
++    Handler(Looper.getMainLooper()).post { reloadNow() }
++  }
++
++  private fun reloadNow() {
      // Fragments can't change once the Activity has saved its state, so a reload in the background waits for its next start.
      if (supportFragmentManager.isStateSaved) {
        lifecycle.addObserver(reloadOnStart)
-@@ -87,6 +124,12 @@ open class NitroActivity : AppCompatActivity() {
-     start()
+@@ -103,4 +149,20 @@ open class NitroActivity : AppCompatActivity() {
+     super.onLowMemory()
+     session.runtime?.handleMemoryPressure()
    }
- 
++
 +  companion object {
-+    /** Called for every Activity when a Release bundle throws while it starts. Main thread only. */
-+    @JvmStatic
-+    val startErrorListeners = mutableListOf<NitroStartErrorListener>()
++    /** Called for every Activity when a Release bundle throws while it evaluates. Main thread only. */
++    val startErrorListeners: MutableList<NitroStartErrorListener> = mutableListOf()
 +  }
++}
 +
-   override fun onDestroy() {
-     session.runtime?.setActive(false)
-     super.onDestroy()
-diff --git b/android/src/main/java/com/margelo/nitroui/runtime/NitroStartErrorListener.kt b/android/src/main/java/com/margelo/nitroui/runtime/NitroStartErrorListener.kt
-new file mode 100644
-index 0000000..6bf16d4
---- /dev/null
-+++ b/android/src/main/java/com/margelo/nitroui/runtime/NitroStartErrorListener.kt
-@@ -0,0 +1,13 @@
-+package com.margelo.nitroui.runtime
-+
-+import java.io.File
-+
++// Upstream declares this in NitroStartErrorListener.kt; Bun's patcher can't add files.
 +fun interface NitroStartErrorListener {
 +  /**
-+   * Called on the main thread when a Release bundle throws while it starts, before the app stops.
++   * Called on the main thread when a Release bundle throws while it evaluates, before the app stops.
 +   * [bundle] is the file from [NitroActivity.releaseBundleFile], or null for [NitroActivity.bundleAsset],
 +   * and the failed runtime is already closed. Calling [NitroActivity.reload] before returning starts
 +   * a new runtime instead of stopping.
 +   */
 +  fun onStartError(activity: NitroActivity, bundle: File?, error: Throwable)
-+}
+ }

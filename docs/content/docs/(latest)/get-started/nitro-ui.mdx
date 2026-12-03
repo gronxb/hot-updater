@@ -114,30 +114,39 @@ class MainActivity : NitroActivity() {
 A host that creates `JSRuntime` itself, instead of subclassing `NitroUIAppDelegate` or `NitroActivity`, selects with the same call. When a bundle throws while it starts, reject it and select again; a refused rejection means there is nothing earlier to run. On iOS, confirm the launch once the first Nitro UI screen is visible. On Android, `HotUpdater.bundle(this)` confirms it when the Activity first draws.
 
 ```swift
-var runtime = JSRuntime()
-while true {
-  let url = HotUpdater.bundle()
-  do {
-    _ = try runtime.runJavaScript(fromFileURL: url, sourceURL: url)
-    break
-  } catch {
-    runtime = JSRuntime() // Release the failed file first.
-    guard HotUpdater.client?.rejectFailedLaunch(url) == true else { throw error }
+// In the host, on the main actor.
+private var runtime: JSRuntime?
+
+@MainActor func startJavaScript() throws {
+  while true {
+    let url = HotUpdater.bundle()
+    let next = JSRuntime()
+    do {
+      _ = try next.runJavaScript(fromFileURL: url, sourceURL: url)
+      runtime = next
+      return
+    } catch {
+      // Leaving the loop body releases the failed runtime before the next selection.
+      guard HotUpdater.client?.rejectFailedLaunch(url) == true else { throw error }
+    }
   }
 }
+
 // After the first Nitro UI screen is visible:
 HotUpdater.client?.markLaunchCompleted()
 ```
 
 ```kotlin
+// In the Activity: private var runtime: JSRuntime? = null
 while (true) {
-    val file = HotUpdater.bundle(this) ?: embeddedBundle()
-    val runtime = JSRuntime(this)
+    val file = HotUpdater.bundle(this) ?: embeddedBundleFile() // The app's copy of the embedded bundle.
+    val next = JSRuntime(this)
     try {
-        runtime.evaluateFile(file.absolutePath)
+        next.evaluateFile(file.absolutePath)
+        runtime = next
         break
     } catch (error: CppException) {
-        runtime.close() // Release the failed file first.
+        next.close() // Release the failed file first.
         if (!HotUpdater.client(this).rejectFailedLaunch(file)) throw error
     }
 }
