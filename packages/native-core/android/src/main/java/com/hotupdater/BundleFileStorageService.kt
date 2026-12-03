@@ -302,6 +302,14 @@ class BundleFileStorageService(
         /** Names the bundle a channel reset or built-in commit kept for its running JavaScript, for the next launch to remove. */
         private const val RETAINED_BUNDLE_FILENAME = "retained-bundle"
 
+        /**
+         * Names a bundle directory's entry file once every file its manifest names
+         * is there, so a launch selects the bundle with a few fixed reads instead of
+         * parsing the manifest and checking each file. The manifest's size and
+         * modification time tie the seal to the manifest it describes.
+         */
+        const val LAUNCH_SEAL_FILENAME = ".launch-seal"
+
         /** Files downloaded at once when the archive is not used. */
         private const val PARALLEL_FILE_DOWNLOADS = 16
 
@@ -939,7 +947,49 @@ class BundleFileStorageService(
         }
     }
 
-    private fun getBundleUrlForId(bundleId: String): String? = findBundleFile(bundleId)?.absolutePath
+    private fun getBundleUrlForId(bundleId: String): String? = launchBundleFile(bundleId)?.absolutePath
+
+    /**
+     * The entry file a launch runs from this bundle: from its seal, or after a
+     * full check of a directory without a valid one, which then gets a seal.
+     */
+    private fun launchBundleFile(bundleId: String): File? {
+        val bundleDir = File(getBundleStoreDir(), bundleId)
+        sealedEntryFile(bundleDir, bundleId)?.let { return it }
+        val entry = resolveBundleFile(bundleDir, bundleId) ?: return null
+        writeLaunchSeal(bundleDir, bundleId, entry)
+        return entry
+    }
+
+    private fun manifestStamp(bundleDir: File): String? {
+        val manifest = File(bundleDir, "manifest.json")
+        return if (manifest.isFile) "${manifest.length()}:${manifest.lastModified()}" else null
+    }
+
+    private fun sealedEntryFile(
+        bundleDir: File,
+        bundleId: String,
+    ): File? {
+        val seal = File(bundleDir, LAUNCH_SEAL_FILENAME)
+        val fields = runCatching { seal.readText() }.getOrNull()?.split('\n') ?: return null
+        if (fields.size < 3 || fields[0] != bundleId || fields[2] != manifestStamp(bundleDir)) return null
+        return RelativePathResolver.resolveInside(bundleDir, fields[1])?.takeIf { it.isFile }
+    }
+
+    /** Best effort: a launch without a seal checks the directory in full. */
+    private fun writeLaunchSeal(
+        bundleDir: File,
+        bundleId: String,
+        entry: File,
+    ) {
+        val stamp = manifestStamp(bundleDir) ?: return
+        val relative = entry.relativeToOrNull(bundleDir)?.invariantSeparatorsPath ?: return
+        runCatching {
+            val pending = File(bundleDir, "$LAUNCH_SEAL_FILENAME.tmp")
+            pending.writeText("$bundleId\n$relative\n$stamp\n")
+            if (!pending.renameTo(File(bundleDir, LAUNCH_SEAL_FILENAME))) pending.delete()
+        }
+    }
 
     private fun getCurrentVerifiedBundleId(metadata: BundleMetadata): String? =
         when {
@@ -3017,6 +3067,8 @@ class BundleFileStorageService(
                             if (!isCompleteBundleDirectory(finalBundleDir, bundleId)) {
                                 throw HotUpdaterException.invalidBundle()
                             }
+                            // Every file was just verified, so the first launch needs no full check.
+                            writeLaunchSeal(finalBundleDir, bundleId, finalIndexFile)
                             finalBundleDir.setLastModified(System.currentTimeMillis())
 
                             val currentMetadata = loadMetadataOrNull() ?: createInitialMetadata()

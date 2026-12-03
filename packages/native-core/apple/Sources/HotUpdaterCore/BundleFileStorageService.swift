@@ -2140,30 +2140,89 @@ class BundleFileStorageService: BundleStorageService {
         in directoryPath: String,
         expectedBundleId: String? = nil
     ) -> Result<String?, Error> {
-        NSLog("[BundleStorage] Searching for bundle file in directory: \(directoryPath)")
+        let directoryURL = URL(fileURLWithPath: directoryPath, isDirectory: true)
+        return .success(completeEntryFile(in: directoryPath, expectedBundleId: expectedBundleId)
+            .map { directoryURL.appendingPathComponent($0).path })
+    }
 
+    /// The manifest's entry file, relative to the directory, when every file
+    /// the manifest names is there. Parses the manifest and checks each file.
+    private func completeEntryFile(in directoryPath: String, expectedBundleId: String?) -> String? {
         let manifestPath = (directoryPath as NSString).appendingPathComponent("manifest.json")
-        if fileSystem.fileExists(atPath: manifestPath) {
-            guard let manifest = readManifest(in: directoryPath),
-                  let parsedManifest = parseBundleManifest(from: manifest),
-                  expectedBundleId == nil || parsedManifest.bundleId == expectedBundleId else {
-                return .success(nil)
-            }
-
-            let directoryURL = URL(fileURLWithPath: directoryPath, isDirectory: true)
-            for assetPath in parsedManifest.assets.keys {
-                // The manifest holds only normalized relative paths
-                // (parseBundleManifest), which stay inside the directory.
-                let assetURL = directoryURL.appendingPathComponent(assetPath)
-                guard fileSystem.isRegularFile(atPath: assetURL.path) else {
-                    return .success(nil)
-                }
-            }
-
-            return .success(parsedManifest.entryFile.map { directoryURL.appendingPathComponent($0).path })
+        guard fileSystem.fileExists(atPath: manifestPath),
+              let manifest = readManifest(in: directoryPath),
+              let parsedManifest = parseBundleManifest(from: manifest),
+              expectedBundleId == nil || parsedManifest.bundleId == expectedBundleId else {
+            return nil
         }
 
-        return .success(nil)
+        let directoryURL = URL(fileURLWithPath: directoryPath, isDirectory: true)
+        for assetPath in parsedManifest.assets.keys {
+            // The manifest holds only normalized relative paths
+            // (parseBundleManifest), which stay inside the directory.
+            let assetURL = directoryURL.appendingPathComponent(assetPath)
+            guard fileSystem.isRegularFile(atPath: assetURL.path) else {
+                return nil
+            }
+        }
+        return parsedManifest.entryFile
+    }
+
+    // MARK: - Launch seal
+
+    /// Names a bundle directory's entry file once every file its manifest
+    /// names is there, so a launch selects the bundle with a few fixed reads
+    /// instead of parsing the manifest and checking each file. The manifest's
+    /// size and modification time tie the seal to the manifest it describes.
+    static let launchSealFilename = ".launch-seal"
+
+    /// The entry file a launch runs from this bundle directory: from its seal,
+    /// or after a full check of a directory without a valid one, which then
+    /// gets a seal. Nil when the directory is not a complete bundle.
+    func launchEntryPath(in directory: String, bundleId: String) -> String? {
+        let directoryURL = URL(fileURLWithPath: directory, isDirectory: true)
+        if let entryFile = sealedEntryFile(in: directory, bundleId: bundleId) {
+            return directoryURL.appendingPathComponent(entryFile).path
+        }
+        guard let entryFile = completeEntryFile(in: directory, expectedBundleId: bundleId) else { return nil }
+        writeLaunchSeal(in: directory, bundleId: bundleId, entryFile: entryFile)
+        return directoryURL.appendingPathComponent(entryFile).path
+    }
+
+    private func sealedEntryFile(in directory: String, bundleId: String) -> String? {
+        #if os(tvOS)
+        // tvOS keeps bundles in Caches, where the system can remove any file.
+        return nil
+        #else
+        let seal = (directory as NSString).appendingPathComponent(Self.launchSealFilename)
+        guard let text = try? String(contentsOfFile: seal, encoding: .utf8) else { return nil }
+        let fields = text.components(separatedBy: "\n")
+        guard fields.count >= 3,
+              fields[0] == bundleId,
+              FileUtilities.normalizedRelativePath(from: fields[1]) == fields[1],
+              let stamp = manifestStamp(in: directory),
+              fields[2] == stamp else { return nil }
+        let entry = (directory as NSString).appendingPathComponent(fields[1])
+        return fileSystem.isRegularFile(atPath: entry) ? fields[1] : nil
+        #endif
+    }
+
+    private func manifestStamp(in directory: String) -> String? {
+        let manifest = (directory as NSString).appendingPathComponent("manifest.json")
+        guard let attributes = try? fileSystem.attributesOfItem(atPath: manifest),
+              attributes[.type] as? FileAttributeType == .typeRegular,
+              let size = attributes[.size] as? NSNumber,
+              let modified = attributes[.modificationDate] as? Date else { return nil }
+        return "\(size.int64Value):\(modified.timeIntervalSince1970)"
+    }
+
+    /// Best effort: a launch without a seal checks the directory in full.
+    private func writeLaunchSeal(in directory: String, bundleId: String, entryFile: String) {
+        #if !os(tvOS)
+        guard let stamp = manifestStamp(in: directory) else { return }
+        let seal = URL(fileURLWithPath: directory).appendingPathComponent(Self.launchSealFilename)
+        try? Data("\(bundleId)\n\(entryFile)\n\(stamp)\n".utf8).write(to: seal, options: .atomic)
+        #endif
     }
         
     /**
@@ -2389,10 +2448,7 @@ class BundleFileStorageService: BundleStorageService {
         if let stagingId = metadata.stagingBundleId,
            case .success(let storeDir) = bundleStoreDir() {
             let stagingBundleDir = (storeDir as NSString).appendingPathComponent(stagingId)
-            if case .success(let bundlePath) = findBundleFile(
-                in: stagingBundleDir,
-                expectedBundleId: stagingId
-            ), let bundlePath {
+            if let bundlePath = launchEntryPath(in: stagingBundleDir, bundleId: stagingId) {
                 return LaunchSelection(
                     bundleURL: URL(fileURLWithPath: bundlePath),
                     launchedBundleId: stagingId,
@@ -2408,10 +2464,7 @@ class BundleFileStorageService: BundleStorageService {
         if let stableId = metadata.stableBundleId,
            case .success(let storeDir) = bundleStoreDir() {
             let stableBundleDir = (storeDir as NSString).appendingPathComponent(stableId)
-            if case .success(let bundlePath) = findBundleFile(
-                in: stableBundleDir,
-                expectedBundleId: stableId
-            ), let bundlePath {
+            if let bundlePath = launchEntryPath(in: stableBundleDir, bundleId: stableId) {
                 return LaunchSelection(
                     bundleURL: URL(fileURLWithPath: bundlePath),
                     launchedBundleId: stableId,
@@ -2436,10 +2489,7 @@ class BundleFileStorageService: BundleStorageService {
         }
         func hasBundleFile(_ bundleId: String) -> Bool {
             let directory = (storeDir as NSString).appendingPathComponent(bundleId)
-            guard case .success(let bundlePath) = findBundleFile(in: directory, expectedBundleId: bundleId) else {
-                return false
-            }
-            return bundlePath != nil
+            return launchEntryPath(in: directory, bundleId: bundleId) != nil
         }
         if let stagingBundleId = metadata.stagingBundleId, hasBundleFile(stagingBundleId) {
             return stagingBundleId
@@ -2484,10 +2534,7 @@ class BundleFileStorageService: BundleStorageService {
     private func hasBundleFiles(_ bundleId: String) -> Bool {
         guard case .success(let storeDir) = bundleStoreDir() else { return false }
         let directory = (storeDir as NSString).appendingPathComponent(bundleId)
-        guard case .success(let bundlePath) = findBundleFile(in: directory, expectedBundleId: bundleId) else {
-            return false
-        }
-        return bundlePath != nil
+        return launchEntryPath(in: directory, bundleId: bundleId) != nil
     }
 
     /// Drops a verified bundle whose files are gone. The launch already skips it,
@@ -3137,6 +3184,12 @@ class BundleFileStorageService: BundleStorageService {
         let finalBundlePath = try resolveBundlePathAfterMove(
             bundlePathInStaging, from: stagingDirectory, to: finalDirectory
         )
+        // The install verified every file, so the first launch needs no full check.
+        let stagingPrefix = URL(fileURLWithPath: stagingDirectory, isDirectory: true).standardizedFileURL.path + "/"
+        let stagedEntry = URL(fileURLWithPath: bundlePathInStaging).standardizedFileURL.path
+        if stagedEntry.hasPrefix(stagingPrefix) {
+            writeLaunchSeal(in: stagingDirectory, bundleId: bundleId, entryFile: String(stagedEntry.dropFirst(stagingPrefix.count)))
+        }
         let previousPreference = try preferences.getItem(forKey: "HotUpdaterBundleURL")
         let backup = finalDirectory + ".install-backup"
         try recoverInterruptedPromotion(finalDirectory: finalDirectory)

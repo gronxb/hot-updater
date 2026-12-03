@@ -1207,6 +1207,49 @@ class BundleFileStorageServiceTest {
     }
 
     @Test
+    fun `launch seal selects a bundle without checking each file`() {
+        val rootDir = temporaryFolder.newFolder("launch-seal")
+        val stableDir = createBundleDir(rootDir, "stable-bundle")
+        val entry = writeFile(stableDir, "index.android.bundle")
+        val image = writeFile(stableDir, "assets/logo.png")
+        writeManifest(stableDir, listOf("index.android.bundle", "assets/logo.png"))
+        writeMetadata(
+            rootDir,
+            BundleMetadata(isolationKey = TEST_ISOLATION_KEY, stableBundleId = stableDir.name),
+        )
+
+        // The first launch checks every file the manifest names, then seals the directory.
+        assertEquals(stableDir.name, createService(rootDir).prepareLaunch(null).launchedBundleId)
+        assertTrue(File(stableDir, BundleFileStorageService.LAUNCH_SEAL_FILENAME).isFile)
+
+        // A later process reads the seal and the entry file, not each asset.
+        assertTrue(image.delete())
+        val next = createService(rootDir).prepareLaunch(null)
+        assertEquals(stableDir.name, next.launchedBundleId)
+        assertEquals(entry.absolutePath, next.bundleUrl)
+    }
+
+    @Test
+    fun `launch seal of another manifest falls back to the full check`() {
+        val rootDir = temporaryFolder.newFolder("launch-seal-stale")
+        val stableDir = createBundleDir(rootDir, "stable-bundle")
+        writeFile(stableDir, "index.android.bundle")
+        writeManifest(stableDir, listOf("index.android.bundle"))
+        writeMetadata(
+            rootDir,
+            BundleMetadata(isolationKey = TEST_ISOLATION_KEY, stableBundleId = stableDir.name),
+        )
+        assertEquals(stableDir.name, createService(rootDir).prepareLaunch(null).launchedBundleId)
+
+        // A replaced manifest naming a missing file invalidates the seal.
+        writeManifest(stableDir, listOf("index.android.bundle", "assets/missing.png"))
+        val manifest = File(stableDir, "manifest.json")
+        assertTrue(manifest.setLastModified(manifest.lastModified() + 60_000))
+
+        assertNull(createService(rootDir).prepareLaunch(null).launchedBundleId)
+    }
+
+    @Test
     fun `prepareLaunch rolls back invalid staging and selects stable bundle`() {
         val rootDir = temporaryFolder.newFolder("rollback-to-stable")
         val preferences = InMemoryPreferencesService()
