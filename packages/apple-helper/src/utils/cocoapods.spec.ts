@@ -140,6 +140,31 @@ describe("installPodsIfNeeded", () => {
     await fs.rm(root, { recursive: true, force: true });
   });
 
+  it("installs plain CocoaPods dependencies for a Nitro UI app in a workspace containing React Native", async () => {
+    reactNativeVersion = { major: 0, minor: 85 };
+    const hostOutput = path.join(
+      sourceDir,
+      "build",
+      "generated",
+      "ios",
+      "Nitro.swift",
+    );
+    await fs.mkdir(path.dirname(hostOutput), { recursive: true });
+    await fs.writeFile(hostOutput, "// Host codegen");
+
+    await expect(
+      installPodsIfNeeded(sourceDir, { reactNative: false }),
+    ).resolves.toEqual({ codegen: false, pods: true });
+    expect(vi.mocked(execa).mock.calls).toEqual([
+      [
+        "pod",
+        ["install"],
+        { cwd: sourceDir, env: {}, all: true, buffer: false },
+      ],
+    ]);
+    expect(await fs.readFile(hostOutput, "utf8")).toBe("// Host codegen");
+  });
+
   it("regenerates codegen output before pod install skips codegen", async () => {
     reactNativeVersion = { major: 0, minor: 85 };
     const stale = path.join(sourceDir, "build", "generated", "ios", "stale");

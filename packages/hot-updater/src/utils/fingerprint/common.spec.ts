@@ -27,19 +27,22 @@ describe("ensureFingerprintConfig", () => {
     expect(vi.mocked(loadConfig).mock.calls).toEqual([[null]]);
   });
 
-  it("refuses to record a React Native fingerprint for an adapter that opts out", async () => {
-    vi.mocked(loadConfig).mockResolvedValue({
-      updateStrategy: "fingerprint",
-      build: () => ({
-        name: "nitro-ui",
-        nativeBuild: { allowDefaultFingerprint: false },
-      }),
-      fingerprint: {},
-    } as never);
-    await expect(ensureFingerprintConfig()).rejects.toThrow(
-      /nitro-ui.*appVersion/,
-    );
-  });
+  it.each([
+    { name: "nitro-ui" },
+    { name: "custom", nativeBuild: { allowDefaultFingerprint: false } },
+  ])(
+    "refuses to record an RN fingerprint when $name has no compatible provider",
+    async (adapter) => {
+      vi.mocked(loadConfig).mockResolvedValue({
+        updateStrategy: "fingerprint",
+        build: () => adapter,
+        fingerprint: {},
+      } as never);
+      await expect(ensureFingerprintConfig()).rejects.toThrow(
+        `The ${adapter.name} build adapter has no native fingerprint provider`,
+      );
+    },
+  );
 
   it("records an explicit native fingerprint provider even when the fallback is disabled", async () => {
     const fingerprint = vi.fn();

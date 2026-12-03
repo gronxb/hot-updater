@@ -31,8 +31,8 @@ integrations manage those rows through the
 
 ### 1. Specify the Channel in Native Configuration
 
-<Tabs items={["Basic", "Expo", "One"]}>
-  <Tab value="Basic">
+<Tabs items={["Native project", "Expo (React Native)"]}>
+  <Tab value="Native project">
     Use the `hot-updater channel set` command to specify your desired channel.
 
     ```package-install
@@ -62,7 +62,7 @@ integrations manage those rows through the
     </Tabs>
 
   </Tab>
-  <Tab value="Expo">
+  <Tab value="Expo (React Native)">
     For Expo, add the channel to the plugin configuration in your `app.json`
     file.
 
@@ -89,24 +89,6 @@ integrations manage those rows through the
 
     ```package-install
     npx expo prebuild --clean
-    ```
-
-  </Tab>
-  <Tab value="One">
-    For One, set the channel in `hotUpdaterPatches` in `vite.config.ts`.
-
-    ```ts title="vite.config.ts (excerpt)"
-    native: {
-      app: {
-        patches: hotUpdaterPatches({ channel: "<your-channel-name>" }), // [!code ++]
-      },
-    },
-    ```
-
-    Then run `one prebuild` to apply the changes to the native projects.
-
-    ```package-install
-    npx one prebuild
     ```
 
   </Tab>
@@ -154,10 +136,10 @@ channel.
 
 ### 2. Rebuild the App with the New Channel
 
-After setting the channel, rebuild your app in Release mode:
+After setting the channel, rebuild your app in Release mode. For Nitro UI, follow the [release build steps](/docs/get-started/nitro/test-ota). For React Native, select your adapter:
 
-<Tabs items={["Bare (React Native CLI)", "Rock", "Expo", "One"]}>
-  <Tab value="Bare (React Native CLI)">
+<Tabs items={["React Native CLI", "Expo (React Native)", "Rock (React Native)"]}>
+  <Tab value="React Native CLI">
     **iOS:**
     ```sh
     cd ios && pod install && cd ..
@@ -170,19 +152,7 @@ After setting the channel, rebuild your app in Release mode:
     ```
 
   </Tab>
-  <Tab value="Rock">
-    **iOS:**
-    ```sh
-    npx rock run:ios --configuration Release
-    ```
-
-    **Android:**
-    ```sh
-    npx rock run:android --variant Release
-    ```
-
-  </Tab>
-  <Tab value="Expo">
+  <Tab value="Expo (React Native)">
     **iOS:**
     ```sh
     npx expo run:ios --configuration Release
@@ -194,19 +164,15 @@ After setting the channel, rebuild your app in Release mode:
     ```
 
   </Tab>
-  <Tab value="One">
-    Set the channel in `hotUpdaterPatches` in `native.app.patches`, then
-    regenerate and build the native projects:
+  <Tab value="Rock (React Native)">
+    **iOS:**
     ```sh
-    npx one prebuild
+    npx rock run:ios --configuration Release
     ```
-
-    **iOS:** open `ios/<App>.xcworkspace` in Xcode and run the Release
-    configuration.
 
     **Android:**
     ```sh
-    cd android && ./gradlew installRelease
+    npx rock run:android --variant Release
     ```
 
   </Tab>

@@ -304,7 +304,7 @@ separate validation result.
     setup. Complete App integration above when requested.
 <!-- runtime react-native -->
     Check JS initialization and
-    update checks, Expo prebuild or Bare/Rock native wiring, and expo-updates
+    update checks, Expo prebuild or React Native CLI/Rock native wiring, and expo-updates
     compatibility. A native release OTA check is a separate result.
   - For setup, finish with a ready-to-copy client configuration, like the final
     output of hot-updater init.
@@ -364,10 +364,15 @@ separate validation result.
     Include the actual registered client {{CREDENTIAL_LABEL}} under its
     {{CREDENTIAL_HEADER}} request header for the native host.
 <!-- end -->
-    Show the app's JavaScript call and how it stages the selected update:
+    Show the app's JavaScript check with the strategy in its config. A new
+    scaffold uses `appVersion`. For an app configured for `fingerprint`,
+    use that strategy in the check.
 
     ```ts
-    import { HotUpdater } from "@hot-updater/nitro-ui";
+    {{APP_IMPORTS}}
+<!-- if clientPlugins -->
+    HotUpdater.init({ plugins: [{{CLIENT_PLUGINS}}] });
+<!-- end -->
 
     const update = await HotUpdater.checkForUpdate({ updateStrategy: "appVersion" });
     if (update) await update.updateBundle();

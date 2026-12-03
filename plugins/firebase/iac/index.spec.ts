@@ -424,9 +424,7 @@ describe("Firebase project creation", () => {
     // Then: init's closing prints them, after every step
     expect(result).toEqual({
       nextSteps: [
-        expect.stringContaining(
-          "hot-updater.dev/docs/managed/firebase#step-3-add-hotupdater-to-your-project",
-        ),
+        expect.stringContaining("hot-updater.dev/docs/get-started/app-setup"),
         "Change GOOGLE_APPLICATION_CREDENTIALS=your-credentials.json in .env.hotupdater",
       ],
     });

@@ -25,7 +25,7 @@ export type NativeBuildResult = NativeBuildTarget & {
   scheme: string;
   /**
    * The MIN_BUNDLE_ID the app reports, the ID of the built-in bundle: the
-   * nil UUID for a debug build, whose native SDK reports that one.
+   * nil UUID for a debug SDK that reports no built-in bundle.
    */
   minBundleId: string;
   /** The default channel compiled in. */
@@ -95,7 +95,7 @@ export const createNativeBuild = async ({
   scheme: string;
   minBundleId: string;
   target: NativeBuildTarget;
-  /** A debug build, whose native SDK reports the nil UUID as MIN_BUNDLE_ID. */
+  /** Whether this build uses a debug scheme. */
   debug: boolean;
   outputPath: string;
   buildAdapter: BuildAdapter;
@@ -159,7 +159,13 @@ export const createNativeBuild = async ({
     return {
       platform,
       scheme,
-      minBundleId: debug ? NIL_UUID : minBundleId,
+      // A standalone Apple host reads the supplied build ID from Info.plist
+      // in every configuration. RN and Android debug SDKs report nil.
+      minBundleId:
+        debug &&
+        !(platform === "ios" && buildAdapter.nativeBuild?.iosInfoPlistIdentity)
+          ? NIL_UUID
+          : minBundleId,
       channel,
       ...builtTarget,
       artifactPath: path.join(

@@ -18,7 +18,6 @@ export default defineConfig({
         bundleIdentifier: "org.reactjs.native.example.HotUpdaterExample",
         scheme: "HotUpdaterExample",
         configuration: "Release",
-        installPods: true,
       },
       // CI builds this one through `hot-updater native-build ios` from a fresh ios/.
       releaseSimulator: {
@@ -26,7 +25,6 @@ export default defineConfig({
         scheme: "HotUpdaterExample",
         configuration: "Release",
         simulator: true,
-        installPods: true,
       },
     },
     android: {

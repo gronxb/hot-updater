@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { moduleSpecifiersOf } from "./moduleSpecifiers";
+import { importsModuleValue, moduleSpecifiersOf } from "./moduleSpecifiers";
 
 describe("moduleSpecifiersOf", () => {
   it("reads the imports, re-exports, and literal import() of minified code as of formatted code, and skips a computed import()", () => {
@@ -42,5 +42,42 @@ describe("moduleSpecifiersOf", () => {
     expect(() => moduleSpecifiersOf("broken.mjs", "import {")).toThrow(
       /^Could not read the imports of broken\.mjs: /u,
     );
+  });
+});
+
+describe("importsModuleValue", () => {
+  it.each([
+    'import { HotUpdater, insights } from "@hot-updater/react-native";',
+    'import { insights } from "@hot-updater/react-native";',
+    "import { other, insights as withInsights } from '@hot-updater/react-native'",
+    'import * as clientPlugins from "@hot-updater/react-native";',
+  ])("finds %s", (source) => {
+    expect(
+      importsModuleValue(
+        "App.tsx",
+        source,
+        "@hot-updater/react-native",
+        "insights",
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    '// import { insights } from "@hot-updater/react-native";',
+    'const message = `import { insights } from "@hot-updater/react-native";`;',
+    'import type * as client from "@hot-updater/react-native";',
+    'import type { insights } from "@hot-updater/react-native";',
+    'import { type insights } from "@hot-updater/react-native";',
+    'import { insights } from "./insights";',
+    'import { insightsLog } from "@hot-updater/react-native";',
+  ])("does not count %s", (source) => {
+    expect(
+      importsModuleValue(
+        "App.tsx",
+        source,
+        "@hot-updater/react-native",
+        "insights",
+      ),
+    ).toBe(false);
   });
 });

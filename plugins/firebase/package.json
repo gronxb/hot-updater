@@ -2,7 +2,7 @@
   "name": "@hot-updater/firebase",
   "type": "module",
   "version": "1.2.0-rc.64",
-  "description": "React Native OTA solution for self-hosted",
+  "description": "Firebase storage and database adapters for Hot Updater",
   "main": "dist/index.cjs",
   "types": "dist/index.d.cts",
   "module": "dist/index.mjs",

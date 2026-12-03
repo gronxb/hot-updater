@@ -318,9 +318,9 @@ export interface NativeBuildIosScheme {
   xcconfig?: string;
 
   /**
-   * Automatically install CocoaPods dependencies before building.
-   *
-   * @default false
+   * Install CocoaPods dependencies before building. When omitted, the CLI
+   * checks for ios/Podfile after the build adapter finishes prebuild. Set
+   * false when another step manages pods or the Podfile is a placeholder.
    */
   installPods?: boolean;
 

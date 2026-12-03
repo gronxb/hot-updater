@@ -36,6 +36,7 @@ import {
 } from "verkit";
 
 import { packageJsonData } from "../packageJson";
+import { appRuntime, type AppRuntime as Runtime } from "../utils/appRuntime";
 import { type MaybeRow, ui } from "../utils/cli-ui";
 import { AndroidConfigParser } from "../utils/configParser/androidParser";
 import { IosConfigParser } from "../utils/configParser/iosParser";
@@ -123,6 +124,7 @@ interface PackageJson {
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
   optionalDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
 }
 
 interface VersionMismatch {
@@ -130,8 +132,6 @@ interface VersionMismatch {
   currentVersion: string;
   expectedVersion: string;
 }
-
-type Runtime = "react-native" | "nitro-ui";
 
 interface NativePlatformStatus {
   detected: boolean;
@@ -343,6 +343,8 @@ const findNativeFiles = ({
       onlyFiles: true,
       ignore: [
         "**/Pods/**",
+        "**/DerivedData/**",
+        "**/SourcePackages/checkouts/**",
         "**/build/**",
         "**/Build/**",
         "**/*.app/**",
@@ -768,11 +770,13 @@ async function checkNitroPlatform(
 }
 
 async function checkNativeStatus({
+  adapter,
   cwd,
   context,
   runtime,
   config,
 }: {
+  adapter: Awaited<ReturnType<ConfigResponse["build"]>>;
   cwd: string;
   context: DoctorContext;
   runtime: Runtime;
@@ -783,9 +787,8 @@ async function checkNativeStatus({
     fs.existsSync(path.join(cwd, "android"));
 
   if (!hasNativeDirectories && runtime === "react-native") {
-    const buildAdapter = await config.build({ cwd });
     const getNativeSigningPublicKey =
-      buildAdapter.nativeBuild?.getBundleSigningPublicKey;
+      adapter.nativeBuild?.getBundleSigningPublicKey;
     if (!getNativeSigningPublicKey) {
       const fingerprint = await checkProjectFingerprint(
         cwd,
@@ -1058,8 +1061,6 @@ async function checkProject(
     const hotUpdaterPackages = Object.keys(allDependencies).filter((key) =>
       key.startsWith("@hot-updater/"),
     );
-    const hasReactNativePackage =
-      allDependencies["@hot-updater/react-native"] !== undefined;
 
     // Check for version mismatches
     const versionMismatches: VersionMismatch[] = [];
@@ -1120,38 +1121,86 @@ async function checkProject(
       };
     }
 
-    const nitroSdk = "@hot-updater/nitro-ui";
-    const nitroRuntimeDependency =
-      packageJson.dependencies?.[nitroSdk] !== undefined ||
-      packageJson.optionalDependencies?.[nitroSdk] !== undefined;
-    const hasNitroUiPackage =
-      nitroRuntimeDependency ||
-      packageJson.devDependencies?.[nitroSdk] !== undefined;
+    const hasNitro = Boolean(
+      allDependencies["@hot-updater/nitro-ui"] ||
+      allDependencies["nitro-ui-core"],
+    );
+    const hasReactNative = Boolean(
+      allDependencies["@hot-updater/react-native"] ||
+      allDependencies["react-native"],
+    );
     let nativeConfig: ConfigResponse | undefined;
-    if (hasReactNativePackage || hasNitroUiPackage) {
+    if (hasNitro || hasReactNative) {
       nativeConfig = await loadConfig(null);
-      // When both SDKs are present the app's build adapter identifies the runtime.
-      const usesNitro =
-        hasNitroUiPackage &&
-        (!hasReactNativePackage ||
-          (await nativeConfig.build({ cwd })).name === "nitro-ui");
-      const runtime = usesNitro ? "nitro-ui" : "react-native";
-      details.native = await checkNativeStatus({
-        cwd,
-        context,
-        runtime,
-        config: nativeConfig,
-      });
-      const appIssues = await checkClientPlugins({ cwd, context, runtime });
-      if (usesNitro && !nitroRuntimeDependency) {
+      const adapter = await nativeConfig.build({ cwd });
+      const runtime = appRuntime(adapter.name, allDependencies);
+      const appIssues: NativeCheckIssue[] = [];
+      if (runtime) {
+        details.native = await checkNativeStatus({
+          adapter,
+          cwd,
+          context,
+          runtime,
+          config: nativeConfig,
+        });
+        appIssues.push(
+          ...(await checkClientPlugins({ cwd, context, runtime })),
+        );
+        const sdk = `@hot-updater/${runtime}`;
+        if (!allDependencies[sdk]) {
+          appIssues.push({
+            type: "error",
+            platform: "project",
+            code: "MISSING_APP_SDK",
+            message: `This app doesn't declare ${sdk}.`,
+            resolution: `Add ${sdk} to the app's dependencies at the same version as hot-updater.`,
+            paths: ["package.json"],
+          });
+        } else if (
+          runtime === "nitro-ui" &&
+          !(
+            packageJson.dependencies?.[sdk] ||
+            packageJson.optionalDependencies?.[sdk]
+          )
+        ) {
+          appIssues.push({
+            type: "error",
+            platform: "project",
+            code: "NITRO_UI_SDK_DEV_DEPENDENCY",
+            message:
+              "The Nitro UI SDK is installed only as a development dependency.",
+            resolution:
+              "Move @hot-updater/nitro-ui to the app's dependencies so nitro-ui prepare discovers its native module.",
+            paths: ["package.json"],
+          });
+        }
+        if (
+          runtime === "react-native" &&
+          (allDependencies["expo-updates"] ||
+            packageJson.peerDependencies?.["expo-updates"])
+        ) {
+          const manager = getPackageManager(cwd);
+          const command = `${manager} ${manager === "npm" ? "uninstall" : "remove"} expo-updates`;
+          appIssues.push({
+            type: "error",
+            platform: "project",
+            code: "CONFLICTING_EXPO_UPDATES",
+            message:
+              "expo-updates and Hot Updater both load the React Native bundle at startup.",
+            resolution: "Remove expo-updates from this app.",
+            commands: [command],
+            paths: ["package.json"],
+          });
+        }
+      } else {
         appIssues.push({
-          type: "error",
+          type: "warning",
           platform: "project",
-          code: "NITRO_UI_SDK_DEV_DEPENDENCY",
-          message:
-            "The Nitro UI SDK is installed only as a development dependency.",
+          code: "APP_RUNTIME_UNCHECKED",
+          message: `Both app runtimes are declared and the ${adapter.name} build adapter does not identify one.`,
           resolution:
-            "Move @hot-updater/nitro-ui to the app's dependencies so nitro-ui prepare discovers its native module.",
+            "Run doctor in the app workspace with its configured build adapter.",
+          paths: ["package.json", "hot-updater.config.ts"],
         });
       }
       if (appIssues.length > 0) {

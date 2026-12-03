@@ -14,7 +14,8 @@ export const getFingerprintProvider = (adapter: BuildAdapter) => {
   const nativeBuild = adapter.nativeBuild;
   if (
     !nativeBuild?.fingerprint &&
-    nativeBuild?.allowDefaultFingerprint === false
+    (adapter.name === "nitro-ui" ||
+      nativeBuild?.allowDefaultFingerprint === false)
   ) {
     throw new Error(
       `The ${adapter.name} build adapter has no native fingerprint provider. Set updateStrategy to "appVersion" in hot-updater.config.ts.`,

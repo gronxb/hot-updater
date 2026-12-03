@@ -190,8 +190,8 @@ describe("validateSigningConfig", () => {
     expect(result.isValid).toBe(true);
     expect(result.issues).toEqual([]);
     expect(result.nativePublicKeys).toEqual({
-      android: { exists: true, paths: ["Expo app config"] },
-      ios: { exists: true, paths: ["Expo app config"] },
+      android: { exists: true, paths: ["Build adapter configuration"] },
+      ios: { exists: true, paths: ["Build adapter configuration"] },
     });
   });
 
@@ -212,7 +212,7 @@ describe("validateSigningConfig", () => {
     expect(result.isValid).toBe(true);
     expect(result.issues).toEqual([]);
     expect(result.nativePublicKeys).toEqual({
-      android: { exists: false, paths: ["Expo app config"] },
+      android: { exists: false, paths: ["Build adapter configuration"] },
       ios: { exists: true, paths: ["Info.plist"] },
     });
   });
@@ -235,7 +235,7 @@ describe("validateSigningConfig", () => {
     expect(result.issues).toEqual([]);
     expect(result.nativePublicKeys).toEqual({
       android: { exists: true, paths: ["AndroidManifest.xml"] },
-      ios: { exists: true, paths: ["Expo app config"] },
+      ios: { exists: true, paths: ["Build adapter configuration"] },
     });
   });
 

@@ -2,7 +2,7 @@
   "name": "@hot-updater/azure",
   "type": "module",
   "version": "1.2.0-rc.64",
-  "description": "React Native OTA solution for self-hosted",
+  "description": "Azure storage and database adapters for Hot Updater",
   "engines": {
     "node": "^22.23.4 || ^24.22.1 || >=26.12.1"
   },

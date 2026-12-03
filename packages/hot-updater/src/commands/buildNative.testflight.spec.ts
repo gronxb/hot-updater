@@ -702,7 +702,7 @@ describe("native-build ios tracking", () => {
     expect(preflightNativeBuildRegistration).not.toHaveBeenCalled();
     expect(registerNativeBuild).not.toHaveBeenCalled();
     expect(p.log.info).toHaveBeenCalledWith(
-      "Not tracking release: a Debug build has no built-in bundle.",
+      "Skipping native build registration for Debug scheme release.",
     );
   });
 

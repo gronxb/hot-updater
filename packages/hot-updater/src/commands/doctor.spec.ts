@@ -75,9 +75,17 @@ vi.mock("../utils/version/getNativeAppVersion", () => ({
 }));
 
 vi.mock("@hot-updater/cli-tools", async (importOriginal) => ({
-  ...(({ BUILD_TYPES, runtimePackages }) => ({ BUILD_TYPES, runtimePackages }))(
-    await importOriginal<typeof import("@hot-updater/cli-tools")>(),
-  ),
+  ...(({
+    appClientPlugins,
+    BUILD_TYPES,
+    importsModuleValue,
+    runtimePackages,
+  }) => ({
+    appClientPlugins,
+    BUILD_TYPES,
+    importsModuleValue,
+    runtimePackages,
+  }))(await importOriginal<typeof import("@hot-updater/cli-tools")>()),
   // The server doctor reads is assembled from the config as the CLI does.
   assembleServer: (
     await importOriginal<typeof import("@hot-updater/cli-tools")>()
@@ -2080,6 +2088,9 @@ describe("doctor", () => {
     async function nitroProject(
       options: {
         alsoReactNative?: boolean;
+        adapter?: string;
+        missingSdk?: boolean;
+        expoUpdates?: boolean;
         devOnly?: boolean;
         sandbox?: boolean;
       } = {},
@@ -2087,12 +2098,16 @@ describe("doctor", () => {
       const cwd = await createTempProject();
       tempProjects.push(cwd);
       mockGetCwd.mockReturnValue(cwd);
-      const nitro = { "@hot-updater/nitro-ui": "0.31.0" };
+      const nitro = options.missingSdk
+        ? {}
+        : { "@hot-updater/nitro-ui": "0.31.0" };
       mockReadPackageUp.mockResolvedValue({
         path: path.join(cwd, "package.json"),
         packageJson: {
           dependencies: {
             "hot-updater": "0.31.0",
+            "nitro-ui-core": "0.2.1",
+            ...(options.expoUpdates ? { "expo-updates": "55.0.0" } : {}),
             ...(options.devOnly ? {} : nitro),
             ...(options.alsoReactNative
               ? { "@hot-updater/react-native": "0.31.0" }
@@ -2103,7 +2118,7 @@ describe("doctor", () => {
       });
       mockLoadConfig.mockResolvedValue(
         createConfig({
-          build: () => ({ name: "nitro-ui" }),
+          build: () => ({ name: options.adapter ?? "nitro-ui" }),
           ...(options.sandbox
             ? {
                 nativeBuild: {
@@ -2194,6 +2209,107 @@ describe("doctor", () => {
         });
       },
     );
+
+    it("recognizes the shipped Nitro UI release hosts and ignores the RN startup conflict", async () => {
+      const cwd = await nitroProject({
+        alsoReactNative: true,
+        expoUpdates: true,
+      });
+      const example = new URL(
+        "../../../../examples/nitro-ui/",
+        import.meta.url,
+      );
+      for (const file of [
+        "ios/NitroUI/AppDelegate.swift",
+        "ios/NitroUI/SceneDelegate.swift",
+        "android/app/src/main/java/com/example/nitrohotupdateqa/MainActivity.kt",
+      ]) {
+        await writeFile(
+          path.join(cwd, file),
+          await fs.readFile(new URL(file, example), "utf8"),
+        );
+      }
+      await writeFile(
+        path.join(cwd, "src/App.tsx"),
+        'import { insights } from "@hot-updater/nitro-ui";',
+      );
+      await expect(doctor()).resolves.toMatchObject({
+        success: true,
+        details: {
+          native: {
+            runtime: "nitro-ui",
+            ios: { bundleProviderConfigured: true },
+            android: { bundleProviderConfigured: true },
+            issues: [],
+          },
+        },
+      });
+    });
+
+    it.each([false, true])(
+      "identifies the missing Nitro SDK from the app's build and manifest (RN SDK present: %s)",
+      async (alsoReactNative) => {
+        await nitroProject({ alsoReactNative, missingSdk: true });
+        const result = await doctor();
+        expect(result).toMatchObject({
+          success: false,
+          details: {
+            native: {
+              runtime: "nitro-ui",
+              issues: expect.arrayContaining([
+                expect.objectContaining({
+                  code: "MISSING_APP_SDK",
+                  resolution: expect.stringContaining("@hot-updater/nitro-ui"),
+                }),
+              ]),
+            },
+          },
+        });
+      },
+    );
+
+    it("selects the RN diagnostics and expo-updates conflict for a mixed workspace using React Native CLI", async () => {
+      await nitroProject({
+        alsoReactNative: true,
+        adapter: "react-native-cli",
+        expoUpdates: true,
+      });
+      const result = await doctor();
+      expect(result).toMatchObject({
+        success: false,
+        details: {
+          native: {
+            issues: expect.arrayContaining([
+              expect.objectContaining({ code: "CONFLICTING_EXPO_UPDATES" }),
+              expect.objectContaining({
+                code: "MISSING_CLIENT_PLUGIN",
+                resolution: expect.stringContaining(
+                  "@hot-updater/react-native",
+                ),
+              }),
+            ]),
+          },
+        },
+      });
+      if (result !== true)
+        expect(result.details?.native?.runtime).toBeUndefined();
+    });
+
+    it("leaves mixed-workspace native checks unchecked for an unidentified build", async () => {
+      await nitroProject({ alsoReactNative: true, adapter: "custom" });
+      await expect(doctor()).resolves.toMatchObject({
+        details: {
+          native: {
+            issues: [
+              expect.objectContaining({
+                type: "warning",
+                code: "APP_RUNTIME_UNCHECKED",
+              }),
+            ],
+          },
+        },
+      });
+    });
 
     it("reports Nitro-specific missing hooks and still checks signing", async () => {
       const cwd = await nitroProject();

@@ -97,7 +97,7 @@
 
   ### Adapters
 
-  - **Build Adapter**: Support for React Native CLI, Expo, Rock, One and Nitro UI
+  - **Build Adapter**: Support for React Native CLI, Expo (React Native), Nitro UI, and Rock (React Native)
   - **Storage Adapter**: Support for bundle storage like AWS S3, Supabase Storage, Cloudflare R2 Storage, Vercel Blob, Neon Object Storage, Azure Blob Storage
   - **Database Adapter**: Support for metadata storage like Supabase Database, PostgreSQL, Cloudflare D1, Azure Cosmos DB
 

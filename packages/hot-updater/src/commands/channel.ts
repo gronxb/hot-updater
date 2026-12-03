@@ -32,7 +32,7 @@ const NATIVE_CHANNEL_FILES = [
  * which `one prebuild` writes the same way.
  */
 export const handleSetChannel = async (channel: string) => {
-  const prebuild = prebuildConfig();
+  const prebuild = await prebuildConfig();
   const rows: Row[] = [];
   let written = false;
   for (const { platform, name, file } of NATIVE_CHANNEL_FILES) {

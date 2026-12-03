@@ -12,7 +12,7 @@ import {
   makeEnv,
   p,
   printAppSetup,
-  appSetupUrl,
+  runtimeSetupGuide,
   provisionClientCredential,
   type ProvisionedClientCredential,
   readHotUpdaterInitEnv,
@@ -722,14 +722,7 @@ export const runInit = async ({
   });
 
   return {
-    nextSteps: [
-      link(
-        appSetupUrl(
-          "https://hot-updater.dev/docs/managed/cloudflare#step-3-add-hotupdater-to-your-project",
-          build,
-        ),
-      ),
-    ],
+    nextSteps: [link(runtimeSetupGuide(build))],
   };
 };
 

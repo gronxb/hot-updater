@@ -8,7 +8,7 @@ import { Tabs, Tab } from "fumadocs-ui/components/tabs";
 
 ## Before connecting
 
-This page covers React Native CLI, Expo, Rock and One apps.
+This page covers React Native CLI, Expo and Rock apps.
 
 Use this page after [agent setup](/docs/guides/ai-agents),
 [manual setup](/docs/get-started/basic-usage), or connecting an existing server.
@@ -163,7 +163,7 @@ export const hotUpdater = HotUpdater.init({
 });
 ```
 
-For bare React Native and Rock, use the project's existing build-time
+For React Native CLI and Rock, use the project's existing build-time
 configuration mechanism. Validate required values in the native and OTA build
 pipelines too. A missing URL or key must not silently disable initialization.
 
@@ -206,8 +206,8 @@ Setup configures bundling through the `build` field in `hot-updater.config.ts`.
 Keep the selected build adapter alongside your existing storage, database and
 plugins settings.
 
-<Tabs items={['Bare (React Native CLI)', 'Rock', 'Expo', 'One']}>
-  <Tab value="Bare (React Native CLI)">
+<Tabs items={['React Native CLI', 'Expo (React Native)', 'Rock (React Native)']}>
+  <Tab value="React Native CLI">
 
 Use `reactNativeCli()` from the React Native SDK’s deployment entry point:
 
@@ -227,24 +227,7 @@ export default defineConfig({
 No additional Babel plugin setup is required.
 
   </Tab>
-  <Tab value="Rock">
-
-Use the Rock build adapter for Rock projects:
-
-```ts title="hot-updater.config.ts"
-import { rock } from "@hot-updater/rock"; // [!code ++]
-import { defineConfig } from "hot-updater";
-
-export default defineConfig({
-  build: rock(), // [!code ++]
-  // ... storage, database, plugins, and updateStrategy
-});
-```
-
-No additional Babel plugin setup is required.
-
-  </Tab>
-  <Tab value="Expo">
+  <Tab value="Expo (React Native)">
 
 Hot Updater needs Expo SDK 55 or later. Use the Expo build adapter in
 `hot-updater.config.ts`:
@@ -294,45 +277,21 @@ npx expo prebuild
 </Callout>
 
   </Tab>
-  <Tab value="One">
+  <Tab value="Rock (React Native)">
 
-Hot Updater needs One 2.15 or later. Use the One build adapter in
-`hot-updater.config.ts`:
+Use the Rock build adapter for Rock projects:
 
 ```ts title="hot-updater.config.ts"
-import { one } from "@hot-updater/one"; // [!code ++]
+import { rock } from "@hot-updater/rock"; // [!code ++]
 import { defineConfig } from "hot-updater";
 
 export default defineConfig({
-  build: one(), // [!code ++]
+  build: rock(), // [!code ++]
   // ... storage, database, plugins, and updateStrategy
 });
 ```
 
-Then add `hotUpdaterPatches` to `native.app.patches` in `vite.config.ts`:
-
-```ts title="vite.config.ts (excerpt)"
-import { hotUpdaterPatches } from "@hot-updater/one/patches"; // [!code ++]
-
-native: {
-  app: {
-    // ... name, ios, android
-    patches: hotUpdaterPatches({ channel: "ota-test" }), // [!code ++]
-  },
-},
-```
-
-Run prebuild to apply the native changes:
-
-```package-install
-npx one prebuild
-```
-
-<Callout>
-  `one prebuild` regenerates `ios/` and `android/`, and applies the native code
-  configuration described in the next section through the patches on every run.
-  See the [One adapter](/docs/build-adapters/one#one-configuration).
-</Callout>
+No additional Babel plugin setup is required.
 
   </Tab>
 </Tabs>
@@ -345,8 +304,7 @@ code. Use the variant matching your project; do not replace the entire native
 file with a sample application's boilerplate.
 
 <Callout type="info">
-  If you're using Expo or One with the plugin or patches configured above, this
-  step is handled automatically during prebuild.
+  For Expo projects, the config plugin applies these native changes during prebuild.
 </Callout>
 
 ### Android
@@ -654,7 +612,7 @@ For Objective-C projects, modify your `AppDelegate.mm`:
 ## Choose the native test channel
 
 Use a dedicated channel such as `ota-test` for the first release-build test.
-The Expo config above already selects it. For bare React Native or Rock, after
+The Expo config above already selects it. For React Native CLI or Rock, after
 the native files exist, run:
 
 ```package-install

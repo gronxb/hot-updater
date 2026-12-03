@@ -1187,6 +1187,21 @@ describe("computeNativeBuildKey", () => {
     expect(await changes({})).toEqual(["toolchain:jdk"]);
   });
 
+  it("omits CocoaPods from a SwiftPM-only host's build key", async () => {
+    fs.rmSync(path.join(app, "ios/Podfile"));
+    fs.rmSync(path.join(app, "ios/Podfile.lock"));
+    write("apps/mobile/Gemfile", 'gem "cocoapods"');
+    const result = await key({
+      platform: "ios",
+      artifactKind: "app",
+      schemeConfig: { configuration: "Release", simulator: true },
+      buildAdapter: "nitro-ui",
+      linkedNativeHash: async () => "nitro-host",
+      readToolchain: undefined,
+    });
+    expect(result.components!.toolchain).not.toHaveProperty("cocoapods");
+  });
+
   it("changes with the Android SDK local.properties selects, by its installed components", async () => {
     const sdk = (name: string, buildTools: string) => {
       const dir = path.join(gradleHome, name);
@@ -1331,7 +1346,7 @@ describe("builds no key covers", () => {
       await uncacheable({
         schemeConfig: { variant: "Debug", aab: false, packageName: "x" },
       }),
-    ).toBe("a Debug build loads its JavaScript from Metro");
+    ).toBe("native build caching requires a release build");
     fs.rmSync(path.join(root, ".git"), { recursive: true });
     expect(await uncacheable()).toBe("the project is not in a git repository");
   });
@@ -1359,7 +1374,7 @@ describe("builds no key covers", () => {
         artifactKind: "app",
       }),
     ).toBe(
-      "ios/Podfile.lock is missing, so the pods resolve anew on each install: commit it, or set installPods on the scheme so the build installs them before it computes the key",
+      "ios/Podfile.lock is missing, so the pods resolve anew on each install: commit it, or let native-build install the pods before it computes the key",
     );
   });
 

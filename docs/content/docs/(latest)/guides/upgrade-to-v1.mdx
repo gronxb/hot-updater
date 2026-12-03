@@ -158,8 +158,8 @@ the URL, client key and merged config are the inputs to step 3.
 npx hot-updater agent infra upgrade --provider cloudflare --build expo
 ```
 
-Use `aws`, `supabase` or `firebase` for other providers, and `bare` or `rock`
-for other builds. The command only writes local files. Read its printed
+Use `aws`, `supabase` or `firebase` for other providers, and `bare` (React Native CLI) or
+`rock` (Rock) for other builds. The command only writes local files. Read its printed
 `COMMON.md`, `SETUP.md`, `ENVIRONMENT.md` and ordered `upgrades/` files, then
 apply the provider commands there to the separate v1 resources. Merge
 `app/hot-updater.config.ts` into the app and run the generated client-credential
@@ -391,8 +391,7 @@ build variables and broad `!/keys` exceptions that existed only for v0 prebuild;
 keep the private key available to the environment that actually deploys OTA.
 
 The Expo plugin reads `publicKeyPath` explicitly. Enabling signing in
-`hot-updater.config.ts` alone does not embed the public key. For bare React
-Native, have the agent export the public key to the native projects with
+`hot-updater.config.ts` alone does not embed the public key. For React Native CLI, have the agent export the public key to the native projects with
 `hot-updater keys export-public`. Verify that the native key matches the
 deployment signer before building. See [Bundle Signing](/docs/guides/bundle-signing).
 
@@ -410,7 +409,7 @@ v1 reads only `<meta-data>` inside the manifest's `<application>`:
 embeds the fingerprint. Old string values are ignored, which can silently
 reset the channel to `production` or prevent signed updates from loading.
 
-For bare apps, run `hot-updater channel set <channel>`, and
+For React Native CLI apps, run `hot-updater channel set <channel>`, and
 `hot-updater keys export-public --yes` when signing. These commands write the
 manifest entries. When using fingerprints, run `hot-updater fingerprint create`
 and commit `fingerprint.json`, which the native build reads. Expo prebuild writes them from the plugin configuration.
@@ -425,7 +424,7 @@ is absent. The v1 Android library defaults to the new architecture.
 
 Choose an unused channel such as `v1-migration-test` before building. For
 Expo, set the plugin's `channel` to that value and run `npx expo prebuild`.
-For bare/Rock apps, run `npx hot-updater channel set v1-migration-test` and
+For React Native CLI or Rock apps, run `npx hot-updater channel set v1-migration-test` and
 install iOS dependencies with `pod install` from `ios/`. If using fingerprints,
 run `npx hot-updater fingerprint create` after the native/config changes and
 before building; do not recreate it between this binary and its test updates.

@@ -287,6 +287,7 @@ import {
   writeBundleManifestFile,
 } from "@/utils/bundleManifest";
 import {
+  assertNativeSdkEmbedsFingerprint,
   isFingerprintEquals,
   nativeFingerprint,
   readLocalFingerprint,
@@ -1920,6 +1921,86 @@ describe("deploy rollout wiring", () => {
     expect(
       mockServer.createBundleDiff.mock.calls.map(([ids]) => ids.baseBundleId),
     ).toEqual([fixtureBundleId(122), fixtureBundleId(121)]);
+  });
+
+  it("builds and uploads a Nitro OTA with the selected adapter's fingerprint", async () => {
+    const hash = { hash: "nitro-fingerprint", sources: [] };
+    const provider = vi.fn(async () => hash);
+    mockCli.loadConfig.mockResolvedValue({
+      build: () => ({
+        ...mockBuildAdapter,
+        name: "nitro-ui",
+        nativeBuild: { fingerprint: provider },
+      }),
+      fingerprint: {},
+      patch: { enabled: false },
+      updateStrategy: "fingerprint",
+    });
+    vi.mocked(nativeFingerprint).mockImplementationOnce((_cwd, options) =>
+      options.provider!(options),
+    );
+    vi.mocked(readLocalFingerprint).mockResolvedValueOnce({
+      ios: hash,
+      android: hash,
+    });
+    vi.mocked(isFingerprintEquals).mockReturnValueOnce(true);
+
+    await deploy({
+      channel: "nitro-preview",
+      forceUpdate: false,
+      interactive: false,
+      platform: "ios",
+    });
+
+    expect(assertNativeSdkEmbedsFingerprint).toHaveBeenCalledWith(
+      "/mock/cwd",
+      "nitro-ui",
+    );
+    expect(provider).toHaveBeenCalledWith(
+      expect.objectContaining({ platform: "ios" }),
+    );
+    expect(mockBuildAdapter.build).toHaveBeenCalledWith({ platform: "ios" });
+    expect(mockStorageAdapter.put).toHaveBeenCalled();
+    expect((await databaseHarness.releases())[0]).toMatchObject({
+      fingerprint_hash: hash.hash,
+    });
+  });
+
+  it("stops a Nitro fingerprint deploy before build or upload when the project has no fingerprint.json", async () => {
+    const provider = vi.fn();
+    mockCli.loadConfig.mockResolvedValue({
+      build: () => ({
+        ...mockBuildAdapter,
+        name: "nitro-ui",
+        nativeBuild: { fingerprint: provider },
+      }),
+      fingerprint: {},
+      patch: { enabled: false },
+      updateStrategy: "fingerprint",
+    });
+    vi.mocked(fs.existsSync).mockReturnValue(false);
+    const exit = vi.spyOn(process, "exit").mockImplementationOnce(() => {
+      throw new Error("process.exit");
+    });
+    try {
+      await expect(
+        deploy({
+          channel: "nitro-preview",
+          forceUpdate: false,
+          interactive: false,
+          platform: "android",
+        }),
+      ).rejects.toThrow("process.exit");
+      expect(exit).toHaveBeenCalledWith(1);
+      expect(mockCli.p.spinner().error).toHaveBeenCalledWith(
+        expect.stringContaining("fingerprint.json not found"),
+      );
+      expect(nativeFingerprint).not.toHaveBeenCalled();
+      expect(mockBuildAdapter.build).not.toHaveBeenCalled();
+      expect(mockStorageAdapter.put).not.toHaveBeenCalled();
+    } finally {
+      exit.mockRestore();
+    }
   });
 
   it("refuses a fingerprint deployment before building or uploading when the adapter opts out", async () => {

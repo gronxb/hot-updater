@@ -2,7 +2,7 @@
   "name": "@hot-updater/aws",
   "type": "module",
   "version": "1.2.0-rc.64",
-  "description": "React Native OTA solution for self-hosted",
+  "description": "AWS storage and database adapters for Hot Updater",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",
   "types": "dist/index.d.cts",

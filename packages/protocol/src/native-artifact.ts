@@ -29,6 +29,7 @@ export {
   type ProvisioningProfileInfo,
 } from "./nativeArtifact/iosInstall";
 export {
+  nativeArtifactKindOf,
   readNativeArtifact,
   type NativeArtifactInfo,
   type NativeArtifactKind,

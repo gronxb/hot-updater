@@ -11,7 +11,6 @@
     "../../build-adapters/bare",
     "../../build-adapters/expo",
     "../../build-adapters/rock",
-    "../../build-adapters/one",
     "---SDK and guides---",
     "../../react-native-api",
     "../../guides/brownfield",

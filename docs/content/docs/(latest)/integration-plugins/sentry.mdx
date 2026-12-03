@@ -21,8 +21,8 @@ npm install @hot-updater/sentry-plugin --save-dev
 
 ## Step 1: Configure Sentry
 
-<Tabs items={['Bare React Native', 'Expo', 'Re.Pack']}>
-  <Tab value="Bare React Native">
+<Tabs items={['React Native CLI', 'Expo (React Native)', 'Re.Pack']}>
+  <Tab value="React Native CLI">
 
     Configure Metro following the [Sentry documentation](https://docs.sentry.io/platforms/react-native/manual-setup/metro/). Keep your existing Metro customizations and apply `withSentryConfig` last.
 
@@ -35,7 +35,7 @@ npm install @hot-updater/sentry-plugin --save-dev
     ```
 
   </Tab>
-  <Tab value="Expo">
+  <Tab value="Expo (React Native)">
 
     Use Sentry's Expo configuration so Expo's Metro defaults are preserved:
 
@@ -76,10 +76,10 @@ export default {
 
 ## Step 2: Wrap your build adapter
 
-Use `withSentry()` to wrap any compatible build adapter such as bare.
+Use `withSentry()` to wrap any compatible build adapter such as the React Native CLI adapter.
 
-<Tabs items={['Bare', 'Expo', 'Rock']}>
-  <Tab value="Bare">
+<Tabs items={['React Native CLI', 'Expo (React Native)', 'Rock (React Native)']}>
+  <Tab value="React Native CLI">
 
 ```ts title="hot-updater.config.ts"
 import { existsSync } from "node:fs";
@@ -113,7 +113,7 @@ export default defineConfig({
 ```
 
 </Tab>
-<Tab value="Expo">
+<Tab value="Expo (React Native)">
 
 ```ts title="hot-updater.config.ts"
 import { existsSync } from "node:fs";
@@ -147,7 +147,7 @@ export default defineConfig({
 
 </Tab>
 
-<Tab value="Rock">
+<Tab value="Rock (React Native)">
 
 ```ts title="hot-updater.config.ts"
 import { existsSync } from "node:fs";

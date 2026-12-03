@@ -31,7 +31,7 @@ const providers = [
   "vercel",
   "azure",
 ] as const;
-const builds = ["bare", "rock", "expo", "one", "nitro-ui"] as const;
+const builds = ["react-native-cli", "expo", "nitro-ui", "rock"] as const;
 const repoRoot = path.resolve(import.meta.dirname, "../../../../..");
 const oxfmt = path.join(repoRoot, "node_modules/.bin/oxfmt");
 const oxfmtConfig = path.join(repoRoot, ".oxfmtrc.json");
@@ -100,6 +100,7 @@ describe("published agent infrastructure commands", () => {
     expect(result.status).toBe(0);
     expect(result.data).toMatchObject({
       status: "needs-input",
+      builds,
       operation: "setup",
       providers: expect.arrayContaining([...providers]),
     });
@@ -120,17 +121,17 @@ describe("published agent infrastructure commands", () => {
         const manifest = await json(result.data.manifest);
         expect(manifest).toMatchObject({
           provider,
-          build,
+          build: build === "react-native-cli" ? "bare" : build,
           operation: "setup",
           schemaVersion: 1,
           infrastructureGeneration: 1,
         });
         const packageName =
-          build === "bare"
+          build === "react-native-cli"
             ? "@hot-updater/react-native"
             : `@hot-updater/${build}`;
         const adapter =
-          build === "bare" || build === "nitro-ui"
+          build === "react-native-cli" || build === "nitro-ui"
             ? `${packageName}/adapter`
             : packageName;
         expect(manifest.packages[packageName]).toBeTruthy();
@@ -139,19 +140,25 @@ describe("published agent infrastructure commands", () => {
           expect(
             manifest.packages["@hot-updater/react-native"],
           ).toBeUndefined();
-          expect(manifest.clientPlugins).toEqual([]);
+          expect(manifest.clientPlugins).toEqual([
+            { module: "@hot-updater/nitro-ui", name: "insights" },
+          ]);
           const common = await readFile(result.data.commonInstructions, "utf8");
           expect(common).toContain(
-            'import { HotUpdater } from "@hot-updater/nitro-ui";',
+            'import { HotUpdater, insights } from "@hot-updater/nitro-ui";',
+          );
+          expect(common).toContain(
+            "HotUpdater.init({ plugins: [insights()] });",
           );
           expect(common).not.toMatch(
-            /HotUpdater\.init|@hot-updater\/react-native|fingerprint create|<!-- runtime/,
+            /@hot-updater\/react-native|fingerprint create|<!-- runtime/,
           );
         } else {
           expect(manifest.packages["@hot-updater/react-native"]).toBeTruthy();
           expect(manifest.packages["@hot-updater/native-core"]).toBeUndefined();
         }
         expect(manifest.packages["@hot-updater/bare"]).toBeUndefined();
+        expect(manifest.packages["@hot-updater/one"]).toBeUndefined();
         expect(manifest.packages).not.toHaveProperty("dotenv");
         for (const other of builds.filter((candidate) => candidate !== build)) {
           expect(manifest.packages[`@hot-updater/${other}`]).toBeUndefined();
@@ -473,7 +480,21 @@ describe("published agent infrastructure commands", () => {
       timeout: 15_000,
     });
     expect(doctor.status).toBe(1);
-    expect(doctor.stdout + doctor.stderr).toContain("expo-updates");
+    expect(JSON.parse(doctor.stdout).error).toContain(
+      "hot-updater isn't in this project's package.json",
+    );
+    const init = spawnSync(
+      process.execPath,
+      [cliPath, "init", "--build", "expo", "--provider", "cloudflare"],
+      {
+        cwd,
+        encoding: "utf8",
+        timeout: 15_000,
+      },
+    );
+    expect(init.status).toBe(1);
+    expect(init.stdout + init.stderr).toContain("expo-updates");
+    expect(init.stdout + init.stderr).not.toContain("config must not execute");
   });
 });
 

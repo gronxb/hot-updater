@@ -22,7 +22,9 @@ Run the interactive initializer after installation:
 npx hot-updater init
 ```
 
-Choose the adapter that matches the app. The CLI build choices for this guide are `bare` (React Native CLI), `expo`, `rock` and `one`. For example, `npx hot-updater init --build bare --provider cloudflare` selects the React Native CLI adapter and Cloudflare.
+Select React Native CLI, Expo (React Native) or Rock (React Native) for your app. To skip the build menu, pass `--build react-native-cli`, `--build expo` or `--build rock`.
+
+The `1.2.0-rc.64` CLI pinned in this guide shows React Native CLI as **Bare** in its menu. Use `--build bare` with that release. The current CLI also accepts that alias.
 
 The provider guide explains access,
 resources, deployment and the exact update server URL:

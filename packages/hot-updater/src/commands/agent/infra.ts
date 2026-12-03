@@ -1,11 +1,8 @@
 import { fitText } from "@hot-updater/cli-tools";
 
+import { buildFlags } from "../buildAdapterChoices";
 import { CLIENT_CREDENTIAL_SCRIPT } from "../infra/clientAuth";
-import {
-  handleInfraScaffold,
-  INFRA_BUILDS,
-  type InfraOptions,
-} from "../infra/scaffold";
+import { handleInfraScaffold, type InfraOptions } from "../infra/scaffold";
 import { INIT_PROVIDER_NAMES } from "../initProviders";
 
 type AgentInfraOperation = "setup" | "upgrade";
@@ -17,7 +14,7 @@ export const infraBootstrap = (operation: AgentInfraOperation) =>
     "Generate deployment templates and instructions, then apply them using your available provider MCP, CLI/API, or browser tools.",
     "Discover the target app in the workspace, package manager, build adapter, existing config and previous deployment record. Query available provider access and resources. Infer choices from this evidence; ask only when the target remains ambiguous or required access is unavailable.",
     `Before remote changes, arrange Node 22.23.4+, 24.22.1+, or 26.12.1+ for the CLI and app/${CLIENT_CREDENTIAL_SCRIPT}, which imports TypeScript. Check local package-manager tooling.`,
-    `Providers: ${INIT_PROVIDER_NAMES.join(", ")}. Builds: ${INFRA_BUILDS.join(", ")}.`,
+    `Providers: ${INIT_PROVIDER_NAMES.join(", ")}. Builds: ${buildFlags.join(", ")}.`,
     "",
     `Run hot-updater agent infra ${operation} --provider <provider> --build <build> from the app directory. Use --output <directory> for an unused custom destination, or --json for paths as JSON.`,
     "The server templates use the same extractor as hot-updater infra scaffold. Agent commands add instructions, app config and a deployment record.",
@@ -40,7 +37,7 @@ export async function handleAgentInfra(
             status: "needs-input",
             operation,
             providers: INIT_PROVIDER_NAMES,
-            builds: INFRA_BUILDS,
+            builds: buildFlags,
             instructions,
           })
         : fitText(instructions),

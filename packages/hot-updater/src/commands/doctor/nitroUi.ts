@@ -7,18 +7,18 @@ const hosts = {
   ios: {
     // Includes app-owned helpers as well as the template's two delegates.
     files: ["**/*.swift", "!**/*Tests*/**", "!**/Tests/**"],
-    entry: /:\s*NitroUIAppDelegate\b/u,
+    entry: /:\s*(?:[\w.]+\.)?NitroUIAppDelegate\b/u,
     loader: /\boverride\s+func\s+releaseBundleURL\s*\(/u,
-    selection: /\.\s*launchURL\s*\(\s*embedded\s*:/u,
+    selection: /\.\s*(?:beginRuntime|launchURL)\s*\(\s*embedded\s*:/u,
     loadHint:
-      "Return the client's launchURL(embedded:) from releaseBundleURL().",
+      "Return the client's beginRuntime(embedded:) from releaseBundleURL().",
   },
   android: {
     files: ["**/src/{main,release}/**/*.{kt,java}"],
     entry: /(?:[:]|\bextends)\s*(?:[\w.]+\.)?NitroActivity\b/u,
     loader: /\b(?:fun|File)\s+releaseBundleFile\s*\(/u,
-    selection: /\.\s*launchFile\s*\(/u,
-    loadHint: "Use the client's launchFile() in releaseBundleFile().",
+    selection: /\.\s*(?:beginRuntime|launchFile)\s*\(/u,
+    loadHint: "Use the client's beginRuntime() in releaseBundleFile().",
   },
 };
 

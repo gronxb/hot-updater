@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { parse as parseToml } from "@iarna/toml";
 
+import { buildFlag } from "../buildAdapterChoices";
 import {
   getRequiredUpdateTarget,
   isInfrastructureUpdateRequired,
@@ -46,7 +47,7 @@ export async function readScaffoldFile(root: string, file: string) {
 const upgradeCommand = (manifest: InfraManifest) =>
   manifest.operation === "scaffold"
     ? `npx hot-updater infra scaffold --provider ${manifest.provider}`
-    : `npx hot-updater agent infra upgrade --provider ${manifest.provider} --build ${manifest.build}`;
+    : `npx hot-updater agent infra upgrade --provider ${manifest.provider} --build ${buildFlag(manifest.build!)}`;
 
 /**
  * Why a scaffold another CLI generated can't serve this one, before its

@@ -80,6 +80,7 @@ import { getNativeAppVersion } from "@/utils/version/getNativeAppVersion";
 
 import { PLATFORMS } from "../commandOptions";
 import { ui } from "../utils/cli-ui";
+import { ensureNoConflicts } from "../utils/conflictDetection";
 import {
   MANIFEST_ASSET_UPLOAD_CONCURRENCY,
   prepareContentAddressedAssetUploadTargets,
@@ -673,6 +674,7 @@ const deployPlatform = async ({
       return process.exit(1);
     }),
   ]);
+  ensureNoConflicts(buildAdapter.name, cwd);
   const getNativeSigningPublicKey =
     buildAdapter.nativeBuild?.getBundleSigningPublicKey;
   const nativeSigningPublicKey = getNativeSigningPublicKey
@@ -740,7 +742,7 @@ const deployPlatform = async ({
       process.exit(1);
     }
     try {
-      assertNativeSdkEmbedsFingerprint(cwd);
+      assertNativeSdkEmbedsFingerprint(cwd, buildAdapter.name);
     } catch (error) {
       s.error(error instanceof Error ? error.message : String(error));
       process.exit(1);

@@ -36,7 +36,6 @@ export default defineConfig({
         bundleIdentifier: "com.hotupdaterexample",
         scheme: "HotUpdaterExample",
         configuration: "Release",
-        installPods: true,
       },
     },
   },

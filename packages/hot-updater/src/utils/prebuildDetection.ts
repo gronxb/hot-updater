@@ -3,10 +3,12 @@ import path from "path";
 
 import {
   type ConfigResponse,
+  configuredBuildAdapter,
   getCwd,
   loadConfig,
   p,
 } from "@hot-updater/cli-tools";
+import type { BuildAdapter } from "@hot-updater/plugin-core";
 
 /**
  * The Expo config file of a project that uses Expo CNG (Continuous Native
@@ -98,12 +100,29 @@ export function isOne(projectPath = getCwd()): boolean {
  * the config file that sets up Hot Updater for it: an Expo CNG project's
  * Expo config, or a One app's vite config. Null otherwise.
  */
-export function prebuildConfig(
+function prebuildCandidate(
   cwd = getCwd(),
 ): { framework: "expo" | "one"; file: string } | null {
   const expoFile = expoConfigFile(cwd);
   if (expoFile !== null) return { framework: "expo", file: expoFile };
   return isOne(cwd) ? { framework: "one", file: "vite.config.ts" } : null;
+}
+
+/** A nearby Expo or Vite config does not determine a Nitro host's native build. */
+export async function prebuildConfig(
+  cwd = getCwd(),
+  config?: Pick<ConfigResponse, "build">,
+) {
+  const candidate = prebuildCandidate(cwd);
+  if (!candidate) return null;
+  const loaded = config ?? (await loadConfig(null));
+  const adapter = await configuredBuildAdapter(loaded)?.({ cwd });
+  if (
+    adapter?.name === "nitro-ui" ||
+    (candidate.framework === "one" && adapter?.name !== "one")
+  )
+    return null;
+  return { ...candidate, adapter };
 }
 
 /**
@@ -114,12 +133,10 @@ export function prebuildConfig(
  * when the adapter can't say.
  */
 const readHotUpdaterSetup = async (
-  cwd: string,
-  config: Pick<ConfigResponse, "build">,
+  adapter: BuildAdapter | undefined,
 ): Promise<{ listed: boolean; publicKeyPath: string | null } | null> => {
   try {
-    const adapter = await config.build({ cwd });
-    const values = await adapter.nativeBuild?.getNativeProjectValues?.({
+    const values = await adapter?.nativeBuild?.getNativeProjectValues?.({
       platform: "ios",
     });
     return values === undefined
@@ -188,15 +205,12 @@ export async function warnIfPrebuildGenerated({
   config?: Pick<ConfigResponse, "build">;
   publicKey?: boolean;
 } = {}): Promise<{ command: string; publicKeyPath: string | null } | null> {
-  const prebuild = prebuildConfig(cwd);
+  const prebuild = await prebuildConfig(cwd, config);
   if (prebuild === null) {
     return null;
   }
   const messages = PREBUILD_MESSAGES[prebuild.framework];
-  const setup = await readHotUpdaterSetup(
-    cwd,
-    config ?? (await loadConfig(null)),
-  );
+  const setup = await readHotUpdaterSetup(prebuild.adapter);
 
   // Each entry prints on its own line: a warning reads a JSON value in it as
   // a provider's error body and prints only the strings inside.

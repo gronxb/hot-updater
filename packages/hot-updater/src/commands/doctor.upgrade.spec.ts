@@ -730,7 +730,7 @@ describe("doctor on a 1.1.3 deployment upgraded to 1.2.0", () => {
     vi.stubEnv("HOT_UPDATER_DYNAMODB_TABLE_NAME", "hot-updater");
 
     const command =
-      "npx hot-updater init --provider aws --build bare --from-env-file <env file>";
+      "npx hot-updater init --provider aws --build react-native-cli --from-env-file <env file>";
     await expect(run()).resolves.toMatchObject({
       details: {
         infrastructure: {
@@ -751,7 +751,7 @@ describe("doctor on a 1.1.3 deployment upgraded to 1.2.0", () => {
       "1.2.0",
       [
         "●  Upgrade with init's saved inputs as <env file>:",
-        "│  npx hot-updater init --provider aws --build bare --from-env-file <env file>",
+        "│  npx hot-updater init --provider aws --build react-native-cli --from-env-file <env file>",
       ],
     ],
     [
@@ -759,7 +759,7 @@ describe("doctor on a 1.1.3 deployment upgraded to 1.2.0", () => {
       "1.0.0",
       [
         "│  Upgrade with init's saved inputs as <env file>:",
-        "│  npx hot-updater init --provider aws --build bare --from-env-file <env file>.",
+        "│  npx hot-updater init --provider aws --build react-native-cli --from-env-file <env file>.",
       ],
     ],
   ])(
@@ -823,7 +823,7 @@ describe("doctor on a 1.1.3 deployment upgraded to 1.2.0", () => {
           issues: [
             {
               commands: [
-                "npx hot-updater init --provider aws --build bare --from-env-file <env file>",
+                "npx hot-updater init --provider aws --build react-native-cli --from-env-file <env file>",
               ],
             },
           ],
@@ -926,7 +926,7 @@ describe("doctor on a 1.1.3 deployment upgraded to 1.2.0", () => {
     await scaffold("cloudflare", "upgrade-bare-1.1.3", SERVER);
 
     const command =
-      "npx hot-updater agent infra upgrade --provider cloudflare --build bare";
+      "npx hot-updater agent infra upgrade --provider cloudflare --build react-native-cli";
     const result = await doctor({ cwd, fetch: fetchVersion });
     expect(result).toMatchObject({
       success: false,
@@ -959,7 +959,7 @@ describe("doctor on a 1.1.3 deployment upgraded to 1.2.0", () => {
       "1.2.0",
       [
         "●  Generate an upgrade scaffold and apply it as its upgrades/README.md says:",
-        "│  npx hot-updater agent infra upgrade --provider cloudflare --build bare",
+        "│  npx hot-updater agent infra upgrade --provider cloudflare --build react-native-cli",
       ],
     ],
     [
@@ -967,7 +967,7 @@ describe("doctor on a 1.1.3 deployment upgraded to 1.2.0", () => {
       "1.0.0",
       [
         "│  Generate an upgrade scaffold and apply it as its upgrades/README.md says:",
-        "│  npx hot-updater agent infra upgrade --provider cloudflare --build bare.",
+        "│  npx hot-updater agent infra upgrade --provider cloudflare --build react-native-cli.",
       ],
     ],
   ])(

@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
+import { buildFlag } from "../buildAdapterChoices";
 import { INFRA_BUILDS } from "../infra/scaffold";
 import {
   INIT_PROVIDER_NAMES,
@@ -152,7 +153,7 @@ export const scaffoldUpgradeFor = (
   if (matches.length === 0) return null;
   // Directory names say nothing about which build is current, so the build
   // is named only when every record agrees on it.
-  const builds = [...new Set(matches.map(({ build }) => build))];
+  const builds = [...new Set(matches.map(({ build }) => buildFlag(build)))];
   return {
     dirs: matches.map(({ dir }) => dir),
     command:

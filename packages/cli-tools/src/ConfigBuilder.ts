@@ -1,11 +1,10 @@
-export const BUILD_TYPES = ["bare", "rock", "expo", "one", "nitro-ui"] as const;
+export const BUILD_TYPES = ["bare", "expo", "nitro-ui", "rock"] as const;
 export type BuildType = (typeof BUILD_TYPES)[number];
 
 const buildAdapters = {
   bare: { pkg: "@hot-updater/react-native/adapter", name: "reactNativeCli" },
   rock: { pkg: "@hot-updater/rock", name: "rock" },
   expo: { pkg: "@hot-updater/expo", name: "expo" },
-  one: { pkg: "@hot-updater/one", name: "one" },
   "nitro-ui": { pkg: "@hot-updater/nitro-ui/adapter", name: "nitroUI" },
 } as const;
 

@@ -127,7 +127,7 @@ export const assertSandboxBuildAllowed = async ({
 
 /** Android's dev server compiles the SDK from source, which no Rock build has been run with. */
 export const sandboxRockRefusal = (scheme: string) =>
-  `The sandbox scheme ${scheme} builds Android with the rock build adapter, which sandbox builds don't support yet.\nBuild it with the bare adapter, or remove sandbox: true.`;
+  `The sandbox scheme ${scheme} builds Android with the rock build adapter, which sandbox builds don't support yet.\nBuild it with the React Native CLI adapter, or remove sandbox: true.`;
 
 /** Reads a built artifact: a simulator `.app` is read as its zip archive. */
 export const readBuiltArtifact = async (

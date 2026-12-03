@@ -30,7 +30,22 @@ interface AppSetup {
 }
 
 /** The SDK, which exports `HotUpdater` and built-in client plugins such as `insights`. */
-const SDK_MODULE = "@hot-updater/react-native";
+const RN_SDK = "@hot-updater/react-native";
+const NITRO_SDK = "@hot-updater/nitro-ui";
+
+/** Managed servers declare built-ins using their original React Native export. */
+export function appClientPlugins(
+  build: BuildType | undefined,
+  plugins: readonly AppClientPlugin[],
+): AppClientPlugin[] {
+  if (build !== "nitro-ui") return [...plugins];
+  return plugins.flatMap((plugin) => {
+    if (plugin.module !== RN_SDK) return [plugin];
+    return plugin.name === "insights" || plugin.name === "remoteConfig"
+      ? [{ ...plugin, module: NITRO_SDK }]
+      : [];
+  });
+}
 
 /**
  * The app's import lines for `HotUpdater` and `clientPlugins`: one line per
@@ -40,9 +55,10 @@ const SDK_MODULE = "@hot-updater/react-native";
  */
 export const renderAppImports = (
   clientPlugins: readonly AppClientPlugin[],
+  sdkModule: string = RN_SDK,
 ): string[] => {
   const namesByModule = new Map<string, string[]>([
-    [SDK_MODULE, ["HotUpdater"]],
+    [sdkModule, ["HotUpdater"]],
   ]);
   for (const { module, name } of clientPlugins) {
     const names = namesByModule.get(module) ?? [];
@@ -64,6 +80,9 @@ export const appSetupUrl = (
     ? "https://hot-updater.dev/docs/get-started/nitro-ui"
     : reactNativeGuide;
 
+export const runtimeSetupGuide = (build: BuildType): string =>
+  appSetupUrl("https://hot-updater.dev/docs/get-started/app-setup", build);
+
 /**
  * The app code init prints: `src/hotUpdater.ts`, which exports the instance
  * `HotUpdater.init` returns with the server's URL, the header that carries
@@ -83,6 +102,7 @@ export const renderAppSetup = ({
   readonly updateStrategy: UpdateStrategy | null;
 }): string => {
   if (build === "nitro-ui") {
+    const plugins = appClientPlugins(build, clientPlugins);
     return [
       "Configure the native HotUpdaterClient in your iOS and Android hosts.",
       `baseURL: ${JSON.stringify(baseURL)}`,
@@ -93,9 +113,15 @@ export const renderAppSetup = ({
         : []),
       "Register this client with HotUpdaterBridge before starting JavaScript.",
       "",
-      'import { HotUpdater } from "@hot-updater/nitro-ui";',
+      ...renderAppImports(plugins, NITRO_SDK),
+      ...(plugins.length
+        ? [
+            `HotUpdater.init({ plugins: [${plugins.map(({ name }) => `${name}()`).join(", ")}] });`,
+          ]
+        : []),
       "",
       `const update = await HotUpdater.checkForUpdate({ updateStrategy: "${updateStrategy ?? "appVersion"}" });`,
+      "// A successful install takes effect on the next app launch or runtime reload.",
       "if (update) await update.updateBundle();",
     ].join("\n");
   }
@@ -169,6 +195,7 @@ export const printAppSetup = ({
         ...setup,
         updateStrategy: readProjectUpdateStrategy(cwd),
       }),
+      setup.build === "nitro-ui" ? NITRO_SDK : RN_SDK,
     );
   }
   const { credential } = setup;

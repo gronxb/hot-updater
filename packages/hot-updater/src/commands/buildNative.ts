@@ -81,6 +81,7 @@ import {
 } from "@/utils/native/registerNativeBuild";
 import { printBanner } from "@/utils/printBanner";
 
+import { appRuntime, declaredAppDependencies } from "../utils/appRuntime";
 import { ARTIFACT_PATH_WIDTH, ui } from "../utils/cli-ui";
 import { loadServer } from "../utils/loadServer";
 import { ensureAscApiKey } from "../utils/native/ascApiKey";
@@ -436,7 +437,13 @@ const buildNativeInternal = async ({
         // build then uses them as installed.
         const installsPods = platform === "ios" && iosSchemeConfig!.installPods;
         const pods = installsPods
-          ? await installPodsIfNeeded(path.join(getCwd(), "ios"))
+          ? await installPodsIfNeeded(path.join(getCwd(), "ios"), {
+              reactNative:
+                appRuntime(
+                  buildAdapter.name,
+                  declaredAppDependencies(getCwd()),
+                ) === "react-native",
+            })
           : null;
         preparing.succeed(
           [
@@ -1038,7 +1045,7 @@ const buildNativeInternal = async ({
                       hit: null,
                       key: null,
                       uncacheable:
-                        "a Debug build loads its JavaScript from Metro",
+                        "native build caching requires a release build",
                       changed: [],
                     }),
             }),
@@ -1124,10 +1131,7 @@ const buildNow = async ({
     scheme,
     minBundleId,
     target,
-    // The native SDK of a Debug build reports the nil UUID as its
-    // MIN_BUNDLE_ID. Its debug flag follows the variant or configuration
-    // the app builds, which neither the artifact nor the app target's
-    // build settings expose, so the name decides, as for signing.
+    // The configuration or variant identifies a debug build, as for signing.
     debug: /debug$/i.test(
       platform === "android"
         ? androidSchemeConfig!.variant
@@ -1334,7 +1338,9 @@ const prepareTracking = async ({
   channel?: string;
 }): Promise<NativeBuildTrackingSkip | null> => {
   if (debug) {
-    p.log.info(`Not tracking ${scheme}: a Debug build has no built-in bundle.`);
+    p.log.info(
+      `Skipping native build registration for Debug scheme ${scheme}.`,
+    );
     return "debug";
   }
   // The scope the build would have, read without writing the native

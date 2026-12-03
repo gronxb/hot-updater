@@ -1,6 +1,5 @@
 ---
 "hot-updater": minor
-"@hot-updater/one": minor
 "@hot-updater/cli-tools": minor
 ---
 
