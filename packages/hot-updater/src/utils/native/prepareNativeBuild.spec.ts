@@ -144,6 +144,67 @@ describe("prepareNativeBuild", () => {
     expect(spinner.stop).toHaveBeenCalledWith("iOS app version 1.0.0");
   });
 
+  it.each([
+    {
+      adapter: "nitro-ui",
+      podfile: false,
+      override: undefined,
+      expected: false,
+    },
+    {
+      adapter: "react-native-cli",
+      podfile: false,
+      override: undefined,
+      expected: false,
+    },
+    { adapter: "expo", podfile: true, override: undefined, expected: true },
+    { adapter: "nitro-ui", podfile: true, override: undefined, expected: true },
+    {
+      adapter: "react-native-cli",
+      podfile: true,
+      override: false,
+      expected: false,
+    },
+    { adapter: "nitro-ui", podfile: true, override: true, expected: true },
+  ])(
+    "resolves pods after $adapter prebuild (Podfile=$podfile, override=$override)",
+    async ({ adapter, podfile, override, expected }) => {
+      vi.mocked(loadConfig).mockResolvedValue({
+        updateStrategy: "appVersion",
+        nativeBuild: {
+          ios: {
+            release: { scheme: "App", simulator: true, installPods: override },
+          },
+          android: {},
+        },
+        build: () => ({
+          ...buildAdapter,
+          name: adapter,
+          nativeBuild: {
+            prebuild: async () => {
+              if (podfile) {
+                await fs.mkdir(path.join(project, "ios"));
+                await fs.writeFile(
+                  path.join(project, "ios", "Podfile"),
+                  "platform :ios, '15.0'",
+                );
+              }
+            },
+          },
+        }),
+      } as unknown as Awaited<ReturnType<typeof loadConfig>>);
+      await expect(
+        prepareNativeBuild({
+          platform: "ios",
+          scheme: "release",
+          interactive: false,
+        }),
+      ).resolves.toMatchObject({
+        iosSchemeConfig: { installPods: expected },
+      });
+    },
+  );
+
   it("stops on the missing app version, not on a null one, before its error", async () => {
     vi.mocked(resolveNativeAppVersion).mockResolvedValueOnce({
       version: null,

@@ -1587,7 +1587,7 @@ const checkPinned = async (
       !(await exists(path.join(iosDir, "Podfile.lock")))
     ) {
       throw new Uncacheable(
-        "ios/Podfile.lock is missing, so the pods resolve anew on each install: commit it, or set installPods on the scheme so the build installs them before it computes the key",
+        "ios/Podfile.lock is missing, so the pods resolve anew on each install: commit it, or let native-build install the pods before it computes the key",
       );
     }
     const projects = await fg(["*.xcodeproj/project.pbxproj"], { cwd: iosDir });

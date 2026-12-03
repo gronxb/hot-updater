@@ -46,11 +46,14 @@ export const enrichNativeBuildIosScheme = async ({
 }): Promise<EnrichedNativeBuildIosScheme> => {
   return {
     platform: "ios",
-    installPods: false,
     configuration: "Release",
     destination: [],
     simulator: false,
     ...scheme,
+    // The adapter may have generated the iOS project during prebuild.
+    installPods:
+      scheme.installPods ??
+      fs.existsSync(path.join(getCwd(), "ios", "Podfile")),
     exportOptionsPlist: resolveExportOptionsPlist(scheme.exportOptionsPlist),
     hotUpdaterSchemeName,
   };

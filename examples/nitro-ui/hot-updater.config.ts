@@ -20,7 +20,6 @@ export default defineConfig({
         scheme: "NitroUI",
         bundleIdentifier: "com.example.nitrohotupdateqa",
         simulator: true,
-        installPods: false,
       },
     },
     android: {

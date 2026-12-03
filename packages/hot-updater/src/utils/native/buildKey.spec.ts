@@ -1374,7 +1374,7 @@ describe("builds no key covers", () => {
         artifactKind: "app",
       }),
     ).toBe(
-      "ios/Podfile.lock is missing, so the pods resolve anew on each install: commit it, or set installPods on the scheme so the build installs them before it computes the key",
+      "ios/Podfile.lock is missing, so the pods resolve anew on each install: commit it, or let native-build install the pods before it computes the key",
     );
   });
 
