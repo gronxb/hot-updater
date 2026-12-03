@@ -6,5 +6,11 @@
     "checkJs": false,
     "erasableSyntaxOnly": true
   },
-  "include": ["./*.ts", "../run.ts", "../local/**/*.ts", "../nitro-ui/*.ts"]
+  "include": [
+    "../../e2e.config.ts",
+    "./*.ts",
+    "../run.ts",
+    "../local/**/*.ts",
+    "../nitro-ui/*.ts"
+  ]
 }

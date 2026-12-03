@@ -79,6 +79,7 @@ type DriverOptions = {
   readonly nitroScreen?: Pick<Screen, "getByText" | "getByRole">;
   readonly iosAlert: { get(): Promise<IosAlert | null> };
   readonly appId: string;
+  readonly launchArguments?: string[];
   readonly platform: "ios" | "android";
   readonly signal: AbortSignal;
   readonly initialValues?: JsonObject;
@@ -496,7 +497,7 @@ export class MobileAppDriver implements ScenarioAppDriver {
     // Only these English/Korean app-open dialogs are supported; other prompts
     // stay visible and fail the scenario instead of granting a permission.
     const koreanTitle = /^[“‘"]HotUpdaterExample[”’"]에서 열겠습니까\?$/;
-    // agent-device 0.21.42's preferredAlertTitle filters scroll-bar labels in
+    // agent-device 0.21.44's preferredAlertTitle filters scroll-bar labels in
     // English only. Its Korean descendant label is not the alert's root name;
     // prove the expected app against the exact root locator before tapping.
     const reportedScrollBar = alert.title === "수직 스크롤 막대, 1페이지";
@@ -541,7 +542,12 @@ export class MobileAppDriver implements ScenarioAppDriver {
     this.options.signal.throwIfAborted();
     if (options.relaunch) this.activeScreenPath = undefined;
     // A relaunch of the pinned app carries the target's launchArguments.
-    await this.options.device.openApp(this.options.appId, options);
+    await this.options.device.openApp(this.options.appId, {
+      ...options,
+      ...(this.options.launchArguments
+        ? { launchArguments: this.options.launchArguments }
+        : {}),
+    });
     this.nitroNeedsForeground = false;
   }
 

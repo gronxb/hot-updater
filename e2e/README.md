@@ -20,59 +20,58 @@ See the [Nitro UI E2E instructions](nitro-ui/README.md) for prerequisites and th
 ## First local run
 
 Install the Node version in `.node-version`, enable Corepack, and run
-`pnpm install --frozen-lockfile` at the repository root. With mise, first install
-and activate the repository's pinned Node and Ruby versions (zsh):
+`pnpm install --frozen-lockfile` at the repository root. Start Docker with
+Linux containers enabled. The first run downloads the pinned Silo image
+from `examples-server/hono-dynamodb/docker-compose.yml`.
+
+On macOS, install Xcode, its command-line tools, an iOS Simulator runtime and
+the Ruby and Bundler versions used by the example. With mise, run `mise trust`,
+`mise install`, and `eval "$(mise activate zsh)"`. For Android, install the
+React Native Android toolchain, JDK 17, Android SDK and an AVD. Set
+`ANDROID_HOME`, put its `platform-tools` on `PATH`, and accept the SDK licenses.
+
+Use the same example, provider profile and platform names as the bot. Direct
+e2e targets are named `<example>-<profile>-<platform>`.
 
 ```sh
-mise trust
-mise install
-eval "$(mise activate zsh)"
+pnpm -w e2e -- --devices
+pnpm exec e2e list --target v0.85.0-standalone-kysely-ios
+pnpm exec e2e run --target v0.85.0-standalone-kysely-ios,v0.85.0-standalone-kysely-android
 ```
 
-Manually installed compatible Node, Ruby and Bundler on `PATH` are also supported.
-Start Docker with Linux containers enabled. The first run downloads the pinned
-Silo image from `examples-server/hono-dynamodb/docker-compose.yml` and builds the
-workspace.
+Set `E2E_IOS_DEVICE` or `E2E_ANDROID_DEVICE` to an ID or unique name from
+`--devices` when the platform has several candidates. The provider uses the
+only free booted device, or boots the only free device if none are booted.
+It leases one simulator or emulator per selected target before the tests.
+Select different runs for combinations that need to reuse the same device.
+The Android build is a debuggable Release APK so recovery checks can inspect
+app-private state with `run-as`.
 
-For iOS, use macOS with Xcode, its command-line tools, an installed iOS Simulator
-runtime, Ruby and Bundler compatible with `examples/v0.85.0/Gemfile.lock`.
-The command installs the locked gems into the example's `vendor/bundle`, runs
-CocoaPods, and builds a Release simulator app. Select an available simulator:
+`standalone-kysely` starts local PGlite and S3-compatible storage, generates the
+signing key, and builds the selected app. Direct runs for other profiles use
+the prepared profile environment and Release artifact from the same checkout.
+Set `HOT_UPDATER_E2E_PROFILE` to match their target name. The bot supplies
+those inputs when running its managed profiles.
+
+Use `--grep` to focus the e2e run. For a focused smoke run,
+`HOT_UPDATER_E2E_SCENARIOS` can also narrow preparation to those scenarios,
+such as omitting the two extra native upgrade builds when they are outside the
+selected scenarios.
 
 ```sh
-xcrun simctl list devices available
-pnpm -w e2e -- --platform ios --device <simulator-UDID>
+HOT_UPDATER_E2E_SCENARIOS=release-ota-recovery pnpm exec e2e run \
+  --target v0.85.0-standalone-kysely-android --grep release-ota-recovery
 ```
 
-For Android, install the React Native Android toolchain, JDK 17, Android SDK and
-an emulator. Set `ANDROID_HOME`, put its `platform-tools` on `PATH`, and accept
-the SDK licenses. Start the emulator before running:
+The existing contributor command also accepts a single platform and
+`--scenario`, `--list`, and `--dry-run`.
 
 ```sh
-adb devices
-pnpm -w e2e -- --platform android --device emulator-5554
+pnpm -w e2e -- --platform android --device <AVD-name> --scenario release-ota-recovery
 ```
 
-The Android build is a debuggable Release APK so the shared recovery checks can
-inspect app-private state with `run-as`. Physical devices are not selected by
-local mode. If exactly one device of the requested platform is already booted,
-`--device` can be omitted. Multiple booted devices require an explicit ID.
-Each invocation owns a private agent-device daemon. Reserve the selected device
-for the duration of the run; device ownership is shared across daemons.
-
-To select scenarios or inspect the plan without starting services or accessing
-devices:
-
-```sh
-pnpm -w e2e -- --list
-pnpm -w e2e -- --platform ios --scenario release-ota-recovery --dry-run
-pnpm -w e2e -- --platform android --device emulator-5554 --scenario release-ota-recovery
-```
-
-Repeat `--scenario` to select several. With no selection, `--suite default`
-runs all scenarios. `HOT_UPDATER_E2E_SCENARIOS` also accepts a comma-separated
-selection. Results include the normalized `hot-updater-result.json`, SDK report,
-scenario diagnostics and Console Insights evidence.
+Direct runs write the SDK report to `e2e/results/matrix`. Bot runs additionally
+produce the normalized `hot-updater-result.json` and proof of cleanup.
 
 ## Store installs patched from the built-in bundle
 
@@ -267,7 +266,10 @@ the manifest to restore the original files before removing that lock.
 
 ## Choosing regression coverage
 
-For a change shared by the mobile clients, run the full greenfield suite on one provider for each supported framework's app target. The suite exercises the same release and recovery assertions on iOS and Android:
+For a change shared by the mobile clients, run the full greenfield suite on
+one provider for each supported framework’s app target, on iOS and Android.
+The agent queues the selected combinations, and the prepared runner passes
+each combination name to e2e.
 
 ```sh
 hot-updater-agent verify -platform full -profile standalone-kysely -target v0.85.0,nitro-ui
@@ -293,6 +295,11 @@ contract. Prepared runs supply the provider environment, signing key and built
 native app; native builds are available through `pnpm -w e2e:build -- --platform
 ios|android`. See [mobile runner details](mobile/README.md) for lifecycle,
 cancellation, evidence and binary-path settings.
+
+Checkouts that advertise `profileServiceVersion: 1` accept the bot's private
+`--profile-service` descriptor. e2e starts the selected provider service before
+the OTA controller and stops it after controller cleanup. The bot can still
+run its profile cleanup command when the runner exits with uncertain cleanup.
 
 Checks that do not access devices:
 

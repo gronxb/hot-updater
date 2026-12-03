@@ -9,6 +9,8 @@ import { loadE2eTarget } from "../shared/targets.ts";
 import { recordAttempt } from "./attempt.ts";
 import { createNativeBuildPlan } from "./build.ts";
 import type { MobileContext } from "./context.ts";
+import { otaController } from "./control-service.ts";
+import { profileServiceCleanupReceipt } from "./profile-service.ts";
 import { mobileResultIdentity } from "./result.ts";
 
 const mocked = vi.hoisted(() => ({
@@ -53,19 +55,19 @@ function successfulReport(context: MobileContext) {
       status: "passed",
       exitCode: 0,
       vcs: { commit: context.headSha },
-      runner: { name: "e2e", version: "0.25.0" },
+      runner: { name: "e2e", version: "0.26.0" },
       targets: [
         {
-          id: context.platform,
+          id: context.sdkTargetName ?? context.platform,
           platform: context.platform,
-          engine: { name: "mobile", version: "0.12.9" },
+          engine: { name: "mobile", version: "0.13.0" },
         },
       ],
       serialGroups: [],
       results: context.scenarioNames.map((name) => ({
         kind: "test",
         titlePath: [name],
-        targetId: context.platform,
+        targetId: context.sdkTargetName ?? context.platform,
         platform: context.platform,
         selected: true,
         status: "passed",
@@ -100,6 +102,7 @@ describe("mobile wrapper resource lifecycle", () => {
   let temporary: string;
   let internalDirectories: string[];
   let omitCleanupEvidence: boolean;
+  let doctorExitCode: number;
   let args: string[];
   let env: NodeJS.ProcessEnv;
   let fetchMock: ReturnType<typeof vi.fn>;
@@ -109,6 +112,7 @@ describe("mobile wrapper resource lifecycle", () => {
     temporary = await fs.mkdtemp(path.join(os.tmpdir(), "mobile-lifecycle-"));
     internalDirectories = [];
     omitCleanupEvidence = false;
+    doctorExitCode = 0;
     const appPath = path.join(temporary, "example.apk");
     await fs.writeFile(appPath, "fixture-only; never installed");
     args = [
@@ -153,18 +157,26 @@ describe("mobile wrapper resource lifecycle", () => {
     mocked.spawn.mockImplementation(
       (
         _command: string,
-        _args: string[],
+        args: string[],
         options: { env: NodeJS.ProcessEnv },
       ) => {
         const child = Object.assign(new EventEmitter(), { kill: vi.fn() });
+        const contextPath = options.env.HOT_UPDATER_E2E_MOBILE_CONTEXT!;
+        const internalDir = path.dirname(contextPath);
         queueMicrotask(() => {
+          if (args[1] === "doctor") {
+            internalDirectories.push(internalDir);
+            child.emit("exit", doctorExitCode);
+            return;
+          }
           void (async () => {
-            const contextPath = options.env.HOT_UPDATER_E2E_MOBILE_CONTEXT!;
             const context = JSON.parse(
               await fs.readFile(contextPath, "utf8"),
             ) as MobileContext;
-            const internalDir = path.dirname(contextPath);
-            internalDirectories.push(internalDir);
+            const service = otaController(context, options.env).start({
+              signal: new AbortController().signal,
+            });
+            await service.next();
             const report = successfulReport(context);
             await fs.mkdir(path.join(internalDir, "runner"));
             await fs.writeFile(
@@ -190,7 +202,17 @@ describe("mobile wrapper resource lifecycle", () => {
                   expectedLaunchFailures: 0,
                 });
             }
-            child.emit("exit", 0);
+            if (omitCleanupEvidence) {
+              await fs.writeFile(
+                path.join(context.resultsDir, ".active-device-attempt"),
+                "",
+              );
+            }
+            const result = await service.next().then(
+              () => 0,
+              () => 1,
+            );
+            child.emit("exit", result);
           })().catch((error) => child.emit("error", error));
         });
         return child;
@@ -207,6 +229,15 @@ describe("mobile wrapper resource lifecycle", () => {
         fs.rm(directory, { recursive: true, force: true }),
       ),
     ]);
+  });
+
+  it("fails preflight and releases the daemon before starting the OTA server or SDK workers", async () => {
+    doctorExitCode = 2;
+    expect(await runMobile(args, env)).toBe(1);
+    expect(mocked.startServer).not.toHaveBeenCalled();
+    expect(mocked.acquireReverse).not.toHaveBeenCalled();
+    expect(mocked.spawn).toHaveBeenCalledOnce();
+    expect(mocked.stopDaemon).toHaveBeenCalledOnce();
   });
 
   it.each([
@@ -245,6 +276,25 @@ describe("mobile wrapper resource lifecycle", () => {
       expect(context.appPath).toBe(expectedApp);
     },
   );
+
+  it("uses the provider port and requires its cleanup receipt for a delegated profile", async () => {
+    env.PORT = "39998";
+    args.push("--profile-service", path.join(temporary, "service.json"));
+
+    expect(await runMobile(args, env)).toBe(1);
+    expect(mocked.spawn.mock.calls.at(-1)?.[2].env.PORT).toBe("39998");
+
+    const result = JSON.parse(
+      await fs.readFile(
+        path.join(temporary, "results/hot-updater-result.json"),
+        "utf8",
+      ),
+    );
+    expect(result.cleanupStatus).toBe("unknown");
+    await expect(
+      fs.access(path.join(temporary, "results", profileServiceCleanupReceipt)),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+  });
 
   it("prefers an explicit iOS binary over the derived-data output", async () => {
     args[args.indexOf("--platform") + 1] = "ios";

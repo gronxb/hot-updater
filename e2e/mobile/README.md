@@ -1,7 +1,7 @@
 # Mobile E2E runner
 
-The runner uses `e2e@0.25.0`, `@e2e-dev/mobile@0.12.9`, and
-`agent-device@0.21.42` to execute the 44 scenarios in
+The runner uses `e2e@0.26.0`, `@e2e-dev/mobile@0.13.0`, and
+`agent-device@0.21.44` to execute the 44 scenarios in
 [`../scenario-names.json`](../scenario-names.json), or the 37 of the
 brownfield target in
 [`../brownfield-scenario-names.json`](../brownfield-scenario-names.json). The shared control server
@@ -19,10 +19,11 @@ add `agent.*` steps.
   target's `app` pins the bundle ID, the Release build (`appPath`), and the
   runtime URLs as `launchArguments`, which ride every relaunch of the pinned
   app.
-- [`scenarios.e2e.ts`](scenarios.e2e.ts) registers one test per selected
-  scenario. A `hotUpdater` fixture (`test.extend`) owns each attempt's control
-  client. `beforeEach` installs the build once, then bootstraps and resets the
-  fixtures. The fixture's teardown runs after the hooks and the body, failed
+- [`scenarios.e2e.ts`](scenarios.e2e.ts) registers one test per scenario.
+  Its automatic worker fixture checks the engine's device ID against the
+  controller and installs the Release build once per worker. Each scenario
+  bootstraps and resets OTA state through its own `hotUpdater` fixture. Its
+  teardown runs after the scenario body, failed
   or not: it drains control jobs, stops the app, and files the attempt's
   records, cleanup proof always and Console Insights when the body finished.
 - When the SDK `timeout` abandons a body, the body's next SDK step fails as
@@ -51,8 +52,8 @@ per failed scenario to `e2e/results/mobile/<id>/runner/`, with each failed
 scenario's screenshots and screen dump under `results/<test>/attempt-<n>/`.
 
 Agents editing this suite should load the [`e2e` skill](../../.agents/skills/e2e/SKILL.md).
-It tracks the latest e2e release; `pnpm exec e2e guide <topic>` prints the guide
-for the pinned version.
+It ships with the pinned e2e release. Use `pnpm exec e2e guide <topic>` to
+read it from the CLI.
 
 ### Background launches
 
@@ -60,19 +61,21 @@ On iOS the headless scenario starts a background URLSession download while the e
 
 ### Responsibilities
 
-- **e2e** runs the selected scenarios on the leased device, drives it, and
-  records steps and failure evidence.
-- **This runner** owns the run's control server, agent-device daemon, Android
-  reverse mappings, and results, and turns the SDK report into
-  `hot-updater-result.json`.
-- **The bot** leases devices and provider profiles, provisions worktrees,
-  builds and caches the native app, runs iOS and Android as separate jobs,
-  archives artifacts, and quarantines devices after an uncertain run.
+- **e2e** drives the selected `<example>-<profile>-<platform>` target and
+  records steps and failure evidence. The local target's `DeviceProvider`
+  selects and boots the device before the worker starts.
+- **The OTA service** starts the control server, sets up the Android reverse
+  mappings and proves cleanup after the scenarios finish. Direct runs also
+  use the service to prepare their local provider and Release build.
+- **The bot** queues profile and app combinations, provisions worktrees,
+  passes the prepared provider and cached build to e2e, archives artifacts,
+  and quarantines devices after an uncertain run.
 
 ## Running
 
 Use the canonical [`pnpm -w e2e`](../README.md) command for local setup and
-execution. Prepared mode runs against an existing provider profile and an
+execution. Run `pnpm -w e2e -- --devices` to see local devices and their status.
+Prepared mode runs against an existing provider profile and an
 explicitly leased simulator or emulator:
 
 ```sh
@@ -98,13 +101,15 @@ Selecting this scenario in prepared mode also needs the native build toolchain
 for the selected example.
 
 The bot supplies `--run-id`, `--head-sha`, `--profile`, `--session`, and
-`--results-dir` in prepared mode. The wrapper verifies the checkout SHA, fixes
-one worker and zero retries, and writes `hot-updater-result.json` after teardown.
+`--results-dir` in prepared mode. The wrapper verifies the checkout SHA, runs `e2e doctor`, fixes one worker and
+zero retries, and writes `hot-updater-result.json` after service teardown.
 An exit code of zero alone is insufficient: canonical SDK results, matching run
 identity, UI/scenario and Console Insights evidence, and independent cleanup
 proof must all agree. Successful reports are retained alongside failure reports.
 
-Each run owns its control server and output directory. External control URLs
+The service owns its control server and reverse mappings. The prepared
+runner uses the service's cleanup receipt, the SDK report and the per-attempt
+records to verify teardown. Each run has its own output directory. External control URLs
 are rejected. Android reverse mappings are acquired on the selected serial;
 conflicting mappings fail before bootstrap, and only owned mappings are removed.
 Cancellation aborts the attempt and drains accepted control jobs before final
@@ -121,7 +126,7 @@ their normal location, so runs still require exclusive devices and provider
 profiles. The local runner leases its prepared profile and refuses overlapping
 ownership.
 
-The daemon uses the internal launcher shipped with agent-device 0.21.42
+The daemon uses the internal launcher shipped with agent-device 0.21.44
 (`dist/src/internal/daemon.js`), the entry that version's own launcher spawns.
 Its registration names the process start time as agent-device records it
 (`posix:<ms>` from `ps` in UTC, or `linux:<boot id>:<ticks>`), and its health

@@ -1,18 +1,31 @@
 # Agent steps
 
+A `docs/<path>.mdx` pointer names an e2e docs page: read
+`node_modules/e2e/docs/<path>.mdx` once e2e is installed, else
+https://e2e.com/docs/<path>.
+
 `agent` is a fixture like `screen` and the main way a test drives the app.
 Each call is one bounded invocation: fresh redacted observation, deadline,
 model-call budget, no shared transcript. No agent step, no model calls.
 
+## Contents
+
+- Configure a model
+- act: one goal per test
+- assert, waitFor, extract: one question
+- Write instructions the model can execute
+- What the model sees
+- Budgets and cost
+- The replay cache
+- Inspect what the model did
+- Make the agent yours
+- In CI
+
 ## Configure a model
 
-Put an AI SDK model under `agents.default`. You can use all AI SDK providers
-that support tool calls and the language model specification v2 or later
-(https://ai-sdk.dev/providers). Examples: `@ai-sdk/openai`,
-`@ai-sdk/anthropic`, `@ai-sdk/google`, `@ai-sdk/amazon-bedrock`,
-`@openrouter/ai-sdk-provider`, `ollama-ai-provider-v2`. For a server with
-`/v1/chat/completions`, use `@ai-sdk/openai-compatible`. Vercel AI Gateway
-reads `AI_GATEWAY_API_KEY` or, without it, a Vercel OIDC token:
+Put an AI SDK model instance (not a string, `INVALID_CONFIG`) under
+`agents.default`. Any AI SDK provider with tool calls works; keep `ai@^7`
+installed with it. Vercel AI Gateway reads `AI_GATEWAY_API_KEY`:
 
 ```ts
 import type { E2EConfig } from 'e2e';
@@ -25,55 +38,34 @@ export default {
 } satisfies E2EConfig;
 ```
 
-Subscription logins and local models:
-[setup](setup.md#subscriptions-and-api-keys). Keep `ai@^7` installed with
-any provider.
+- `model` drives `agent.act`; judgments use `judge` when set, else `model`.
+  An entry never inherits `model` or `context` from `default`.
+- `context` is what the app calls things, sent to every model call;
+  `system` is how the acting agent works. `agentContext` on a test or group
+  adds more. Every prompt carries the test's title path, so name a test for
+  what it covers, not for the verdict it expects.
+- No model for the built-in agent is one run-level `MODEL_UNAVAILABLE`
+  (exit 2) when the first test acquires `agent`. Auth failures surface on
+  the first model call as `MODEL_PROVIDER_FAILED`.
+- `executor` replaces the built-in agent: `decisionExecutor()` from
+  `@e2e-dev/decision`, or `claudeCode()` / `codex()` from `@e2e-dev/acp`
+  for a coding agent the user is signed in to (no provider key).
+- Pick an agent: `--agent <name>` on the CLI, `{ agent: '<name>' }` on a
+  test, group, or one `agent.*` call; a list runs each test once per agent.
+  Pair an agent with a `session` per persona.
 
-Decision models pick actions from choices the executor builds: install
-`@e2e-dev/decision` and put `decisionExecutor({ model:
-typeSafeAi.decisionModel('jev-latest'), textModel: openrouter('inception/mercury-2.5') })`
-under `executor`. Tests stay plain language with no params; the text model
-writes field values. See the shipped `docs/decision-models.mdx` or
-[the online guide](https://e2e.tester.army/docs/decision-models) for setup,
-gates, and limits.
+Subscription logins and local models: topic `setup`. Full reference:
+docs/models.mdx, docs/agents.mdx, docs/decision-models.mdx,
+docs/subscriptions.mdx.
 
-- Pass a model instance, not a string (`INVALID_CONFIG`).
-- An agents entry is one plain object of `model`, `judge`, `system`,
-  `context`, `tools`, `maxSteps`, `maxModelCalls`, `judgmentTimeout`,
-  `maxObservationBytes`, `maxInputTokens`, `providerOptions`, or `executor`
-  for a custom brain; none inherits `model` or `context` from `default`.
-- `model` drives `agent.act`. Judgments use `judge` when set, else `model`.
-- A missing model for the built-in agent raises one run-level
-  `MODEL_UNAVAILABLE` when the first test acquires `agent`, exit 2; auth
-  failures surface on the first model call as `MODEL_PROVIDER_FAILED`, or as
-  `CONFIG_LOAD_FAILED` for a provider that reads its key when the config loads.
-- `context` is what the app calls things, sent to every model call, judges
-  included; `system` is how the acting agent works, read only by the act
-  loop. Both live on the agents entry; `agentContext` on a test or group
-  adds more.
-
-### Choose an agent
-
-Tests use `agents.default` unless selected otherwise:
-
-- `e2e run --agent buyer` picks another configured agent.
-- `{ agent: 'buyer' }` on a test or group pins that agent; a list such as
-  `{ agent: ['buyer', 'admin'] }` runs each test once per agent.
-- `--agent buyer,admin` runs unpinned tests for both, narrows a pinned list
-  to matching names, never replacing a pin it does not name.
-- `{ agent: 'name' }` on an `agent.*` call overrides the test's choice.
-
-For signed-in personas, pair an agent with a `session` in a describe block
-repeated per persona; the cache keys every entry by the agent and its
-context, so each persona records and replays its own steps.
-
-## act: one goal
+## act: one goal per test
 
 ```ts
-import { credentials } from 'e2e';
+import { credentials, unique } from 'e2e';
 
-await agent.act('add a todo named "Buy milk" and mark it done');
+await agent.act('add a todo named "Buy milk"');
 await agent.act('invite {email} as an editor', { params: { email: 'ada@example.test' } });
+await agent.act('create a project named {name}', { params: { name: unique(`E2E ${Date.now()}`) } });
 
 const member = credentials.user('member');
 await agent.act('sign in with the given credentials', {
@@ -84,64 +76,27 @@ await agent.act('sign in with the given credentials', {
 });
 ```
 
-`act(instruction, options?)` runs a multi-action flow to a verdict. Passed
-resolves with `summary`, `modelCalls`, `actions`, and `cache` (the replay
-cache's part). Failed or blocked throws an `AgentError` whose `code` says
-why: `ACTION_FAILED` (product failure); `STEP_BUDGET_EXHAUSTED`,
-`STEP_TIMEOUT`, `CONTEXT_OVERFLOW` (out of room);
-`AUTH_CREDENTIAL_UNAVAILABLE`, `AUTH_CREDENTIAL_INVALID`,
-`SECRET_UNAVAILABLE`, `ENVIRONMENT_UNAVAILABLE`, `SEED_DATA_MISSING`,
-`TEST_SETUP_FAILED`, `AUTOMATION_UNSUPPORTED`, `POLICY_DENIED` (blocked
-from outside);
-`MODEL_OUTPUT_INVALID` (unusable answer). Full list: topic debugging.
+`act(instruction, options?)` runs a multi-action flow to a verdict and
+resolves with `summary`, `modelCalls`, `actions`, and `cache`. A failure
+throws an `AgentError` whose `code` says why: `ACTION_FAILED` (the product
+failed), `STEP_BUDGET_EXHAUSTED` / `STEP_TIMEOUT` / `CONTEXT_OVERFLOW` (out
+of room), `POLICY_DENIED` and the `AUTH_*` / `*_UNAVAILABLE` codes (blocked
+from outside), `MODEL_OUTPUT_INVALID` / `MODEL_REFUSED` (the model).
+Full reference: docs/reference/errors.mdx.
 
-Options:
+- `params`: values the instruction names as `{placeholders}`. The runner
+  fills a `Secret`. Wrap a run-unique value in `unique()` so the replay
+  cache still hits on the next run.
+- `timeout` (the config `timeout`), `maxSteps` and `maxModelCalls`
+  (default 25 each, may only lower the agent's limits).
+- No `schema` (use `extract`) and no `vision`: the model decides when it
+  needs pixels.
+- Name the target as the screen names it; the agent picks the verb from
+  its tools (tap, type, select, check, scroll, drag, upload, navigate,
+  screenshot and point tools, `type_secret`). A control that commits
+  something is pressed once per commit the step asks for.
 
-- `params`: values the instruction names; the runner fills a `Secret`,
-  and a run-unique `unique(\`E2E ${Date.now()}\`)` keeps the cache working
-  across runs.
-- `timeout`: the config `timeout`.
-- `maxSteps` (default 25 actions), `maxModelCalls` (default 25): may only
-  lower the agent's limits, else `INVALID_ARGUMENT`.
-- No `schema` (use `extract({ schema })`) and no `vision`: the model decides
-  when it needs pixels.
-
-The tools, one per engine action. Name the target as the screen names it
-(files in `params`); the agent picks the verb:
-
-- `observe`: re-read the screen after waiting on work in progress.
-- `tap`: button, link, menu item, tab, checkbox, row, field.
-- `double_tap`/`long_press`/`right_click`: second-click item, long-press
-  menu, context menu only.
-- `hover`: menus, flyouts, tooltips that open on the pointer.
-- `type`: one input; on browser/device no target means focus; `replace` clears.
-- `press`: one key to a node or, on browser/device, to focus; `times` up to 20.
-- `select`: one option by visible label.
-- `check`: set a checkbox, switch, or radio to a state, not flip it.
-- `scroll`: viewport or one scrollable node, a screen or a few.
-- `scroll_to`: a listed node into view, or by `text` page a list to a row.
-- `drag`: one node onto another.
-- `upload`: project-root files to a file input; outside it or hidden (`.env`)
-  is `POLICY_DENIED`.
-- `navigate`: a URL or app-relative path.
-- `back`: browser history or in-app back.
-- `type_secret`: a declared secret by name; plaintext never reaches the model.
-  Offered only when the step declares secrets and the engine can fill them.
-- `screenshot`: attach viewport pixels; every later result then carries one.
-- `tap_at`/`hover_at`/`press_at`/`select_at`/`type_at`: a screenshot point.
-- `dismiss_keyboard` (device): hide the on-screen keyboard.
-
-The focused field's selected text is listed as `selection="..."` (never for
-a secret), so a repeated `Shift+ArrowLeft` selects one word with visible
-feedback. Point tools serve a canvas shape, map pin, image region, or system
-sheet control, hit-testing the tree first so a listed control underneath is
-acted on by id; `type_at` on nothing listed taps, then types. A screen with
-nothing to tap by id opens with a screenshot attached. A device has no
-`right_click`, `select`, `upload`, or `scroll_to` by node id. Pixels are
-masked and withheld after a secret fill (topic writing-tests): act on pixels
-before signing in, or in a test of its own. A result says when an action
-closed an on-screen keyboard; on a touch screen that tap was often spent
-closing it, so act again.
+Full reference: docs/reference/agent.mdx.
 
 ## assert, waitFor, extract: one question
 
@@ -150,10 +105,7 @@ import { z } from 'zod';
 
 await agent.assert('the dashboard shows a trial badge'); // one look, one judgment
 
-await agent.waitFor('the export finished and a download link appeared', { // polls
-  interval: 500,
-  timeout: 120_000,
-});
+await agent.waitFor('the export finished and a download link appeared', { timeout: 120_000 }); // polls
 
 const data = await agent.extract('every todo title and how many remain', { // structured output
   schema: z.object({ titles: z.array(z.string()), remaining: z.number().int() }),
@@ -162,42 +114,78 @@ expect(data.titles).toContain('Buy milk');
 ```
 
 - `assert` does not poll. False is `ASSERTION_FAILED` with the model's
-  explanation and a screenshot in the report; too little on screen to
-  decide is `ASSERTION_INCONCLUSIVE`, also a failure, so reach the right
-  screen first and ask about what is visible. Judged from the tree alone,
-  it adds `pass vision: true when the answer is in pixels`, as does
-  `waitFor`'s timeout after an inconclusive round.
-- Judgments see the assertion and the current screen only, never prior
-  steps or the act loop's summaries; malformed output gets one repair
-  round, then `MODEL_OUTPUT_INVALID`.
-- A value shown in more than one place (a total in the summary and on the
-  pay button) must agree everywhere, or the judgment fails. Name the one
-  you mean (`'the order summary total is $42.00'`) when only it matters.
-- `waitFor` observes every `interval` (default 3 s), judges only when the
-  screen changed, and is `STEP_TIMEOUT` after `timeout` (default 30 s).
-- `extract` takes any Standard Schema validator (zod works); the model sees
-  the schema's shape, never its value rules (`min`, `max`, lengths,
-  patterns), which check what it read. Data the screen does not show is
-  `ASSERTION_INCONCLUSIVE` naming what was missing, never `""` or `0`; to
-  accept absence, ask for it (`'the phone, or null when none is shown'`
-  with `.nullable()`).
+  explanation; too little on screen is `ASSERTION_INCONCLUSIVE`, also a
+  failure, so reach the right screen first and ask about what is visible.
+- Judgments see the assertion, its params, the agent's context, the test
+  title, and the current screen, never prior steps. `assert` and `waitFor`
+  take `params` like `act`; the judge sees a `Secret` by name only, so check
+  a secret's value with a locator assertion.
+- A value shown in several places must agree everywhere. Name the one you
+  mean (`'the order summary total is $42.00'`) when only it matters.
+- `vision`: `false` (default) the tree, `true` the tree plus a masked
+  screenshot, `'only'` the screenshot alone (an overlay, a broken layout, a
+  chart).
+- `waitFor` judges each time the screen changes, up to `timeout` (30 s)
+  then `STEP_TIMEOUT`. It needs a model even under a custom executor, is
+  never cached, and spends judgments every run; raise `interval` for a
+  screen that keeps changing.
+- `extract` takes any Standard Schema (zod). Data the screen does not show
+  is `ASSERTION_INCONCLUSIVE`, never `""` or `0`; to accept absence, ask for
+  it (`'the phone, or null when none is shown'` with `.nullable()`).
+- `explore: true` on `assert` lets it scroll the current screen and combine
+  viewports (a list that fits a tablet but scrolls on a phone). Use
+  `waitFor` for a condition that changes over time.
+- Never sleep for a fixed time to let the app settle:
 
-`vision` on a judgment picks the evidence: `false` (default) the tree;
-`true` the tree plus a masked screenshot; `'only'` the screenshot alone, for
-what the screen presents (an overlay, a broken layout, a chart) where the
-tree would answer first. `'only'` never falls back to the tree: unprovably
-masked pixels fail with `POLICY_DENIED`.
+```ts
+// BAD: guesses how long the export takes.
+await new Promise((resolve) => setTimeout(resolve, 10_000));
+
+// GOOD: waits for the state, up to the timeout.
+await agent.waitFor('the export finished and a download link appeared', { timeout: 60_000 });
+```
+
+Full reference: docs/agent-steps.mdx, docs/reference/agent.mdx.
 
 ## Write instructions the model can execute
 
-- One goal per `act`; goal order is the test's, the path the model's.
-- Use the words on screen: `'open the Billing tab'`, not `'upgrade'`.
-- Values go in `params`, never expanded: `act('rename to {name}', { params })`.
-- Do not describe mechanics the runner handles: waiting, scrolling, retries.
-- Pin every `act` outcome right after it; that check lets the cache record:
+- Give each test one behavior and one goal. An `act` instruction can
+  give several steps toward that goal. Name the fields, options, and
+  buttons the test depends on. Specify the order when it matters.
+- Keep arrange actions focused on the starting state. Wait for that
+  state before acting on the behavior under test.
+- Start with one call for the act block. Split at a meaningful screen
+  transition when the next step needs a known state, when a long flow
+  would risk the `maxSteps` or `maxModelCalls` budget, or when a failure
+  in the middle needs its own step boundary. Explain why, then wait for
+  the intermediate screen state. Each call has its own recording and
+  budgets within the test timeout. Verify the complete path together.
+
+```ts
+test('places an order with a saved card', async ({ app, agent, screen }) => {
+  await app.open('/checkout');
+
+  // The saved card can load after the Payment heading appears.
+  await agent.act('Fill the Shipping address with {address}, then choose Continue to payment.', {
+    params: { address: '12 Market Street' },
+  });
+  await screen.getByRole('radio', 'Test card').waitFor();
+  await agent.act('Select the saved Test card and choose Place order.');
+
+  await expect(screen.getByText('Order confirmed')).toBeVisible();
+});
+```
+
+- Put test data in `params` and use placeholders in the instruction.
+- Leave routine waiting, scrolling, and retries to the runner.
+- End the test with a check of the outcome. A passing locator or engine
+  matcher, `agent.assert`, or wait confirms every `act` before it, which
+  lets the cache record them; close an arrange block of `act` goals with a
+  wait for its state, so a failure later in the test keeps them recorded:
 
 ```ts
 await agent.act('create a workspace named "Atlas" on the Pro plan');
+
 await expect(screen.getByRole('status')).toHaveText('Created "Atlas" on the Pro plan');
 ```
 
@@ -210,123 +198,89 @@ of sleeping.
 
 A redacted snapshot of the screen (roles, names, text, states), prior-step
 summaries, and your context; never raw HTML, cookies, headers, environment
-values, or a `Secret`'s value; password fields masked. The first
-screen of a step arrives whole; later action results report what changed,
-keyed by node ids stable while an element exists, or the whole screen when
-most changed. Pixels arrive through `vision` on a judgment or the act loop's
-`screenshot` and point tools, masked and withheld after a secret fill. When
-the browser engine's tree capture times out, the model gets a screenshot and
-a warning, a judgment needs `vision: true`, and no control may be inferred
-absent nor old node ids reused. Nothing the model returns runs as code or
-selectors: the runner validates and authorizes every tool call first.
+values, or a `Secret`'s value. Pixels arrive through `vision` on a judgment,
+and in `act` through its screenshot and point tools, an opening screenshot
+when the screen lists no interactive node, and a screenshot when the browser
+engine's tree capture times out (a judgment gets that one only with `vision`
+on), with secure fields masked. A frame
+from another site (a hosted card field) shows as an empty `iframe` node:
+script steps there with `browser.frameLocator`, and judge it with
+`vision`. Nothing the model returns runs as code or selectors.
 
 ## Budgets and cost
 
 | Call | Model calls | Default timeout |
 | --- | ---: | --- |
-| `act` | up to `agents.<name>.maxModelCalls` (25) | the config `timeout`, 120 s |
-| `assert` | 2 | 30 s |
-| `extract` | 2 | 30 s |
-| `waitFor` | up to `agents.<name>.maxModelCalls` (25) | 30 s |
+| `act` | up to `maxModelCalls` (25) | the config `timeout`, 120 s |
+| `assert`, `extract` | 2 | 30 s |
+| `waitFor` | up to `maxModelCalls` (25) | 30 s |
 
-- Slow model calls: raise the step or test `timeout` for `act`, the agent's
-  `judgmentTimeout` for judgments, `actionTimeout` for slow UI.
-  `STEP_TIMEOUT` and `STEP_BUDGET_EXHAUSTED` fail the test; smaller goals
-  help.
-- `--debug` prints phase timings and a per-step table (duration, model
-  calls, tokens, cache share, cost) to stderr and saves step transcripts as
-  artifacts.
+Slow model calls: raise the step or test `timeout` for `act`, the agent's
+`judgmentTimeout` for judgments, `actionTimeout` for slow UI.
+`STEP_TIMEOUT` and `STEP_BUDGET_EXHAUSTED` fail the test; smaller goals
+help.
 
 ## The replay cache
 
 A passing `agent.act` saves its actions once a later check verifies the
 outcome; the next run replays them without model calls, and the live agent
-continues from the current screen when the app or final state no longer
-matches. Misses and hand-offs use the model; `agent.assert`,
-`agent.waitFor`, and `agent.extract` are never cached.
+takes over from the current screen when the app no longer matches.
+`agent.assert`, `agent.waitFor`, and `agent.extract` are never cached.
 
-- On by default (`read-write`), `read-only` in CI, off via `cache: 'off'`
-  or `--no-cache`. Entries live in `.e2e/cache/`; deleting the directory
-  only slows the next run.
-- An entry is written only after a later verification passes (a locator or
-  engine `expect` matcher, `locator.waitFor`, `browser.waitForURL`,
-  `agent.assert`, `agent.waitFor`), so an unchecked `act` never replays; a
-  plain-value `expect`, `expect.poll`, `agent.extract`, another `act`, or
-  the attempt passing confirms nothing.
-- A replay needs the app on the recorded route (origin, path, and query,
-  ids and tokens aside; unless the recording opens with a navigation),
-  re-finds each control by role, name, test id, placeholder, input purpose,
-  and its named row (an unnamed control with twins and no named container
-  hands off), and passes alone only when the recorded end route is back,
-  every control that appeared (with its checked or selected state) is
-  there, every one that went away is gone, at least one of those changed
-  during the replay, and no new alert showed; otherwise the agent takes
-  over mid-step. Entries are keyed per agent and per `agentContext`. `step.cache.reason` says why: `no-entry`,
-  `wrong-context`, `target-not-found`, `target-ambiguous`, `end-mismatch`,
-  and so on.
-- A step recording no actions, or changing nothing on screen or in the
-  route, creates no entry; one whose `unique()` value
-  equals, is spelled inside, or is the encoded form of another param's value
-  is not recorded either (`step.cache.notRecorded`: `param-collision`).
-- `e2e init` gitignores `.e2e/cache/`; remove that line to commit entries
-  and share replays with CI and teammates (CI stays `read-only` unless
-  `cache: 'read-write'` is set).
-- A failing run evicts the entries it implicates; `--no-cache` rules the
-  cache out of a failure. A cancelled run and a failure where no model
-  answered (`MODEL_PROVIDER_FAILED`, `MODEL_UNAVAILABLE`) implicate nothing
-  and evict nothing.
+- On by default (`read-write`), `read-only` in CI, off with `--no-cache`.
+  Entries live in `.e2e/cache/`; deleting it only slows the next run.
+- Only a later verification records an entry: a locator or engine matcher,
+  `locator.waitFor`, `browser.waitForURL`, `agent.assert`, or
+  `agent.waitFor`. A plain-value `expect`, `expect.poll`, `agent.extract`,
+  another `act`, or the test passing confirms nothing.
+- The key holds the test file and title path, the target, the instruction
+  and params, the agent, and its context: renaming a test or rewording a
+  goal records it again. `step.cache.reason` says why a replay missed.
+- A step that changes nothing on screen or in the route records nothing
+  and runs live every run.
+- While you fix a test, keep the cache on so confirmed goals replay (topic
+  `debugging`, "Rerunning a test while you fix it"). Use `--no-cache` to
+  rule out a stale replay (topic `debugging`, "Tools") and for one live run
+  once the test passes.
 - With committed recordings, `--strict-cache` in CI fails a recording that
-  no longer replays with `REPLAY_STALE` instead of quietly spending model
-  calls every run; re-record locally and commit. Unrecorded steps still run
-  live.
+  no longer replays with `REPLAY_STALE`; re-record with a `read-write` run
+  without the flag and with `cache.strict` off, then commit.
+
+Full reference: docs/cache.mdx.
 
 ## Inspect what the model did
 
 ```bash
 npx e2e run tests/checkout.e2e.ts --debug      # step table, transcripts as artifacts
-npx e2e run tests/checkout.e2e.ts --ai-trace   # writes <output>/ai-trace.json (.e2e/ai-trace.json by default)
-npx unbox-ai runs .e2e/ai-trace.json                        # one line per agent step
-npx unbox-ai summary .e2e/ai-trace.json --run 0             # turns, tokens, tool calls of one step
+npx e2e run tests/checkout.e2e.ts --ai-trace   # writes .e2e/ai-trace.json
+npx unbox-ai runs .e2e/ai-trace.json           # one line per agent step
 ```
 
-Never read the trace directly: megabytes of resent context, images replaced
-by byte counts. `--no-cache` traces the whole flow, since replayed steps
-make no model calls.
+Never read the trace file directly: it is megabytes of resent context.
+Replayed steps make no model calls, so use `--no-cache` to trace the whole
+flow. Full reference: docs/debugging.mdx.
 
 ## Make the agent yours
 
 1. **The goal.** A failed step usually named something the screen does not;
-   reword it with on-screen labels, and `--debug` shows what the model saw
-   and tried.
-2. **`context`.** Vocabulary every step needs (plan names, what a
-   "workspace" is, which tab holds billing), once on `agents.<name>.context`
-   or per test via `agentContext`.
-3. **`system` on the agent.** How carefully it verifies, what it never
-   does, how it treats a modal; a UX reviewer, a cautious QA persona, and a
-   fast smoke agent are three `system` prompts on one model.
-4. **Tools.** A test API the agent may call mid-flow (seed a cart, mint a
-   coupon) via `tools`; see below.
-5. **The model and its options.** `providerOptions` for reasoning effort,
-   or another model for one persona. `--agent <name>` runs the suite as any
-   configured agent, comparing candidates on the same tests; every result
-   records which agent ran it.
+   reword it with on-screen labels.
+2. **`context`.** Vocabulary every step needs (plan names, which tab holds
+   billing), once on `agents.<name>.context` or per test via `agentContext`.
+3. **`system`.** How carefully it verifies, what it never does.
+4. **Tools.** A test API the agent may call mid-flow (seed a cart) through
+   `tools` with `defineTool(tool({ ... }), { mutates: true })` from
+   `e2e/agent`.
+5. **The model.** `providerOptions` for reasoning effort, or another model
+   for one persona.
 
-## Beyond the built-in agent
-
-- `tools: { seedCart }` on an agents entry adds AI SDK tools wrapped with
-  `defineTool(tool({ ... }), { mutates: true })` from `e2e/agent` for a
-  test API a flow calls mid-step.
-- `createToolLoopExecutor` keeps the loop and replaces prompt and tool
-  vocabulary.
-- Any `StepExecutor` (`{ name, version?, cache?, runStep(ctx) }`) goes under
-  `executor`; the runner still owns observations, actions, budgets, and the
-  report, and `system` or `tools` beside `executor` is `INVALID_CONFIG`.
-
-Reference: https://e2e.tester.army/docs/agents
+A custom `executor` (`StepExecutor` or `createToolLoopExecutor`) keeps the
+runner's observations, budgets, and report; `system` or `tools` beside
+`executor` is `INVALID_CONFIG`. Full reference: docs/tools.mdx,
+docs/executors.mdx.
 
 ## In CI
 
 Run the suite, agent steps included, on every pull request, passing the key
 the config's model reads (`env: { AI_GATEWAY_API_KEY }` for `gateway()`)
 from secrets. Sharing `.e2e/cache/` lets CI replay verified action steps
-without model calls; CI defaults (`read-only` cache, retries): topic running.
+without model calls; CI defaults: topic `running`.
