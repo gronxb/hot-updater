@@ -1,9 +1,16 @@
 # Exploring without a test
 
+A `docs/<path>.mdx` pointer names an e2e docs page: read
+`node_modules/e2e/docs/<path>.mdx` once e2e is installed, else
+https://e2e.com/docs/<path>.
+
 `e2e explore` runs the agent against the app with a goal instead of a test
 file: see what it can do with an app before tests exist, hunt for regressions
 on a branch, or find what is worth turning into a test. It needs a config with
-a target and an agent that holds a model, nothing else.
+a target and an agent that holds a model, or runs on an executor that
+explores itself such as `@e2e-dev/acp`'s, nothing else. With no config, it
+runs the `e2e init` wizard first in a terminal; without one (an agent's
+shell, CI) it fails with `CONFIG_NOT_FOUND`, so run `npx e2e init --yes` first.
 
 ```bash
 npx e2e explore   # goal: "Explore the app and find bugs"
@@ -11,11 +18,22 @@ npx e2e explore 'Explore checkout like a first-time buyer and report anything of
 npx e2e explore --target web --max-steps 4 --headed
 npx e2e explore 'Hunt for broken forms' --video
 npx e2e explore --session admin 'Explore the admin settings'
+npx e2e explore --changed-since origin/main   # explore what the branch changed
 ```
+
+## Contents
+
+- What a run does
+- Start signed in
+- Flags
+- Reading the result
+- When it does not fit
 
 ## What a run does
 
-1. Opens the app on the target's URL.
+1. Opens the app: the target's URL, or on a device the pinned app, launched
+   fresh. Explore installs no build, so a local device target needs
+   `app.bundleId`; an `appPath` alone leaves nothing to launch.
 2. Plans one step: a structured model call reads the goal, the steps and
    findings so far, and the current screen, and answers with a title and a
    concrete charter for one flow, or decides the goal is covered.
@@ -41,7 +59,7 @@ secrets; otherwise the agent skips signing in and says so in the step summary.
 (`test.setup('...', { sessions: ['admin'] }, ...)` and `session.save('admin')`,
 topic `writing-tests`). The run collects the config's test files, runs exactly
 the setup that declares the session, then restores it into the exploration
-and, on a target with a URL, opens the app, as a test with
+and opens the app, as a test with
 `{ session: 'admin' }` does. No other test runs. The setup runs as for
 `e2e run`, with the configured agents, cache, and retries; only the
 exploration runs as the explorer. The planner and the agent are told they
@@ -49,80 +67,56 @@ start signed in, so no charter is spent signing in again. A name no setup
 declares fails before any app process starts with `COLLECTION_ERROR`, naming
 the declared sessions.
 
-A setup that filled a secret taints the restored session, so every finding
-goes without a screenshot; one that signed in without a fill (a `browser.setCookies`
-session cookie, say) keeps them where the engine captures pixels, and only
+Findings keep their screenshots after a setup that filled a secret. Only
 configured secrets are redacted (topic `writing-tests`).
 
 ## Flags
 
-| Flag | Default | Effect |
-| --- | --- | --- |
-| `[goal]` | `Explore the app and find bugs` | One quoted sentence: the area and the posture. |
-| `--target <id>` | first configured target | The one target to explore. |
-| `--agent <name>` | `default` | Build the explorer from another configured agent (`agents.<name>`). |
-| `--session <name>` | none | Run the setup that saves this session, then explore with it restored. |
-| `--max-steps <n>` | 8 (1 to 12) | Exploration steps at most. |
-| `--timeout <ms>` | 600000 (180000 to 900000) | Wall clock; the last minute is for the assessment. |
-| `--headed`, `--reporter`, `--output`, `--debug`, `--ai-trace`, `--trace [mode]`, `--video [mode]` | as `run` | Same meaning as for `e2e run`. One attempt, so a retry mode (`on-first-retry`, `on-all-retries`, the CI trace default) records nothing (`CI=1 e2e explore` needs `--trace on`; the run's notice says so); put the goal before a bare `--trace` or `--video`. |
+- `[goal]`: one quoted sentence naming the area and the posture; default
+  `Explore the app and find bugs`.
+- `--target <id>` (default: the first target), `--agent <name>`,
+  `--session <name>`, `--max-steps <n>` (default 8),
+  `--timeout <ms>` (default 600000; the last minute is for the assessment).
+- `--changed-since <ref>` explores what the branch changed since the merge
+  base: only a defect the change can cause is an `issue`, one elsewhere is a
+  `warning`. With no goal, the planner may skip a change no user can see
+  (docs or tests only); that run ends `skipped` and passes. In CI it needs
+  the base in the checkout (`fetch-depth: 0`), and a clean working tree for
+  the skip.
+- `--headed`, `--video`, `--trace`, `--debug`, and `--ai-trace` mean what
+  they mean for `e2e run`. The exploration is one attempt, so a retry mode
+  records nothing: pass `--trace on`.
 
-Per-step action and model-call budgets default to 40 each;
-`agents.<name>.maxSteps` and `agents.<name>.maxModelCalls` in the config
-override them. The replay cache is off and retries are zero for the
-exploration.
+The replay cache is off and retries are zero for the exploration. Per-step
+action and model-call budgets default to 40 each; `agents.<name>.maxSteps`
+and `maxModelCalls` override them.
+Full reference: docs/explore.mdx, docs/reference/cli.mdx.
 
 ## Reading the result
 
-Exit code `0`: steps ran, no `issue` was reported, and not every charter was
-blocked; warnings are allowed. Exit code `1`: at least one `issue`, or no step
-ran and nothing was found. If every charter was blocked and no `issue` was
-reported, the run is `blocked` even with warnings, and the exit code is the
-first blocker's own, as for `run`: 1 for an automation limit, 2 for a missing
-model, credentials, seed data, or test setup, 3 for an unavailable
-environment. When a charter passes, fails, or exhausts its budget, reported
-issues decide the verdict. Other errors use `2` and `3` as for `run`.
-
-The terminal shows each step by its title with its duration, actions, and
-findings, and each finding the moment it is reported as
-`⚑ high issue  Title (/path)`. At the end a `Findings` section lists every
-finding, issues first and the most severe first, each with where it was seen,
-its screenshot path, expected against actual, and the steps that reach it;
-then the `Assessment` and the `run` summary with `Findings` and `Steps` in
-place of `Test Files` and `Tests`. Severity words: critical 5, high 4,
-medium 3, low 2, trivial 1. `.e2e/report.json` has the record under
-`run.explore`:
-
-```json
-{
-  "goal": "...",
-  "budgets": { "maxSteps": 8, "timeoutMs": 600000 },
-  "ended": "finished | step-limit | time | stuck | aborted",
-  "summary": "the closing assessment",
-  "steps": [{ "index": 1, "title": "...", "instruction": "...", "status": "passed | failed | blocked | exhausted", "summary": "...", "errorCode": "...", "startedAt": "...", "durationMs": 0 }],
-  "findings": [{ "id": "<uuid>", "index": 0, "step": 1, "kind": "issue", "severity": 4, "title": "...", "expected": "...", "actual": "...", "reproduction": ["..."], "path": "/cart", "observationRevision": "...", "artifactId": "<attempt id>:artifact:2", "reportedAt": "..." }]
-}
-```
-
-A step carries `errorCode` only when it did not pass; a finding carries
-`step`, `path`, `observationRevision`, and `artifactId` only when known.
-`artifactId` names the evidence screenshot among the attempt's `artifacts` in
-the result whose `file` is `explore`, where its path, size, and digest are.
-With `--session`, `run.results` also holds the setup's result and the
-project's other tests as skipped (`filtered`). The attempt directory is
-`.e2e/artifacts/<target>/explore-<slug>-<digest>/<agent>/attempt-0/`: the slug
-is the goal's first words in lowercase ASCII, capped, and the digest keeps
-distinct goals apart while the same goal always maps to the same directory.
-For example
-`.e2e/artifacts/web/explore-check-the-cart-totals-1a2b3c4d5e6f7a8b/default/attempt-0/finding-1.png`.
+- Exit code `0`: steps ran, no `issue` was reported, and not every charter
+  was blocked; warnings are allowed. With `--changed-since`, a change the
+  planner skipped before the first step is also `0`. `1`: at least one
+  `issue`, or no step ran and nothing was found. A run whose charters were all blocked is `blocked` and exits with
+  the first blocker's code, as for `run` (1 for an automation limit, 2 for a
+  missing model, credentials, or setup; 3 for an unavailable environment).
+- The terminal lists each finding as it is reported, then a `Findings`
+  section (issues first, most severe first) with where it was seen, its
+  screenshot path, expected against actual, and the steps that reach it,
+  then the closing `Assessment`.
+- `.e2e/report.json` holds the record under `run.explore` (goal, steps,
+  findings with `reproduction`, `expected`, `actual`). Screenshots are in
+  `.e2e/results/explore-<slug>-<id>/attempt-1/`.
 
 Turn a finding into a test: its `reproduction` steps are the `agent.act()`
 instructions or `screen.*` actions, and `expected` is the assertion.
 
 ## When it does not fit
 
-The agents entry's `tools` and `system` carry over to the explorer; a
-hand-rolled `StepExecutor` under `executor` is replaced by the built-in agent
-for the run, with a notice on stderr, and needs a `model` on the entry (or the
-executor's) or explore fails before it starts. Findings are the model's claims
+The agents entry's `tools` and `system` carry over to the explorer. An
+`@e2e-dev/acp` executor (`claudeCode()`, `codex()`) explores itself and needs
+no model; a hand-rolled `StepExecutor` without `extend` is replaced by the
+built-in agent for the run, with a notice on stderr, and needs a `model` on
+the entry (or the executor's) or explore fails before it starts. Findings are the model's claims
 plus evidence, not verified reproductions: read `actual` against the
 screenshot before filing a bug.

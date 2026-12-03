@@ -7,7 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
-const pinnedVersion = "0.21.42";
+const pinnedVersion = "0.21.44";
 const startupTimeoutMs = 15_000;
 // The pinned CLI grants its daemon 75s for graceful teardown before escalation.
 // Preserve that window in addition to our existing launch/validation overhead.

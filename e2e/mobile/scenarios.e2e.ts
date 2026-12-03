@@ -4,16 +4,26 @@ import path from "node:path";
 
 import { test as mobileTest } from "@e2e-dev/mobile";
 
+import type matrixConfig from "../../e2e.config.ts";
 import { createControlClient } from "../shared/control-client.ts";
 import type { ControlClient, JsonObject } from "../shared/control-client.ts";
-import { getScenarioDefinition } from "../shared/scenarios.ts";
+import {
+  getScenarioDefinition,
+  listScenarioNames,
+} from "../shared/scenarios.ts";
 import { recordAttempt, recordQuarantine } from "./attempt.ts";
-import { readMobileContext } from "./context.ts";
+import { type MobileContext, readMobileContext } from "./context.ts";
 import { MobileAppDriver } from "./driver.ts";
 import { createIosAlertReader } from "./ios-alert.ts";
 
-const context = readMobileContext();
-let installed = false;
+const prepared = process.env.HOT_UPDATER_E2E_MOBILE_CONTEXT
+  ? readMobileContext()
+  : undefined;
+const names = prepared?.scenarioNames ?? [
+  ...new Set([...listScenarioNames(), ...listScenarioNames("brownfield")]),
+];
+
+type OtaWorker = MobileContext & { launchArguments?: string[] };
 
 interface HotUpdaterAttempt {
   readonly client: ControlClient;
@@ -25,7 +35,10 @@ interface HotUpdaterAttempt {
   expectedLinkTimeouts?: number;
 }
 
-async function finishAttempt(attempt: HotUpdaterAttempt) {
+async function finishAttempt(
+  context: MobileContext,
+  attempt: HotUpdaterAttempt,
+) {
   const key = attempt.name ?? randomUUID();
   try {
     // Leave room inside the SDK teardown budget for device/session shutdown.
@@ -61,9 +74,32 @@ async function finishAttempt(attempt: HotUpdaterAttempt) {
   });
 }
 
-const test = mobileTest.extend<{ hotUpdater: HotUpdaterAttempt }>({
-  // oxlint-disable-next-line no-empty-pattern -- e2e sets up only the fixtures a function destructures, and this one needs none.
-  hotUpdater: async ({}, use) => {
+const test = mobileTest.extend<
+  { hotUpdater: HotUpdaterAttempt },
+  { otaWorker: OtaWorker },
+  typeof matrixConfig
+>({
+  otaWorker: [
+    async ({ device, services }, use) => {
+      const { deviceId } = device.unstable_raw;
+      const context = prepared ?? (await services.ota.prepare(deviceId));
+      try {
+        if (deviceId !== context.deviceId)
+          throw new Error(
+            `OTA controller expects device ${context.deviceId}, got ${deviceId}`,
+          );
+        await device.installApp(context.appPath, {
+          app: context.appId,
+          reinstall: context.platform === "ios",
+        });
+        await use(context);
+      } finally {
+        if (!prepared) await services.ota.release(deviceId);
+      }
+    },
+    { scope: "worker", auto: true },
+  ],
+  hotUpdater: async ({ otaWorker: context }, use) => {
     // A timeout abandons the body; its next SDK step fails as CANCELLED, and
     // aborting here once it is torn down fences its control-plane calls.
     // A later scenario may reuse this device only after the previous attempt
@@ -92,20 +128,15 @@ const test = mobileTest.extend<{ hotUpdater: HotUpdaterAttempt }>({
     await use(attempt);
     // Runs after the hooks and the body, whether or not they failed.
     controller.abort(new Error("Scenario attempt finished"));
-    await finishAttempt(attempt);
+    if (attempt.name) await finishAttempt(context, attempt);
     rmSync(active);
   },
 });
 
-test.beforeEach(async ({ device, hotUpdater }) => {
-  // The engine installs nothing on its own: the run's build goes on the device
-  // once. iOS needs a fresh install if a previous run stopped on a same-version fixture.
-  if (!installed) {
-    await device.installApp(undefined, {
-      reinstall: context.platform === "ios",
-    });
-    installed = true;
-  }
+async function resetAttempt(
+  context: MobileContext,
+  hotUpdater: HotUpdaterAttempt,
+) {
   hotUpdater.bootstrap = await hotUpdater.client.runJob(
     "bootstrap",
     "/e2e/jobs/bootstrap",
@@ -121,39 +152,52 @@ test.beforeEach(async ({ device, hotUpdater }) => {
     "/e2e/reset-local-app-state",
     {},
   );
-});
+}
 
-for (const scenarioName of context.scenarioNames) {
+for (const scenarioName of names) {
   const scenario = getScenarioDefinition(scenarioName);
-  test(scenarioName, async ({ device, screen, hotUpdater }) => {
-    hotUpdater.name = scenarioName;
-    const app = new MobileAppDriver({
-      appId: context.appId,
-      client: hotUpdater.client,
-      device,
-      iosAlert: createIosAlertReader(context, hotUpdater.signal),
-      initialValues: hotUpdater.bootstrap,
-      platform: context.platform,
-      screen,
-      nitroScreen: context.target === "nitro-ui" ? screen : undefined,
-      signal: hotUpdater.signal,
-    });
-    const insightsStartedAtMs = Date.now() - 5_000;
-    await scenario.run(app);
-    if (
-      context.target === "nitro-ui" &&
-      scenario.name === "multi-asset-replacement"
-    ) {
-      await app.assertText(
-        "decode the replaced OTA image in Nitro UI",
-        "runtime-ota-image",
-        "64x64",
-        { exactText: true },
+  test(
+    scenarioName,
+    async ({ device, screen, hotUpdater, otaWorker: context }) => {
+      test.skip(
+        !context.scenarioNames.includes(scenarioName),
+        "Scenario is outside the selected app's suite",
       );
-    }
-    hotUpdater.consoleInsights =
-      await app.verifyConsoleInsights(insightsStartedAtMs);
-    hotUpdater.expectedLaunchFailures = app.expectedLaunchFailures;
-    hotUpdater.expectedLinkTimeouts = app.expectedLinkTimeouts;
-  });
+      hotUpdater.name = scenarioName;
+      await resetAttempt(context, hotUpdater);
+      const app = new MobileAppDriver({
+        appId: context.appId,
+        client: hotUpdater.client,
+        device,
+        iosAlert: createIosAlertReader(
+          context,
+          hotUpdater.signal,
+          device.unstable_raw.client,
+        ),
+        launchArguments: context.launchArguments,
+        initialValues: hotUpdater.bootstrap,
+        platform: context.platform,
+        screen,
+        nitroScreen: context.target === "nitro-ui" ? screen : undefined,
+        signal: hotUpdater.signal,
+      });
+      const insightsStartedAtMs = Date.now() - 5_000;
+      await scenario.run(app);
+      if (
+        context.target === "nitro-ui" &&
+        scenario.name === "multi-asset-replacement"
+      ) {
+        await app.assertText(
+          "decode the replaced OTA image in Nitro UI",
+          "runtime-ota-image",
+          "64x64",
+          { exactText: true },
+        );
+      }
+      hotUpdater.consoleInsights =
+        await app.verifyConsoleInsights(insightsStartedAtMs);
+      hotUpdater.expectedLaunchFailures = app.expectedLaunchFailures;
+      hotUpdater.expectedLinkTimeouts = app.expectedLinkTimeouts;
+    },
+  );
 }

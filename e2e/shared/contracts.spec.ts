@@ -20,6 +20,7 @@ describe("E2E harness contract", () => {
       version: 1,
       runners: ["mobile"],
       resultVersion: 1,
+      profileServiceVersion: 1,
     });
     const names = JSON.parse(
       await fs.readFile(path.join(repoDir, "e2e/scenario-names.json"), "utf8"),
