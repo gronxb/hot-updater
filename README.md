@@ -1,6 +1,6 @@
 # Hot Updater
 
-Self-hosted over-the-air (OTA) updates for mobile frameworks. Ship JavaScript and assets to installed iOS and Android apps. Native code changes require a new app build.
+Self-hosted over-the-air (OTA) updates for mobile frameworks. Build and sign iOS and Android apps for the stores, then deliver compatible JavaScript and asset updates to those installed apps.
 
 [![npm](https://img.shields.io/npm/v/hot-updater)](https://www.npmjs.com/package/hot-updater)
 [![pkg.pr.new](https://pkg.pr.new/badge/gronxb/hot-updater)](https://pkg.pr.new/~/gronxb/hot-updater)
@@ -18,6 +18,17 @@ Start with the app you already build. Each guide takes you from installing its S
 | Nitro UI | [Set up Nitro UI](https://hot-updater.dev/docs/get-started/nitro/installation) | [First Nitro UI OTA](https://hot-updater.dev/docs/get-started/nitro/test-ota) | [Nitro UI SDK](https://hot-updater.dev/docs/nitro-ui-api) |
 
 Working examples are in [examples/v0.85.0](./examples/v0.85.0) and [examples/nitro-ui](./examples/nitro-ui).
+
+## Ship a native build to the stores
+
+Configure a [release scheme](https://hot-updater.dev/docs/guides/native-build) and [signing credentials](https://hot-updater.dev/docs/native-builds/credentials) for each platform. With a scheme named `release`, run the command for your store from the app directory.
+
+| Platform | Build and upload | Release path |
+| --- | --- | --- |
+| iOS | `npx hot-updater native-build ios --scheme release --submit testflight` | Test the signed IPA in [TestFlight](https://hot-updater.dev/docs/native-builds/testflight). For a public App Store release, select the processed build in App Store Connect and submit it for App Review. |
+| Android | `npx hot-updater native-build android --scheme release --submit play-internal` | Test the signed app bundle on Google Play’s internal track. The CLI also supports closed testing, open testing, and [production rollout](https://hot-updater.dev/docs/native-builds/google-play). |
+
+To automate this from a release branch, use the [release GitHub Action](https://hot-updater.dev/docs/guides/release-from-ci). For each platform and channel, it deploys an OTA when a compatible store build is on record. Otherwise it builds, signs, and uploads to TestFlight or Google Play internal testing.
 
 ## How updates work
 
