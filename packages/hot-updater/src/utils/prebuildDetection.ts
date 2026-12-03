@@ -3,6 +3,7 @@ import path from "path";
 
 import {
   type ConfigResponse,
+  configuredBuildAdapter,
   getCwd,
   loadConfig,
   p,
@@ -115,10 +116,10 @@ export async function prebuildConfig(
   const candidate = prebuildCandidate(cwd);
   if (!candidate) return null;
   const loaded = config ?? (await loadConfig(null));
-  const adapter = await loaded.build({ cwd });
+  const adapter = await configuredBuildAdapter(loaded)?.({ cwd });
   if (
-    adapter.name === "nitro-ui" ||
-    (candidate.framework === "one" && adapter.name !== "one")
+    adapter?.name === "nitro-ui" ||
+    (candidate.framework === "one" && adapter?.name !== "one")
   )
     return null;
   return { ...candidate, adapter };
@@ -132,10 +133,10 @@ export async function prebuildConfig(
  * when the adapter can't say.
  */
 const readHotUpdaterSetup = async (
-  adapter: BuildAdapter,
+  adapter: BuildAdapter | undefined,
 ): Promise<{ listed: boolean; publicKeyPath: string | null } | null> => {
   try {
-    const values = await adapter.nativeBuild?.getNativeProjectValues?.({
+    const values = await adapter?.nativeBuild?.getNativeProjectValues?.({
       platform: "ios",
     });
     return values === undefined

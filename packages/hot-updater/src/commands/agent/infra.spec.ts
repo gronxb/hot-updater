@@ -480,7 +480,21 @@ describe("published agent infrastructure commands", () => {
       timeout: 15_000,
     });
     expect(doctor.status).toBe(1);
-    expect(doctor.stdout + doctor.stderr).toContain("expo-updates");
+    expect(JSON.parse(doctor.stdout).error).toContain(
+      "hot-updater isn't in this project's package.json",
+    );
+    const init = spawnSync(
+      process.execPath,
+      [cliPath, "init", "--build", "expo", "--provider", "cloudflare"],
+      {
+        cwd,
+        encoding: "utf8",
+        timeout: 15_000,
+      },
+    );
+    expect(init.status).toBe(1);
+    expect(init.stdout + init.stderr).toContain("expo-updates");
+    expect(init.stdout + init.stderr).not.toContain("config must not execute");
   });
 });
 
