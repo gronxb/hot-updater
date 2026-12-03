@@ -1117,6 +1117,14 @@ RCT_EXPORT_MODULE();
     return @([[self instanceImpl] acceptReleaseCatalog:params]);
 }
 
+- (NSString * _Nullable)getInstallProgress {
+    return [[self instanceImpl] getInstallProgress];
+}
+
+- (NSString * _Nullable)getLastInstallReport {
+    return [[self instanceImpl] getLastInstallReport];
+}
+
 - (NSDictionary *)getActiveUpdateState {
     return [[self instanceImpl] getActiveUpdateState];
 }
@@ -1313,6 +1321,14 @@ RCT_EXPORT_METHOD(installArtifact:(NSDictionary *)params
 
 RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(acceptReleaseCatalog:(NSDictionary *)params) {
     return @([[self instanceImpl] acceptReleaseCatalog:params]);
+}
+
+RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(getInstallProgress) {
+    return [[self instanceImpl] getInstallProgress];
+}
+
+RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(getLastInstallReport) {
+    return [[self instanceImpl] getLastInstallReport];
 }
 
 RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(getActiveUpdateState) {

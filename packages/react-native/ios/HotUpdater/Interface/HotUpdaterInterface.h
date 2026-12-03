@@ -25,6 +25,8 @@ NS_ASSUME_NONNULL_BEGIN
                resolver:(RCTPromiseResolveBlock)resolve
                rejecter:(RCTPromiseRejectBlock)reject;
 - (BOOL)acceptReleaseCatalog:(nullable NSDictionary *)params;
+- (nullable NSString *)getInstallProgress;
+- (nullable NSString *)getLastInstallReport;
 - (NSDictionary<NSString *, id> *)getActiveUpdateState;
 - (void)getReleaseCatalogCache:(NSString *)partition
                       resolver:(RCTPromiseResolveBlock)resolve

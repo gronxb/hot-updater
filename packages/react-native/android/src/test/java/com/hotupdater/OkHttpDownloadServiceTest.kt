@@ -165,6 +165,28 @@ class OkHttpDownloadServiceTest {
         }
 
     @Test
+    fun `received bytes include a truncated response before the successful retry`() =
+        runBlocking {
+            val full = "complete-file".toByteArray()
+            val partial = full.copyOf(4)
+            val server = SequencedResponseServer(listOf("200 OK" to partial, "200 OK" to full), contentLength = full.size)
+            try {
+                var last: DownloadProgress? = null
+                val result =
+                    OkHttpDownloadService(initialRetryDelayMs = 1).downloadFile(
+                        URL("http://127.0.0.1:${server.port}/bundle"),
+                        File(temporaryFolder.root, "index.android.bundle"),
+                    ) { last = it }
+                assertTrue(result is DownloadResult.Success)
+                assertEquals(full.size.toLong(), last!!.downloadedBytes)
+                assertEquals((partial.size + full.size).toLong(), last!!.transferredBytes)
+                assertEquals(last!!.transferredBytes, last!!.transferTotalBytes)
+            } finally {
+                server.close()
+            }
+        }
+
+    @Test
     fun `downloadFile tries a 404 once`() =
         runBlocking {
             val server =
@@ -281,6 +303,7 @@ class OkHttpDownloadServiceTest {
     /** Answers each connection with the next response, then closes. */
     private class SequencedResponseServer(
         private val responses: List<Pair<String, ByteArray>>,
+        private val contentLength: Int? = null,
     ) : AutoCloseable {
         private val serverSocket = ServerSocket(0, responses.size, InetAddress.getByName("127.0.0.1"))
 
@@ -315,7 +338,7 @@ class OkHttpDownloadServiceTest {
                     (
                         "HTTP/1.1 $statusLine\r\n" +
                             "Content-Type: application/octet-stream\r\n" +
-                            "Content-Length: ${payload.size}\r\n" +
+                            "Content-Length: ${contentLength ?: payload.size}\r\n" +
                             "Connection: close\r\n" +
                             "\r\n"
                     ).toByteArray(),

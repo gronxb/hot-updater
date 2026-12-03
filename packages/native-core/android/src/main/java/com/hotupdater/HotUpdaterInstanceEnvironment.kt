@@ -82,6 +82,10 @@ internal class HotUpdaterInstanceEnvironment private constructor(
             context.filesDir?.let { File(File(it, INSTANCES_DIRECTORY), name) }
         }
 
+    /** Install diagnostics belong to the device and instance that received the bytes. */
+    internal fun installReportFile(context: Context): File =
+        if (isMain) NoBackupStorage.file(context, "install-report-v1.json") else File(noBackupRoot(context), "install-report-v1.json")
+
     /** Each directory trims to its own entries, so one instance never evicts another's. */
     fun releaseCatalogCacheDirectory(context: Context): File =
         if (isMain) {

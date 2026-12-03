@@ -6,6 +6,7 @@
     "../guides/console",
     "../guides/console-deployment",
     "../guides/doctor",
+    "../guides/install-reports",
     "../guides/storage-cleanup",
     "../security",
     "../guides/upgrade-to-v1"

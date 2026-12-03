@@ -1,6 +1,8 @@
-import type {
-  ClientPluginApis,
-  HotUpdaterClientPlugin,
+import {
+  createInstallReporting,
+  type ClientPluginApis,
+  type HotUpdaterInstallProgress,
+  type HotUpdaterClientPlugin,
 } from "@hot-updater/protocol";
 import { NitroModules } from "nitro-core";
 
@@ -24,6 +26,12 @@ export {
 export {
   defineClientPlugin,
   type HotUpdaterClientPlugin,
+} from "@hot-updater/protocol";
+
+export type {
+  HotUpdaterInstallProgress,
+  HotUpdaterInstallReport,
+  HotUpdaterInstallTransfer,
 } from "@hot-updater/protocol";
 
 export type { RuntimeState as HotUpdaterRuntimeState } from "../specs/RuntimeState";
@@ -83,7 +91,18 @@ async function observeUpdate<T>(
   }
 }
 
+const installReporting = createInstallReporting(getUpdater);
+
 const sdk = {
+  getLastInstallReport: installReporting.getLastInstallReport,
+  addListener(
+    eventName: "onInstallProgress",
+    listener: (progress: HotUpdaterInstallProgress) => void,
+  ) {
+    if (eventName !== "onInstallProgress")
+      throw new Error(`Unknown event: ${eventName}`);
+    return installReporting.subscribe(listener);
+  },
   async readAsset(path: string): Promise<ArrayBuffer> {
     const updater = getUpdater();
     if (typeof updater.readAsset !== "function")

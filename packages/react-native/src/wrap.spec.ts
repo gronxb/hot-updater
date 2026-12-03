@@ -51,6 +51,7 @@ vi.mock("./checkForUpdate", () => ({
 
 vi.mock("./native", () => ({
   addListener: mocks.addListener,
+  getLastInstallReport: vi.fn().mockResolvedValue(null),
   clearCrashHistory: vi.fn(),
   getAppVersion: mocks.getAppVersion,
   getBaseURL: vi.fn(() => null),

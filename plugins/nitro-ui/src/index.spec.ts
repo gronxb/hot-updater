@@ -43,6 +43,36 @@ describe("Nitro UI app SDK", () => {
     expect(await HotUpdater.setCohort("qa")).toBe(false);
   });
 
+  it("keeps diagnostics optional on an older binary and preserves the last report when the catalog has no update", async () => {
+    vi.useFakeTimers();
+    try {
+      const notify = vi.fn();
+      const off = HotUpdater.addListener("onInstallProgress", notify);
+      expect(vi.getTimerCount()).toBe(0);
+      off();
+      await expect(HotUpdater.getLastInstallReport()).resolves.toBeNull();
+      const last = {
+        bundleId: "a",
+        releaseId: "r",
+        outcome: "staged",
+        durationMs: 2,
+        downloadedBytes: 0,
+        transfers: [],
+        patchFallback: false,
+      };
+      const getLastInstallReport = vi.fn(() => JSON.stringify(last));
+      getHybridClass.mockReturnValue({ checkForUpdate, getLastInstallReport });
+      checkForUpdate.mockResolvedValue(undefined);
+      await expect(
+        HotUpdater.checkForUpdate({ updateStrategy: "appVersion" }),
+      ).resolves.toBeNull();
+      await expect(HotUpdater.getLastInstallReport()).resolves.toEqual(last);
+      expect(notify).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps the update API on binaries built before client plugins", async () => {
     expect(HotUpdater.supportsClientPlugins()).toBe(false);
     const updater = HotUpdater.init({ plugins: [] });

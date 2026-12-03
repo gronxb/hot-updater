@@ -78,6 +78,7 @@ vi.mock("./nativeUpdateEvents", () => ({
 
 vi.mock("./native", () => ({
   addListener: mocks.addListener,
+  getLastInstallReport: vi.fn().mockResolvedValue(null),
   clearCrashHistory: mocks.clearCrashHistory,
   getPublicActiveUpdateState: mocks.getActiveUpdateState,
   getActiveUpdateState: mocks.getActiveUpdateState,

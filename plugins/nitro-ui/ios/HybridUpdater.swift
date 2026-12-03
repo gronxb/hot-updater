@@ -61,6 +61,14 @@ final class HybridUpdater: HybridUpdaterSpec {
         return String(decoding: try JSONSerialization.data(withJSONObject: values), as: UTF8.self)
     }
 
+    static func getInstallProgress() throws -> String? {
+        try HotUpdaterBridge.configuredClient().getInstallProgress()
+    }
+
+    static func getLastInstallReport() throws -> String? {
+        try HotUpdaterBridge.configuredClient().getLastInstallReport()
+    }
+
     static func getPluginStorageItem(key: String) throws -> String? {
         try HotUpdaterBridge.configuredClient().storageItem(key)
     }

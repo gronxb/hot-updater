@@ -59,6 +59,10 @@ class HotUpdaterClient
 
         fun runtimeState() = host.runtimeState()
 
+        fun getInstallProgress(): String? = host.getInstallProgress()
+
+        fun getLastInstallReport(): String? = host.getLastInstallReport()
+
         val isDebugBuild get() = BuildConfig.DEBUG
         val installId get() = host.installId
 
@@ -112,6 +116,10 @@ private class RuntimeUpdateHost(
             NativeUpdateEventQueue.buildOf(getAppVersion(), floor, getCohort())
         }).take()
 
+    fun getInstallProgress() = storage.getInstallProgress()
+
+    fun getLastInstallReport() = storage.getLastInstallReport()
+
     fun launchReport() = storage.notifyAppReady()
 
     private val isolationKey = environment.isolationKey(context, floor)
@@ -128,6 +136,7 @@ private class RuntimeUpdateHost(
             minBundleIdProvider = { floor },
             publicKeyProvider = { environment.publicKey(context) },
             fallbackBundleURL = environment.fallbackBundleURL,
+            installReportFile = environment.installReportFile(context),
             artifactEntry = ArtifactEntry(artifactEntryPath),
         )
     private val cohorts = CohortService(context)

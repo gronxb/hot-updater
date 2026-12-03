@@ -91,7 +91,12 @@ data class DownloadProgress(
     val progress: Double,
     val downloadedBytes: Long,
     val totalBytes: Long? = null,
-)
+) {
+    /** Retry traffic is separate from the existing per-response progress and byte counts. */
+    internal var receivedBeforeAttempt = 0L
+    internal val transferredBytes: Long get() = receivedBeforeAttempt + downloadedBytes
+    internal val transferTotalBytes: Long? get() = totalBytes?.plus(receivedBeforeAttempt)
+}
 
 interface DownloadService {
     /**
@@ -124,6 +129,8 @@ private class ProgressResponseBody(
     private val responseBody: ResponseBody,
     private val progressCallback: (DownloadProgress) -> Unit,
 ) : ResponseBody() {
+    var totalBytesRead = 0L
+        private set
     private var bufferedSource: BufferedSource? = null
 
     override fun contentType() = responseBody.contentType()
@@ -139,7 +146,6 @@ private class ProgressResponseBody(
 
     private fun source(source: Source): Source =
         object : ForwardingSource(source) {
-            var totalBytesRead = 0L
             var lastProgressTime = System.currentTimeMillis()
 
             override fun read(
@@ -230,7 +236,14 @@ class OkHttpDownloadService internal constructor(
     ): DownloadResult =
         withContext(Dispatchers.IO) {
             var attempt = 1
-            var result = attemptOrError(fileUrl, destination, fileSizeCallback, progressCallback)
+            var receivedBeforeAttempt = 0L
+            var receivedThisAttempt = 0L
+            val report: (DownloadProgress) -> Unit = { progress ->
+                receivedThisAttempt = progress.downloadedBytes
+                progress.receivedBeforeAttempt = receivedBeforeAttempt
+                progressCallback(progress)
+            }
+            var result = attemptOrError(fileUrl, destination, fileSizeCallback, report)
             while (
                 result is DownloadResult.Error &&
                 attempt < MAX_ATTEMPTS &&
@@ -243,7 +256,9 @@ class OkHttpDownloadService internal constructor(
                 )
                 delay(delayMs)
                 attempt++
-                result = attemptOrError(fileUrl, destination, fileSizeCallback, progressCallback)
+                receivedBeforeAttempt += receivedThisAttempt
+                receivedThisAttempt = 0
+                result = attemptOrError(fileUrl, destination, fileSizeCallback, report)
             }
             if (result is DownloadResult.Error) {
                 Log.d(TAG, "Download failed (attempt $attempt/$MAX_ATTEMPTS): ${result.exception.message}")
@@ -259,6 +274,8 @@ class OkHttpDownloadService internal constructor(
         progressCallback: (DownloadProgress) -> Unit,
     ): DownloadResult =
         try {
+            // An attempt that fails before receiving a payload contributes zero bytes.
+            progressCallback(DownloadProgress(0.0, 0L))
             attemptDownload(fileUrl, destination, fileSizeCallback, progressCallback)
         } catch (error: CancellationException) {
             throw error
@@ -316,20 +333,31 @@ class OkHttpDownloadService internal constructor(
             // Get total file size
             val totalSize = body.contentLength()
 
-            if (totalSize > 0) {
-                // Notify file size to caller for disk space check
-                fileSizeCallback?.invoke(totalSize)
-                Log.d(TAG, "Starting download: $totalSize bytes")
-            } else {
-                Log.d(TAG, "Content-Length not available ($totalSize), proceeding without disk space check")
-            }
+            val progressBody = ProgressResponseBody(body, progressCallback)
 
+            fun reportPartialBytes() {
+                val bytes = progressBody.totalBytesRead
+                progressCallback(
+                    DownloadProgress(
+                        if (totalSize >
+                            0
+                        ) {
+                            bytes.toDouble() / totalSize
+                        } else {
+                            0.0
+                        },
+                        bytes,
+                        totalSize.takeIf { it >= 0 },
+                    ),
+                )
+            }
             try {
-                // Wrap response body with progress tracking
-                val progressBody =
-                    ProgressResponseBody(body) { progress ->
-                        progressCallback.invoke(progress)
-                    }
+                if (totalSize >= 0) progressCallback(DownloadProgress(0.0, 0L, totalSize))
+                if (totalSize > 0) {
+                    // Notify file size to caller for disk space check
+                    fileSizeCallback?.invoke(totalSize)
+                    Log.d(TAG, "Download started: $totalSize bytes")
+                }
 
                 // Write to file. A local write failure surfaces as LocalStorageException,
                 // so it is not mistaken for a network failure.
@@ -351,6 +379,7 @@ class OkHttpDownloadService internal constructor(
                 if (totalSize >= 0 && finalSize != totalSize) {
                     Log.d(TAG, "Download incomplete: $finalSize / $totalSize bytes")
 
+                    reportPartialBytes()
                     // Delete incomplete file
                     destination.delete()
                     return@withContext DownloadResult.Error(
@@ -372,6 +401,7 @@ class OkHttpDownloadService internal constructor(
                 DownloadResult.Success(destination)
             } catch (e: Exception) {
                 response.close()
+                reportPartialBytes()
                 Log.d(TAG, "Failed to download data: ${e.message}")
 
                 // Delete incomplete file

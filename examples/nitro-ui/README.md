@@ -1,6 +1,6 @@
 # Nitro UI OTA example
 
-The Nitro UI 0.2.1 iOS and Android hosts register a Hot Updater client before starting JavaScript. The app checks an empty default channel, stages a preview release, displays it after a cold launch and can switch back to its embedded bundle.
+The Nitro UI iOS and Android hosts register a Hot Updater client before starting JavaScript. The app checks an empty default channel, stages a preview release, displays it after a cold launch and can switch back to its embedded bundle. During an install it subscribes to `onInstallProgress`. The last install report shows the release ID and the observed transfer bytes, including after relaunch or an up-to-date check.
 
 On iOS a foreground scene starts the UI runtime and confirms the first mounted window. A background notification can start a separate runtime to evaluate the chosen bundle. The iOS simulator test also supports a background URLSession transfer. It arms a held download in the foreground, terminates the original process, and releases the response so iOS relaunches the app to deliver the bytes. The app checks the run-specific bytes and process IDs before evaluating the staged JavaScript. On Android the inspectable build can run that same entry from a broadcast receiver without creating an Activity. The headless JavaScript reads the running bundle ID without initializing the renderer or verifying visible content.
 

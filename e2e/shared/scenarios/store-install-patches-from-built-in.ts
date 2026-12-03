@@ -144,6 +144,39 @@ export const storeInstallPatchesFromBuiltInScenario: ScenarioDefinition = {
         targetBundleId: "$firstOtaBundleId",
       },
     );
+    await app.assertText(
+      "read the persisted install report for the applied patch",
+      "runtime-release-state",
+      '"appliedPatchReleaseId":"$firstOtaReleaseId"',
+    );
+    // A cold launch can still have a receipt-only transition to acknowledge.
+    await app.tap(
+      "check the running release",
+      "action-install-current-channel-update",
+    );
+    await app.assertText(
+      "wait for the running release check",
+      "update-action-result",
+      [
+        "current-channel -> no-update",
+        "current-channel -> adopted ID $firstOtaReleaseId",
+      ],
+    );
+    await app.tap(
+      "check the up-to-date app",
+      "action-install-current-channel-update",
+    );
+    await app.assertText(
+      "assert the app is up to date",
+      "update-action-result",
+      "current-channel -> no-update",
+      { exactText: true },
+    );
+    await app.assertText(
+      "keep the install report after the no-update check",
+      "runtime-release-state",
+      '"appliedPatchReleaseId":"$firstOtaReleaseId"',
+    );
     await assertFirstOtaRuns(app, marker);
   },
 };

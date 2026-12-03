@@ -64,6 +64,8 @@ public final class HotUpdaterClient: @unchecked Sendable {
     public func storageItem(_ key: String) -> String? { host.storageItem(key) }
     public func setStorageItem(_ key: String, value: String?) { host.setStorageItem(key, value: value) }
     public func launchReport() -> [String: Any] { host.launchReport() }
+    public func getInstallProgress() -> String? { host.getInstallProgress() }
+    public func getLastInstallReport() -> String? { host.getLastInstallReport() }
     public func takeUpdateEvents() -> String? {
         NativeUpdateEvents.take(from: host, build: NativeUpdateEvents.build(
             appVersion: host.appVersion, minBundleId: host.minBundleId, cohort: host.cohort()))
@@ -93,6 +95,8 @@ private final class RuntimeUpdateHost: QueuedNativeUpdateHost {
     func storageItem(_ key: String) -> String? { pluginStorage.getItem(key) }
     func setStorageItem(_ key: String, value: String?) { pluginStorage.setItem(key, value: value) }
     func launchReport() -> [String: Any] { storage.notifyAppReady() }
+    func getInstallProgress() -> String? { storage.getInstallProgress() }
+    func getLastInstallReport() -> String? { storage.getLastInstallReport() }
     private let storage: BundleFileStorageService
     private let environment: HotUpdaterInstanceEnvironment
     private let cache: ReleaseCatalogCacheService

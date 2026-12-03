@@ -13,11 +13,20 @@ if (!clientKey || !adminToken || clientKey === adminToken) {
 const port = Number(process.env.NITRO_QA_PORT || 49628);
 
 const objects = new Map();
+const servedPayloads = { count: 0, bytes: 0 };
+let heldPayload;
 const missing = () => new Response(null, { status: 404 });
 
 function readObject(storageUri) {
   const file = objects.get(storageUri);
   return file ? new Response(file, { headers: { "content-length": String(file.size) } }) : null;
+}
+
+function releasePayload() {
+  if (!heldPayload) return;
+  clearTimeout(heldPayload.timer);
+  heldPayload.resolve();
+  heldPayload = undefined;
 }
 
 const hotUpdater = createHotUpdater({
@@ -43,8 +52,39 @@ const server = Bun.serve({
   port,
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === "/qa/served-payloads" && request.method === "GET") {
+      return Response.json(servedPayloads);
+    }
+    if (url.pathname === "/qa/hold-payload" && request.method === "POST") {
+      if (heldPayload) return new Response(null, { status: 409 });
+      heldPayload = Promise.withResolvers();
+      heldPayload.timer = setTimeout(releasePayload, 60_000);
+      return new Response(null, { status: 204 });
+    }
+    if (url.pathname === "/qa/release-payload" && request.method === "POST") {
+      releasePayload();
+      return new Response(null, { status: 204 });
+    }
     if (url.pathname === "/download" && request.method === "GET") {
-      return readObject(url.searchParams.get("object")) ?? missing();
+      const uri = url.searchParams.get("object");
+      const response = readObject(uri);
+      if (response && !uri.endsWith("/manifest.json")) {
+        if (heldPayload) {
+          server.timeout(request, 65);
+          const gate = heldPayload;
+          request.signal.addEventListener("abort", releasePayload, { once: true });
+          try {
+            if (request.signal.aborted) releasePayload();
+            await gate.promise;
+          } finally {
+            request.signal.removeEventListener("abort", releasePayload);
+          }
+          if (request.signal.aborted) return new Response(null, { status: 499 });
+        }
+        servedPayloads.count++;
+        servedPayloads.bytes += Number(response.headers.get("content-length"));
+      }
+      return response ?? missing();
     }
     if (url.pathname.startsWith("/admin/") || url.pathname.startsWith("/storage/")) {
       if (request.headers.get("authorization") !== `Bearer ${adminToken}`) {

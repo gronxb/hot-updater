@@ -67,6 +67,23 @@ struct BundleFileStorageServiceTests {
         #expect(result.failureError == nil)
         #expect((try? result.get()) == UpdateDelivery(method: .manifest, patchFallback: true))
         #expect(downloads.requestedURLs == [manifestURL, patchURL, fileURL])
+        // The report survives a cold launch and excludes the manifest request.
+        let restarted = makeStorageService(documentsDirectory: root, preferences: preferences)
+        #expect(restarted.getInstallProgress() == nil)
+        let persisted = try #require(restarted.getLastInstallReport())
+        #expect(persisted == service.getLastInstallReport())
+        let report = try #require(JSONSerialization.jsonObject(with: Data(persisted.utf8)) as? [String: Any])
+        #expect(report["bundleId"] as? String == "target")
+        #expect(report["outcome"] as? String == "staged")
+        #expect(report["patchFallback"] as? Bool == true)
+        let transfers = try #require(report["transfers"] as? [[String: Any]])
+        #expect(transfers.compactMap { $0["method"] as? String } == ["bsdiff", "file"])
+        #expect(transfers.compactMap { $0["outcome"] as? String } == ["failed", "applied"])
+        if failure == "missing" {
+            #expect(report["downloadedBytes"] is NSNull)
+        } else {
+            #expect(report["downloadedBytes"] as? Int == invalidPatch.count + targetBytes.count)
+        }
         #expect(try Data(contentsOf: root.appendingPathComponent("bundle-store/target/index.ios.bundle")) == targetBytes)
     }
 
@@ -2456,6 +2473,7 @@ struct BundleFileStorageServiceTests {
         )
         let completed = DispatchSemaphore(value: 0)
         var result: Result<UpdateDelivery, Error> = .failure(BundleStorageError.unknown(nil))
+        var live: [[String: Any]] = []
         var payloads: [UpdateProgressPayload] = []
         service.updateBundle(
             bundleId: "target",
@@ -2468,13 +2486,22 @@ struct BundleFileStorageServiceTests {
                     fileHash: try! #require(sha256(data, in: root))
                 ))
             }),
-            progressHandler: { payloads.append($0) },
+            progressHandler: { payload in
+                payloads.append(payload)
+                if let json = service.getInstallProgress(),
+                   let snapshot = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] {
+                    live.append(snapshot)
+                }
+            },
             completion: { value in result = value; completed.signal() }
         )
         #expect(completed.wait(timeout: .now() + 5) == .success)
         if case .failure(let error) = result { Issue.record("archive install failed: \(error)") }
         #expect((try? result.get()) == UpdateDelivery(method: .archive, patchFallback: false))
         #expect(downloads.requestedURLs == [manifestURL, archiveURL])
+        #expect(live.contains { $0["phase"] as? String == "downloading" && $0["totalBytes"] as? Int == archive.count })
+        #expect(live.contains { $0["phase"] as? String == "staging" })
+        #expect(service.getInstallProgress() == nil)
         let installed = root.appendingPathComponent("bundle-store/target")
         for (path, data) in files {
             #expect(try Data(contentsOf: installed.appendingPathComponent(path)) == data)
@@ -3005,7 +3032,7 @@ struct BundleFileStorageServiceTests {
         #expect(downloads.requestedURLs.contains(localURL) == false)
     }
 
-    @Test(arguments: ["manifest", "file"])
+    @Test(arguments: ["manifest", "file", "partial-file"])
     func retriesATransientDownloadFailure(resource: String) throws {
         let root = try makeWorkingDirectory()
         defer { cleanupWorkingDirectory(root) }
@@ -3017,7 +3044,7 @@ struct BundleFileStorageServiceTests {
         let flakyURL = resource == "manifest" ? manifestURL : fileURL
         let downloads = MappingDownloadService(
             contents: [manifestURL: manifest, fileURL: bytes],
-            transientFailures: [flakyURL: [DownloadError.httpStatus(503)]]
+            transientFailures: [flakyURL: [resource == "partial-file" ? DownloadError.incompleteDownload(expected: Int64(bytes.count), actual: 4) : DownloadError.httpStatus(503)]]
         )
         let service = makeStorageService(documentsDirectory: root, downloadService: downloads,
             builtInAssetResolver: MappingBuiltInAssetResolver(contents: [:]))
@@ -3028,6 +3055,13 @@ struct BundleFileStorageServiceTests {
 
         #expect(result.failureError == nil)
         #expect(downloads.requestedURLs.filter { $0 == flakyURL }.count == 2)
+        let raw = try #require(service.getLastInstallReport())
+        let report = try #require(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+        switch resource {
+        case "manifest": #expect(report["downloadedBytes"] as? Int == bytes.count)
+        case "partial-file": #expect(report["downloadedBytes"] as? Int == 4 + bytes.count)
+        default: #expect(report["downloadedBytes"] is NSNull)
+        }
     }
 
     @Test
@@ -3079,6 +3113,13 @@ struct BundleFileStorageServiceTests {
             assets: ["index.ios.bundle": ChangedAssetDescriptor(fileUrl: fileURL, fileHash: hash)])
 
         #expect(updateFailure(of: result) == UpdateFailure.http(status: 502, originCode: "SlowDown").with(resource: .file))
+        let raw = try #require(service.getLastInstallReport())
+        let report = try #require(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+        #expect(report["outcome"] as? String == "failed")
+        #expect(report["error"] as? [String: String] == ["phase": "downloading", "code": "HTTP"])
+        let transfers = try #require(report["transfers"] as? [[String: Any]])
+        #expect(transfers.compactMap { $0["outcome"] as? String } == ["failed"])
+        #expect(report["downloadedBytes"] is NSNull)
         #expect(downloads.requestedURLs.filter { $0 == fileURL }.count == DownloadError.maximumAttempts)
     }
 

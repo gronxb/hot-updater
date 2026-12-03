@@ -55,6 +55,10 @@ class HybridUpdater : HybridUpdaterSpec() {
                 .toString()
         }
 
+        override fun getInstallProgress(): String? = HotUpdaterBridge.configuredClient().getInstallProgress()
+
+        override fun getLastInstallReport(): String? = HotUpdaterBridge.configuredClient().getLastInstallReport()
+
         override fun getPluginStorageItem(key: String): String? = HotUpdaterBridge.configuredClient().getStorageItem(key)
 
         override fun setPluginStorageItem(

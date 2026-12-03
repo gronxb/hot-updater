@@ -309,6 +309,29 @@ export async function runNitro(
                 );
             });
           }
+          if (server) {
+            // The disposable store needs this binary as its first patch base.
+            await localCommand(
+              process.execPath,
+              [
+                publishedBin("hot-updater", "hot-updater", app),
+                "native-build",
+                "import",
+                context.appPath,
+                "--channel",
+                preview,
+              ],
+              { cwd: app, env: deployEnv, signal },
+            );
+            // Replace an existing OTA image with a 1x1 PNG so both transports run.
+            await fs.writeFile(
+              path.join(app, "src/test/builtin_reuse.png"),
+              Buffer.from(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGN4ZJAKAANvAXjGVbyPAAAAAElFTkSuQmCC",
+                "base64",
+              ),
+            );
+          }
           releaseId = await deploy(app, platform, preview, deployEnv, signal);
           teardown.push(
             await acquireAndroidReverses(

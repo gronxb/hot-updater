@@ -12,6 +12,8 @@ export type UpdateStrategy = "appVersion" | "fingerprint";
 @Android({ language: "kotlin", implementation: { className: "HybridUpdater" } })
 export declare class Updater extends HybridObject {
   static readAsset(path: string): Promise<ArrayBuffer>;
+  static getInstallProgress(): string | undefined;
+  static getLastInstallReport(): string | undefined;
   static getPluginContext(): string;
   static getPluginStorageItem(key: string): string | undefined;
   static setPluginStorageItem(key: string, value?: string): void;

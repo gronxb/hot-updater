@@ -1,5 +1,6 @@
 import {
   HotUpdater,
+  type HotUpdaterInstallReport,
   type HotUpdaterRuntimeState,
   type HotUpdaterUpdate,
 } from "@hot-updater/nitro-ui";
@@ -61,6 +62,7 @@ export function Diagnostics({
   const [status, setStatus] = useState("");
   const [fields, setFields] = useState<ScreenState>(initial);
   const [snapshot, setSnapshot] = useState<HotUpdaterRuntimeState | null>(null);
+  const [report, setReport] = useState<HotUpdaterInstallReport | null>(null);
   const initialCohort = useRef<string | undefined>(undefined);
   const captured = useRef<HotUpdaterUpdate | null>(null);
   const writes = useRef(Promise.resolve());
@@ -73,7 +75,11 @@ export function Diagnostics({
   }
 
   async function refresh() {
-    const current = await HotUpdater.getRuntimeState();
+    const [current, lastReport] = await Promise.all([
+      HotUpdater.getRuntimeState(),
+      HotUpdater.getLastInstallReport(),
+    ]);
+    setReport(lastReport);
     if (!current)
       throw new Error("Rebuild the example with the current Nitro UI SDK.");
     initialCohort.current ??= current.cohort;
@@ -284,6 +290,16 @@ export function Diagnostics({
     "runtime-release-state":
       (snapshot &&
         JSON.stringify({
+          appliedPatchReleaseId:
+            report?.outcome === "staged" &&
+            report.transfers.some(
+              (t) =>
+                t.method === "bsdiff" &&
+                t.outcome === "applied" &&
+                (t.downloadedBytes ?? 0) > 0,
+            )
+              ? report.releaseId
+              : null,
           activeReleaseId: snapshot.activeReleaseId ?? null,
           appVersion: snapshot.appVersion ?? null,
           fingerprintHash: snapshot.fingerprintHash ?? null,
