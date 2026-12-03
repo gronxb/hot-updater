@@ -6,16 +6,6 @@ import { stripVTControlCharacters } from "node:util";
 import { BuildFailedError } from "@hot-updater/cli-tools";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@hot-updater/cli-tools", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@hot-updater/cli-tools")>()),
-  // Before React Native 0.79, CocoaPods runs codegen: pod install runs alone.
-  getReactNativeMetadatas: () => ({
-    packagePath: "/missing/react-native",
-    versionRaw: "0.74.0",
-    version: { major: 0, minor: 74 },
-  }),
-}));
-
 import { installPodsIfNeeded } from "./cocoapods";
 
 const REASON =
@@ -149,7 +139,7 @@ describe("a failed pod install", () => {
       path.join(projectDir, String(error.logPath)),
       "utf8",
     );
-    expect(log).toContain("$ RCT_USE_RN_DEP=0 RCT_USE_PREBUILT_RNCORE=0");
+    expect(log).toContain("$ pod install");
     expect(log).toContain("100 96.7M  100 96.7M");
     expect(log).toContain(REASON);
     expect(log).toContain(CAUSE);
