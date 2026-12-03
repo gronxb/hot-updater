@@ -7,7 +7,9 @@ icon: Diff
 ## What it is
 
 Bundle diffing reuses files already installed on the device to reduce how much
-of the next OTA bundle it downloads. An OTA bundle is a folder of files.
+of the next OTA bundle it downloads. An OTA bundle is a folder of files. Its
+entry executable is the file the framework's loader runs, such as a Hermes
+bytecode bundle.
 
 ```txt
 First OTA update:
@@ -18,7 +20,7 @@ First OTA update:
 Later OTA update:
   local unchanged files
   + downloaded changed files
-  + optional Hermes patch
+  + optional executable patch
   -> next OTA bundle
 ```
 
@@ -26,10 +28,10 @@ What the device downloads depends on what changed:
 
 | When this happens                     | What the device downloads                                                                                                                                                    |
 | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| First OTA after native install        | Reuse matching built-in files, patch the built-in Hermes file when its native build is [registered](/docs/guides/native-build#how-a-build-is-tracked), and download the rest |
+| First OTA after native install        | Reuse matching built-in files, patch the built-in executable when its native build is [registered](/docs/guides/native-build#how-a-build-is-tracked), and download the rest |
 | Later OTA, unchanged file             | Nothing; the file is copied locally                                                                                                                                          |
 | Later OTA, changed regular asset      | Complete new asset file                                                                                                                                                      |
-| Later OTA, changed Hermes bundle file | `.bsdiff` patch when available, otherwise the complete new Hermes bundle file                                                                                                |
+| Later OTA, changed entry executable | `.bsdiff` patch when available, otherwise the complete new executable                                                                                                |
 
 These are the per-file transfer rules. After local reuse, the runtime can
 instead download the automatically generated `bundle.tar.br` archive when at
@@ -52,25 +54,26 @@ data needed for bundle diffing automatically.
 Bundle diffing has two separate optimizations:
 
 1. Files that already exist locally can be copied into the next OTA bundle.
-   This applies to regular assets and the Hermes bundle file.
-2. If the Hermes bundle changed and Hot Updater has a matching `.bsdiff` patch,
-   the app can download the patch instead of the complete new Hermes bundle file.
+   This applies to regular assets and the entry executable.
+2. If the entry executable changed and Hot Updater has a matching `.bsdiff` patch,
+   the app can download the patch instead of the complete new executable.
 
-Assets are reused at the file level. Changed Hermes bundles can also be patched
+Assets are reused at the file level. Changed entry executables can also be patched
 at the byte level.
 
 | File type          | If unchanged    | If changed                                                                  |
 | ------------------ | --------------- | --------------------------------------------------------------------------- |
 | Regular asset      | Copy local file | Download the complete new asset file                                        |
-| Hermes bundle file | Copy local file | Apply `.bsdiff` patch, then fallback to the complete new Hermes bundle file |
+| Entry executable | Copy local file | Apply `.bsdiff` patch, then fallback to the complete new executable |
 
 Regular assets include files such as images and fonts. They are not binary
-patched; if they changed, the complete new asset file is downloaded. The Hermes
-bundle is the only file type that gets the extra `.bsdiff` patch optimization.
+patched; if they changed, the complete new asset file is downloaded. The
+manifest entry executable, such as the Hermes bundle, is the file eligible
+for the extra `.bsdiff` optimization.
 
 ### How the server describes an update
 
-The artifact endpoint returns the target manifest and, for the Hermes bundle,
+The artifact endpoint returns the target manifest and, for the entry executable,
 can include a patch from the current OTA bundle. When both sizes are known, the
 server includes the patch only when it is strictly smaller than the original.
 
@@ -100,7 +103,7 @@ manifest-based diffing.
 A diff-enabled runtime means the native app was built with a Hot Updater version
 that includes bundle diffing support.
 
-Hermes binary patch optimization is also enabled by default. Keep your existing
+Binary patch generation for the entry executable is also enabled by default. Keep your existing
 build, storage, database, and plugins settings when changing this option:
 
 ```ts title="hot-updater.config.ts (partial)"
@@ -120,18 +123,18 @@ previous OTA bundles are used as patch bases.
 
 | Option                 | Default | Meaning                                                              |
 | ---------------------- | ------- | -------------------------------------------------------------------- |
-| `patch.enabled`        | `true`  | Generates `.bsdiff` patches for changed Hermes bundles.              |
+| `patch.enabled`        | `true`  | Generates `.bsdiff` patches for a changed entry executable.              |
 | `patch.maxBaseBundles` | `3`     | Uses up to this many previous compatible OTA bundles as patch bases. |
 
 ### Binary patches
 
-Binary patches are an extra optimization for Hermes bundle files:
+Binary patches apply to the entry executable:
 
-- During deploy, Hot Updater creates a `.bsdiff` patch between a previous
-  Hermes bundle and the new Hermes bundle.
+- During deploy, Hot Updater creates a `.bsdiff` patch between the previous
+  executable and the new one.
 - At runtime, the app downloads that patch and applies it to the
-  already-installed Hermes bundle with the `bspatch` algorithm.
-- The result is the new Hermes bundle file, without downloading that complete
+  already-installed executable with the `bspatch` algorithm.
+- The result is the new executable, without downloading that complete
   file.
 
 This does not replace manifest-based file reuse. Regular assets are still
@@ -153,8 +156,8 @@ from:
 - `OTA A` to `OTA C`
 
 This means devices currently on `OTA A` or `OTA B` can download a small patch to
-`OTA C` instead of the complete new Hermes bundle file. Devices on an older OTA
-outside the selected patch bases download the complete new Hermes bundle file.
+`OTA C` instead of the complete new executable. Devices on an older OTA
+outside the selected patch bases download the complete new executable.
 
 Deploy also adds exactly one patch base beyond `maxBaseBundles`: the built-in
 bundle of one native build
@@ -179,7 +182,7 @@ Built-in base  iOS 1.7.0 (66) · store build
 
 Devices that run that build with no OTA installed, such as a fresh store install,
 then download a patch for their first OTA. Devices on any other build of the scope
-download the complete Hermes bundle file: the update is larger, and still correct.
+download the complete executable: the update is larger, and still correct.
 
 A target app version range such as `1.x.x` uses your project's app version when
 the range holds it, so a build of that version is the base, and installs of other
@@ -220,9 +223,11 @@ The bundle IDs deploy and promote print are not
 artifact IDs and can't stand in for them. The patch is recorded in the
 target artifact's `patches` relation; the complete target file remains
 available as the fallback.
-Both artifacts must have readable manifests with a changed Hermes bundle at
-the same manifest path. Missing, unchanged or mismatched Hermes inputs cannot
-produce a patch; ordinary assets use file reuse or full-file downloads.
+Both manifests must identify a changed executable at the same path. New
+adapters declare that path as `nativeBuild.artifactEntry` and deploy records
+it as the manifest’s `entryFile`. The path can have any supported filename.
+When `entryFile` is absent, a legacy manifest must have exactly one file ending
+in `.bundle`. Ordinary assets use file reuse or full-file downloads.
 
 ### During deploy
 
@@ -231,7 +236,7 @@ Hot Updater prepares the manifest delivery path:
 - Uploads the manifest and per-file manifest assets.
 - Records manifest and asset storage metadata.
 - Creates `bundle.tar.br` and records its hash and sizes in the manifest.
-- Creates `.bsdiff` patch files for changed Hermes bundles when binary patching
+- Creates `.bsdiff` patch files for changed entry executables when binary patching
   is enabled.
 
 ### First OTA update
@@ -243,11 +248,11 @@ uses the archive when the transfer-cost comparison selects it.
 
 When the app's native build is registered, the server can offer a patch from
 the built-in bundle, whose ID is the build's min bundle ID. The app copies its
-packaged Hermes file, checks it against the hash registered from the build's
+packaged executable, checks it against the hash registered from the build's
 artifact, and applies the patch to the copy. Store processing, such as App
 Store thinning or Android App Bundle splits, must leave that file byte for byte
 as built; if it does not, the hash check fails and the app downloads the
-complete Hermes bundle file instead.
+complete executable instead.
 
 The Console's [Native builds](/docs/guides/native-build#native-builds-in-the-console)
 page shows a build's built-in bundle and the patches from it, and whether a
@@ -260,11 +265,11 @@ On the per-file route, later updates can be assembled from smaller pieces:
 1. The app reads the new update manifest.
 2. Files that already exist in the current OTA bundle are copied locally.
 3. Files that are new or changed are downloaded.
-4. For the Hermes bundle, the app first checks whether there is a `.bsdiff`
+4. For the entry executable, the app first checks whether there is a `.bsdiff`
    patch that matches the currently installed OTA bundle, or with no OTA
    installed, the built-in bundle.
 5. If the patch matches, the app downloads the patch and applies it to the
-   existing Hermes bundle to produce the new Hermes bundle.
+   existing executable to produce the new one.
 
 ### Per-file or archive
 
@@ -289,14 +294,14 @@ plan once, which can transfer more bytes.
 
 ### Verification and fallback
 
-Before using a patched Hermes bundle, the app verifies:
+Before using a patched executable, the app verifies:
 
 - the base file hash
 - the patch file hash
 - the final output hash
 
 If anything does not match, or if the patch cannot be applied, Hot Updater
-downloads and verifies the complete new Hermes bundle file.
+downloads and verifies the complete new executable.
 
 ### Inspect downloaded files
 

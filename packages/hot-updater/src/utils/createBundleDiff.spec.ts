@@ -223,6 +223,48 @@ describe("createBundleDiff", () => {
     }
   });
 
+  it("patches the explicit runtime entry even with an unrelated .bundle asset", async () => {
+    const entryFile = "app/main.hbc";
+    const objects = new Map<string, Response>();
+    const bundle = (id: string, source: number[]) => {
+      const bytes = Uint8Array.from(source);
+      const fileHash = sha256(bytes);
+      const body = JSON.stringify({
+        bundleId: id,
+        entryFile,
+        assets: {
+          [entryFile]: { fileHash },
+          "icons.bundle": { fileHash: sha256("icons") },
+        },
+      });
+      const row = createBundle(id, { manifestFileHash: sha256(body) });
+      objects.set(row.manifestStorageUri!, new Response(body));
+      objects.set(
+        `${row.assetBaseStorageUri}/sha256/${fileHash.slice(0, 2)}/${fileHash}.hbc`,
+        new Response(bytes),
+      );
+      return row;
+    };
+    const base = bundle("00000000-0000-0000-0000-000000000001", [1, 2, 3]);
+    const target = bundle("00000000-0000-0000-0000-000000000002", [4, 5, 6]);
+    const core = await createCore([base, target]);
+    const storageAdapter = createStorageAdapter(
+      async ({ key }) => ({ storageUri: `s3://test-bucket/${key}` }),
+      {
+        get: async ({ storageUri }) => ({
+          response: objects.get(storageUri) ?? null,
+        }),
+      },
+    );
+    const updated = await createBundleDiff(
+      { baseBundleId: base.id, bundleId: target.id },
+      { core, storageAdapter },
+    );
+    expect(updated.patches?.[0]?.patchStorageUri).toMatch(
+      /\/app\/main\.hbc\.bsdiff$/u,
+    );
+  });
+
   /** A refusal as core's in-process API or a standalone server's 400 throws it. */
   const refusalOf = (name: string, status?: number) =>
     Object.assign(
@@ -375,7 +417,7 @@ describe("createBundleDiff", () => {
             storageAdapter: createStorageAdapter(upload),
           },
         ),
-      ).rejects.toThrow("Expected exactly one Hermes bundle asset in manifest");
+      ).rejects.toThrow("exactly one .bundle file in a legacy manifest");
       expect(upload).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();

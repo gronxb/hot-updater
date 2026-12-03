@@ -395,8 +395,8 @@ const codeSigningOff = async (iosScheme: NativeBuildIosScheme) => {
  * `signing.ascApiKey` it signs with, or else the `asc-api-key` item. It reads
  * the config, and the scheme's files that exist before the native projects
  * are written, and throws, saying why, for a scheme whose build App Store
- * Connect would not take: a simulator `.app`, a Debug configuration, which
- * loads its JavaScript from Metro, code signing turned off, an
+ * Connect would not take: a simulator `.app`, a Debug configuration,
+ * code signing turned off, an
  * `.xcarchive` it cannot export, or export options of another method. An
  * `exportOptionsPlist` the adapter's prebuild writes later is checked after
  * it (`assertTestFlightExportOptions`).

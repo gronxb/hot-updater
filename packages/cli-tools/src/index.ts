@@ -46,3 +46,4 @@ export * from "./localKeyStore";
 export * from "./storageFiles";
 export * from "./transformEnv";
 export * from "./transformTemplate";
+export { packagedRuntimeGuides, runtimeGuideForBuild } from "./runtimeGuide";

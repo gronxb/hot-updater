@@ -5,6 +5,45 @@ import {
 import { createStorageKeyBuilder } from "./createStorageKeyBuilder";
 import { createStorageUri, parseStorageUri } from "./parseStorageUri";
 
+/** An adapter's entry must name a file inside the OTA asset tree. */
+export const isManifestAssetPath = (value: unknown): value is string => {
+  if (
+    typeof value !== "string" ||
+    /^(?:manifest\.json|bundle\.tar\.br)$/iu.test(value)
+  ) {
+    return false;
+  }
+  // Portable relative paths also exclude Windows device names and alternate data streams.
+  return value
+    .split("/")
+    .every(
+      (part) =>
+        part.length > 0 &&
+        !/[ .]$/u.test(part) &&
+        !/[<>:"\\|?*\p{Cc}]/u.test(part) &&
+        !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu.test(part),
+    );
+};
+
+/** Earlier manifests identify their patch entry by one unambiguous .bundle file. */
+export const resolveManifestEntryFile = (manifest: {
+  entryFile?: unknown;
+  assets: Readonly<Record<string, unknown>>;
+}): string | null => {
+  if (Object.hasOwn(manifest, "entryFile")) {
+    const entry = manifest.entryFile;
+    return isManifestAssetPath(entry) && Object.hasOwn(manifest.assets, entry)
+      ? entry
+      : null;
+  }
+  const entries = Object.keys(manifest.assets).filter((name) =>
+    name.endsWith(".bundle"),
+  );
+  return entries.length === 1 && isManifestAssetPath(entries[0])
+    ? entries[0]
+    : null;
+};
+
 export const isBrotliManifestAssetPath = (assetPath: string) =>
   /(^|\/)index\.[^/]+\.bundle$/.test(assetPath.replace(/\\/g, "/"));
 

@@ -1,6 +1,6 @@
 import { remoteConfig as remoteConfigClient } from "@hot-updater/plugin-remote-config/client";
 import { createReleaseCatalogTestStorage } from "@hot-updater/test-utils";
-import { setupClientPlugin } from "@hot-updater/test-utils/react-native";
+import { setupClientPlugin } from "@hot-updater/test-utils/client";
 import { describe, expect, it } from "vitest";
 
 import { createHotUpdater } from "../../index";

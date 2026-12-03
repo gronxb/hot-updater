@@ -63,6 +63,28 @@ describe("bundleManifest", () => {
     });
   });
 
+  it("rejects a missing, unsafe, or reserved manifest entry before reading files", async () => {
+    for (const entryFile of [
+      "../bad",
+      "manifest.json",
+      "bundle.tar.br",
+      "missing",
+    ]) {
+      await expect(
+        createBundleManifest({
+          bundleId: "ota",
+          entryFile,
+          targetFiles: [
+            {
+              path: "unread",
+              name: entryFile === "missing" ? "another" : entryFile,
+            },
+          ],
+        }),
+      ).rejects.toThrow("not a deployable output");
+    }
+  });
+
   it("writes manifest.json without including itself in the assets list", async () => {
     const buildPath = await fs.mkdtemp(
       path.join(os.tmpdir(), "hot-updater-manifest-"),

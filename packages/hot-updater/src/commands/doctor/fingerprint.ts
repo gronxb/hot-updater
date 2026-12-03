@@ -25,8 +25,7 @@ const generationFailed = (error: unknown): NativeCheckIssue => {
       platform: "project",
       code: "FINGERPRINT_GENERATION_FAILED",
       message,
-      resolution:
-        "Update @hot-updater/react-native to the version of hot-updater, then rebuild the app and rerun doctor.",
+      resolution: error.resolution,
       paths: ["package.json"],
     };
   }

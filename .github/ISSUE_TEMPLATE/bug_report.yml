@@ -26,40 +26,40 @@ body:
     validations:
       required: true
   - type: input
-    id: rn-version
+    id: framework-version
     attributes:
-      label: Version of react-native
-      description: What version of react-native are you running?
-      placeholder: ex. 0.80.0
+      label: Mobile framework and version
+      description: For app issues, which framework and version does the app use?
+      placeholder: e.g. React Native 0.85 or Nitro UI 0.2.1
     validations:
-      required: true
+      required: false
   - type: dropdown
     id: platform
     attributes:
       label: Platforms
-      description: What os are you seeing the problem on? (multiple)
+      description: Which mobile platforms does this issue affect?
       multiple: true
       options:
         - Android
         - iOS
     validations:
-      required: true
+      required: false
   - type: dropdown
     id: architecture
     attributes:
-      label: Architecture
-      description: What architecture types of react native are you seeing the problem on? (multiple)
+      label: React Native architecture (if applicable)
+      description: Which architecture does your React Native app use?
       multiple: true
       options:
         - Old Architecture(Bridge)
         - New Architecture(Fabric)
     validations:
-      required: true
+      required: false
   - type: dropdown
     id: provider
     attributes:
       label: Providers
-      label: What provider are you seeing the problem on? (multiple)
+      description: What provider are you seeing the problem on? (multiple)
       multiple: true
       options:
         - Supabase
@@ -83,9 +83,9 @@ body:
     attributes:
       label: Bundler
       description: Which bundler do you use?
-      placeholder: metro(hermes), repack
+      placeholder: e.g. Metro, Re.Pack or Nitro UI CLI
     validations:
-      required: true
+      required: false
   - type: textarea
     id: what-happened
     attributes:

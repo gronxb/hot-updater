@@ -33,7 +33,7 @@ export const REMOTE_CONFIG_QUERY = {
 
 /**
  * `GET /remote-config?…`, with a field left out when it is null. It encodes
- * the query itself, since React Native's `URLSearchParams` throws on `set`.
+ * the query directly so the wire format is independent of URLSearchParams support.
  */
 export const remoteConfigRequestPath = (
   context: RemoteConfigDeviceContext,

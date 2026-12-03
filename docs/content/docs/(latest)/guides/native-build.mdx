@@ -18,7 +18,7 @@ OTA updates, and prints them with the artifact:
 | Value         | What the build compiles in                                                                                                                                |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Artifact      | The `.apk`, `.aab`, `.ipa` or simulator `.app`, copied to the output path                                                                                 |
-| Min bundle ID | The ID of the bundle built into the app, which only newer bundles replace (the nil UUID in Debug)                                                         |
+| Min bundle ID | The ID reported by the native SDK for its built-in bundle, which only newer bundles replace                                                         |
 | Fingerprint   | The native fingerprint, with the [fingerprint strategy](/docs/guides/update-strategies/fingerprint)                                                       |
 | App version   | The native app version, with the [app version strategy](/docs/guides/update-strategies/app-version)                                                       |
 | Channel       | The [default channel](/docs/guides/channel-management): `--channel`, else what `channel set` wrote, or in an Expo project the `@hot-updater/expo` config plugin's `channel` |
@@ -45,9 +45,10 @@ To run the app on a device, emulator or simulator, install the artifact, as
 ## Prerequisites
 
 - The platform toolchain: the Android SDK and the project's Gradle wrapper, or
-  Xcode with CocoaPods.
-- A Hot Updater setup that a release build already passes: the
-  [App Setup](/docs/get-started/app-setup) native integration and the
+  Xcode. CocoaPods is needed when the iOS project installs pods. SwiftPM-only
+  projects use Xcode's package resolution.
+- Connect the release loader for [React Native](/docs/get-started/app-setup#native-code-setup)
+  or [Nitro UI](/docs/get-started/nitro-ui#connect-the-native-host) and configure the
   [default channel](/docs/guides/channel-management).
 - With the fingerprint strategy, the build updates `fingerprint.json` before
   it compiles. With the app version strategy, delete any `fingerprint.json` first
@@ -255,8 +256,8 @@ packaged Hermes file against the hash registered from the artifact before it
 patches, and downloads the complete file when they differ. See
 [Bundle Diffing](/docs/guides/bundle-diffing#first-ota-update).
 
-A Debug build loads its JavaScript from Metro and has no built-in bundle, so
-the CLI does not track it, and says so before it builds; `--json` reports
+The CLI skips registration for Debug schemes and reports that decision before
+the build. `--json` reports
 `registration: { skipped: "debug" }`. When tracking fails after the build,
 the CLI exits with the artifact's path, and submits it to no store. A
 self-hosted server reached through `standaloneRepository` needs the native
@@ -399,14 +400,15 @@ starts Android's installer. No device registration is needed.
   time.
 - Android refuses to install over the same package signed with another key, such
   as a copy from Google Play. Uninstall that copy first, which erases its data,
-  or build with [`sandbox: true`](/docs/native-builds/sandbox), whose `.sandbox`
+  or, for an adapter that supports [sandbox builds](/docs/native-builds/sandbox),
+  build with `sandbox: true`. Its `.sandbox`
   ID installs beside it.
 - An `.aab` can't go on a device directly. Build with `aab: false` for an `.apk`.
 
 ## Import a build made elsewhere
 
-A React Native release build from another build service or an earlier release
-can serve as a patch base.
+A native Release build produced by another build service or an earlier CLI can
+serve as a patch base when its embedded bundle and OTA identity can be read.
 Import its store artifact, the `.ipa`, `.aab` or `.apk` you upload to a store,
 or a simulator `.app` (the directory, or its `.app.zip`):
 
@@ -429,21 +431,20 @@ The CLI reads these values from the artifact.
 | App version     | `CFBundleShortVersionString` in the app's `Info.plist`, or `versionName` in the manifest   |
 | Build number    | `CFBundleVersion` in the app's `Info.plist`, or `versionCode` in the manifest              |
 | Channel         | `HOT_UPDATER_CHANNEL`, or the `com.hotupdater.CHANNEL` meta-data; `production` without one |
-| Min bundle ID   | The UUIDv7 string the native SDK's build step compiled into the app's code                 |
-| Fingerprint     | The SHA-256 string the build compiled into the app's code, with the fingerprint strategy   |
+| Min bundle ID   | The UUIDv7 from the native SDK's compiled identity or its configured iOS Info.plist entry                 |
+| Fingerprint     | The embedded SHA-256 from native code or the configured iOS Info.plist entry, with fingerprint targeting   |
 | Built-in bundle | The adapter’s bundle at the app root on iOS or under `assets/` (`base/assets/` for an AAB) |
 
-The app's code is its dex files' string pool on Android, and on iOS the
-`__cstring` section of the app's executable, or of the `HotUpdater` framework
-when the app links frameworks dynamically. The CLI prints what it read, then
+For SDKs that compile the identity into code, the CLI reads the dex string
+pool on Android or the executable's `__cstring` section on iOS, including the
+`HotUpdater` framework when linked dynamically. The CLI prints what it read, then
 checks that the artifact can serve as a patch base, and refuses, saying why:
 
-- an artifact without a built-in bundle, such as a Debug build, which loads
-  its JavaScript from Metro, or a build that renames its bundle;
-- an app built without `@hot-updater/react-native`, or with a version that
-  doesn't compile the min bundle ID in, so its code holds none, and one whose
-  code holds several UUIDv7 strings;
-- with the fingerprint strategy, an app whose code holds no fingerprint, such
+- an artifact that omits its built-in executable or packages it outside the
+  location declared by the adapter;
+- an app without a valid embedded min bundle ID, or with ambiguous compiled
+  identity values;
+- with the fingerprint strategy, an app without an embedded fingerprint, such
   as one built without `fingerprint.json`; with the app version strategy, an
   app whose version holds no `major.minor.patch` a device compares;
 - a channel given as a resource reference (`@string/...`) rather than a
@@ -499,8 +500,9 @@ iOS build that installs CocoaPods dependencies, after `pod install`, so the key 
   native package installed in `node_modules`, and the ignored files of each
   package of the repository the app depends on, such as generated codegen
   sources or a built `lib/`;
-- what autolinking links, asked with the command the native project runs:
-  React Native CLI's `config` (`rock config` with Rock, and
+- the native inputs or native digest supplied by the adapter. The Nitro UI
+  adapter hashes its host, linked modules and toolchain. React Native adapters
+  use the autolinking command their native project runs: React Native CLI's `config` (`rock config` with Rock, and
   `expo-modules-autolinking react-native-config` in an Expo app), and
   `expo-modules-autolinking resolve` for the Expo modules. The config it
   prints counts without this machine's directories, so linking a package,
@@ -515,7 +517,8 @@ iOS build that installs CocoaPods dependencies, after `pod install`, so the key 
 - who signs: the release keystore's certificate and alias, or the App Store
   Connect API key's ID, the export method, and the installed provisioning
   profiles a manual export names;
-- the tools: Xcode and its SDK, CocoaPods, or the JDK, the Android SDK's
+- the tools: Xcode and its SDK, CocoaPods when the project has a Podfile,
+  or the JDK, the Android SDK's
   installed components, and Gradle's machine-wide properties, with Node.js,
   the OS, the architecture, and Hot Updater's version;
 - the environment variables the build reads: `EXPO_PUBLIC_*`, `RCT_*`,

@@ -1,6 +1,7 @@
 import fs from "fs/promises";
 import path from "path";
 
+import { isManifestAssetPath } from "@hot-updater/plugin-core";
 import type { ManifestArchive } from "@hot-updater/protocol";
 
 import { getFileHashFromFile } from "./getFileHash";
@@ -9,6 +10,7 @@ const MANIFEST_HASH_CONCURRENCY = 8;
 
 export interface Manifest {
   bundleId: string;
+  entryFile?: string;
   assets: Record<string, ManifestAsset>;
   archive?: ManifestArchive;
 }
@@ -60,15 +62,26 @@ const mapWithConcurrency = async <T, R>(
 
 export const createBundleManifest = async ({
   bundleId,
+  entryFile,
   hashConcurrency = MANIFEST_HASH_CONCURRENCY,
   signFileHash,
   targetFiles,
 }: {
   bundleId: string;
+  entryFile?: string;
   hashConcurrency?: number;
   signFileHash?: (fileHash: string) => Promise<string>;
   targetFiles: { path: string; name: string }[];
 }): Promise<Manifest> => {
+  if (
+    entryFile !== undefined &&
+    (!isManifestAssetPath(entryFile) ||
+      !targetFiles.some(({ name }) => name === entryFile))
+  ) {
+    throw new Error(
+      `The build adapter's entry file is not a deployable output: ${entryFile}`,
+    );
+  }
   if (!Number.isInteger(hashConcurrency) || hashConcurrency < 1) {
     throw new Error("Manifest hash concurrency must be a positive integer");
   }
@@ -99,6 +112,7 @@ export const createBundleManifest = async ({
 
   return {
     bundleId,
+    ...(entryFile !== undefined && { entryFile }),
     assets,
   };
 };
@@ -106,18 +120,21 @@ export const createBundleManifest = async ({
 export const writeBundleManifest = async ({
   buildPath,
   bundleId,
+  entryFile,
   hashConcurrency,
   signFileHash,
   targetFiles,
 }: {
   buildPath: string;
   bundleId: string;
+  entryFile?: string;
   hashConcurrency?: number;
   signFileHash?: (fileHash: string) => Promise<string>;
   targetFiles: { path: string; name: string }[];
 }) => {
   const manifest = await createBundleManifest({
     bundleId,
+    entryFile,
     hashConcurrency,
     signFileHash,
     targetFiles,

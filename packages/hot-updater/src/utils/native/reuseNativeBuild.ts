@@ -9,7 +9,11 @@ import {
   parseSecretReference,
   startStep,
 } from "@hot-updater/cli-tools";
-import type { NativeBuildScope, Platform } from "@hot-updater/plugin-core";
+import type {
+  NativeBuildLinkedInputsProvider,
+  NativeBuildScope,
+  Platform,
+} from "@hot-updater/plugin-core";
 
 import { version } from "../../packageJson";
 import { ui } from "../cli-ui";
@@ -178,6 +182,8 @@ export const reuseNativeBuild = async ({
   noCache,
   buildAdapter,
   linkedNativeHash,
+  linkedNativeInputs,
+  runtime,
   channel: channelOption,
 }: {
   platform: Platform;
@@ -194,6 +200,8 @@ export const reuseNativeBuild = async ({
   channel?: string;
   /** The config's build adapter's name, whose autolinking the key reads. */
   buildAdapter?: string;
+  linkedNativeInputs?: NativeBuildLinkedInputsProvider;
+  runtime?: string;
   linkedNativeHash?: (platform: Platform) => Promise<string>;
 }): Promise<NativeBuildCache> => {
   const cwd = getCwd();
@@ -226,6 +234,8 @@ export const reuseNativeBuild = async ({
     hotUpdaterVersion: version ?? "unknown",
     buildAdapter,
     linkedNativeHash,
+    linkedNativeInputs,
+    runtime,
   }).catch((error: unknown) => ({
     key: null,
     components: null,

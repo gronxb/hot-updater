@@ -30,6 +30,8 @@ describe("ensureFingerprintConfig", () => {
   it.each([
     { name: "nitro-ui" },
     { name: "custom", nativeBuild: { allowDefaultFingerprint: false } },
+    { name: "unidentified" },
+    { name: "bare", runtime: { id: "unrelated" } },
   ])(
     "refuses to record an RN fingerprint when $name has no compatible provider",
     async (adapter) => {
@@ -157,14 +159,7 @@ describe("describeFingerprintEngineChange", () => {
 
 describe("getFingerprintInputs", () => {
   it("records the adapter whose fingerprint computed the hash", () => {
-    const provider = async () => ({ hash: "h", sources: [] });
-
-    expect(getFingerprintInputs({ adapter: "bare", provider }).adapter).toBe(
-      "bare",
-    );
-    // An adapter without a fingerprint gets React Native CLI's.
-    expect(getFingerprintInputs({ adapter: "custom" }).adapter).toBe(
-      "react-native",
-    );
+    expect(getFingerprintInputs({ adapter: "bare" }).adapter).toBe("bare");
+    expect(getFingerprintInputs({ adapter: "custom" }).adapter).toBe("custom");
   });
 });

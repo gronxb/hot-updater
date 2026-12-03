@@ -66,8 +66,8 @@ const getTrustAnchorChange = (
 };
 
 /**
- * Whether the `publicKeyPath` file of the Expo plugin or One's
- * `hotUpdaterPatches`, relative to `cwd`, holds `publicKey`, read as prebuild
+ * Whether the adapter's `publicKeyPath`, relative to `cwd`, holds
+ * `publicKey`, read as prebuild
  * reads it (`readBundleSigningPublicKeyFile`)
  * and compared as a key: `"missing"` without the file, and `"different"` for
  * another key or one prebuild can't read.
@@ -227,7 +227,7 @@ const shortFingerprint = (fingerprint: string) =>
 /**
  * Export public key for embedding in native configuration.
  * By default, writes the public key to iOS Info.plist and AndroidManifest.xml.
- * Use --output to write an Expo trust-anchor file, or --print-only to display
+ * Use --output to write a trust-anchor file, or --print-only to display
  * the key without modifying files.
  *
  * The public key is read from the configured signing source.
@@ -292,7 +292,7 @@ export const keysExportPublic = async (
     const iosExists = await iosParser.exists();
 
     if (!androidExists && !iosExists) {
-      // Expo CNG or One without native folders: prebuild embeds the
+      // In a generated native project, the adapter embeds the
       // publicKeyPath, and the warning above says how to set it.
       if (prebuilt?.publicKeyPath) {
         const { command, publicKeyPath } = prebuilt;

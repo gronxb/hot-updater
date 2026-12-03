@@ -1146,6 +1146,25 @@ class BundleFileStorageServiceTest {
     }
 
     @Test
+    fun `a declared manifest entry selects one executable alongside other bundle assets`() {
+        val root = temporaryFolder.newFolder()
+        val dir = createBundleDir(root, OTA_BUNDLE_ID)
+        val service = createService(root)
+        val entry = writeFile(dir, "index.android.bundle")
+        writeFile(dir, "other.android.bundle")
+        writeFile(dir, "data.bin")
+        writeManifest(dir, listOf(entry.name, "other.android.bundle", "data.bin"))
+        val file = File(dir, "manifest.json")
+        val manifest = JSONObject(file.readText())
+        for (invalid in listOf("missing.android.bundle", "../index.android.bundle", "data.bin")) {
+            file.writeText(manifest.put("entryFile", invalid).toString())
+            assertNull(invokeResolveBundleFile(service, dir))
+        }
+        file.writeText(manifest.put("entryFile", entry.name).toString())
+        assertResolvedBundlePath(service, dir, entry)
+    }
+
+    @Test
     fun `resolveBundleFile returns null when manifest escapes root and no fallback exists`() {
         val rootDir = temporaryFolder.newFolder("escaped-manifest-path")
         val service = createService(rootDir)

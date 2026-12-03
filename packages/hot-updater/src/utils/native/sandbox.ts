@@ -27,6 +27,11 @@ import {
   readLocalFingerprint,
   summarizeFingerprintDiff,
 } from "../fingerprint";
+import {
+  sandboxSupport,
+  sandboxSupportIssue,
+  type SandboxAdapter,
+} from "./sandboxSupport";
 
 /**
  * The stores a sandbox build may go to: the internal ones, which never reach
@@ -39,35 +44,18 @@ const SANDBOX_SUBMIT_TARGETS: Readonly<
   android: ["play-internal"],
 };
 
-/** The launcher that opens sandbox previews is supplied by the React Native SDK. */
-export const nitroSandboxIssue = (scheme: string) => ({
-  message: `Nitro UI does not support the sandbox launcher requested by scheme ${scheme}.`,
-  resolution: "Remove sandbox: true from the scheme.",
-});
-
 export const assertSandboxRuntimeAllowed = (
-  adapter: string | undefined,
+  adapter: SandboxAdapter | string | undefined,
   scheme: string,
+  platform: Platform,
 ) => {
-  if (adapter === "nitro-ui") {
-    const { message, resolution } = nitroSandboxIssue(scheme);
-    throw new Error(`${message}\n${resolution}`);
-  }
-};
-
-/** Whether an Xcode project builds with Swift Package Manager, not CocoaPods. */
-export const usesSwiftPackageManager = (iosDir: string): boolean => {
-  if (!fs.existsSync(iosDir)) return false;
-  return fs.readdirSync(iosDir).some((name) => {
-    if (!name.endsWith(".xcodeproj")) return false;
-    const project = path.join(iosDir, name, "project.pbxproj");
-    return (
-      fs.existsSync(project) &&
-      /XCLocalSwiftPackageReference\s+"build\/generated\/autolinking"/u.test(
-        fs.readFileSync(project, "utf-8"),
-      )
-    );
-  });
+  const issue = sandboxSupportIssue(
+    sandboxSupport(adapter, getCwd()),
+    adapter,
+    platform,
+    scheme,
+  );
+  if (issue) throw new Error(`${issue.message}\n${issue.resolution}`);
 };
 
 /**
@@ -89,11 +77,19 @@ export const assertSandboxBuildAllowed = async ({
   androidScheme?: NativeBuildAndroidScheme;
   submit?: NativeBuildSubmissionDestination;
   /** The config's build adapter, once the config is read. */
-  buildAdapter?: string;
+  buildAdapter?: SandboxAdapter | string;
 }): Promise<void> => {
   const schemeConfig = platform === "ios" ? iosScheme : androidScheme;
   if (!schemeConfig?.sandbox) return;
-  assertSandboxRuntimeAllowed(buildAdapter, scheme);
+  const support = sandboxSupport(buildAdapter, getCwd());
+  const unsupported = sandboxSupportIssue(
+    support,
+    buildAdapter,
+    platform,
+    scheme,
+  );
+  if (unsupported)
+    throw new Error(`${unsupported.message}\n${unsupported.resolution}`);
   const type =
     platform === "ios"
       ? iosScheme?.configuration
@@ -108,26 +104,24 @@ export const assertSandboxBuildAllowed = async ({
       `A sandbox build can't go to ${submit}; use ${SANDBOX_SUBMIT_TARGETS[platform].join(" or ")}.`,
     );
   }
+  const runtimeBlocker = support
+    .diagnose?.({ platform, cwd: getCwd(), scheme })
+    .find((issue) => issue.type === "error");
+  if (runtimeBlocker)
+    throw new Error(`${runtimeBlocker.message}\n${runtimeBlocker.resolution}`);
   if (platform === "ios") {
-    if (usesSwiftPackageManager(path.join(getCwd(), "ios"))) {
-      throw new Error(
-        `The sandbox scheme ${scheme} builds with Swift Package Manager, which sandbox builds don't support yet.\nBuild with CocoaPods, or remove sandbox: true.`,
-      );
-    }
     const plist = iosScheme?.exportOptionsPlist;
     if (plist && fs.existsSync(path.resolve(getCwd(), plist))) {
       await assertSandboxExportOptions(scheme, path.resolve(getCwd(), plist));
     }
     return;
   }
-  if (buildAdapter === "rock") throw new Error(sandboxRockRefusal(scheme));
-  const blocker = findSandboxGradleBlocker(androidScheme ?? {});
+  const blocker = findSandboxGradleBlocker(
+    androidScheme ?? {},
+    support.androidGradlePluginMajor ?? null,
+  );
   if (blocker) throw new Error(blocker);
 };
-
-/** Android's dev server compiles the SDK from source, which no Rock build has been run with. */
-export const sandboxRockRefusal = (scheme: string) =>
-  `The sandbox scheme ${scheme} builds Android with the rock build adapter, which sandbox builds don't support yet.\nBuild it with the React Native CLI adapter, or remove sandbox: true.`;
 
 /** Reads a built artifact: a simulator `.app` is read as its zip archive. */
 export const readBuiltArtifact = async (
@@ -205,7 +199,7 @@ export const assertBuiltArtifact = async ({
   /** The fingerprint computed before the build; null under appVersion. */
   fingerprintHash: string | null;
   runtimeArtifact?: NonNullable<Parameters<typeof readNativeArtifact>[2]> & {
-    minBundleId: string;
+    minBundleId?: string;
   };
 }): Promise<NativeArtifactInfo | null> => {
   let info: NativeArtifactInfo;
@@ -213,7 +207,7 @@ export const assertBuiltArtifact = async ({
     info = await readBuiltArtifact(artifactPath, runtimeArtifact);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    if (runtimeArtifact) throw error;
+    if (runtimeArtifact?.minBundleId !== undefined) throw error;
     if (sandbox) {
       throw new Error(`Couldn't check the sandbox build.\n${reason}`, {
         cause: error,
@@ -222,7 +216,7 @@ export const assertBuiltArtifact = async ({
     p.log.warn(`Couldn't check the build for the sandbox layer.\n${reason}`);
     return null;
   }
-  if (runtimeArtifact) {
+  if (runtimeArtifact?.minBundleId !== undefined) {
     if (
       !info.builtInBundle ||
       !info.minBundleIdCandidates.includes(runtimeArtifact.minBundleId)
@@ -246,7 +240,7 @@ export const assertBuiltArtifact = async ({
     throw new Error(
       platform === "ios"
         ? `The sandbox scheme ${scheme} built without the sandbox layer.\nRun pod install, then build again.`
-        : `The sandbox scheme ${scheme} built without the sandbox layer.\nUpdate @hot-updater/react-native, then build again.`,
+        : `The sandbox scheme ${scheme} built without the sandbox layer.\nUpdate the app SDK that supplies the sandbox launcher, then build again.`,
     );
   }
   if (!sandbox && info.sandbox.code) {

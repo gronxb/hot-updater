@@ -24,8 +24,28 @@ export function LandingHero() {
                 </div>
               </h1>
               <p className="text-lg sm:text-xl lg:text-2xl text-fd-muted-foreground max-w-xl">
-                Self-hosted over-the-air updates for React Native and Nitro UI
+                Self-hosted over-the-air updates for mobile frameworks
               </p>
+              <nav
+                aria-label="Supported frameworks"
+                className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"
+              >
+                <span className="text-fd-muted-foreground">
+                  Supported frameworks
+                </span>
+                <Link
+                  to="/docs/get-started/installation"
+                  className="underline underline-offset-4"
+                >
+                  React Native
+                </Link>
+                <Link
+                  to="/docs/get-started/nitro/installation"
+                  className="underline underline-offset-4"
+                >
+                  Nitro UI
+                </Link>
+              </nav>
             </div>
 
             {/* Setup: with an agent, or with the CLI's interactive init */}
@@ -54,7 +74,7 @@ export function LandingHero() {
                 </div>
                 <div className="space-y-1.5">
                   <p className="text-xs text-fd-muted-foreground">
-                    React Native CLI setup
+                    Interactive CLI setup
                   </p>
                   <code className="block text-xs sm:text-sm font-mono text-fd-foreground break-words">
                     npx hot-updater init

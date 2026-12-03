@@ -763,9 +763,9 @@ returns it. `clientCredential` needs `provides: { clientAuth: true }`.
 ## Name the app's client plugin
 
 A plugin that needs code in the app names that client plugin in
-`cli.clientPlugin`. `insights()` names the SDK's `insights()` client plugin,
-which sends the app's events to the server. Register it with the factory
-exported by the app's SDK. [Configure Insights reporting](/docs/guides/insights#add-the-client-plugin).
+`cli.clientPlugin`. The Insights server plugin identifies its client as `insights`
+from `@hot-updater/plugin-insights/client`. The CLI uses the app SDK's
+declared re-export when printing setup, and doctor recognizes either import. [Configure Insights reporting](/docs/guides/insights#add-the-client-plugin).
 
 [`hot-updater doctor`](/docs/guides/doctor#check-client-plugins) warns when the app is missing a client plugin named by a server plugin in `hot-updater.config.ts`. A server plugin can declare its client factory as follows.
 

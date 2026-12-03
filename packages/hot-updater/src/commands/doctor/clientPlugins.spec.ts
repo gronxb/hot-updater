@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
+import { runtimeGuideForBuild } from "@hot-updater/cli-tools";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { findMissingClientPlugins } from "./clientPlugins";
@@ -51,6 +52,24 @@ describe("findMissingClientPlugins", () => {
         findMissingClientPlugins({ ...options, cwd }),
       ).resolves.toEqual([]);
     }
+  });
+
+  it("uses a third-party runtime's own client plugin re-export", async () => {
+    const canonical = {
+      module: "@hot-updater/plugin-insights/client",
+      name: "insights",
+    };
+    const runtime = {
+      ...runtimeGuideForBuild("nitro-ui"),
+      id: "sample",
+      sdkPackage: "@example/sdk",
+    };
+    const cwd = await project({
+      "app.ts": 'import { insights } from "@example/sdk";',
+    });
+    await expect(
+      findMissingClientPlugins({ cwd, clientPlugins: [canonical], runtime }),
+    ).resolves.toEqual([]);
   });
 
   it("keeps custom modules and omits React Native-only factories for Nitro UI", async () => {

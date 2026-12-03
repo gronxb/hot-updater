@@ -1,11 +1,9 @@
 {
-  "title": "App setup and SDKs",
-  "description": "Choose a runtime and follow it from installation through your first OTA and rollback.",
+  "title": "Get started",
+  "description": "Choose a mobile framework and a setup path.",
   "icon": "Rocket",
   "pages": [
     "introduction",
-    "react-native",
-    "nitro",
     "../guides/ai-agents",
     "../guides/upgrade-to-v1"
   ]

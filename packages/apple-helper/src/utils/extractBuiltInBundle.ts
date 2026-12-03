@@ -1,12 +1,10 @@
 import fs from "fs";
 import path from "path";
 
+import { legacyEmbeddedBundle } from "@hot-updater/protocol/native-artifact";
 import { execa } from "execa";
 
 import { escapeUnzipPattern } from "./escapeUnzipPattern";
-
-/** The file React Native's Xcode build phase writes into the `.app`. */
-const BUILT_IN_BUNDLE = "main.jsbundle";
 
 /**
  * Copies the runtime adapter’s embedded bundle from a simulator app or IPA to `outputPath`:
@@ -15,7 +13,7 @@ const BUILT_IN_BUNDLE = "main.jsbundle";
 export const extractBuiltInBundle = async ({
   artifactPath,
   outputPath,
-  embeddedBundleFile = BUILT_IN_BUNDLE,
+  embeddedBundleFile = legacyEmbeddedBundle.ios,
 }: {
   embeddedBundleFile?: string;
   artifactPath: string;

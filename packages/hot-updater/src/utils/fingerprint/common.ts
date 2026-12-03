@@ -7,21 +7,23 @@ import type {
   NativeFingerprintSource,
 } from "@hot-updater/plugin-core";
 
-/** Resolves the provider for a fingerprint target; undefined selects the
- * historical React Native CLI default for adapters that support it.
- */
-export const getFingerprintProvider = (adapter: BuildAdapter) => {
-  const nativeBuild = adapter.nativeBuild;
-  if (
-    !nativeBuild?.fingerprint &&
-    (adapter.name === "nitro-ui" ||
-      nativeBuild?.allowDefaultFingerprint === false)
-  ) {
-    throw new Error(
-      `The ${adapter.name} build adapter has no native fingerprint provider. Set updateStrategy to "appVersion" in hot-updater.config.ts.`,
-    );
-  }
-  return nativeBuild?.fingerprint;
+import { legacyFingerprintAdapter, legacyFingerprintProvider } from "./legacy";
+
+/** The adapter's provider or a compatible legacy default from the project's runtime. */
+export const getFingerprintProvider = (
+  adapter: BuildAdapter,
+  cwd = getCwd(),
+): NativeFingerprintProvider => {
+  const direct = adapter.nativeBuild?.fingerprint;
+  if (direct) return direct;
+  const legacy =
+    adapter.nativeBuild?.allowDefaultFingerprint !== false
+      ? legacyFingerprintProvider(cwd, adapter.name, adapter.runtime?.id)
+      : undefined;
+  if (legacy) return legacy;
+  throw new Error(
+    `The ${adapter.name} build adapter has no native fingerprint provider. Set updateStrategy to "appVersion" in hot-updater.config.ts.`,
+  );
 };
 
 export const appendFingerprintExtraSources = (
@@ -67,7 +69,16 @@ export const ensureFingerprintConfig = async (
       config.fingerprint.extraSources,
       nativeExtraSources,
     ),
-    adapter: buildAdapter.name,
+    adapter: buildAdapter.nativeBuild?.fingerprint
+      ? buildAdapter.name
+      : legacyFingerprintAdapter,
+    ...(buildAdapter.nativeBuild?.validateFingerprint && {
+      validateFingerprint: buildAdapter.nativeBuild.validateFingerprint,
+    }),
+    ...(buildAdapter.runtime && { runtime: buildAdapter.runtime.id }),
+    ...(buildAdapter.nativeBuild?.fingerprintPackage && {
+      fingerprintPackage: buildAdapter.nativeBuild.fingerprintPackage,
+    }),
     provider,
   };
 };
@@ -78,11 +89,10 @@ export const ensureFingerprintConfig = async (
  * deploy secrets a build machine may not have: the build adapter and the
  * fingerprint settings it receives.
  */
-/** The inputs' adapter for a build adapter without its own fingerprint. */
-export const DEFAULT_FINGERPRINT_ADAPTER = "react-native";
-
 export interface FingerprintInputs {
   adapter: string;
+  /** The installed package that opted in to config-free fingerprinting. */
+  fingerprintPackage?: string;
   extraSources?: FingerprintExtraSources;
   ignorePaths?: string[];
   nativeVersion?: string | number;
@@ -91,14 +101,17 @@ export interface FingerprintInputs {
 export const getFingerprintInputs = (
   options: Pick<
     FingerprintOptions,
-    "adapter" | "provider" | "extraSources" | "ignorePaths" | "nativeVersion"
+    | "adapter"
+    | "fingerprintPackage"
+    | "extraSources"
+    | "ignorePaths"
+    | "nativeVersion"
   >,
 ): FingerprintInputs => ({
-  // An adapter without its own fingerprint gets React Native CLI's, which
-  // the native build computes as for any React Native project.
-  adapter: options.provider
-    ? (options.adapter ?? "unknown")
-    : DEFAULT_FINGERPRINT_ADAPTER,
+  adapter: options.adapter ?? "unknown",
+  ...(options.fingerprintPackage && {
+    fingerprintPackage: options.fingerprintPackage,
+  }),
   ...(options.extraSources === undefined
     ? {}
     : { extraSources: options.extraSources }),
@@ -131,10 +144,9 @@ export type FingerprintOptions = {
   debug?: boolean;
   /** The build adapter's name, which fingerprint.json records. */
   adapter?: string;
-  /**
-   * The build adapter's fingerprint. Without one, the project gets React
-   * Native CLI's: the native interface `react-native config` reports.
-   */
+  runtime?: string;
+  fingerprintPackage?: string;
+  validateFingerprint?: () => void;
   provider?: NativeFingerprintProvider;
 };
 

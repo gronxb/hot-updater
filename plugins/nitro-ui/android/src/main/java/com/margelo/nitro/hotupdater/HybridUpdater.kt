@@ -1,5 +1,7 @@
 package com.margelo.nitro.hotupdater
 
+import android.content.Context
+import com.hotupdater.HotUpdaterOptions
 import com.hotupdater.HotUpdaterCheckOptions
 import com.hotupdater.HotUpdaterClient
 import com.hotupdater.HotUpdaterUpdate
@@ -14,6 +16,10 @@ object HotUpdaterBridge {
     private var client: HotUpdaterClient? = null
 
     internal fun configuredClient(): HotUpdaterClient = checkNotNull(client) { "Configure HotUpdaterBridge before starting Nitro UI." }
+
+    /** Create a client for the OTA layout emitted by nitroUI(). */
+    fun makeClient(context: Context, options: HotUpdaterOptions): HotUpdaterClient =
+        HotUpdaterClient(context, options, artifactEntryPath = "index.android.bundle")
 
     fun configure(client: HotUpdaterClient) {
         this.client = client

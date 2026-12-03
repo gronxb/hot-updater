@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { ensureNoConflicts, hasExpoUpdates } from "./conflictDetection";
+import { ensureNoConflicts } from "./conflictDetection";
 
 let root: string;
 let app: string;
@@ -29,7 +29,6 @@ it("ignores another app's hoisted copy of expo-updates", async () => {
     path.join(app, "package.json"),
     '{"dependencies":{"react-native":"0.85.0"}}',
   );
-  expect(hasExpoUpdates(app)).toBe(false);
   ensureNoConflicts("react-native-cli", app);
 });
 
@@ -40,7 +39,6 @@ it.each(["dependencies", "devDependencies", "optionalDependencies"])(
       path.join(app, "package.json"),
       JSON.stringify({ [section]: { "expo-updates": "1.0.0" } }),
     );
-    expect(hasExpoUpdates(app)).toBe(true);
     const exit = vi.spyOn(process, "exit").mockImplementation(() => {
       throw new Error("exit");
     });

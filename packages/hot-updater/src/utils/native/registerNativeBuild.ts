@@ -17,6 +17,7 @@ import {
 import {
   assertStorageOperations,
   DatabaseConstraintError,
+  isManifestAssetPath,
   createBundleStorageKey,
   createStorageRootUriWithPath,
   createUUIDv7,
@@ -42,6 +43,10 @@ import { getLatestGitCommit } from "../git";
 import { type LoadedServer, loadServer } from "../loadServer";
 import type { NativeBuildResult, NativeBuildTarget } from "./createNativeBuild";
 import { readIpaExportMethod } from "./ipaExportMethod";
+
+/** Registrations and adapters from before nativeBuild.artifactEntry used this manifest name. */
+export const legacyNativeEntry = (platform: NativeBuildResult["platform"]) =>
+  `index.${platform}.bundle`;
 
 /** Where a native build's artifact is stored, under the config's storage. */
 export const NATIVE_BUILD_STORAGE_PREFIX = "native-builds";
@@ -236,6 +241,11 @@ export const registerNativeBuild = async (
     readonly writeBuiltInBundle?: (outputPath: string) => Promise<void>;
   },
 ): Promise<NativeBuildRow> => {
+  const assetPath =
+    build.artifactEntryFile ?? legacyNativeEntry(build.platform);
+  if (!isManifestAssetPath(assetPath)) {
+    throw new Error(`Invalid build adapter artifact entry: ${assetPath}`);
+  }
   if (build.minBundleId === NIL_UUID) {
     throw new Error(
       "A Debug build has no built-in bundle to register.\nBuild a release variant or configuration.",
@@ -268,9 +278,11 @@ export const registerNativeBuild = async (
     await core.findNativeBuild(scope);
 
     const id = createUUIDv7();
-    const assetPath = `index.${build.platform}.bundle`;
     const bundleDir = path.join(workDir, "bundle");
     const builtInBundlePath = path.join(bundleDir, assetPath);
+    await fs.promises.mkdir(path.dirname(builtInBundlePath), {
+      recursive: true,
+    });
     if (writeBuiltInBundle !== undefined) {
       await writeBuiltInBundle(builtInBundlePath);
     } else {
@@ -289,6 +301,7 @@ export const registerNativeBuild = async (
     const targetFiles = [{ path: builtInBundlePath, name: assetPath }];
     const manifest = await createBundleManifest({
       bundleId: build.minBundleId,
+      ...(build.artifactEntryFile !== undefined && { entryFile: assetPath }),
       targetFiles,
     });
     const assetUploadTargets = await prepareContentAddressedAssetUploadTargets({

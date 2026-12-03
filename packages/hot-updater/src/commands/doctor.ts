@@ -3,6 +3,7 @@ import path from "path";
 
 import {
   type ConfigResponse,
+  configuredBuildAdapter,
   credentialPutCommand,
   getBundleSigningPublicKey,
   getCwd,
@@ -25,6 +26,8 @@ import {
 import {
   isRemoteDatabase,
   type ConfiguredDatabase,
+  type BuildRuntime,
+  type RuntimeHostChecks,
   type PluginClientPlugin,
 } from "@hot-updater/plugin-core";
 import fg from "fast-glob";
@@ -36,10 +39,11 @@ import {
 } from "verkit";
 
 import { packageJsonData } from "../packageJson";
-import { appRuntime, type AppRuntime as Runtime } from "../utils/appRuntime";
+import { declaredAppRuntimes, resolveAppRuntime } from "../utils/appRuntime";
 import { type MaybeRow, ui } from "../utils/cli-ui";
 import { AndroidConfigParser } from "../utils/configParser/androidParser";
 import { IosConfigParser } from "../utils/configParser/iosParser";
+import { runtimeConflicts } from "../utils/conflictDetection";
 import type { FingerprintResult } from "../utils/fingerprint/common";
 import { showFingerprintChanges } from "../utils/fingerprint/diff";
 import {
@@ -47,6 +51,7 @@ import {
   validateSigningConfig,
 } from "../utils/signing/validateSigningConfig";
 import { getNativeAppVersion } from "../utils/version/getNativeAppVersion";
+import { diagnoseBuildAdapter } from "./doctor/buildAdapter";
 import { findMissingClientPlugins } from "./doctor/clientPlugins";
 import { createDoctorContext, type DoctorContext } from "./doctor/context";
 import {
@@ -55,7 +60,6 @@ import {
   type DeploySecretsStatus,
   deploySecretsInitCommand,
 } from "./doctor/deploySecrets";
-import { checkExpoSdk } from "./doctor/expoSdk";
 import {
   checkFingerprintJson,
   checkUnusedFingerprintJson,
@@ -72,7 +76,6 @@ import {
   type ReleaseCatalogStatus,
   type SchemaStatus,
 } from "./doctor/issues";
-import { inspectNitroHost, nitroHostFiles } from "./doctor/nitroUi";
 import { checkSandboxSchemes } from "./doctor/sandbox";
 import {
   findScaffoldDeployments,
@@ -143,7 +146,7 @@ interface NativePlatformStatus {
 }
 
 interface NativeStatus {
-  runtime?: Runtime;
+  runtime?: string;
   updateStrategy: ConfigResponse["updateStrategy"];
   fingerprintJsonPath?: string;
   ios?: NativePlatformStatus;
@@ -355,26 +358,6 @@ const findNativeFiles = ({
     .sort();
 };
 
-const findFirstMatchingFile = async ({
-  cwd,
-  files,
-  patterns,
-}: {
-  cwd: string;
-  files: string[];
-  patterns: RegExp[];
-}) => {
-  for (const filePath of files) {
-    const absolutePath = resolveProjectPath(cwd, filePath);
-    const content = await fs.promises.readFile(absolutePath, "utf-8");
-    if (patterns.some((pattern) => pattern.test(content))) {
-      return filePath;
-    }
-  }
-
-  return null;
-};
-
 /** The version the native project builds, or null when it cannot be read. */
 const readNativeAppVersion = async (
   platform: NativePlatform,
@@ -408,182 +391,72 @@ const readLocalFingerprintFile = async (cwd: string) => {
   }
 };
 
-const checkIosNativeStatus = async ({
-  cwd,
-  config,
-}: {
-  cwd: string;
-  config: ConfigResponse;
-}): Promise<{ status?: NativePlatformStatus; issues: NativeCheckIssue[] }> => {
-  const configuredPaths = config.platform.ios.infoPlistPaths;
-  const iosDetected =
-    fs.existsSync(path.join(cwd, "ios")) || configuredPaths.length > 0;
-
-  if (!iosDetected) {
+/** Shared native file discovery. The runtime SDK supplies the integration checks. */
+async function checkRuntimePlatform(
+  cwd: string,
+  platform: NativePlatform,
+  config: ConfigResponse,
+  host: RuntimeHostChecks | undefined,
+): Promise<{ status?: NativePlatformStatus; issues: NativeCheckIssue[] }> {
+  const ios = platform === "ios";
+  const configured = host?.checkNativeConfig
+    ? ios
+      ? config.platform.ios.infoPlistPaths
+      : (config.platform.android.androidManifestPaths ?? [])
+    : [];
+  if (!fs.existsSync(path.join(cwd, platform)) && !configured.length)
     return { issues: [] };
-  }
-
-  const iosParser = new IosConfigParser(configuredPaths);
-  const files = configuredPaths.filter((filePath) =>
-    fs.existsSync(resolveProjectPath(cwd, filePath)),
+  const files = configured.filter((file) =>
+    fs.existsSync(resolveProjectPath(cwd, file)),
   );
   const issues: NativeCheckIssue[] = [];
-
-  if (!(await iosParser.exists())) {
-    issues.push({
-      type: "error",
-      platform: "ios",
-      code: "NATIVE_FILES_NOT_FOUND",
-      message: "iOS Info.plist files were not found.",
-      resolution:
-        "Check platform.ios.infoPlistPaths in hot-updater.config.ts or run iOS prebuild first.",
-      paths: configuredPaths,
-    });
-  }
-
-  const channel = await iosParser.get("HOT_UPDATER_CHANNEL");
-  const appDelegateFiles = findNativeFiles({
-    cwd,
-    platform: "ios",
-    pattern: "**/{AppDelegate,SceneDelegate}.{swift,mm,m}",
-  });
-
-  let bundleProviderConfigured = false;
-  if (appDelegateFiles.length === 0) {
-    issues.push({
-      type: "error",
-      platform: "ios",
-      code: "APP_DELEGATE_NOT_FOUND",
-      message: "iOS AppDelegate or SceneDelegate file was not found.",
-      resolution:
-        "Add HotUpdater.bundleURL() to the app's iOS bundleURL provider.",
-    });
-  } else {
-    const matchedFile = await findFirstMatchingFile({
-      cwd,
-      files: appDelegateFiles,
-      patterns: [
-        /HotUpdater\.bundleURL\s*\(/,
-        /\[HotUpdater\s+bundleURL(?:WithBundle)?:?/,
-      ],
-    });
-    bundleProviderConfigured = matchedFile !== null;
-
-    if (!bundleProviderConfigured) {
+  let channel: string | undefined;
+  if (host?.checkNativeConfig) {
+    const parser = ios
+      ? new IosConfigParser(configured)
+      : new AndroidConfigParser(configured);
+    if (!(await parser.exists())) {
       issues.push({
         type: "error",
-        platform: "ios",
-        code: "MISSING_IOS_BUNDLE_PROVIDER",
-        message:
-          "iOS AppDelegate/SceneDelegate does not use HotUpdater.bundleURL().",
-        resolution:
-          "Replace the release JS bundle URL provider with HotUpdater.bundleURL().",
-        paths: appDelegateFiles,
+        platform,
+        code: "NATIVE_FILES_NOT_FOUND",
+        message: ios
+          ? "iOS Info.plist files were not found."
+          : "Android native config files were not found.",
+        resolution: ios
+          ? "Check platform.ios.infoPlistPaths in hot-updater.config.ts or run iOS prebuild first."
+          : "Check platform.android.androidManifestPaths in hot-updater.config.ts or run Android prebuild first.",
+        paths: configured,
       });
     }
+    channel =
+      (await parser.get(ios ? "HOT_UPDATER_CHANNEL" : "com.hotupdater.CHANNEL"))
+        .value ?? undefined;
   }
-
-  const appVersion = await readNativeAppVersion("ios");
+  const sourceFiles = host
+    ? findNativeFiles({ cwd, platform, pattern: [...host.files[platform]] })
+    : [];
+  const inspection = host?.inspect(
+    platform,
+    await Promise.all(
+      sourceFiles.map(async (file) => ({
+        path: file,
+        source: await fs.promises.readFile(path.resolve(cwd, file), "utf8"),
+      })),
+    ),
+  );
+  const appVersion = await readNativeAppVersion(platform);
   return {
     status: {
       detected: true,
-      files: [...files, ...appDelegateFiles],
+      files: [...files, ...sourceFiles],
       ...(appVersion === null ? {} : { appVersion }),
-      channel: channel.value ?? undefined,
-      bundleProviderConfigured,
+      channel,
+      bundleProviderConfigured: inspection?.bundleProviderConfigured,
     },
-    issues,
+    issues: [...issues, ...(inspection?.issues ?? [])],
   };
-};
-
-const checkAndroidNativeStatus = async ({
-  cwd,
-  config,
-}: {
-  cwd: string;
-  config: ConfigResponse;
-}): Promise<{ status?: NativePlatformStatus; issues: NativeCheckIssue[] }> => {
-  const configuredManifestPaths =
-    config.platform.android.androidManifestPaths ?? [];
-  const androidDetected =
-    fs.existsSync(path.join(cwd, "android")) ||
-    configuredManifestPaths.length > 0;
-
-  if (!androidDetected) {
-    return { issues: [] };
-  }
-
-  const androidParser = new AndroidConfigParser(configuredManifestPaths);
-  const files = configuredManifestPaths.filter((filePath) =>
-    fs.existsSync(resolveProjectPath(cwd, filePath)),
-  );
-  const issues: NativeCheckIssue[] = [];
-
-  if (!(await androidParser.exists())) {
-    issues.push({
-      type: "error",
-      platform: "android",
-      code: "NATIVE_FILES_NOT_FOUND",
-      message: "Android native config files were not found.",
-      resolution:
-        "Check platform.android.androidManifestPaths in hot-updater.config.ts or run Android prebuild first.",
-      paths: configuredManifestPaths,
-    });
-  }
-
-  const channel = await androidParser.get("com.hotupdater.CHANNEL");
-  const mainApplicationFiles = findNativeFiles({
-    cwd,
-    platform: "android",
-    pattern: "**/MainApplication.{kt,java}",
-  });
-
-  let bundleProviderConfigured = false;
-  if (mainApplicationFiles.length === 0) {
-    issues.push({
-      type: "error",
-      platform: "android",
-      code: "MAIN_APPLICATION_NOT_FOUND",
-      message: "Android MainApplication file was not found.",
-      resolution:
-        "Add HotUpdater.getJSBundleFile(applicationContext) to the Android host configuration.",
-    });
-  } else {
-    const matchedFile = await findFirstMatchingFile({
-      cwd,
-      files: mainApplicationFiles,
-      patterns: [
-        /HotUpdater\s*(?:\.\s*Companion\s*)?\.\s*getJSBundleFile\s*\(/,
-      ],
-    });
-    bundleProviderConfigured = matchedFile !== null;
-
-    if (!bundleProviderConfigured) {
-      issues.push({
-        type: "error",
-        platform: "android",
-        code: "MISSING_ANDROID_BUNDLE_PROVIDER",
-        message:
-          "Android MainApplication does not use HotUpdater.getJSBundleFile().",
-        resolution:
-          "Pass HotUpdater.getJSBundleFile(applicationContext) to React Native's JS bundle provider.",
-        paths: mainApplicationFiles,
-      });
-    }
-  }
-
-  const appVersion = await readNativeAppVersion("android");
-  return {
-    status: {
-      detected: true,
-      files: [...files, ...mainApplicationFiles],
-      ...(appVersion === null ? {} : { appVersion }),
-      channel: channel.value ?? undefined,
-      bundleProviderConfigured,
-    },
-    issues,
-  };
-};
+}
 
 const toNativeIssue = (issue: SigningConfigIssue): NativeCheckIssue => {
   if (issue.code === "NATIVE_FILES_NOT_FOUND") {
@@ -739,36 +612,6 @@ async function checkProjectFingerprint(
   };
 }
 
-async function checkNitroPlatform(
-  cwd: string,
-  platform: NativePlatform,
-): Promise<{
-  status?: NativePlatformStatus;
-  issues: NativeCheckIssue[];
-}> {
-  if (!fs.existsSync(path.join(cwd, platform))) return { issues: [] };
-  const files = findNativeFiles({
-    cwd,
-    platform,
-    pattern: nitroHostFiles(platform),
-  });
-  const { bundleProviderConfigured, issues } = await inspectNitroHost(
-    cwd,
-    platform,
-    files,
-  );
-  const appVersion = await readNativeAppVersion(platform);
-  return {
-    status: {
-      detected: true,
-      files,
-      bundleProviderConfigured,
-      ...(appVersion === null ? {} : { appVersion }),
-    },
-    issues,
-  };
-}
-
 async function checkNativeStatus({
   adapter,
   cwd,
@@ -779,14 +622,16 @@ async function checkNativeStatus({
   adapter: Awaited<ReturnType<ConfigResponse["build"]>>;
   cwd: string;
   context: DoctorContext;
-  runtime: Runtime;
+  runtime: BuildRuntime;
   config: ConfigResponse;
 }): Promise<NativeStatus | undefined> {
   const hasNativeDirectories =
     fs.existsSync(path.join(cwd, "ios")) ||
     fs.existsSync(path.join(cwd, "android"));
 
-  if (!hasNativeDirectories && runtime === "react-native") {
+  const host = runtime.host;
+  const adapterIssues = diagnoseBuildAdapter(adapter, cwd);
+  if (!hasNativeDirectories && !host?.missingNativeProject) {
     const getNativeSigningPublicKey =
       adapter.nativeBuild?.getBundleSigningPublicKey;
     if (!getNativeSigningPublicKey) {
@@ -796,6 +641,7 @@ async function checkNativeStatus({
         context,
       );
       const issues = [
+        ...adapterIssues,
         ...checkUnusedFingerprintJson(cwd, config.updateStrategy),
         ...fingerprint.issues,
       ];
@@ -830,7 +676,7 @@ async function checkNativeStatus({
         ? { fingerprintJsonPath: fingerprint.fingerprintJsonPath }
         : {}),
       issues: [
-        ...(await checkExpoSdk(config, cwd)),
+        ...adapterIssues,
         ...expectedSigningPublicKey.issues,
         ...(expectedSigningPublicKey.checked
           ? signing.issues.map(toNativeIssue)
@@ -844,19 +690,15 @@ async function checkNativeStatus({
   const expectedSigningPublicKey = await readSigningPublicKey(config, cwd);
 
   const [ios, android, signing] = await Promise.all([
-    runtime === "nitro-ui"
-      ? checkNitroPlatform(cwd, "ios")
-      : checkIosNativeStatus({ cwd, config }),
-    runtime === "nitro-ui"
-      ? checkNitroPlatform(cwd, "android")
-      : checkAndroidNativeStatus({ cwd, config }),
+    checkRuntimePlatform(cwd, "ios", config, host),
+    checkRuntimePlatform(cwd, "android", config, host),
     validateSigningConfig(config, {
       expectedPublicKey: expectedSigningPublicKey.publicKey,
     }),
   ]);
 
   const issues = [
-    ...(runtime === "react-native" ? await checkExpoSdk(config, cwd) : []),
+    ...adapterIssues,
     ...ios.issues,
     ...android.issues,
     ...expectedSigningPublicKey.issues,
@@ -864,7 +706,7 @@ async function checkNativeStatus({
       ? signing.issues.map(toNativeIssue)
       : []),
     ...checkUnusedFingerprintJson(cwd, config.updateStrategy),
-    ...(await checkSandboxSchemes(config, cwd, runtime)),
+    ...(await checkSandboxSchemes(config, cwd, runtime.id, adapter)),
     ...(await checkTestFlightCompliance(config, cwd)),
   ];
   const fingerprint = await checkProjectFingerprint(
@@ -873,20 +715,11 @@ async function checkNativeStatus({
     context,
   );
   issues.push(...fingerprint.issues);
-  if (runtime === "nitro-ui" && !ios.status && !android.status) {
-    issues.push({
-      type: "warning",
-      platform: "project",
-      code: "NITRO_UI_HOST_UNCHECKED",
-      message:
-        "No ios or android source directory was found for the Nitro UI app.",
-      resolution:
-        "Check the release loader and bridge registration in the app's native projects.",
-    });
-  }
+  if (host?.missingNativeProject && !ios.status && !android.status)
+    issues.push(host.missingNativeProject);
 
   return {
-    ...(runtime === "nitro-ui" ? { runtime } : {}),
+    runtime: runtime.id,
     updateStrategy: config.updateStrategy,
     fingerprintJsonPath: fingerprint.fingerprintJsonPath,
     ios: ios.status,
@@ -969,7 +802,7 @@ async function checkClientPlugins({
 }: {
   cwd: string;
   context: DoctorContext;
-  runtime: Runtime;
+  runtime: BuildRuntime;
 }): Promise<NativeCheckIssue[]> {
   let missing: readonly PluginClientPlugin[];
   try {
@@ -1121,19 +954,28 @@ async function checkProject(
       };
     }
 
-    const hasNitro = Boolean(
-      allDependencies["@hot-updater/nitro-ui"] ||
-      allDependencies["nitro-ui-core"],
-    );
-    const hasReactNative = Boolean(
-      allDependencies["@hot-updater/react-native"] ||
-      allDependencies["react-native"],
-    );
-    let nativeConfig: ConfigResponse | undefined;
-    if (hasNitro || hasReactNative) {
-      nativeConfig = await loadConfig(null);
-      const adapter = await nativeConfig.build({ cwd });
-      const runtime = appRuntime(adapter.name, allDependencies);
+    const declaredRuntimes = declaredAppRuntimes(allDependencies);
+    const nativeProject =
+      declaredRuntimes.length > 0 ||
+      fs.existsSync(path.join(cwd, "ios")) ||
+      fs.existsSync(path.join(cwd, "android"));
+    const config = nativeProject
+      ? await loadConfig(null)
+      : await loadConfig(null).catch(() => undefined);
+    // Storage-only configs need no build adapter. A framework that generates its
+    // native project can identify itself even before ios/ or android/ exists.
+    const build = config && configuredBuildAdapter(config);
+    const getAdapter = () => Promise.resolve().then(() => build?.({ cwd }));
+    const adapter = nativeProject
+      ? await getAdapter()
+      : await getAdapter().catch(() => undefined);
+    const runtime = adapter && resolveAppRuntime(adapter, allDependencies);
+    const hasDeclaredSdk =
+      runtime &&
+      [runtime.sdkPackage, ...(runtime.frameworkPackages ?? [])].some(
+        (name) => allDependencies[name],
+      );
+    if (config && adapter && (nativeProject || hasDeclaredSdk)) {
       const appIssues: NativeCheckIssue[] = [];
       if (runtime) {
         details.native = await checkNativeStatus({
@@ -1141,12 +983,12 @@ async function checkProject(
           cwd,
           context,
           runtime,
-          config: nativeConfig,
+          config,
         });
         appIssues.push(
           ...(await checkClientPlugins({ cwd, context, runtime })),
         );
-        const sdk = `@hot-updater/${runtime}`;
+        const sdk = runtime.sdkPackage;
         if (!allDependencies[sdk]) {
           appIssues.push({
             type: "error",
@@ -1157,47 +999,36 @@ async function checkProject(
             paths: ["package.json"],
           });
         } else if (
-          runtime === "nitro-ui" &&
           !(
             packageJson.dependencies?.[sdk] ||
             packageJson.optionalDependencies?.[sdk]
           )
         ) {
-          appIssues.push({
-            type: "error",
-            platform: "project",
-            code: "NITRO_UI_SDK_DEV_DEPENDENCY",
-            message:
-              "The Nitro UI SDK is installed only as a development dependency.",
-            resolution:
-              "Move @hot-updater/nitro-ui to the app's dependencies so nitro-ui prepare discovers its native module.",
-            paths: ["package.json"],
-          });
+          const warning = runtime.host?.devOnlySdk;
+          if (warning) appIssues.push(warning);
         }
-        if (
-          runtime === "react-native" &&
-          (allDependencies["expo-updates"] ||
-            packageJson.peerDependencies?.["expo-updates"])
-        ) {
+        for (const conflict of runtimeConflicts(runtime, {
+          ...packageJson.peerDependencies,
+          ...allDependencies,
+        })) {
           const manager = getPackageManager(cwd);
-          const command = `${manager} ${manager === "npm" ? "uninstall" : "remove"} expo-updates`;
+          const command = `${manager} ${manager === "npm" ? "uninstall" : "remove"} ${conflict.name}`;
           appIssues.push({
             type: "error",
             platform: "project",
-            code: "CONFLICTING_EXPO_UPDATES",
-            message:
-              "expo-updates and Hot Updater both load the React Native bundle at startup.",
-            resolution: "Remove expo-updates from this app.",
+            code: conflict.code,
+            message: conflict.message,
+            resolution: `Remove ${conflict.name} from this app.`,
             commands: [command],
             paths: ["package.json"],
           });
         }
-      } else {
+      } else if (declaredRuntimes.length) {
         appIssues.push({
           type: "warning",
           platform: "project",
           code: "APP_RUNTIME_UNCHECKED",
-          message: `Both app runtimes are declared and the ${adapter.name} build adapter does not identify one.`,
+          message: `Multiple app runtimes are declared and the ${adapter.name} build adapter does not identify one.`,
           resolution:
             "Run doctor in the app workspace with its configured build adapter.",
           paths: ["package.json", "hot-updater.config.ts"],
@@ -1205,7 +1036,8 @@ async function checkProject(
       }
       if (appIssues.length > 0) {
         details.native = {
-          updateStrategy: nativeConfig.updateStrategy,
+          ...(runtime ? { runtime: runtime.id } : {}),
+          updateStrategy: config.updateStrategy,
           ...details.native,
           issues: [...(details.native?.issues ?? []), ...appIssues],
         };
@@ -1214,8 +1046,6 @@ async function checkProject(
 
     // Rows to read, never a failure: a config that doesn't load is reported
     // by the checks that need it, and an adapter that can't be read is a row.
-    const config =
-      nativeConfig ?? (await loadConfig(null).catch(() => undefined));
     if (config) {
       const signing = checkSigning(config);
       if (signing) details.signing = signing;
@@ -1655,7 +1485,7 @@ export const handleDoctor = async ({
         : [];
     p.log.step(
       ui.block("Native", [
-        native.runtime === "nitro-ui" && ui.kv("Runtime", "Nitro UI"),
+        native.runtime && ui.kv("Runtime", native.runtime),
         ui.kv("Strategy", native.updateStrategy),
         ...platformRows("iOS", native.ios),
         ...platformRows("Android", native.android),

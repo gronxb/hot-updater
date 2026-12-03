@@ -7,9 +7,46 @@ import {
   replaceStorageUriKeySuffix,
   resolveManifestAssetStorageFileHash,
   resolveManifestAssetStorageUri,
+  resolveManifestEntryFile,
+  isManifestAssetPath,
 } from "./assetStorageLayout";
 
 describe("assetStorageLayout", () => {
+  it("uses a declared entry among runtime assets or an unambiguous legacy bundle", () => {
+    const assets = { "app/main.hbc": {}, "extra.bundle": {} };
+    expect(
+      resolveManifestEntryFile({ assets, entryFile: "app/main.hbc" }),
+    ).toBe("app/main.hbc");
+    expect(resolveManifestEntryFile({ assets })).toBe("extra.bundle");
+    expect(
+      resolveManifestEntryFile({ assets: { ...assets, "two.bundle": {} } }),
+    ).toBeNull();
+    for (const entryFile of [
+      null,
+      "",
+      "missing.hbc",
+      "toString",
+      "../app.hbc",
+    ]) {
+      expect(resolveManifestEntryFile({ assets, entryFile })).toBeNull();
+    }
+  });
+
+  it.each([
+    "/entry",
+    "a//b",
+    "a/../b",
+    "a/./b",
+    "a\\b",
+    "C:/entry",
+    "a\0b",
+    "a/NUL.js",
+    "manifest.json",
+    "bundle.tar.br",
+  ])("rejects an unsafe or reserved declared entry %j", (name) => {
+    expect(isManifestAssetPath(name)).toBe(false);
+  });
+
   it("resolves content-addressed manifest assets by file hash", () => {
     expect(
       getManifestAssetStoragePath({

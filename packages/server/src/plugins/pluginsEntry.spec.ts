@@ -36,7 +36,7 @@ describe("@hot-updater/server/plugins", () => {
         dailyDays: 30,
       });
       expect(server.clientPlugins).toEqual([
-        { module: "@hot-updater/react-native", name: "insights" },
+        { module: "@hot-updater/plugin-insights/client", name: "insights" },
       ]);
       expect(entry.createInsightsModel).toBeTypeOf("function");
       expect(entry.createApiKeyModel).toBeTypeOf("function");

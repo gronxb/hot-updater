@@ -121,7 +121,7 @@ vi.mock("@/utils/native/prepareNativeBuild", () => ({
     await options.beforePrebuild?.({
       scheme: "release",
       iosScheme,
-      buildAdapter: "bare",
+      buildAdapter: { name: "bare" },
     });
     return {
       buildAdapter: { name: "bare" },
@@ -303,7 +303,7 @@ describe("native-build of a sandbox scheme", () => {
       vi
         .mocked(assertSandboxBuildAllowed)
         .mock.calls.map(([options]) => options.buildAdapter),
-    ).toEqual(["bare", "bare"]);
+    ).toEqual([{ name: "bare" }, { name: "bare" }]);
   });
 
   it("registers nothing when the artifact isn't what the scheme asked for", async () => {

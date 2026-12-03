@@ -399,7 +399,7 @@ export const handleNativeBuildTestFlightGroup = async (
       );
     }
     const adapter = await config.build({ cwd: getCwd() });
-    assertSandboxRuntimeAllowed(adapter.name, options.scheme);
+    assertSandboxRuntimeAllowed(adapter, options.scheme, "ios");
     const server = await loadServer(await loadConfig(null));
     let build: NativeBuildRow;
     try {

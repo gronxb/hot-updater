@@ -1,41 +1,76 @@
 import fs from "node:fs/promises";
-import { createRequire } from "node:module";
+import { createRequire, isBuiltin } from "node:module";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-import {
-  fitText,
-  getCwd,
-  reactNativeCliFingerprint,
-} from "@hot-updater/cli-tools";
+import { fitText, getCwd } from "@hot-updater/cli-tools";
 import type {
   NativeFingerprint,
   NativeFingerprintOptions,
   Platform,
 } from "@hot-updater/plugin-core";
+import { createJiti } from "jiti";
 
-import { DEFAULT_FINGERPRINT_ADAPTER, type FingerprintInputs } from "./common";
+import { declaredAppDependencies } from "../appRuntime";
+import { type FingerprintInputs } from "./common";
+import {
+  canComputeLegacyRecord,
+  computeLegacyFingerprint,
+  legacyFingerprintAdapter,
+  legacyFingerprintModule,
+} from "./legacy";
 
-/**
- * The official build adapters whose fingerprint a native build computes from
- * fingerprint.json alone: the package and the export that computes it.
- */
-const ADAPTER_FINGERPRINTS: Readonly<
-  Record<string, { readonly packageName: string; readonly exportName: string }>
-> = {
-  "nitro-ui": {
-    packageName: "@hot-updater/nitro-ui/adapter",
-    exportName: "nitroUIFingerprint",
-  },
-  "react-native-cli": {
-    packageName: "@hot-updater/react-native/adapter",
-    exportName: "reactNativeCliFingerprint",
-  },
-  bare: { packageName: "@hot-updater/bare", exportName: "bareFingerprint" },
-  rock: { packageName: "@hot-updater/rock", exportName: "rockFingerprint" },
-  one: { packageName: "@hot-updater/one", exportName: "oneFingerprint" },
-  expo: { packageName: "@hot-updater/expo", exportName: "expoFingerprint" },
-};
+interface FingerprintEntry {
+  packageName: string;
+  exportName: string;
+  root?: string;
+}
+
+/** A recorded package can select only a Node public entry it explicitly owns. */
+async function declaredFingerprintEntry(
+  cwd: string,
+  owner: string,
+): Promise<FingerprintEntry | null> {
+  if (
+    typeof owner !== "string" ||
+    !/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/u.test(owner) ||
+    isBuiltin(owner) ||
+    !Object.hasOwn(declaredAppDependencies(cwd), owner)
+  )
+    return null;
+  // Follow the target app's node_modules ancestry, including workspace symlinks, never NODE_PATH.
+  for (let dir = path.resolve(cwd); ; dir = path.dirname(dir)) {
+    const root = path.join(dir, "node_modules", owner);
+    const contents = await fs
+      .readFile(path.join(root, "package.json"), "utf8")
+      .catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT" || error.code === "ENOTDIR") return null;
+        throw error;
+      });
+    if (contents !== null) {
+      const manifest = JSON.parse(contents);
+      const declaration = manifest.hotUpdater?.fingerprint;
+      if (
+        manifest.name !== owner ||
+        !declaration ||
+        typeof declaration.entry !== "string" ||
+        !(
+          declaration.entry === "." ||
+          /^\.(?:\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)+$/u.test(declaration.entry)
+        ) ||
+        typeof declaration.export !== "string" ||
+        !/^[$_A-Za-z][$_A-Za-z0-9]*$/u.test(declaration.export)
+      )
+        return null;
+      return {
+        packageName: owner + declaration.entry.slice(1),
+        exportName: declaration.export,
+        root: await fs.realpath(root),
+      };
+    }
+    if (dir === path.dirname(dir)) return null;
+  }
+}
 
 type AdapterFingerprint = (
   cwd: string,
@@ -44,19 +79,33 @@ type AdapterFingerprint = (
 
 const loadAdapterFingerprint = async (
   cwd: string,
-  { packageName, exportName }: (typeof ADAPTER_FINGERPRINTS)[string],
+  { packageName, exportName, root }: FingerprintEntry,
 ): Promise<AdapterFingerprint | "missing" | null> => {
   let entry: string;
   try {
-    entry = createRequire(path.join(cwd, "package.json")).resolve(packageName);
+    const parent = path.join(cwd, "package.json");
+    // A new adapter can expose an ESM-only Node entry. Legacy entries keep
+    // resolving with the require condition used by earlier native builds.
+    const esm = root
+      ? createJiti(parent).esmResolve(packageName, { try: true })
+      : undefined;
+    entry = esm
+      ? fileURLToPath(esm)
+      : createRequire(parent).resolve(packageName);
   } catch {
     return "missing";
   }
+  if (root && !(await fs.realpath(entry)).startsWith(root + path.sep))
+    return "missing";
   const module = (await import(pathToFileURL(entry).href)) as Record<
     string,
     unknown
   > & { default?: Record<string, unknown> };
-  const fingerprint = module[exportName] ?? module.default?.[exportName];
+  const own = (namespace: Record<string, unknown> | undefined) =>
+    namespace && Object.hasOwn(namespace, exportName)
+      ? namespace[exportName]
+      : undefined;
+  const fingerprint = own(module) ?? own(module.default);
   return typeof fingerprint === "function"
     ? (fingerprint as AdapterFingerprint)
     : null;
@@ -115,13 +164,25 @@ export const computeRecordedFingerprintHash = async (
       ? {}
       : { nativeVersion: inputs.nativeVersion }),
   };
-  const adapter = ADAPTER_FINGERPRINTS[inputs.adapter];
+  const adapter =
+    inputs.fingerprintPackage === undefined
+      ? legacyFingerprintModule(inputs.adapter)
+      : await declaredFingerprintEntry(cwd, inputs.fingerprintPackage);
+  if (inputs.fingerprintPackage !== undefined && !adapter) {
+    return embedRecorded(
+      "The app does not declare a fingerprint package with the recorded provider. Run `npx hot-updater fingerprint create`.",
+    );
+  }
   if (adapter) {
     let fingerprint = await loadAdapterFingerprint(cwd, adapter);
-    if (inputs.adapter === "bare" && fingerprint === "missing") {
+    if (
+      inputs.fingerprintPackage === undefined &&
+      inputs.adapter === "bare" &&
+      fingerprint === "missing"
+    ) {
       fingerprint = await loadAdapterFingerprint(
         cwd,
-        ADAPTER_FINGERPRINTS["react-native-cli"]!,
+        legacyFingerprintModule("react-native-cli")!,
       );
     }
     if (fingerprint === "missing") {
@@ -136,9 +197,12 @@ export const computeRecordedFingerprintHash = async (
     }
     return { hash: (await fingerprint(cwd, options)).hash, recorded };
   }
-  if (inputs.adapter === DEFAULT_FINGERPRINT_ADAPTER) {
+  if (
+    inputs.adapter === legacyFingerprintAdapter &&
+    canComputeLegacyRecord(cwd)
+  ) {
     return {
-      hash: (await reactNativeCliFingerprint(cwd, options)).hash,
+      hash: (await computeLegacyFingerprint(cwd, options)).hash,
       recorded,
     };
   }

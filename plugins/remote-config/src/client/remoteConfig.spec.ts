@@ -4,7 +4,7 @@ import {
   createTestStorage,
   setupClientPlugin,
   setupClientPlugins,
-} from "@hot-updater/test-utils/react-native";
+} from "@hot-updater/test-utils/client";
 import { beforeEach, describe, expect, expectTypeOf, it } from "vitest";
 
 import {

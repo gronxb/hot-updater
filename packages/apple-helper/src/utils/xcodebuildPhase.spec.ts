@@ -38,12 +38,20 @@ describe("createXcodebuildPhaseReader", () => {
       "Precompiling modules · 3",
       "Linking expo-dev-menu-interface",
       "Linking ExampleApp",
-      "Bundling JavaScript",
+      "Bundling React Native code and images",
       "Generating dSYM ExampleApp",
       "Copying ExampleApp",
       "Signing ExampleApp",
       "Validating ExampleApp",
     ]);
+  });
+
+  it("uses the app's own bundle phase name", () => {
+    expect(
+      createXcodebuildPhaseReader()(
+        "PhaseScriptExecution Bundle\\ JavaScript /tmp/Script.sh (in target 'App' from project 'App')",
+      ),
+    ).toBe("Bundling JavaScript");
   });
 
   it("counts every file of a batched Swift compile", () => {

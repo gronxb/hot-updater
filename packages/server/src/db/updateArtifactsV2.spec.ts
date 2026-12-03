@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   resolveManifestArtifactFiles,
+  resolveManifestArtifacts,
   resolveManifestArtifactsV2,
 } from "./updateArtifacts";
 
@@ -100,6 +101,42 @@ describe("resolveManifestArtifactsV2", () => {
       },
     });
   });
+
+  it.each([
+    ["app/main.hbc", "app/main.hbc"],
+    ["missing.hbc", null],
+  ])(
+    "v1 and v2 follow the declared entry %s, even with a separate .bundle file",
+    async (entryFile, expected) => {
+      const { resolveFileUrl, targetBundle } = setup();
+      const currentBundle = createBundle(CURRENT_ID);
+      const readStorageText = async (uri: string) =>
+        uri === TARGET_MANIFEST_URI
+          ? JSON.stringify({
+              bundleId: TARGET_ID,
+              entryFile,
+              assets: {
+                "app/main.hbc": { fileHash: hash(1), downloadByteSize: 10_000 },
+                "icons.bundle": { fileHash: hash(2), downloadByteSize: 10_000 },
+              },
+            })
+          : null;
+      const args = {
+        readStorageText,
+        resolveFileUrl,
+        targetBundle,
+        currentBundle,
+      };
+      const v1 = await resolveManifestArtifacts(args);
+      const v2 = await resolveManifestArtifactsV2(args);
+      expect(v1?.assets["app/main.hbc"]?.file.url).toBeTruthy();
+      expect(v1?.assets["icons.bundle"]?.patch).toBeUndefined();
+      expect(Boolean(v1?.assets["app/main.hbc"]?.patch)).toBe(
+        expected !== null,
+      );
+      expect(v2?.patch?.assetPath ?? null).toBe(expected);
+    },
+  );
 
   it("offers no patch that costs as much as the file", async () => {
     const { readStorageText, resolveFileUrl } = setup();

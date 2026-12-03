@@ -12,7 +12,7 @@
 [![pkg.pr.new](https://pkg.pr.new/badge/gronxb/hot-updater)](https://pkg.pr.new/~/gronxb/hot-updater)
 
   
-  <img width="2594" height="1264" alt="image" src="https://github.com/user-attachments/assets/82c52334-a0c2-48d4-a9f1-8d9c45e79bb2" />
+  <img width="1200" height="630" alt="Hot Updater — self-hosted over-the-air updates for mobile frameworks" src="./docs/public/og.png" />
 
 
   ![hot-updater](https://raw.githubusercontent.com/gronxb/hot-updater/main/demo.gif)
@@ -20,7 +20,9 @@
 
   ## Documentation
 
-  Hot Updater delivers JavaScript updates to React Native and Nitro UI apps on iOS and Android. Both use the same self-hosted server, CLI and Console.
+  Hot Updater is a self-hosted over-the-air (OTA) update system for mobile frameworks. Deploy JavaScript and assets to iOS and Android apps with the CLI, then manage releases in the Console.
+
+  **Supported frameworks**
 
   - [Set up React Native](https://hot-updater.dev/docs/get-started/installation) · [React Native SDK](https://hot-updater.dev/docs/react-native-api)
   - [Set up Nitro UI](https://hot-updater.dev/docs/get-started/nitro/installation) · [Nitro UI SDK](https://hot-updater.dev/docs/nitro-ui-api)
@@ -57,7 +59,7 @@
   releases, applies the required changes, and verifies the server with doctor.
 
   See the [AI Agent Guide](https://hot-updater.dev/docs/guides/ai-agents) for
-  the full workflow, or [choose your app runtime](https://hot-updater.dev/docs/get-started/introduction#choose-your-app-runtime) for the matching terminal setup.
+  the full workflow, or [choose your mobile framework](https://hot-updater.dev/docs/get-started/introduction#supported-mobile-frameworks) for the matching terminal setup.
 
   ## Key Features
 
@@ -68,7 +70,6 @@
     for smaller OTA downloads
   - **Plugin System**: Support for various storage providers (AWS S3, Cloudflare R2 + D1, etc.)
   - **Version Control**: Robust app version management through semantic versioning
-  - **React Native architecture support**: Integrates with both legacy and new architecture apps
 
 
   ## Bundle Diffing

@@ -1,40 +1,12 @@
 import type { FingerprintChanges } from "../../utils/fingerprint/diff";
-import type { SigningConfigIssue } from "../../utils/signing/validateSigningConfig";
 
 export type NativePlatform = "ios" | "android";
 
 export interface NativeCheckIssue {
   type: "error" | "warning";
   platform: NativePlatform | "project";
-  code:
-    | "NATIVE_FILES_NOT_FOUND"
-    | "APP_DELEGATE_NOT_FOUND"
-    | "MAIN_APPLICATION_NOT_FOUND"
-    | "APP_RUNTIME_UNCHECKED"
-    | "MISSING_APP_SDK"
-    | "CONFLICTING_EXPO_UPDATES"
-    | "NITRO_UI_HOST_UNCHECKED"
-    | "NITRO_UI_SDK_DEV_DEPENDENCY"
-    | "MISSING_NITRO_UI_BRIDGE"
-    | "MISSING_NITRO_UI_LAUNCH_CONFIRMATION"
-    | "MISSING_IOS_BUNDLE_PROVIDER"
-    | "MISSING_ANDROID_BUNDLE_PROVIDER"
-    | "MISSING_FINGERPRINT_JSON"
-    | "INVALID_FINGERPRINT_JSON"
-    | "FINGERPRINT_JSON_STALE"
-    | "FINGERPRINT_ENGINE_CHANGED"
-    | "FINGERPRINT_ENGINE_UNRECORDED"
-    | "FINGERPRINT_JSON_UNUSED"
-    | "FINGERPRINT_GENERATION_FAILED"
-    | "MISSING_CLIENT_PLUGIN"
-    | "CLIENT_PLUGINS_UNCHECKED"
-    | "EXPO_SDK_UNSUPPORTED"
-    | "SIGNING_PUBLIC_KEY_UNAVAILABLE"
-    | "SANDBOX_BUILD_BLOCKED"
-    | "SANDBOX_GOOGLE_SERVICES_CLIENT_MISSING"
-    | "SANDBOX_UNQUALIFIED"
-    | "TESTFLIGHT_COMPLIANCE_UNSET"
-    | SigningConfigIssue["code"];
+  /** Stable CLI and SDK-owned diagnostic identifiers. */
+  code: string;
   message: string;
   resolution: string;
   commands?: string[];

@@ -1,17 +1,20 @@
-import { reactNativeCliFingerprint } from "@hot-updater/cli-tools";
-
 import type { FingerprintOptions, FingerprintResult } from "./common";
 
-/**
- * Calculates the project's native fingerprint with the build adapter's
- * fingerprint, or with React Native CLI's for an adapter without one.
- */
+/** Invokes the provider resolved for this adapter without leaking CLI-only options. */
 export async function nativeFingerprint(
-  path: string,
-  options: FingerprintOptions,
+  _cwd: string,
+  {
+    provider,
+    adapter,
+    runtime: _runtime,
+    validateFingerprint: _validate,
+    fingerprintPackage: _package,
+    ...options
+  }: FingerprintOptions,
 ): Promise<FingerprintResult> {
-  const { provider, ...providerOptions } = options;
-  return provider
-    ? provider(providerOptions)
-    : reactNativeCliFingerprint(path, providerOptions);
+  if (!provider)
+    throw new Error(
+      `The ${adapter ?? "configured"} build adapter has no native fingerprint provider.`,
+    );
+  return provider(options);
 }

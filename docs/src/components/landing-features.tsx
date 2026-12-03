@@ -17,8 +17,9 @@ export function LandingFeatures() {
     },
     {
       icon: "📦",
-      title: "Architecture support",
-      description: "Works with new and legacy React Native versions",
+      title: "Bundle patching",
+      description:
+        "Download changed files and reuse assets already on the device",
     },
     {
       icon: "🔖",

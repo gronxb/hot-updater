@@ -4,6 +4,9 @@ const events: string[] = [];
 /** Whether the iOS scheme sets installPods. */
 let installPods = false;
 let adapterName = "bare";
+let runtime:
+  | { id: string; preparePods: () => Promise<{ codegen: boolean }> }
+  | undefined;
 
 const ascApiKey = {
   keyPath: "/tmp/AuthKey_ABC.p8",
@@ -120,7 +123,7 @@ vi.mock("@/utils/native/prepareNativeBuild", () => ({
           },
     );
     return {
-      buildAdapter: { name: adapterName },
+      buildAdapter: { name: adapterName, runtime },
       config: { cacheDir: "node_modules/.hot-updater" },
       outputPath: "/out",
       scheme: "release",
@@ -243,6 +246,7 @@ beforeEach(() => {
   events.length = 0;
   installPods = false;
   adapterName = "bare";
+  runtime = undefined;
   vi.spyOn(console, "log").mockImplementation(() => {});
 });
 
@@ -298,7 +302,7 @@ describe("native-build ios|android with a cached build", () => {
     ]);
     expect(installPodsIfNeeded).toHaveBeenCalledExactlyOnceWith(
       "/project/ios",
-      { reactNative: true },
+      { prepare: expect.any(Function) },
     );
     // The key reads the scheme as it is set; the build doesn't install again.
     expect(reuseNativeBuild).toHaveBeenCalledWith(
@@ -313,6 +317,17 @@ describe("native-build ios|android with a cached build", () => {
     );
   });
 
+  it("preserves the selected adapter's pod hook through a differently named wrapper", async () => {
+    adapterName = "tracked";
+    runtime = { id: "test-host", preparePods: async () => ({ codegen: true }) };
+    installPods = true;
+    await handleNativeBuildCreate("ios", { scheme: "release" });
+    expect(installPodsIfNeeded).toHaveBeenCalledExactlyOnceWith(
+      "/project/ios",
+      { prepare: runtime.preparePods },
+    );
+  });
+
   it.each(["nitro-ui", "custom-native"])(
     "installs %s pods without React Native codegen",
     async (adapter) => {
@@ -321,7 +336,7 @@ describe("native-build ios|android with a cached build", () => {
       await handleNativeBuildCreate("ios", { scheme: "release" });
       expect(installPodsIfNeeded).toHaveBeenCalledExactlyOnceWith(
         "/project/ios",
-        { reactNative: false },
+        { prepare: null },
       );
     },
   );

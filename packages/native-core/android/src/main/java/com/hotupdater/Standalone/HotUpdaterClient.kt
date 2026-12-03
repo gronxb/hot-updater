@@ -27,6 +27,7 @@ class HotUpdaterClient
         context: Context,
         val options: HotUpdaterOptions,
         builtInBundleId: UUID = UUID.fromString(NativeBuildValues.getMinBundleId()),
+        // Legacy default for existing hosts. Runtime SDKs pass their adapter's OTA entry.
         artifactEntryPath: String = "index.android.bundle",
     ) {
         private val host = RuntimeUpdateHost(context.applicationContext, options, builtInBundleId.toString(), artifactEntryPath)

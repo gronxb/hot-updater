@@ -141,17 +141,16 @@ real bucket or emulator whose URLs the test can reach.
 
 ## Client plugins
 
-`@hot-updater/test-utils/react-native` runs client plugins the way the app
+`@hot-updater/test-utils/client` runs client plugins the way the app
 does. `setupClientPlugin(plugin, options)` and
 `setupClientPlugins(plugins, options)` set plugins up as `HotUpdater.init`
 does, on the plugin host from `@hot-updater/protocol`, the one the SDK runs,
-against an in-memory device and a server the test answers. The entry loads
-neither React Native nor Vitest, so plugin specs run in plain Node under
-Vitest or Jest when the plugin imports `defineClientPlugin` from
-`@hot-updater/protocol`; the SDK's root entry loads React Native.
+against an in-memory device and a server the test answers. Plugin specs run in plain Node under Vitest or Jest when they import
+`defineClientPlugin` from `@hot-updater/protocol`. The earlier
+`@hot-updater/test-utils/react-native` name remains an alias for this entry.
 
 ```ts
-import { setupClientPlugin } from "@hot-updater/test-utils/react-native";
+import { setupClientPlugin } from "@hot-updater/test-utils/client";
 
 const runtime = setupClientPlugin(myPlugin(), {
   requestHeaders: { "x-api-key": "client-key" },

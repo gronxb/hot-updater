@@ -7,6 +7,7 @@ import {
   type ManifestValue,
 } from "./androidManifest";
 import { type ByteSource, NativeArtifactError } from "./byteSource";
+import { legacyEmbeddedBundle } from "./legacyLayout";
 import { parsePlist } from "./plist";
 import {
   isSandboxUrlScheme,
@@ -105,9 +106,9 @@ export interface NativeArtifactInfo {
 export const builtInBundlePathOf = (
   kind: NativeArtifactKind,
   appDirectory = kind === "app" ? "<App>.app/" : "Payload/<App>.app/",
-  fileName = kind === "apk" || kind === "aab"
-    ? "index.android.bundle"
-    : "main.jsbundle",
+  fileName: string = kind === "apk" || kind === "aab"
+    ? legacyEmbeddedBundle.android
+    : legacyEmbeddedBundle.ios,
 ): string =>
   kind === "aab"
     ? `base/assets/${fileName}`

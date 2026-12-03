@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { usesSwiftPackageManager } from "@hot-updater-internal/react-native-tools/sandbox";
 import JSZip from "jszip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -39,11 +40,7 @@ vi.mock("../fingerprint", async (importOriginal) => ({
 import { findSandboxGradleBlocker } from "@hot-updater/android-helper";
 
 import { getFingerprintDiff } from "../fingerprint";
-import {
-  assertBuiltArtifact,
-  assertSandboxBuildAllowed,
-  usesSwiftPackageManager,
-} from "./sandbox";
+import { assertBuiltArtifact, assertSandboxBuildAllowed } from "./sandbox";
 
 // Made by the protocol package's __fixtures__/generate.sh with d8, aapt2, clang
 // and plutil: the oracle these checks read.
@@ -95,6 +92,7 @@ describe("assertSandboxBuildAllowed", () => {
   it("lets a normal scheme build, whatever channel the native project embeds", async () => {
     await expect(
       assertSandboxBuildAllowed({
+        buildAdapter: "bare",
         platform: "android",
         scheme: "release",
         androidScheme: android,
@@ -104,6 +102,7 @@ describe("assertSandboxBuildAllowed", () => {
     getChannel.mockResolvedValue({ value: "sandbox-beta", paths: [] });
     await expect(
       assertSandboxBuildAllowed({
+        buildAdapter: "bare",
         platform: "android",
         scheme: "release",
         androidScheme: android,
@@ -115,6 +114,7 @@ describe("assertSandboxBuildAllowed", () => {
     getChannel.mockRejectedValue(new Error("No Android native config files"));
     await expect(
       assertSandboxBuildAllowed({
+        buildAdapter: "bare",
         platform: "android",
         scheme: "release",
         androidScheme: android,
@@ -134,6 +134,7 @@ describe("assertSandboxBuildAllowed", () => {
     async (platform, scheme, type) => {
       await expect(
         assertSandboxBuildAllowed({
+          buildAdapter: "bare",
           platform,
           scheme: "beta",
           ...(platform === "ios"
@@ -151,6 +152,7 @@ describe("assertSandboxBuildAllowed", () => {
     async (submit) => {
       await expect(
         assertSandboxBuildAllowed({
+          buildAdapter: "bare",
           platform: "android",
           scheme: "beta",
           androidScheme: { ...android, sandbox: true },
@@ -165,6 +167,7 @@ describe("assertSandboxBuildAllowed", () => {
   it("keeps each platform to its internal store", async () => {
     await expect(
       assertSandboxBuildAllowed({
+        buildAdapter: "bare",
         platform: "android",
         scheme: "beta",
         androidScheme: { ...android, sandbox: true },
@@ -173,6 +176,7 @@ describe("assertSandboxBuildAllowed", () => {
     ).resolves.toBeUndefined();
     await expect(
       assertSandboxBuildAllowed({
+        buildAdapter: "bare",
         platform: "ios",
         scheme: "beta",
         iosScheme: { ...ios, sandbox: true },
@@ -181,6 +185,7 @@ describe("assertSandboxBuildAllowed", () => {
     ).resolves.toBeUndefined();
     await expect(
       assertSandboxBuildAllowed({
+        buildAdapter: "bare",
         platform: "android",
         scheme: "beta",
         androidScheme: { ...android, sandbox: true },
@@ -219,6 +224,46 @@ describe("assertSandboxBuildAllowed", () => {
     ).resolves.toBeUndefined();
   });
 
+  it("denies a framework with no launcher capability or target RN SDK", async () => {
+    await expect(
+      assertSandboxBuildAllowed({
+        platform: "android",
+        scheme: "beta",
+        androidScheme: { ...android, sandbox: true },
+        buildAdapter: { name: "custom" },
+      }),
+    ).rejects.toThrow(/custom.*does not support the sandbox launcher/);
+  });
+  it("uses the sandbox platforms declared by an adapter with a new name", async () => {
+    // This fixture is blocked by the RN launcher. Another launcher supplies its own checks.
+    const project = path.join(root, "ios/App.xcodeproj/project.pbxproj");
+    fs.mkdirSync(path.dirname(project), { recursive: true });
+    fs.writeFileSync(
+      project,
+      'XCLocalSwiftPackageReference "build/generated/autolinking"',
+    );
+    const buildAdapter = {
+      name: "wrapped",
+      nativeBuild: { sandbox: { platforms: ["ios"] as const } },
+    };
+    await expect(
+      assertSandboxBuildAllowed({
+        platform: "ios",
+        scheme: "beta",
+        iosScheme: { ...ios, sandbox: true },
+        buildAdapter,
+      }),
+    ).resolves.toBeUndefined();
+    await expect(
+      assertSandboxBuildAllowed({
+        platform: "android",
+        scheme: "beta",
+        androidScheme: { ...android, sandbox: true },
+        buildAdapter,
+      }),
+    ).rejects.toThrow(/wrapped.*does not support/);
+  });
+
   it("refuses Swift Package Manager before any work", async () => {
     const project = path.join(root, "ios/App.xcodeproj/project.pbxproj");
     fs.mkdirSync(path.dirname(project), { recursive: true });
@@ -228,6 +273,7 @@ describe("assertSandboxBuildAllowed", () => {
     );
     await expect(
       assertSandboxBuildAllowed({
+        buildAdapter: "bare",
         platform: "ios",
         scheme: "beta",
         iosScheme: { ...ios, sandbox: true },
@@ -241,6 +287,7 @@ describe("assertSandboxBuildAllowed", () => {
     fs.writeFileSync(path.join(root, "Export.plist"), "<false/>");
     await expect(
       assertSandboxBuildAllowed({
+        buildAdapter: "bare",
         platform: "ios",
         scheme: "beta",
         iosScheme: {
@@ -281,6 +328,7 @@ describe("assertSandboxBuildAllowed", () => {
     );
     await expect(
       assertSandboxBuildAllowed({
+        buildAdapter: "bare",
         platform: "android",
         scheme: "beta",
         androidScheme: { ...android, sandbox: true },
@@ -358,7 +406,7 @@ describe("assertBuiltArtifact", () => {
         artifactPath: await apk("release.axml", "classes.dex"),
       }),
     ).rejects.toThrow(
-      "The sandbox scheme release built without the sandbox layer.\nUpdate @hot-updater/react-native, then build again.",
+      "The sandbox scheme release built without the sandbox layer.\nUpdate the app SDK that supplies the sandbox launcher, then build again.",
     );
   });
 

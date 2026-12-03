@@ -3,6 +3,38 @@ import { describe, expect, it } from "vitest";
 import { getBundleZipTargets } from "./getBundleZipTargets";
 
 describe("getBundleZipTargets", () => {
+  it("preserves an explicit-layout runtime's bytecode, .bundle siblings and .map assets verbatim", async () => {
+    const files = [
+      "runtime/bootstrap.bin",
+      "assets/model.bundle",
+      "assets/model.bundle.hbc",
+      "assets/world.map",
+    ];
+    const targets = await getBundleZipTargets(
+      "/out",
+      files.map((name) => "/out/" + name),
+      {
+        nativeBuild: { artifactEntry: { ios: files[0]!, android: files[0]! } },
+      },
+    );
+    expect(targets).toEqual(
+      files.map((name) => ({ name, path: "/out/" + name })),
+    );
+  });
+  it("rejects ambiguous or missing compiler outputs from a custom file mapper", async () => {
+    for (const archiveFiles of [
+      () => [{ source: "absent", name: "file" }],
+      () => [{ source: "a", name: "../x" }],
+      () => [
+        { source: "a", name: "x" },
+        { source: "b", name: "x" },
+      ],
+    ]) {
+      await expect(
+        getBundleZipTargets("/out", ["/out/a", "/out/b"], { archiveFiles }),
+      ).rejects.toThrow("archive path");
+    }
+  });
   it("keeps a repeated deploy's transport artifacts out of the target manifest", async () => {
     expect(
       await getBundleZipTargets("/build", [

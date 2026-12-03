@@ -1,8 +1,9 @@
 {
   "title": "Create an Adapter",
-  "description": "Write storage and database adapters.",
+  "description": "Write framework, storage and database adapters.",
   "icon": "Hammer",
   "pages": [
+    "mobile-framework",
     "../storage-adapters/custom-storage",
     "../database-adapters/custom-database",
     "../database-adapters/adapter-contract"

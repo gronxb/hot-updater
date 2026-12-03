@@ -1,6 +1,6 @@
 public import HotUpdaterCore
 internal import NitroModules
-internal import Foundation
+public import Foundation
 
 public enum HotUpdaterBridge {
     private static let lock = NSLock()
@@ -11,6 +11,11 @@ public enum HotUpdaterBridge {
         defer { lock.unlock() }
         guard let client else { throw RuntimeError("Configure HotUpdaterBridge before starting Nitro UI.") }
         return client
+    }
+
+    /// Create a client for the OTA layout emitted by nitroUI().
+    public static func makeClient(options: HotUpdaterOptions, builtInBundleId: UUID) throws -> HotUpdaterClient {
+        try HotUpdaterClient(options: options, builtInBundleId: builtInBundleId, artifactEntryPath: "index.ios.bundle")
     }
 
     /// Register the process client used by the release loader before starting JS.

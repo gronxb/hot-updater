@@ -21,7 +21,7 @@ final class AppDelegate: NitroUIAppDelegate {
           let floor = UUID(uuidString: value) else {
       preconditionFailure("Pass a fresh UUIDv7 as HOT_UPDATER_MIN_BUNDLE_ID when building the example.")
     }
-    return try! HotUpdaterClient(
+    return try! HotUpdaterBridge.makeClient(
       options: HotUpdaterOptions(
         baseURL: arguments.string(forKey: "NITRO_QA_BASE_URL") ?? "http://127.0.0.1:\(port)",
         requestHeaders: clientKey.map { ["x-api-key": $0] } ?? [:],

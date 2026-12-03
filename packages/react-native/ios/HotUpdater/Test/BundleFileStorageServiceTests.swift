@@ -1756,6 +1756,27 @@ struct BundleFileStorageServiceTests {
     }
 
     @Test
+    func aDeclaredManifestEntrySelectsOneExecutableAlongsideOtherBundleAssets() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let directory = try createBundleDirectory(documentsDirectory: root, bundleId: otaBundleId)
+        let names = ["index.ios.bundle", "other.ios.bundle", "data.bin"]
+        for name in names { try writeBundle(in: directory, bundleFileName: name) }
+        try writeManifest(in: directory, bundleId: otaBundleId, assetPaths: names)
+        let file = directory.appendingPathComponent("manifest.json")
+        var manifest = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        let service = makeStorageService(documentsDirectory: root)
+        for invalid in ["missing.ios.bundle", "../index.ios.bundle", "data.bin"] {
+            manifest["entryFile"] = invalid
+            try JSONSerialization.data(withJSONObject: manifest).write(to: file)
+            #expect(try service.findBundleFile(in: directory.path).get() == nil)
+        }
+        manifest["entryFile"] = names[0]
+        try JSONSerialization.data(withJSONObject: manifest).write(to: file)
+        #expect(try service.findBundleFile(in: directory.path).get() == directory.appendingPathComponent(names[0]).path)
+    }
+
+    @Test
     func getCachedBundleURLValidatesNestedManifestBundle() throws {
         let workingDirectory = try makeWorkingDirectory()
         defer {

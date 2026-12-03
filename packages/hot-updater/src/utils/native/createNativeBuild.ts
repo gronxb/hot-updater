@@ -34,6 +34,8 @@ export type NativeBuildResult = NativeBuildTarget & {
   artifactKind: NativeBuildArtifactKind;
   /** File name in the native app when the build adapter supplies its own layout. */
   embeddedBundleFile?: string;
+  /** The corresponding path in OTA manifests. Absent on builds cached by older CLIs. */
+  artifactEntryFile?: string;
   /**
    * The build number the artifact reports, its `CFBundleVersion` or
    * `versionCode`: null when it can't be read, and absent from a build
@@ -173,6 +175,9 @@ export const createNativeBuild = async ({
         path.relative(buildDirectory, buildArtifactPath),
       ),
       artifactKind,
+      ...(buildAdapter.nativeBuild?.artifactEntry && {
+        artifactEntryFile: buildAdapter.nativeBuild.artifactEntry[platform],
+      }),
       ...(buildAdapter.nativeBuild?.embeddedBundle && {
         embeddedBundleFile: buildAdapter.nativeBuild.embeddedBundle[platform],
       }),

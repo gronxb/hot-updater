@@ -20,17 +20,7 @@ const NATIVE_CHANNEL_FILES = [
   { platform: "ios", name: "iOS", file: "Info.plist" },
 ] as const;
 
-/**
- * Writes the default channel into the native files, and says per platform
- * whether it wrote any. In an Expo CNG project the build takes the channel
- * from the `@hot-updater/expo` plugin's `channel` option, which
- * `expo prebuild` writes into the native files, so it points there: in
- * `app.json`, the option set to this channel; in a dynamic `app.config.*`,
- * the option read from the user's own environment variable, as the pull
- * request preview guide does, with the variable to build with. A One app
- * takes it from `hotUpdaterPatches`' `channel` option in its vite config,
- * which `one prebuild` writes the same way.
- */
+/** Write the native default and report any framework config that regenerates it. */
 export const handleSetChannel = async (channel: string) => {
   const prebuild = await prebuildConfig();
   const rows: Row[] = [];
@@ -58,38 +48,9 @@ export const handleSetChannel = async (channel: string) => {
     p.log.warn(ui.block("No native file to write the channel into", rows));
   }
 
-  if (prebuild?.framework === "one") {
-    // `one prebuild` writes hotUpdaterPatches' option into the native files.
-    p.log.info(
-      [
-        `Set the channel in ${prebuild.file}:`,
-        `patches: hotUpdaterPatches({ channel: ${JSON.stringify(channel)} })`,
-      ].join("\n"),
-    );
-    if (written) {
-      p.log.warn("one prebuild replaces what was written here.");
-    }
-  } else if (prebuild !== null) {
-    const expoConfig = prebuild.file;
-    // `expo prebuild` writes the plugin's option into the native files.
-    p.log.info(
-      (expoConfig === "app.json"
-        ? [
-            `Set the channel in ${expoConfig}:`,
-            `"plugins": [["@hot-updater/expo", { "channel": ${JSON.stringify(channel)} }]]`,
-          ]
-        : [
-            `Read the channel from an environment variable in ${expoConfig}:`,
-            'plugins: [["@hot-updater/expo", {',
-            '  channel: process.env.PREVIEW_CHANNEL ?? "production",',
-            "}]]",
-            `Then build with PREVIEW_CHANNEL=${channel}.`,
-          ]
-      ).join("\n"),
-    );
-    if (written) {
-      p.log.warn("expo prebuild replaces what was written here.");
-    }
+  if (prebuild) {
+    p.log.info(prebuild.project.channelInstructions(channel));
+    if (written) p.log.warn(prebuild.project.overwritesChannel);
   } else if (written) {
     p.log.warn("Rebuild the native app to use the channel.");
   }

@@ -3,10 +3,11 @@ import { stripVTControlCharacters } from "node:util";
 import { tmpdir } from "os";
 import path from "path";
 
+import { isExpo } from "@hot-updater-internal/react-native-tools/generated-project";
 import { getCwd } from "@hot-updater/cli-tools";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { isExpo, warnIfPrebuildGenerated } from "./prebuildDetection";
+import { warnIfPrebuildGenerated } from "./prebuildDetection";
 
 vi.mock("@hot-updater/cli-tools", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@hot-updater/cli-tools")>()),
@@ -132,6 +133,34 @@ describe("warnIfPrebuildGenerated", () => {
     expect(output).toContain(
       '"plugins": [["@hot-updater/expo", { "channel": "production" }]]',
     );
+  });
+
+  it("uses a custom adapter's generated-project advice without an Expo or One project", async () => {
+    const { projectPath: cwd } = await createProject({
+      dependencies: { "other-sdk": "1" },
+    });
+    const generatedProject = () => ({
+      command: "mobile prepare",
+      configurePublicKey: [
+        "Provide the trust anchor in mobile.config.",
+        "publicKeyFile: './key.pem'",
+      ],
+      configureLoader: ["Register the app host."],
+      channelInstructions: (name: string) => `Set the channel to ${name}.`,
+      overwritesChannel: "mobile prepare regenerates Info.plist.",
+    });
+    const config = {
+      build: () => ({
+        name: "custom",
+        build: vi.fn(),
+        nativeBuild: { generatedProject },
+      }),
+    };
+    const output = await printed(() =>
+      warnIfPrebuildGenerated({ cwd, config, publicKey: true }),
+    );
+    expect(output).toContain("Provide the trust anchor in mobile.config.");
+    expect(output).not.toContain("Expo");
   });
 
   describe("before keys export-public writes the key into the native files", () => {

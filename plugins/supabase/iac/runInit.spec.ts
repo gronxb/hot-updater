@@ -305,7 +305,9 @@ describe("Supabase init", () => {
       baseURL: "https://project-ref.supabase.co/functions/v1/hot-updater-v1",
       credential: CREDENTIAL,
       clientPlugins: [
-        expect.objectContaining({ module: "@hot-updater/react-native" }),
+        expect.objectContaining({
+          module: "@hot-updater/plugin-insights/client",
+        }),
       ],
     });
   });

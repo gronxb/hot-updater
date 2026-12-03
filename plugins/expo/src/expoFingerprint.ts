@@ -2,7 +2,7 @@ import {
   createInterfaceFingerprint,
   reactNativeConfigCommand,
   readReactNativeInterface,
-} from "@hot-updater/cli-tools";
+} from "@hot-updater-internal/react-native-tools/fingerprint";
 import type {
   NativeFingerprintOptions,
   Platform,

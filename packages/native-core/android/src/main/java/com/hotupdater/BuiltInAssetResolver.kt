@@ -159,19 +159,19 @@ internal class AndroidBuiltInAssetResolver(
     override fun readAsset(assetPath: String): ByteArray? = resolveLocator(assetPath)?.let(::openLocator)?.use { it.readBytes() }
 
     private fun resolveLocator(assetPath: String): String? {
-        if (assetPath.startsWith("assets/") && RelativePathResolver.normalizeRelativePath(assetPath) == assetPath) {
-            try {
-                context.assets.open(assetPath).use { return "asset:$assetPath" }
-            } catch (_: java.io.FileNotFoundException) {
-                return null
-            }
-        }
         if (assetPath == artifactEntryPath) {
             return try {
                 context.assets.open(embeddedBundleAsset).close()
                 "asset:$embeddedBundleAsset"
             } catch (_: Exception) {
                 null
+            }
+        }
+        if (assetPath.startsWith("assets/") && RelativePathResolver.normalizeRelativePath(assetPath) == assetPath) {
+            try {
+                context.assets.open(assetPath).use { return "asset:$assetPath" }
+            } catch (_: java.io.FileNotFoundException) {
+                return null
             }
         }
 

@@ -19,7 +19,7 @@ Code moves into this package only when all three hold:
    run, or a contract a host on the device offers its extensions.
 2. It does no I/O of its own: what reaches the device or the network, such as
    the plugin host's `fetch` and storage, the caller passes in. It uses no Node
-   or React Native API and keeps no global state.
+   or device SDK API and keeps no global state.
 3. It needs no dependency. This package has none; what it takes from another
    package, such as verkit's version parsing, is bundled into `dist`.
 
@@ -32,7 +32,7 @@ device's update client and doctor's server checks both run
 plugin authors import `defineClientPlugin` and its types from here.
 `createPluginHost` is the host the SDK runs client plugins on: a device SDK
 passes it the platform, the device's storage, and `fetch`, and
-`@hot-updater/test-utils/react-native` passes it fakes.
+`@hot-updater/test-utils/client` passes it fakes.
 
 ## Boundary with `@hot-updater/plugin-core`
 
@@ -40,8 +40,7 @@ passes it the platform, the device's storage, and `fetch`, and
 database adapter contracts, the server plugin authoring API, and their
 helpers. It runs wherever the server runs, in Node, Workers, Deno, or Lambda,
 and depends on this package, never the reverse. The app never imports it:
-React Native imports this package and the built-in Insights client, never
-plugin-core or the server.
+device SDKs depend on this package and can host the built-in client plugins.
 
 `src/package.spec.ts` checks that this package has no dependencies and imports
 only what its build bundles. An oxlint rule refuses `@hot-updater/plugin-core`

@@ -12,6 +12,16 @@
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
     },
+    "./client": {
+      "import": {
+        "types": "./dist/client.d.mts",
+        "default": "./dist/client.mjs"
+      },
+      "require": {
+        "types": "./dist/client.d.cts",
+        "default": "./dist/client.cjs"
+      }
+    },
     "./node": {
       "import": {
         "types": "./dist/node.d.mts",
@@ -22,17 +32,17 @@
         "default": "./dist/node.cjs"
       }
     },
+    "./package.json": "./package.json",
     "./react-native": {
       "import": {
-        "types": "./dist/react-native.d.mts",
-        "default": "./dist/react-native.mjs"
+        "types": "./dist/client.d.mts",
+        "default": "./dist/client.mjs"
       },
       "require": {
-        "types": "./dist/react-native.d.cts",
-        "default": "./dist/react-native.cjs"
+        "types": "./dist/client.d.cts",
+        "default": "./dist/client.cjs"
       }
-    },
-    "./package.json": "./package.json"
+    }
   },
   "files": [
     "dist",

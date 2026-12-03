@@ -2,7 +2,7 @@ import fs from "fs";
 import { createRequire } from "node:module";
 import path from "path";
 
-import { getReactNativeMetadatas } from "@hot-updater/cli-tools/build-adapter";
+import { readReactNativeMetadatas } from "@hot-updater-internal/react-native-tools/metadata";
 import { execa } from "execa";
 
 const require = createRequire(import.meta.url);
@@ -58,7 +58,7 @@ function getHermesCompilerPackagePath(reactNativePath: string): string | null {
  * Returns the path to the react-native compose-source-maps.js script.
  */
 function getComposeSourceMapsPath(cwd: string): string | null {
-  const rnPackagePath = getReactNativeMetadatas(cwd).packagePath;
+  const rnPackagePath = readReactNativeMetadatas(cwd).packagePath;
   const composeSourceMaps = path.join(
     rnPackagePath,
     "scripts",
@@ -83,7 +83,7 @@ export async function getHermesCommand(cwd: string): Promise<string> {
     }
   };
 
-  const reactNativePath = getReactNativeMetadatas(cwd).packagePath;
+  const reactNativePath = readReactNativeMetadatas(cwd).packagePath;
   const hermesCompilerPath = getHermesCompilerPackagePath(reactNativePath);
 
   // Since react-native 0.83+, Hermes compiler in 'hermes-compiler' package

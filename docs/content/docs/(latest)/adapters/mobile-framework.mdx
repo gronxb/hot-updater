@@ -1,0 +1,66 @@
+---
+title: "Add a mobile framework"
+description: "Connect a framework's app SDK, build adapter and native loader to the Hot Updater delivery protocol."
+icon: Smartphone
+---
+
+## Divide the integration between the app and the CLI
+
+The app SDK talks to the update server, stages compatible files and connects the framework's native loader to the selected bundle. Its build adapter runs on the developer's machine or CI. The adapter returns the files to deploy and describes any framework-specific steps involved in building the native app. Storage, release selection, rollout and the Console can use the same contracts for each framework.
+
+## Describe the output of a build
+
+Export a build adapter factory for use in the app's `hot-updater.config.ts`. Its `build({ platform })` method returns a directory of files, a bundle ID and the build log. Declare the paths your loader and bundler actually use:
+
+| Build adapter field | Purpose |
+| --- | --- |
+| `runtime.id` and `runtime.sdkPackage` | Identify the framework and its app SDK. Wrappers should preserve the wrapped adapter’s runtime and capabilities. |
+| `nativeBuild.embeddedBundle` | Locate the built-in executable inside the iOS or Android application artifact. |
+| `nativeBuild.artifactEntry` | Name that executable in the OTA manifest for each platform. Use the same logical path when registering a native build as the initial patch base. |
+| `nativeBuild.fingerprint` | Calculate native compatibility for apps using fingerprint targeting. Use app-version targeting if the adapter does not implement a fingerprint. |
+| `nativeBuild.linkedNativeInputs` or `linkedNativeHash` | Include the framework’s native modules or their digest in the native build cache key. |
+
+The CLI records the OTA entry in the manifest so the server can offer a patch for the intended file even when another file looks executable. Existing manifests keep their original entry selection behavior.
+
+## Identify the SDK and its fingerprint provider
+
+In the adapter, return a `runtime` descriptor with a framework ID and the SDK's package name. List any additional framework packages that can identify the app before it installs the SDK. For example, a package author could supply this descriptor for a native-configured host:
+
+```ts
+import type { BuildRuntime } from "@hot-updater/plugin-core";
+
+export const runtime = {
+  id: "example-framework",
+  sdkPackage: "@example/updates",
+  frameworkPackages: ["@example/framework"],
+} satisfies BuildRuntime;
+```
+
+An app can select a third-party adapter directly in `hot-updater.config.ts`. The interactive `init` menu lists the adapters included in the CLI distribution.
+
+For fingerprint targeting, the native build must be able to recompute the hash in a clean checkout without loading deployment credentials. In this example the app declares `@example/updates` in `package.json`. Its adapter sets `nativeBuild.fingerprintPackage` to `"@example/updates"` and implements `nativeBuild.fingerprint`. The SDK package also declares the public Node entry and export that can run the same calculation:
+
+```json title="@example/updates/package.json (excerpt)"
+{
+  "exports": {
+    "./adapter": "./dist/adapter.js"
+  },
+  "hotUpdater": {
+    "fingerprint": {
+      "entry": "./adapter",
+      "export": "computeNativeFingerprint"
+    }
+  }
+}
+```
+
+The named export takes the app directory and platform-specific fingerprint options, and returns a `NativeFingerprint`. Verify that `hot-updater fingerprint hash -p ios` and `-p android` agree with `fingerprint create`, then change a native input and check that the hash changes.
+
+## Verify a new integration
+
+1. Install a native Release build and launch its built-in bundle.
+2. Deploy a changed executable and asset to that app's channel. Stage the update through the app SDK, then reload the runtime or cold-launch the same binary and verify the running code and asset.
+3. Disable the release. Check again and verify the loader returns to the previous eligible release or the built-in bundle.
+4. If the adapter supports fingerprints, native-build caching or incremental patches, test those paths with the framework’s own file layout and tooling. The built-in binary patch generator accepts compatible Hermes bytecode. An adapter using a different executable format can deliver full files and archives. Keep the scope of mobile app checks separate from server and storage conformance.
+
+Use a supported framework's [setup and SDK guides](/docs/get-started/introduction#supported-mobile-frameworks) as a working example.

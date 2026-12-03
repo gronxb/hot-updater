@@ -3,7 +3,8 @@ import Module from "node:module";
 import os from "node:os";
 import path from "node:path";
 
-import { getCwd, reactNativeCliFingerprint } from "@hot-updater/cli-tools";
+import { reactNativeCliFingerprint } from "@hot-updater-internal/react-native-tools/fingerprint";
+import { getCwd } from "@hot-updater/cli-tools";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { computeRecordedFingerprintHash } from "./recorded";
@@ -11,6 +12,8 @@ import { computeRecordedFingerprintHash } from "./recorded";
 vi.mock("@hot-updater/cli-tools", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@hot-updater/cli-tools")>()),
   getCwd: vi.fn(),
+}));
+vi.mock("@hot-updater-internal/react-native-tools/fingerprint", () => ({
   reactNativeCliFingerprint: vi.fn(),
 }));
 
@@ -101,6 +104,92 @@ describe("computeRecordedFingerprintHash", () => {
       recorded: "recorded-android",
     });
   });
+
+  it("loads a custom adapter's opted-in fingerprint export from the app dependency", async () => {
+    const pkg = path.join(project, "node_modules/vendor-adapter");
+    await fs.mkdir(pkg, { recursive: true });
+    await fs.writeFile(
+      path.join(project, "package.json"),
+      JSON.stringify({ devDependencies: { "vendor-adapter": "1.0.0" } }),
+    );
+    await fs.writeFile(
+      path.join(pkg, "package.json"),
+      JSON.stringify({
+        name: "vendor-adapter",
+        exports: { "./build": { import: "./build.mjs" } },
+        hotUpdater: {
+          fingerprint: { entry: "./build", export: "nativeFingerprint" },
+        },
+      }),
+    );
+    await fs.writeFile(
+      path.join(pkg, "build.mjs"),
+      "export const nativeFingerprint = async (_, options) => ({ hash: options.platform, sources: [] })",
+    );
+    await writeFingerprintJson({
+      ios: { hash: "saved" },
+      inputs: { adapter: "custom", fingerprintPackage: "vendor-adapter" },
+    });
+    await expect(computeRecordedFingerprintHash("ios")).resolves.toEqual({
+      hash: "ios",
+      recorded: "saved",
+    });
+  });
+
+  it.each(["../outside.js", "./hidden", "https://example.org/adapter.mjs"])(
+    "ignores a declared owner that does not expose %s as a public package entry",
+    async (entry) => {
+      const pkg = path.join(project, "node_modules/vendor-adapter");
+      await fs.mkdir(pkg, { recursive: true });
+      await fs.writeFile(
+        path.join(project, "package.json"),
+        JSON.stringify({ dependencies: { "vendor-adapter": "1" } }),
+      );
+      await fs.writeFile(
+        path.join(pkg, "package.json"),
+        JSON.stringify({
+          name: "vendor-adapter",
+          exports: { ".": "./index.cjs" },
+          hotUpdater: { fingerprint: { entry, export: "fingerprint" } },
+        }),
+      );
+      await fs.writeFile(
+        path.join(pkg, "hidden.js"),
+        "throw new Error('must not load')",
+      );
+      await writeFingerprintJson({
+        ios: { hash: "saved" },
+        inputs: { adapter: "custom", fingerprintPackage: "vendor-adapter" },
+      });
+      await expect(computeRecordedFingerprintHash("ios")).resolves.toEqual({
+        hash: "saved",
+        recorded: "saved",
+      });
+    },
+  );
+
+  it.each([
+    "node:fs",
+    "./local.js",
+    "@scope/../local",
+    "constructor",
+    "@hot-updater/bare",
+  ])(
+    "never executes an undeclared or invalid fingerprint package %s",
+    async (owner) => {
+      await writeFingerprintJson({
+        ios: { hash: "saved" },
+        inputs: { adapter: "bare", fingerprintPackage: owner },
+      });
+      await expect(computeRecordedFingerprintHash("ios")).resolves.toEqual({
+        hash: "saved",
+        recorded: "saved",
+      });
+      expect(console.error).toHaveBeenCalledWith(
+        expect.stringContaining("does not declare a fingerprint package"),
+      );
+    },
+  );
 
   it("embeds the recorded hash with a warning when fingerprint.json records no inputs", async () => {
     await writeFingerprintJson({

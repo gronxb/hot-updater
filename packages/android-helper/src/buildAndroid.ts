@@ -1,5 +1,6 @@
 import path from "path";
 
+import { legacyWindowsCmakeProperty } from "@hot-updater-internal/react-native-tools/legacy-app";
 import {
   type CredentialResolver,
   createMinBundleId,
@@ -18,6 +19,7 @@ export const buildAndroid = async ({
   schemeConfig,
   minBundleId = createMinBundleId(),
   credentials,
+  windowsCmakeObjectPathMaxProperty = legacyWindowsCmakeProperty(getCwd()),
   logHeader,
   minVersionCode,
   channel,
@@ -29,6 +31,7 @@ export const buildAndroid = async ({
   credentials?: Pick<CredentialResolver, "resolve">;
   /** Lines the build log starts with, such as the native build key. */
   logHeader?: string[];
+  windowsCmakeObjectPathMaxProperty?: string | null;
   /** The lowest version code a sandbox build may have. */
   minVersionCode?: number;
   /**
@@ -60,6 +63,7 @@ export const buildAndroid = async ({
         args: { extraParams: [`-PMIN_BUNDLE_ID=${minBundleId}`] },
         env,
         appModuleName: schemeConfig.appModuleName,
+        windowsCmakeObjectPathMaxProperty,
         tasks: [mergeManifestTask(schemeConfig.variant)],
         logPrefix: `android-${schemeConfig.hotUpdaterSchemeName}-manifest`,
         androidProjectPath,
@@ -83,6 +87,7 @@ export const buildAndroid = async ({
           },
           env,
           appModuleName: schemeConfig.appModuleName,
+          windowsCmakeObjectPathMaxProperty,
           tasks: schemeConfig.aab
             ? [`bundle${schemeConfig.variant}`]
             : [`assemble${schemeConfig.variant}`],

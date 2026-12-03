@@ -1,6 +1,7 @@
 import type { BuildType, RunInitOptions } from "@hot-updater/cli-tools";
 import {
   runtimePackages,
+  buildDevDependencies,
   getHotUpdaterEnvValue,
   getMissingInitInputs,
   getMissingInitProviderInputs,
@@ -27,7 +28,6 @@ import {
   buildAdapterChoices,
   buildFlag,
   buildFlags,
-  initAdapters,
   parseBuildFlag,
 } from "./buildAdapterChoices";
 import { prepareInitFingerprint } from "./initFingerprint";
@@ -182,7 +182,7 @@ export const init = async (options: InitOptions = {}) => {
     await ensureInstallPackages({
       dependencies: runtimePackages(choices.build),
       devDependencies: [
-        ...initAdapters[choices.build].devDependencies,
+        ...buildDevDependencies(choices.build),
         ...providerPackage.devDependencies,
         providerPackage.packageName,
       ],

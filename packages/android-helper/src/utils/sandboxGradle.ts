@@ -1,8 +1,8 @@
 import fs from "fs";
-import { createRequire } from "module";
 import os from "os";
 import path from "path";
 
+import { legacyReactNativeGradlePluginMajor } from "@hot-updater-internal/react-native-tools/sandbox";
 import { getCwd } from "@hot-updater/cli-tools";
 import {
   SANDBOX_APPLICATION_ID_SUFFIX,
@@ -23,7 +23,7 @@ const ownManifest = (manifest: string) =>
   `A sandbox build can't merge with ${manifest}.\nMove what it declares to src/main/AndroidManifest.xml.`;
 
 /** The message when no project compiled the SDK from source, which a dev server needs. */
-const PREBUILT_SDK = `This app takes @hot-updater/react-native as a prebuilt AAR, and a sandbox build compiles the SDK from source.
+const PREBUILT_SDK = `This app takes its SDK as a prebuilt AAR, and a sandbox build compiles the SDK from source.
 Add the SDK's autolinked project to this build instead of the AAR.`;
 
 /** Text as a single-quoted Groovy string. */
@@ -171,7 +171,10 @@ export const withSandboxGradleArgs = async <T>(
 };
 
 /** The major version of the Android Gradle Plugin the project pins, or null. */
-const readAgpMajor = (androidProjectPath: string): number | null => {
+const readAgpMajor = (
+  androidProjectPath: string,
+  fromFramework: ((cwd: string) => number | null) | null,
+): number | null => {
   const rootBuild = ["build.gradle", "build.gradle.kts"]
     .map((file) => path.join(androidProjectPath, file))
     .filter((file) => fs.existsSync(file))
@@ -179,20 +182,7 @@ const readAgpMajor = (androidProjectPath: string): number | null => {
     .join("\n");
   const pinned = /com\.android\.tools\.build:gradle:(\d+)/u.exec(rootBuild);
   if (pinned) return Number(pinned[1]);
-  // React Native's version catalog, when the project takes its version.
-  try {
-    const manifest = createRequire(
-      path.join(androidProjectPath, "package.json"),
-    ).resolve("react-native/package.json");
-    const catalog = fs.readFileSync(
-      path.join(path.dirname(manifest), "gradle/libs.versions.toml"),
-      "utf-8",
-    );
-    const agp = /^\s*agp\s*=\s*"(\d+)/mu.exec(catalog);
-    return agp ? Number(agp[1]) : null;
-  } catch {
-    return null;
-  }
+  return fromFramework?.(path.dirname(androidProjectPath)) ?? null;
 };
 
 /**
@@ -200,13 +190,18 @@ const readAgpMajor = (androidProjectPath: string): number | null => {
  * before anything is built, or null. The init script checks again, with what
  * Gradle actually resolved.
  */
-export const findSandboxGradleBlocker = ({
-  variant = "Release",
-  appModuleName = "app",
-}: {
-  readonly variant?: string;
-  readonly appModuleName?: string;
-}): string | null => {
+export const findSandboxGradleBlocker = (
+  {
+    variant = "Release",
+    appModuleName = "app",
+  }: {
+    readonly variant?: string;
+    readonly appModuleName?: string;
+  },
+  /* Legacy: standalone callers used the RN version catalog. */ fromFramework:
+    | ((cwd: string) => number | null)
+    | null = legacyReactNativeGradlePluginMajor,
+): string | null => {
   const androidProjectPath = path.join(getCwd(), "android");
   if (!fs.existsSync(androidProjectPath)) return null;
   const properties = path.join(androidProjectPath, "gradle.properties");
@@ -217,7 +212,8 @@ export const findSandboxGradleBlocker = ({
     : undefined;
   if (
     newDsl === "true" ||
-    (newDsl === undefined && (readAgpMajor(androidProjectPath) ?? 0) >= 9)
+    (newDsl === undefined &&
+      (readAgpMajor(androidProjectPath, fromFramework) ?? 0) >= 9)
   ) {
     return UNSUPPORTED_DSL;
   }

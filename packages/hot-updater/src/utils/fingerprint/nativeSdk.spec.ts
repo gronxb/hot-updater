@@ -43,7 +43,9 @@ describe("assertNativeSdkEmbedsFingerprint", () => {
   it("passes an SDK that ships the build step that embeds the fingerprint", async () => {
     await installSdk("1.1.0", true);
 
-    expect(() => assertNativeSdkEmbedsFingerprint(project)).not.toThrow();
+    expect(() =>
+      assertNativeSdkEmbedsFingerprint(project, { adapter: "bare" }),
+    ).not.toThrow();
   });
 
   it("rejects an SDK that reads the fingerprint from native metadata", async () => {
@@ -51,7 +53,7 @@ describe("assertNativeSdkEmbedsFingerprint", () => {
 
     let error: unknown;
     try {
-      assertNativeSdkEmbedsFingerprint(project);
+      assertNativeSdkEmbedsFingerprint(project, { adapter: "bare" });
     } catch (thrown) {
       error = thrown;
     }
@@ -62,6 +64,8 @@ describe("assertNativeSdkEmbedsFingerprint", () => {
   });
 
   it("passes a project that doesn't install the SDK", () => {
-    expect(() => assertNativeSdkEmbedsFingerprint(project)).not.toThrow();
+    expect(() =>
+      assertNativeSdkEmbedsFingerprint(project, { adapter: "bare" }),
+    ).not.toThrow();
   });
 });

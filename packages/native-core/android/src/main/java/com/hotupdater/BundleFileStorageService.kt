@@ -703,6 +703,7 @@ class BundleFileStorageService(
     private data class ParsedBundleManifest(
         val bundleId: String,
         val assets: Map<String, ParsedManifestAsset>,
+        val entryFile: String?,
         val archive: ParsedArchive?,
     )
 
@@ -846,10 +847,7 @@ class BundleFileStorageService(
                         ?.takeIf { it.isFile }
                         ?: return null
                 }
-            return resolvedAssets
-                .filterKeys(artifactEntry::matchesLaunch)
-                .values
-                .singleOrNull()
+            return manifest.entryFile?.let(resolvedAssets::get)
         }
 
         return null
@@ -1101,9 +1099,18 @@ class BundleFileStorageService(
                 )
         }
 
+        val entryFile =
+            if (manifest.containsKey("entryFile")) {
+                val declared = manifest["entryFile"] as? String ?: return null
+                declared.takeIf { it in assets && artifactEntry.matchesLaunch(it) } ?: return null
+            } else {
+                // Legacy: manifests written before the adapter declared the executable.
+                assets.keys.singleOrNull(artifactEntry::matchesLaunch)
+            }
         return ParsedBundleManifest(
             bundleId = manifestBundleId,
             assets = assets,
+            entryFile = entryFile,
             archive = parseArchive(manifest["archive"]),
         )
     }
@@ -2920,7 +2927,7 @@ class BundleFileStorageService(
 
                 manifestFile.copyTo(File(tmpDir, "manifest.json"), overwrite = true)
 
-                val entryPath = targetManifest.assets.keys.singleOrNull(artifactEntry::matchesLaunch)
+                val entryPath = targetManifest.entryFile
                 val invalidEntry = HotUpdaterException.invalidBundle().withResource(UpdateFailureResource.MANIFEST)
                 if (entryPath == null || !artifactEntry.matchesInstall(entryPath)) {
                     throw invalidEntry.rejectingArtifact()

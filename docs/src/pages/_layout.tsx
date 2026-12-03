@@ -4,19 +4,16 @@ import type { ReactNode } from "react";
 
 import { Provider } from "@/components/provider";
 
-const siteTitle =
-  "Hot Updater - Self-hosted OTA updates for React Native and Nitro UI";
+const siteTitle = "Hot Updater - Self-hosted OTA updates for mobile frameworks";
 const siteDescription =
-  "Self-hosted over-the-air updates for React Native and Nitro UI";
+  "Self-hosted over-the-air updates for mobile frameworks on iOS and Android";
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <>
       <meta charSet="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
-      <title>
-        Hot Updater - Self-hosted OTA updates for React Native and Nitro UI
-      </title>
+      <title>{siteTitle}</title>
 
       {/* Favicon */}
       <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -48,8 +45,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <meta property="og:title" content={siteTitle} />
       <meta property="og:description" content={siteDescription} />
       <meta property="og:image" content="https://hot-updater.dev/og.png" />
-      <meta property="og:image:width" content="4800" />
-      <meta property="og:image:height" content="2520" />
+      <meta property="og:image:width" content="1200" />
+      <meta property="og:image:height" content="630" />
       <meta property="og:image:type" content="image/png" />
       <meta property="og:site_name" content="Hot Updater" />
       <meta property="og:locale" content="en_US" />

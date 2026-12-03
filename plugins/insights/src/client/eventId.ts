@@ -25,9 +25,8 @@ const formatUUIDv7 = (bytes: Uint8Array, timestamp: number): string => {
  * earlier.
  *
  * `createUUIDv7` from `@hot-updater/plugin-core` calls `crypto.getRandomValues`
- * unconditionally, but React Native has no Web Crypto unless the app installs a
- * polyfill. An Insights event ID only has to tell one event from another so a
- * retried POST is counted once, so `Math.random` is enough without one.
+ * unconditionally. An embedded JS runtime can lack Web Crypto. Event IDs only
+ * distinguish events so a retried POST is counted once.
  */
 export const createUUIDv7 = (timestamp = Date.now()): string => {
   const bytes = new Uint8Array(16);
@@ -82,7 +81,7 @@ const encodeUtf8 = (value: string): number[] => {
   return bytes;
 };
 
-/** SHA-256 of a string's UTF-8 bytes, since React Native has no Web Crypto. */
+/** SHA-256 of a string's UTF-8 bytes, on runtimes without Web Crypto. */
 export const sha256 = (value: string): Uint8Array => {
   const bytes = encodeUtf8(value);
   const bitLength = bytes.length * 8;

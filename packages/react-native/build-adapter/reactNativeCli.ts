@@ -2,10 +2,21 @@ import fs from "fs/promises";
 import path from "path";
 
 import {
+  reactNativeArtifactLayout,
+  reactNativeArchiveFiles,
+} from "@hot-updater-internal/react-native-tools/artifact";
+import {
+  reactNativeCliFingerprint as computeFingerprint,
+  reactNativeLinkedInputs,
+} from "@hot-updater-internal/react-native-tools/fingerprint";
+import { assertReactNativeSdkEmbedsFingerprint } from "@hot-updater-internal/react-native-tools/fingerprint-sdk";
+import { expoGeneratedProject } from "@hot-updater-internal/react-native-tools/generated-project";
+import { reactNativeRuntimeCapabilities } from "@hot-updater-internal/react-native-tools/runtime";
+import { runtimeGuideForBuild } from "@hot-updater/cli-tools/build-adapter";
+import {
   commandFailedError,
   npxCommandLine,
   log,
-  reactNativeCliFingerprint as computeFingerprint,
 } from "@hot-updater/cli-tools/build-adapter";
 import type {
   BuildAdapterArgs,
@@ -18,10 +29,16 @@ import { uuidv7 } from "uuidv7";
 
 import { compileHermes } from "./hermes";
 
+/** Doctor and custom build adapters can reuse the React Native SDK's runtime checks. */
+export const reactNativeRuntime = {
+  ...runtimeGuideForBuild("bare"),
+  ...reactNativeRuntimeCapabilities,
+};
+
 interface RunBundleArgs {
   entryFile: string;
   cwd: string;
-  platform: string;
+  platform: keyof typeof reactNativeArtifactLayout.artifactEntry;
   buildPath: string;
   sourcemap: boolean;
   enableHermes: boolean;
@@ -42,8 +59,10 @@ const runBundle = async ({
   });
   const cliPath = path.join(path.dirname(reactNativePath), "cli.js");
 
-  const filename = `index.${platform}`;
-  const bundleOutput = path.join(buildPath, `${filename}.bundle`);
+  const bundleOutput = path.join(
+    buildPath,
+    reactNativeArtifactLayout.artifactEntry[platform],
+  );
   const bundleId = uuidv7();
 
   const args = [
@@ -147,7 +166,13 @@ export const reactNativeCli =
       resetCache = true,
     } = config;
     return {
+      archiveFiles: reactNativeArchiveFiles,
       nativeBuild: {
+        generatedProject: () => expoGeneratedProject(cwd),
+        ...reactNativeArtifactLayout,
+        validateFingerprint: () => assertReactNativeSdkEmbedsFingerprint(cwd),
+        linkedNativeInputs: reactNativeLinkedInputs(cwd, "react-native-cli"),
+        fingerprintPackage: "@hot-updater/react-native",
         fingerprint: (options) => reactNativeCliFingerprint(cwd, options),
       },
       build: async ({ platform }) => {
@@ -173,5 +198,6 @@ export const reactNativeCli =
         };
       },
       name: "react-native-cli",
+      runtime: reactNativeRuntime,
     };
   };

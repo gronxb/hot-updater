@@ -1,10 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import type { BuildRuntime } from "@hot-updater/plugin-core";
+
 import type { BuildType, UpdateStrategy } from "./ConfigBuilder";
 import { getCwd } from "./cwd";
+import onboarding from "./generated/runtimeOnboarding";
 import { readConfigUpdateStrategy } from "./hotUpdaterConfig";
 import { p } from "./prompts";
+import { packagedRuntimeGuides, runtimeGuideForBuild } from "./runtimeGuide";
 
 /** The credential init gives an app, through the server's clientAuth plugin. */
 export interface AppClientCredential {
@@ -29,22 +33,48 @@ interface AppSetup {
   readonly clientPlugins?: readonly AppClientPlugin[];
 }
 
-/** The SDK, which exports `HotUpdater` and built-in client plugins such as `insights`. */
-const RN_SDK = "@hot-updater/react-native";
-const NITRO_SDK = "@hot-updater/nitro-ui";
+// Plugin export names are identifiers and may also name Object.prototype properties.
+function ownExport<T>(
+  exports: Readonly<Record<string, T>> | undefined,
+  name: string,
+) {
+  return exports && Object.hasOwn(exports, name) ? exports[name] : undefined;
+}
 
-/** Managed servers declare built-ins using their original React Native export. */
+/** Prefer the target SDK's own re-export when it declares the same client factory. */
 export function appClientPlugins(
-  build: BuildType | undefined,
+  build: BuildType | BuildRuntime | undefined,
   plugins: readonly AppClientPlugin[],
 ): AppClientPlugin[] {
-  if (build !== "nitro-ui") return [...plugins];
+  const runtime =
+    typeof build === "object" ? build : runtimeGuideForBuild(build);
   return plugins.flatMap((plugin) => {
-    if (plugin.module !== RN_SDK) return [plugin];
-    return plugin.name === "insights" || plugin.name === "remoteConfig"
-      ? [{ ...plugin, module: NITRO_SDK }]
-      : [];
+    // Older plugin metadata names the SDK which first re-exported the factory.
+    const sourceSdk = packagedRuntimeGuides.find(
+      (guide) =>
+        guide.sdkPackage === plugin.module ||
+        ownExport(guide.legacyClientPluginModules, plugin.name)?.includes(
+          plugin.module,
+        ),
+    );
+    const canonical =
+      ownExport(sourceSdk?.clientPluginExports, plugin.name) ?? plugin.module;
+    if (ownExport(runtime.clientPluginExports, plugin.name) === canonical)
+      return [{ module: runtime.sdkPackage, name: plugin.name }];
+    if (sourceSdk && sourceSdk.sdkPackage !== runtime.sdkPackage)
+      return canonical === plugin.module
+        ? []
+        : [{ module: canonical, name: plugin.name }];
+    return [plugin];
   });
+}
+
+/** Static instructions from the SDK, copied into each selected provider scaffold. */
+export function runtimeAgentInstructions(
+  build: BuildType | undefined,
+): Readonly<Record<string, string>> {
+  const { id } = runtimeGuideForBuild(build);
+  return onboarding[id as keyof typeof onboarding].agent;
 }
 
 /**
@@ -55,7 +85,7 @@ export function appClientPlugins(
  */
 export const renderAppImports = (
   clientPlugins: readonly AppClientPlugin[],
-  sdkModule: string = RN_SDK,
+  sdkModule: string = runtimeGuideForBuild().sdkPackage,
 ): string[] => {
   const namesByModule = new Map<string, string[]>([
     [sdkModule, ["HotUpdater"]],
@@ -72,25 +102,17 @@ export const renderAppImports = (
 };
 
 /** The runtime guide a provider's init hands to the app owner. */
-export const appSetupUrl = (
-  reactNativeGuide: string,
-  build: BuildType,
-): string =>
-  build === "nitro-ui"
-    ? "https://hot-updater.dev/docs/get-started/nitro-ui"
-    : reactNativeGuide;
+export const appSetupUrl = (legacyGuide: string, build: BuildType): string => {
+  const runtime = runtimeGuideForBuild(build);
+  return runtime.clientConfig === "javascript"
+    ? legacyGuide
+    : runtime.setupGuide;
+};
 
 export const runtimeSetupGuide = (build: BuildType): string =>
-  appSetupUrl("https://hot-updater.dev/docs/get-started/app-setup", build);
+  runtimeGuideForBuild(build).setupGuide;
 
-/**
- * The app code init prints: `src/hotUpdater.ts`, which exports the instance
- * `HotUpdater.init` returns with the server's URL, the header that carries
- * the client credential when the server takes one, and the client plugins
- * the server's plugins ask for; and `App.tsx`, which wraps the app's root
- * with the instance's `wrap`, checking with `updateStrategy`: the one
- * hot-updater.config.ts sets, or null when that can't be read from it.
- */
+/** The SDK owns the snippet; init supplies only this app's deployment values. */
 export const renderAppSetup = ({
   build,
   baseURL,
@@ -101,64 +123,34 @@ export const renderAppSetup = ({
   readonly baseURL: string;
   readonly updateStrategy: UpdateStrategy | null;
 }): string => {
-  if (build === "nitro-ui") {
-    const plugins = appClientPlugins(build, clientPlugins);
-    return [
-      "Configure the native HotUpdaterClient in your iOS and Android hosts.",
-      `baseURL: ${JSON.stringify(baseURL)}`,
-      ...(credential
-        ? [
-            `requestHeaders: ${JSON.stringify({ [credential.header]: credential.value })}`,
-          ]
-        : []),
-      "Register this client with HotUpdaterBridge before starting JavaScript.",
-      "",
-      ...renderAppImports(plugins, NITRO_SDK),
-      ...(plugins.length
-        ? [
-            `HotUpdater.init({ plugins: [${plugins.map(({ name }) => `${name}()`).join(", ")}] });`,
-          ]
-        : []),
-      "",
-      `const update = await HotUpdater.checkForUpdate({ updateStrategy: "${updateStrategy ?? "appVersion"}" });`,
-      "// A successful install takes effect on the next app launch or runtime reload.",
-      "if (update) await update.updateBundle();",
-    ].join("\n");
-  }
-  return [
-    "// src/hotUpdater.ts",
-    ...renderAppImports(clientPlugins),
-    "",
-    "export const hotUpdater = HotUpdater.init({",
-    `  baseURL: ${JSON.stringify(baseURL)},`,
-    ...(credential === undefined
-      ? []
-      : [
-          "  requestHeaders: {",
-          `    ${JSON.stringify(credential.header)}: ${JSON.stringify(credential.value)},`,
-          "  },",
-        ]),
-    ...(clientPlugins.length === 0
-      ? []
-      : [
-          `  plugins: [${clientPlugins.map(({ name }) => `${name}()`).join(", ")}],`,
-        ]),
-    "});",
-    "",
-    "// App.tsx",
-    'import { hotUpdater } from "./src/hotUpdater";',
-    "",
-    "function App() {",
-    "  return null; // Replace with your app root.",
-    "}",
-    "",
-    "// Checks for an update when App mounts. For your own flow, call",
-    "// hotUpdater.checkForUpdate() instead.",
-    ...(updateStrategy === null
-      ? ["// Use the updateStrategy hot-updater.config.ts sets."]
-      : []),
-    `export default hotUpdater.wrap({ updateStrategy: "${updateStrategy ?? "fingerprint"}" })(App);`,
-  ].join("\n");
+  const runtime = runtimeGuideForBuild(build);
+  const plugins = appClientPlugins(runtime, clientPlugins);
+  const template = onboarding[runtime.id as keyof typeof onboarding].app;
+  const conditions: Record<string, boolean> = {
+    credential: credential !== undefined,
+    clientPlugins: plugins.length > 0,
+    unknownStrategy: updateStrategy === null,
+  };
+  const values: Record<string, string> = {
+    APP_IMPORTS: renderAppImports(plugins, runtime.sdkPackage).join("\n"),
+    CLIENT_PLUGINS: plugins.map(({ name }) => `${name}()`).join(", "),
+    BASE_URL: JSON.stringify(baseURL),
+    CREDENTIAL_HEADER: JSON.stringify(credential?.header ?? ""),
+    CREDENTIAL_VALUE: JSON.stringify(credential?.value ?? ""),
+    REQUEST_HEADERS: JSON.stringify(
+      credential ? { [credential.header]: credential.value } : {},
+    ),
+    UPDATE_STRATEGY: JSON.stringify(
+      updateStrategy ?? runtime.defaultUpdateStrategy,
+    ),
+  };
+  return template
+    .replace(
+      /^<!-- if (\w+) -->\n([\s\S]*?)^<!-- end -->\n/gm,
+      (_, condition: string, lines: string) =>
+        conditions[condition] ? lines : "",
+    )
+    .replace(/\{\{(\w+)\}\}/g, (_, name: string) => values[name]!);
 };
 
 /** The `updateStrategy` hot-updater.config.ts in `cwd` sets, if it says. */
@@ -195,7 +187,7 @@ export const printAppSetup = ({
         ...setup,
         updateStrategy: readProjectUpdateStrategy(cwd),
       }),
-      setup.build === "nitro-ui" ? NITRO_SDK : RN_SDK,
+      runtimeGuideForBuild(setup.build).sdkPackage,
     );
   }
   const { credential } = setup;

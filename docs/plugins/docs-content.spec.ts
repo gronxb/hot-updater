@@ -8,6 +8,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { flattenTree } from "fumadocs-core/page-tree";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { getLLMText } from "../src/lib/get-llm-text";
@@ -261,6 +262,42 @@ describe("agent documentation", () => {
         "native-code-setup",
       ]),
     );
+  });
+
+  it("gives each framework its own sidebar folder and keeps hosting shared", () => {
+    const { source } = readDocumentation("content/docs/(latest)");
+    const sections = source.pageTree.children;
+    const frameworks = sections.findIndex(
+      (node) => node.type === "separator" && node.name === "Frameworks",
+    );
+    const shared = sections.findIndex(
+      (node) =>
+        node.type === "separator" && node.name === "Shared infrastructure",
+    );
+    expect(frameworks).toBeGreaterThanOrEqual(0);
+    const folders = sections.slice(frameworks + 1, shared);
+    for (const [name, sdk] of [
+      ["React Native", "/docs/react-native-api"],
+      ["Nitro UI", "/docs/nitro-ui-api"],
+    ]) {
+      const folder = folders.find(
+        (node) => node.type === "folder" && node.name === name,
+      );
+      expect(folder?.type).toBe("folder");
+      if (folder?.type !== "folder") throw new Error(`Missing ${name} folder`);
+      const urls = flattenTree([folder]).map((item) => item.url);
+      expect(urls).toContain(sdk);
+      expect(urls).not.toContain("/docs/get-started/choose-provider");
+    }
+    expect(
+      sections
+        .slice(shared)
+        .some(
+          (node) =>
+            node.type === "page" &&
+            node.url === "/docs/get-started/choose-provider",
+        ),
+    ).toBe(true);
   });
 
   it("lets each runtime reach its first OTA using its own SDK throughout", () => {

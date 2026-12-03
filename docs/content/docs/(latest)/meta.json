@@ -6,8 +6,11 @@
   "pagesIndex": "[v1.2](/docs/get-started/introduction)",
   "pages": [
     "get-started",
+    "---Frameworks---",
+    "get-started/react-native",
+    "get-started/nitro",
+    "---Shared infrastructure---",
     "concepts",
-    "---Hosting---",
     "get-started/choose-provider",
     "managed",
     "custom",
@@ -21,7 +24,6 @@
     "storage-adapters",
     "database-adapters",
     "guides/secrets-adapters",
-    "integration-plugins",
     "adapters",
     "plugins",
     "plugins/publish"

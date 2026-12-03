@@ -14,6 +14,10 @@
     "---SDK and guides---",
     "../../react-native-api",
     "../../guides/brownfield",
-    "../../guides/migrate-from-expo-updates"
+    "../../guides/migrate-from-expo-updates",
+    "../../guides/custom-update",
+    "../../guides/runtime-channel-switch",
+    "../../native-builds/sandbox",
+    "../../integration-plugins"
   ]
 }
