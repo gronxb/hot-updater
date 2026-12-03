@@ -11,8 +11,23 @@ let verifiedInstall:
   | { releaseId: string; downloadedBytes: number; transferCount: number }
   | undefined;
 
+async function gatePayload(action: "hold" | "release") {
+  const response = await fetch(
+    `${context.controlBaseUrl}/qa/${action}-payload`,
+    {
+      method: "POST",
+      signal: AbortSignal.timeout(5_000),
+    },
+  );
+  expect(response.status).toBe(204);
+}
+
 test.afterEach(async ({ device }) => {
-  await device.uninstallApp(appId);
+  try {
+    if (context.profile === "local-fixture") await gatePayload("release");
+  } finally {
+    await device.uninstallApp(appId);
+  }
   writeAttemptRecord(context.resultsDir, "cleanup-evidence.json", {
     schemaVersion: 1,
     attempts: [{ name: scenarioName, cleanupCompleted: true }],
@@ -57,7 +72,19 @@ test(scenarioName, async ({ device, screen }) => {
     );
   const before =
     context.profile === "local-fixture" ? await localPayloads() : null;
-  await text("Check preview").tap();
+  if (before) {
+    await gatePayload("hold");
+    try {
+      await text("Check preview").tap();
+      await expect(
+        screen.getByText(/^downloading(?: · \d+ bytes)?$/),
+      ).toBeVisible();
+    } finally {
+      await gatePayload("release");
+    }
+  } else {
+    await text("Check preview").tap();
+  }
   await expect(text(`JS staged ${NITRO_RELEASE_ID}`)).toBeVisible();
   await expect(report).toBeVisible();
   const transferSummary = /^Received ([1-9]\d*) bytes · ([1-9]\d*) transfers?$/;
