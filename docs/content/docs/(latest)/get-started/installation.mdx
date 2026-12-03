@@ -1,6 +1,6 @@
 ---
 title: "Install React Native packages"
-description: "Install the v1.2 React Native SDK, CLI and adapters for React Native CLI, Expo, Rock or One."
+description: "Install the v1.2 React Native SDK, CLI and adapters for React Native CLI, Rock or Expo."
 icon: Download
 ---
 
@@ -17,7 +17,7 @@ This React Native walkthrough uses Hot Updater **1.2.0-rc.64**. Use exact versio
 
 ## Prerequisites
 
-- An existing React Native app using React Native CLI, Expo, Rock or One.
+- An existing React Native app using React Native CLI, Rock or Expo.
 - Run package commands in the app's workspace directory, using its package
   manager and lockfile.
 - The CLI and its generated infrastructure/client-key helpers require
@@ -44,20 +44,20 @@ npm install --save-dev --save-exact hot-updater@1.2.0-rc.64
 
 Choose the app's build system:
 
-<Tabs items={["Bare (React Native CLI)", "Rock", "Expo", "One"]}>
-  <Tab value="Bare (React Native CLI)">
+<Tabs items={["React Native CLI", "Rock (React Native)", "Expo (React Native)"]}>
+  <Tab value="React Native CLI">
 
 The React Native SDK includes the adapter at `@hot-updater/react-native/adapter`.
 
   </Tab>
-  <Tab value="Rock">
+  <Tab value="Rock (React Native)">
 
 ```package-install
 npm install --save-dev --save-exact @hot-updater/rock@1.2.0-rc.64
 ```
 
   </Tab>
-  <Tab value="Expo">
+  <Tab value="Expo (React Native)">
 
 ```package-install
 npm install --save-dev --save-exact @hot-updater/expo@1.2.0-rc.64
@@ -66,18 +66,6 @@ npm install --save-dev --save-exact @hot-updater/expo@1.2.0-rc.64
 `@hot-updater/expo` needs Expo SDK 55 or later. Keep
 `@hot-updater/react-native` as the runtime SDK. `@hot-updater/expo` supplies the
 build and native config plugins; configure it during
-[app setup](/docs/get-started/app-setup#build-configuration).
-
-  </Tab>
-  <Tab value="One">
-
-```package-install
-npm install --save-dev --save-exact @hot-updater/one@1.2.0-rc.64
-```
-
-`@hot-updater/one` needs One 2.15 or later. Keep `@hot-updater/react-native` as
-the runtime SDK. `@hot-updater/one` supplies the build adapter and the patches
-`one prebuild` applies; configure it during
 [app setup](/docs/get-started/app-setup#build-configuration).
 
   </Tab>

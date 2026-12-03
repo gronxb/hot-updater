@@ -66,10 +66,10 @@ or set the runtime SDK version.
 
 ## Step 1: Wrap your build adapter
 
-Use `withDatadog()` to wrap any compatible build adapter such as bare.
+Use `withDatadog()` to wrap any compatible build adapter such as the React Native CLI adapter.
 
-<Tabs items={['Bare', 'Expo', 'Rock']}>
-  <Tab value="Bare">
+<Tabs items={['React Native CLI', 'Expo (React Native)', 'Rock (React Native)']}>
+  <Tab value="React Native CLI">
 
 ```ts title="hot-updater.config.ts"
 import { existsSync } from "node:fs";
@@ -105,7 +105,7 @@ export default defineConfig({
 ```
 
 </Tab>
-<Tab value="Expo">
+<Tab value="Expo (React Native)">
 
 ```ts title="hot-updater.config.ts"
 import { existsSync } from "node:fs";
@@ -141,7 +141,7 @@ export default defineConfig({
 
 </Tab>
 
-<Tab value="Rock">
+<Tab value="Rock (React Native)">
 
 ```ts title="hot-updater.config.ts"
 import { existsSync } from "node:fs";

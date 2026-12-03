@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readFile, readdir } from "node:fs/promises";
+import { glob, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,25 +8,10 @@ const rootDir = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
 );
-const packageDirs = ["packages", "plugins"];
-const manifestPaths = [];
-
-for (const packageDir of packageDirs) {
-  const entries = await readdir(path.join(rootDir, packageDir), {
-    withFileTypes: true,
-  });
-
-  manifestPaths.push(
-    ...entries
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => path.join(packageDir, entry.name, "package.json")),
-  );
-}
-
-const manifests = await Promise.all(
-  manifestPaths.map(async (manifestPath) =>
+const manifests = await Array.fromAsync(
+  glob("{packages,plugins}/*/package.json", { cwd: rootDir }),
+  async (manifestPath) =>
     JSON.parse(await readFile(path.join(rootDir, manifestPath), "utf8")),
-  ),
 );
 
 const releasePackages = manifests

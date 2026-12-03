@@ -1,6 +1,5 @@
 import type { BuildType, RunInitOptions } from "@hot-updater/cli-tools";
 import {
-  BUILD_TYPES,
   runtimePackages,
   getHotUpdaterEnvValue,
   getMissingInitInputs,
@@ -23,6 +22,13 @@ import {
 } from "@/utils/git";
 import { printBanner } from "@/utils/printBanner";
 
+import {
+  buildAdapterChoices,
+  buildFlag,
+  buildFlags,
+  initAdapters,
+  parseBuildFlag,
+} from "./buildAdapterChoices";
 import { prepareInitFingerprint } from "./initFingerprint";
 import {
   assertInstalledInitProvider,
@@ -36,58 +42,16 @@ import {
 } from "./initProviders";
 import { openInitTeamSecrets, storeInitTeamSecrets } from "./initSecrets";
 
-interface BuildAdapterChoice {
-  name: BuildType;
-  label: string;
-  hint?: string;
-  devDependencies: string[];
-}
-
-const BUILD_ADAPTERS: Record<BuildType, BuildAdapterChoice> = {
-  "nitro-ui": { name: "nitro-ui", label: "Nitro UI", devDependencies: [] },
-  bare: {
-    name: "bare",
-    label: "Bare",
-    hint: "React Native CLI",
-    devDependencies: [],
-  },
-  rock: {
-    name: "rock",
-    label: "Rock",
-    hint: "React Native Enterprise Framework by Callstack",
-    devDependencies: ["@hot-updater/rock"],
-  },
-  expo: {
-    name: "expo",
-    label: "Expo",
-    devDependencies: ["@hot-updater/expo"],
-  },
-  one: {
-    name: "one",
-    label: "One",
-    hint: "One, the React framework for web and native",
-    devDependencies: ["@hot-updater/one"],
-  },
-};
-
-type BuildAdapterKey = keyof typeof BUILD_ADAPTERS;
-
 export interface InitOptions {
-  readonly build?: BuildAdapterKey;
+  readonly build?: BuildType;
   readonly envFile?: string;
   readonly provider?: InitProvider;
 }
 
-const isBuildAdapterKey = (
-  value: string | undefined,
-): value is BuildAdapterKey => {
-  return value !== undefined && Object.keys(BUILD_ADAPTERS).includes(value);
-};
-
 const collectInitChoices = async (
   options: InitOptions,
 ): Promise<{
-  build: BuildAdapterKey;
+  build: BuildType;
   env: Readonly<Record<string, string>>;
   /** `.env.hotupdater` as saved, which interactive init reads its inputs from. */
   managedEnv: Readonly<Record<string, string>>;
@@ -102,8 +66,12 @@ const collectInitChoices = async (
     existingEnv,
     INIT_PROVIDER_ENV_KEY,
   );
-  const build =
-    options.build ?? (isBuildAdapterKey(savedBuild) ? savedBuild : null);
+  const build = options.build ?? parseBuildFlag(savedBuild);
+  if (!build && savedBuild && options.envFile !== undefined) {
+    throw new InitError(
+      `Unsupported ${INIT_BUILD_ENV_KEY}: ${savedBuild}. Choose ${buildFlags.join(", ")}.`,
+    );
+  }
   const provider =
     options.provider ?? (isInitProvider(savedProvider) ? savedProvider : null);
 
@@ -127,13 +95,9 @@ const collectInitChoices = async (
       build: () =>
         build
           ? Promise.resolve(build)
-          : p.select<BuildAdapterKey>({
+          : p.select<BuildType>({
               message: "Select a build adapter",
-              options: BUILD_TYPES.map((value) => ({
-                value,
-                label: BUILD_ADAPTERS[value].label,
-                hint: BUILD_ADAPTERS[value].hint,
-              })),
+              options: buildAdapterChoices,
             }),
       provider: () =>
         provider
@@ -204,12 +168,11 @@ export const init = async (options: InitOptions = {}) => {
     p.log.info(".gitignore has been modified to include hot-updater entries");
   }
 
-  const buildAdapterPackage = BUILD_ADAPTERS[choices.build];
   const provider = choices.provider;
   const providerPackage = INIT_PROVIDER_PACKAGES[provider];
 
   await makeEnv({
-    [INIT_BUILD_ENV_KEY]: choices.build,
+    [INIT_BUILD_ENV_KEY]: buildFlag(choices.build),
     [INIT_PROVIDER_ENV_KEY]: provider,
   });
 
@@ -217,7 +180,7 @@ export const init = async (options: InitOptions = {}) => {
     await ensureInstallPackages({
       dependencies: runtimePackages(choices.build),
       devDependencies: [
-        ...buildAdapterPackage.devDependencies,
+        ...initAdapters[choices.build].devDependencies,
         ...providerPackage.devDependencies,
         providerPackage.packageName,
       ],
@@ -259,7 +222,7 @@ export const init = async (options: InitOptions = {}) => {
       }
     }
     result = await runInit({
-      build: buildAdapterPackage.name,
+      build: choices.build,
       envFile: options.envFile,
       ...(team === undefined ? {} : { secretsEnv: team.secretsEnv }),
     } satisfies RunInitOptions);

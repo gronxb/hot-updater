@@ -304,7 +304,7 @@ separate validation result.
     setup. Complete App integration above when requested.
 <!-- runtime react-native -->
     Check JS initialization and
-    update checks, Expo prebuild or Bare/Rock native wiring, and expo-updates
+    update checks, Expo prebuild or React Native CLI/Rock native wiring, and expo-updates
     compatibility. A native release OTA check is a separate result.
   - For setup, finish with a ready-to-copy client configuration, like the final
     output of hot-updater init.

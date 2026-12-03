@@ -5,12 +5,7 @@ import {
   InvalidArgumentError,
   Option,
 } from "@commander-js/extra-typings";
-import {
-  banner,
-  BUILD_TYPES,
-  CREDENTIAL_LOGIN_GROUPS,
-  p,
-} from "@hot-updater/cli-tools";
+import { banner, CREDENTIAL_LOGIN_GROUPS, p } from "@hot-updater/cli-tools";
 import isPortReachable from "is-port-reachable";
 import { normalizeRange } from "verkit";
 
@@ -32,6 +27,7 @@ import {
 } from "@/commandOptions";
 import { handleAgentInfra } from "@/commands/agent/infra";
 import { handleAppVersion } from "@/commands/appVersion";
+import { buildFlags, parseBuildFlag } from "@/commands/buildAdapterChoices";
 import {
   handleNativeBuildCreate,
   type NativeBuildCreateOptions,
@@ -179,6 +175,16 @@ infraCommand
   .option("--json", "output scaffold paths as JSON")
   .action((options) => handleInfraScaffold("scaffold", options));
 
+const buildOption = (description: string) =>
+  new Option("--build <adapter>", description)
+    .choices(buildFlags)
+    .argParser((input) => {
+      const build = parseBuildFlag(input);
+      if (!build)
+        throw new InvalidArgumentError(`Choose ${buildFlags.join(", ")}.`);
+      return build;
+    });
+
 const agentCommand = program
   .command("agent")
   .description("Instructions and scaffolds for AI agents");
@@ -197,9 +203,7 @@ for (const operation of ["setup", "upgrade"] as const) {
         INIT_PROVIDER_NAMES,
       ),
     )
-    .addOption(
-      new Option("--build <adapter>", "app build adapter").choices(BUILD_TYPES),
-    )
+    .addOption(buildOption("app build adapter"))
     .option(
       "--output <directory>",
       "scaffold destination; preserves existing files",
@@ -217,12 +221,7 @@ program
       "provider to use; skips the prompt",
     ).choices(INIT_PROVIDER_NAMES),
   )
-  .addOption(
-    new Option(
-      "--build <adapter>",
-      "build adapter to use; skips the prompt",
-    ).choices(BUILD_TYPES),
-  )
+  .addOption(buildOption("build adapter to use; skips the prompt"))
   .option(
     "--from-env-file <path>",
     "load saved init inputs and fail if any are missing",

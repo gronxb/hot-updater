@@ -31,7 +31,7 @@ const providers = [
   "vercel",
   "azure",
 ] as const;
-const builds = ["bare", "rock", "expo", "one", "nitro-ui"] as const;
+const builds = ["react-native-cli", "rock", "expo", "nitro-ui"] as const;
 const repoRoot = path.resolve(import.meta.dirname, "../../../../..");
 const oxfmt = path.join(repoRoot, "node_modules/.bin/oxfmt");
 const oxfmtConfig = path.join(repoRoot, ".oxfmtrc.json");
@@ -100,6 +100,7 @@ describe("published agent infrastructure commands", () => {
     expect(result.status).toBe(0);
     expect(result.data).toMatchObject({
       status: "needs-input",
+      builds,
       operation: "setup",
       providers: expect.arrayContaining([...providers]),
     });
@@ -120,17 +121,17 @@ describe("published agent infrastructure commands", () => {
         const manifest = await json(result.data.manifest);
         expect(manifest).toMatchObject({
           provider,
-          build,
+          build: build === "react-native-cli" ? "bare" : build,
           operation: "setup",
           schemaVersion: 1,
           infrastructureGeneration: 1,
         });
         const packageName =
-          build === "bare"
+          build === "react-native-cli"
             ? "@hot-updater/react-native"
             : `@hot-updater/${build}`;
         const adapter =
-          build === "bare" || build === "nitro-ui"
+          build === "react-native-cli" || build === "nitro-ui"
             ? `${packageName}/adapter`
             : packageName;
         expect(manifest.packages[packageName]).toBeTruthy();
@@ -152,6 +153,7 @@ describe("published agent infrastructure commands", () => {
           expect(manifest.packages["@hot-updater/native-core"]).toBeUndefined();
         }
         expect(manifest.packages["@hot-updater/bare"]).toBeUndefined();
+        expect(manifest.packages["@hot-updater/one"]).toBeUndefined();
         expect(manifest.packages).not.toHaveProperty("dotenv");
         for (const other of builds.filter((candidate) => candidate !== build)) {
           expect(manifest.packages[`@hot-updater/${other}`]).toBeUndefined();

@@ -14,7 +14,7 @@ const DEMO_CONFIG: DemoConfig = {
   channel: "production",
   appVersion: "1.0.0",
   plugins: {
-    build: "bare",
+    build: "react-native-cli",
     storage: "r2Storage",
     database: "d1Database",
   },

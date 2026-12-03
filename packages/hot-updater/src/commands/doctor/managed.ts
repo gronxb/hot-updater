@@ -7,6 +7,7 @@ import type {
   ConfiguredDatabase,
 } from "@hot-updater/plugin-core";
 
+import { buildFlag, parseBuildFlag } from "../buildAdapterChoices";
 import {
   INIT_BUILD_ENV_KEY,
   INIT_PROVIDER_ENV_KEY,
@@ -81,7 +82,9 @@ export const readManagedDeployment = async (
   };
   const provider = read(INIT_PROVIDER_ENV_KEY);
   if (!isInitProvider(provider)) return null;
-  const build = read(INIT_BUILD_ENV_KEY);
+  const savedBuild = read(INIT_BUILD_ENV_KEY);
+  const build = parseBuildFlag(savedBuild);
+  if (savedBuild && !build) return null;
   const { database: name, server, target } = INIT_PROVIDER_PACKAGES[provider];
   if (database.name !== name) return null;
   const configured: unknown = Reflect.get(database, DATABASE_TARGET);
@@ -102,7 +105,7 @@ export const readManagedDeployment = async (
     server,
     command: fromFile
       ? initReplayCommand(provider)
-      : `npx hot-updater init --provider ${provider} --build ${build ?? "<build>"} --from-env-file <env file>`,
+      : `npx hot-updater init --provider ${provider} --build ${build ? buildFlag(build) : "<build>"} --from-env-file <env file>`,
     source: fromFile ? "file" : "environment",
     confirmed: known,
     foreignPlugins: plugins.flatMap((plugin) =>

@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   appendToProjectRootGitignore: vi.fn(() => false),
   ensureInstallPackages: vi.fn(),
   group: vi.fn(),
+  select: vi.fn(),
   isProjectFileTracked: vi.fn(() => false),
   loadTeamSecrets: vi.fn(),
   logError: vi.fn(),
@@ -31,6 +32,7 @@ vi.mock("@hot-updater/cli-tools", async (importOriginal) => {
     p: {
       ...actual.p,
       group: mocks.group,
+      select: mocks.select,
       log: {
         ...actual.p.log,
         error: mocks.logError,
@@ -129,7 +131,7 @@ describe("init choices", () => {
     ).not.toContain("dotenv");
     expect(mocks.group).toHaveBeenCalledOnce();
     expect(mocks.makeEnv).toHaveBeenCalledWith({
-      HOT_UPDATER_INIT_BUILD: "bare",
+      HOT_UPDATER_INIT_BUILD: "react-native-cli",
       HOT_UPDATER_INIT_PROVIDER: "aws",
     });
     expect(
@@ -164,6 +166,38 @@ describe("init choices", () => {
     expect(mocks.prepareInitFingerprint).not.toHaveBeenCalled();
   });
 
+  it("offers four runtime-labelled adapters in the build prompt", async () => {
+    mocks.readHotUpdaterInitEnv.mockResolvedValue({ env: {} });
+    mocks.select.mockResolvedValue("bare");
+    mocks.group.mockImplementationOnce(async (prompts) => ({
+      build: await prompts.build(),
+      provider: "aws",
+    }));
+    await init();
+    expect(mocks.select).toHaveBeenCalledWith({
+      message: "Select a build adapter",
+      options: [
+        { value: "bare", label: "React Native CLI" },
+        { value: "rock", label: "Rock (React Native)" },
+        { value: "expo", label: "Expo (React Native)" },
+        { value: "nitro-ui", label: "Nitro UI" },
+      ],
+    });
+  });
+
+  it("rejects a deferred adapter in an env replay before writing files", async () => {
+    mocks.readHotUpdaterInitEnv.mockResolvedValue({
+      env: { HOT_UPDATER_INIT_BUILD: "one" },
+    });
+    await init({ provider: "aws", envFile: "init.env" });
+    expect(mocks.logError).toHaveBeenCalledWith(
+      expect.stringContaining("Unsupported HOT_UPDATER_INIT_BUILD: one"),
+    );
+    expect(mocks.ensureInstallPackages).not.toHaveBeenCalled();
+    expect(mocks.makeEnv).not.toHaveBeenCalled();
+    expect(process.exitCode).toBe(1);
+  });
+
   it("collects missing build and provider in one prompt group", async () => {
     // Given
     mocks.readHotUpdaterInitEnv.mockResolvedValue({
@@ -180,7 +214,7 @@ describe("init choices", () => {
     // Then
     expect(mocks.group).toHaveBeenCalledOnce();
     expect(mocks.makeEnv).toHaveBeenCalledWith({
-      HOT_UPDATER_INIT_BUILD: "bare",
+      HOT_UPDATER_INIT_BUILD: "react-native-cli",
       HOT_UPDATER_INIT_PROVIDER: "aws",
     });
     expect(mocks.runAwsInit).toHaveBeenCalledWith({
@@ -243,24 +277,27 @@ describe("init choices", () => {
     );
   });
 
-  it("lets Supabase validate CLI authentication when env-file omits the access token", async () => {
-    mocks.readHotUpdaterInitEnv.mockResolvedValue({
-      env: {
-        HOT_UPDATER_INIT_BUILD: "bare",
-        HOT_UPDATER_SUPABASE_BUCKET_NAME: "updates",
-        HOT_UPDATER_SUPABASE_FUNCTION_NAME: "update-server",
-        HOT_UPDATER_SUPABASE_PROJECT_ID: "project-ref",
-      },
-    });
+  it.each(["bare", "react-native-cli"])(
+    "replays %s and lets Supabase validate CLI authentication when the access token is omitted",
+    async (build) => {
+      mocks.readHotUpdaterInitEnv.mockResolvedValue({
+        env: {
+          HOT_UPDATER_INIT_BUILD: build,
+          HOT_UPDATER_SUPABASE_BUCKET_NAME: "updates",
+          HOT_UPDATER_SUPABASE_FUNCTION_NAME: "update-server",
+          HOT_UPDATER_SUPABASE_PROJECT_ID: "project-ref",
+        },
+      });
 
-    await init({ envFile: "init.env", provider: "supabase" });
+      await init({ envFile: "init.env", provider: "supabase" });
 
-    expect(process.exitCode).toBeUndefined();
-    expect(mocks.runSupabaseInit).toHaveBeenCalledWith({
-      build: "bare",
-      envFile: "init.env",
-    });
-  });
+      expect(process.exitCode).toBeUndefined();
+      expect(mocks.runSupabaseInit).toHaveBeenCalledWith({
+        build: "bare",
+        envFile: "init.env",
+      });
+    },
+  );
 
   it("refuses to write credentials to a tracked managed env file", async () => {
     mocks.readHotUpdaterInitEnv.mockResolvedValue({

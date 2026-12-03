@@ -79,12 +79,8 @@ const COMPUTED_IMPORTS = new Map([
     "imports the app's resolved @expo/fingerprint public entry",
   ],
   [
-    "plugins/one/src/one.ts",
-    "imports the app's resolved one/vite public entry",
-  ],
-  [
     "packages/hot-updater/src/utils/fingerprint/recorded.ts",
-    "imports the app's resolved build adapter (@hot-updater/bare, rock or one) public entry",
+    "imports the installed adapter recorded in the app's fingerprint inputs",
   ],
   ["e2e/shared/contracts.spec.ts", "loads e2e's own control server"],
   [

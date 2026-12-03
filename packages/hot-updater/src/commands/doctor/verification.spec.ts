@@ -370,7 +370,7 @@ describe("doctor scaffold contract", () => {
     ]);
     expect(checks[0]!.message).toContain(`${TARGET.version}-rc.1`);
     expect(checks[0]!.resolution).toContain(
-      "npx hot-updater agent infra upgrade --provider cloudflare --build bare",
+      "npx hot-updater agent infra upgrade --provider cloudflare --build react-native-cli",
     );
     expect(checks[0]!.resolution).toContain(
       "Do not rewrite the manifest to bypass verification.",
@@ -394,7 +394,7 @@ describe("doctor scaffold contract", () => {
     expect(checks[0]!.message).toContain(`${TARGET.version}+`);
     expect(checks[0]!.message).toContain(TARGET.note);
     expect(checks[0]!.resolution).toContain(
-      "npx hot-updater agent infra upgrade --provider cloudflare --build bare",
+      "npx hot-updater agent infra upgrade --provider cloudflare --build react-native-cli",
     );
   });
 

@@ -33,7 +33,7 @@ apply an update.
 Choose your project's build tool. Run the command for the platform you want to
 test on a simulator, emulator or connected device.
 
-<Tabs items={["React Native CLI", "Rock", "Expo", "One"]}>
+<Tabs items={["React Native CLI", "Rock (React Native)", "Expo (React Native)"]}>
   <Tab value="React Native CLI">
 
 For iOS, install the native dependencies with your project's CocoaPods setup,
@@ -53,7 +53,7 @@ npx react-native run-android --mode Release
 ```
 
   </Tab>
-  <Tab value="Rock">
+  <Tab value="Rock (React Native)">
 
 For iOS:
 
@@ -68,7 +68,7 @@ npx rock run:android --variant Release
 ```
 
   </Tab>
-  <Tab value="Expo">
+  <Tab value="Expo (React Native)">
 
 For iOS:
 
@@ -80,23 +80,6 @@ For Android:
 
 ```sh
 npx expo run:android --variant release
-```
-
-  </Tab>
-  <Tab value="One">
-
-`one prebuild` generates the native projects; build them in Release.
-
-For iOS, run `npx one prebuild --platform ios`, then open
-`ios/<App>.xcworkspace` in Xcode, set the scheme's Run build configuration to
-Release, and run it.
-
-For Android:
-
-```sh
-npx one prebuild --platform android
-cd android
-./gradlew installRelease
 ```
 
   </Tab>
@@ -197,7 +180,7 @@ If the app runs the [Insights plugin](/docs/react-native-api/insights),
 confirm the application and rollback reports arrived for your test channel.
 Repeat the walkthrough for each platform you support.
 
-See the [React Native SDK reference](/docs/react-native-api) and the deployment adapter for your build system: [React Native CLI](/docs/build-adapters/bare), [Expo](/docs/build-adapters/expo), [Rock](/docs/build-adapters/rock) or [One](/docs/build-adapters/one). For app-store builds and preview distribution, follow [native builds](/docs/native-builds) and [sandbox builds](/docs/native-builds/sandbox).
+See the [React Native SDK reference](/docs/react-native-api) and the deployment adapter for your build system: [React Native CLI](/docs/build-adapters/bare), [Rock (React Native)](/docs/build-adapters/rock) or [Expo (React Native)](/docs/build-adapters/expo). For app-store builds and preview distribution, follow [native builds](/docs/native-builds) and [sandbox builds](/docs/native-builds/sandbox).
 
 You can now explore [update timing](/docs/guides/custom-update),
 [required updates](/docs/guides/deploy#force-update) and
