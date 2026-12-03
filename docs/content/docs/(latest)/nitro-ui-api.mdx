@@ -4,10 +4,15 @@ description: "Check for a release and stage it for the next launch from Nitro UI
 icon: Smartphone
 ---
 
-Import `HotUpdater` from `@hot-updater/nitro-ui` in the app. The native host registers the update server, credentials and storage before starting JavaScript. Follow [Connect Nitro UI](/docs/get-started/nitro-ui) to configure it.
+Import `HotUpdater` from `@hot-updater/nitro-ui` in the app. The native release loader returns `HotUpdater.bundleURL()` on iOS and `HotUpdater.getJSBundleFile(this)` on Android; follow [Connect Nitro UI](/docs/get-started/nitro-ui) to add it. JavaScript passes the update server to `HotUpdater.init` once, before the first check.
 
 ```ts
 import { HotUpdater } from "@hot-updater/nitro-ui";
+
+HotUpdater.init({
+  baseURL: "https://updates.example.com/hot-updater",
+  requestHeaders: { "x-api-key": "<registered client API key>" },
+});
 
 const update = await HotUpdater.checkForUpdate({
   updateStrategy: "appVersion",
@@ -68,12 +73,14 @@ Use `await HotUpdater.getLastInstallReport()` from a support screen, including a
 
 ## Client plugins
 
-Configure the plugins together once per JavaScript runtime. They use the server URL, client request headers and timeout registered in the native host. If the server uses `apiKeys()`, set its client `x-api-key` in the native `HotUpdaterOptions.requestHeaders`. The plugin store and installation ID persist across launches.
+Configure the plugins in the same `HotUpdater.init` call, once per JavaScript runtime. They use its server URL, request headers and timeout. If the server uses `apiKeys()`, set its client `x-api-key` in `requestHeaders`. The plugin store and installation ID persist across launches.
 
 ```ts title="src/hotUpdater.ts"
 import { HotUpdater, insights, remoteConfig } from "@hot-updater/nitro-ui";
 
 export const updater = HotUpdater.init({
+  baseURL: "https://updates.example.com/hot-updater",
+  requestHeaders: { "x-api-key": "<registered client API key>" },
   plugins: [insights(), remoteConfig({ defaults: { greeting: "Hello" } })],
 });
 ```
@@ -135,9 +142,9 @@ const illustration = new ImageLoader(() => HotUpdater.readAsset("assets/media/il
 
 ## Recover a release
 
-On iOS and Android the native loader can retry once when it fails to evaluate an unverified release. Connect the loader's failure hook to `rejectFailedLaunch` as shown in [Connect Nitro UI](/docs/get-started/nitro-ui). The core checks the failed file against the running selection before it rolls back.
+On iOS and Android the native loader retries once when it fails to evaluate an unverified release: the SDK's loader rejects the failed file and returns the previous bundle. The core checks the failed file against the running selection before it rolls back.
 
-A foreground runtime records fatal process failures against its selected bundle. Before first content, a fatal crash allows the next launch to roll back the staged bundle. After first content, a crash leaves the verified bundle in place. If a previous check reached the update server, the next foreground launch checks the current channel natively and stages an eligible fix or rollback for the following launch. It uses the previous check's strategy and the credentials configured in the current native host. A host starting without UI calls `beginRuntime` with `verifiesContent: false` and defers launch confirmation until it shows content.
+A foreground runtime records fatal process failures against its selected bundle. Before first content, a fatal crash allows the next launch to roll back the staged bundle. After first content, a crash leaves the verified bundle in place. If a previous check reached the update server, the next foreground launch checks the current channel natively and stages an eligible fix or rollback for the following launch. It uses the previous check's strategy, server and request headers. A host starting without UI calls `HotUpdater.client`'s `beginRuntime` with `verifiesContent: false`, which leaves launch confirmation to the runtime that shows content.
 
 A host managing multiple runtimes calls `endRuntime()` when it disposes one. Each client keeps its own recovery record. When a process fails with multiple foreground runtimes, the native observer cannot attribute the failure to a particular bundle.
 

@@ -1,6 +1,8 @@
 package com.margelo.nitro.hotupdater
 
+import android.app.Activity
 import android.content.Context
+import android.view.ViewTreeObserver
 import com.hotupdater.HotUpdaterCheckOptions
 import com.hotupdater.HotUpdaterClient
 import com.hotupdater.HotUpdaterOptions
@@ -10,12 +12,67 @@ import com.hotupdater.HotUpdaterUpdateStrategy
 import com.margelo.nitro.core.ArrayBuffer
 import com.margelo.nitro.core.Promise
 import org.json.JSONObject
+import java.io.File
+
+/**
+ * Hot Updater for a Nitro UI host. The app returns [getJSBundleFile] from
+ * `NitroActivity.releaseBundleFile()`; its JavaScript passes the server to
+ * `HotUpdater.init`.
+ */
+object HotUpdater {
+    /** The runtime patch puts the failed bundle's path here while it selects another. */
+    private const val FAILED_RELEASE_BUNDLE = "com.margelo.nitroui.FAILED_RELEASE_BUNDLE"
+
+    /**
+     * The bundle a new runtime runs, or null for the embedded one. Each call
+     * starts a launch the SDK confirms when the Activity first draws.
+     */
+    @JvmStatic
+    fun getJSBundleFile(activity: Activity): File? {
+        val client = HotUpdaterBridge.processClient(activity)
+        activity.intent?.getStringExtra(FAILED_RELEASE_BUNDLE)?.let { client.rejectFailedLaunch(File(it)) }
+        val file = client.beginRuntime()
+        confirmOnFirstDraw(activity, client)
+        return file
+    }
+
+    /** The process's client: one registered with HotUpdaterBridge.configure, or the default one. */
+    @JvmStatic
+    fun client(context: Context): HotUpdaterClient = HotUpdaterBridge.processClient(context)
+
+    private fun confirmOnFirstDraw(
+        activity: Activity,
+        client: HotUpdaterClient,
+    ) {
+        val view = activity.window?.decorView ?: return
+        view.viewTreeObserver.addOnPreDrawListener(
+            object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnPreDrawListener(this)
+                    client.markLaunchCompleted()
+                    return true
+                }
+            },
+        )
+    }
+}
 
 object HotUpdaterBridge {
     @Volatile
     private var client: HotUpdaterClient? = null
 
-    internal fun configuredClient(): HotUpdaterClient = checkNotNull(client) { "Configure HotUpdaterBridge before starting Nitro UI." }
+    internal fun configuredClient(): HotUpdaterClient =
+        client ?: processClient(
+            checkNotNull(currentApplication()) { "Return HotUpdater.getJSBundleFile(this) from releaseBundleFile()." },
+        )
+
+    @Synchronized
+    internal fun processClient(context: Context): HotUpdaterClient =
+        client ?: makeClient(
+            context.applicationContext,
+            // JavaScript supplies the server with each check (HotUpdater.init).
+            HotUpdaterOptions(baseURL = "", bundleAssetName = "main.js"),
+        ).also { client = it }
 
     /** Create a client for the OTA layout emitted by nitroUI(). */
     fun makeClient(
@@ -23,9 +80,16 @@ object HotUpdaterBridge {
         options: HotUpdaterOptions,
     ): HotUpdaterClient = HotUpdaterClient(context, options, artifactEntryPath = "index.android.bundle")
 
+    /** Register the process client before Nitro UI starts, to replace the default one. */
     fun configure(client: HotUpdaterClient) {
         this.client = client
     }
+
+    // A Debug build loads JavaScript from the dev server without asking for a release bundle.
+    private fun currentApplication(): Context? =
+        runCatching {
+            Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null) as? Context
+        }.getOrNull()
 }
 
 class HybridUpdater : HybridUpdaterSpec() {
@@ -94,16 +158,35 @@ class HybridUpdater : HybridUpdaterSpec() {
         override fun checkForUpdate(
             strategy: UpdateStrategy,
             channel: String?,
-        ): Promise<HybridUpdateSpec?> =
-            Promise.async {
-                val client = HotUpdaterBridge.configuredClient()
-                val checkStrategy =
-                    when (strategy) {
-                        UpdateStrategy.APPVERSION -> HotUpdaterUpdateStrategy.APP_VERSION
-                        UpdateStrategy.FINGERPRINT -> HotUpdaterUpdateStrategy.FINGERPRINT
-                    }
-                client.checkForUpdate(HotUpdaterCheckOptions(checkStrategy, channel))?.let(::HybridUpdate)
+        ): Promise<HybridUpdateSpec?> = check(HotUpdaterCheckOptions(strategy.native(), channel))
+
+        override fun checkForUpdateFrom(
+            baseURL: String,
+            requestHeaders: String,
+            requestTimeout: Double,
+            strategy: UpdateStrategy,
+            channel: String?,
+        ): Promise<HybridUpdateSpec?> {
+            val headers = runCatching { JSONObject(requestHeaders) }.getOrNull()
+            return check(
+                HotUpdaterCheckOptions(
+                    strategy.native(),
+                    channel,
+                    headers?.keys()?.asSequence()?.associateWith { headers.getString(it) } ?: emptyMap(),
+                    requestTimeout.toLong(),
+                    baseURL,
+                ),
+            )
+        }
+
+        private fun UpdateStrategy.native() =
+            when (this) {
+                UpdateStrategy.APPVERSION -> HotUpdaterUpdateStrategy.APP_VERSION
+                UpdateStrategy.FINGERPRINT -> HotUpdaterUpdateStrategy.FINGERPRINT
             }
+
+        private fun check(options: HotUpdaterCheckOptions): Promise<HybridUpdateSpec?> =
+            Promise.async { HotUpdaterBridge.configuredClient().checkForUpdate(options)?.let(::HybridUpdate) }
     }
 }
 

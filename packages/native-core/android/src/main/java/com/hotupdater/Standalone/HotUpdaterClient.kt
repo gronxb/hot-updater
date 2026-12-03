@@ -149,6 +149,7 @@ private class RuntimeUpdateHost(
 
     private companion object {
         const val RECOVERY_STRATEGY_KEY = "hot-updater/runtime-recovery-strategy"
+        const val RECOVERY_SERVER_KEY = "hot-updater/runtime-recovery-server"
     }
 
     fun configureRecovery(
@@ -165,14 +166,43 @@ private class RuntimeUpdateHost(
                 pendingBuild = floor,
                 readRequest = {
                     val value = getStorageItem(RECOVERY_STRATEGY_KEY)
-                    HotUpdaterUpdateStrategy.values().find { it.value == value }?.let {
-                        NativeCheckRequest(options, HotUpdaterCheckOptions(it))
+                    HotUpdaterUpdateStrategy.values().find { it.value == value }?.let { strategy ->
+                        // A host without a server uses the one the app's last JavaScript check sent.
+                        if (options.baseURL.isNotEmpty()) {
+                            NativeCheckRequest(options, HotUpdaterCheckOptions(strategy))
+                        } else {
+                            recoveryServer()?.let { (baseURL, headers, timeout) ->
+                                NativeCheckRequest(baseURL, strategy, headers, requestTimeoutMillis = timeout ?: options.requestTimeoutMillis)
+                            }
+                        }
                     }
                 },
             )
     }
 
-    override fun recordRecoveryRequest(request: NativeCheckRequest) = setStorageItem(RECOVERY_STRATEGY_KEY, request.updateStrategy.value)
+    override fun recordRecoveryRequest(request: NativeCheckRequest) {
+        setStorageItem(RECOVERY_STRATEGY_KEY, request.updateStrategy.value)
+        setStorageItem(
+            RECOVERY_SERVER_KEY,
+            org.json
+                .JSONObject()
+                .put("baseURL", request.baseURL)
+                .put("requestHeaders", org.json.JSONObject(request.requestHeaders))
+                .put("requestTimeoutMillis", request.requestTimeoutMillis)
+                .toString(),
+        )
+    }
+
+    private fun recoveryServer(): Triple<String, Map<String, String>, Long?>? =
+        runCatching {
+            val server = org.json.JSONObject(getStorageItem(RECOVERY_SERVER_KEY) ?: return null)
+            val headers = server.optJSONObject("requestHeaders")
+            Triple(
+                server.getString("baseURL"),
+                headers?.keys()?.asSequence()?.associateWith { headers.getString(it) } ?: emptyMap(),
+                server.optLong("requestTimeoutMillis").takeIf { it > 0 },
+            )
+        }.getOrNull()
 
     private fun consumeCrash() =
         crashWatch.consume()?.also {

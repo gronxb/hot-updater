@@ -1,4 +1,3 @@
-import HotUpdaterCore
 import NitroUIRuntime
 import UIKit
 
@@ -30,9 +29,5 @@ final class SceneDelegate: NitroUISceneDelegate {
     connection = nil
     (UIApplication.shared.delegate as? AppDelegate)?.startForegroundRuntime()
     super.scene(scene, willConnectTo: session, options: options)
-  }
-
-  override func didMountRootWindow(_ window: UIWindow) {
-    (UIApplication.shared.delegate as? AppDelegate)?.updater.markLaunchCompleted()
   }
 }

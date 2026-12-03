@@ -37,13 +37,15 @@ Add the printed entry to `patchedDependencies` in the workspace root’s `packag
 
 ## Connect the native host
 
-Register one client per process before starting the JS runtime. The release loader and the JS SDK share this client's configuration and stored update. Set the build-time channel in the native project so a preview build can embed its own channel:
+Each platform returns the SDK's bundle from one release loader method, as a React Native app returns `HotUpdater.bundleURL()`. The SDK creates the process's client from the native build settings, confirms each launch once Nitro UI shows its root window, and retries once with the previous bundle when a new one fails to start. JavaScript passes the update server to `HotUpdater.init`.
+
+Set the build-time channel in the native project so a preview build can embed its own channel:
 
 ```sh
 bunx hot-updater channel set nitro-qa
 ```
 
-The host reads `HOT_UPDATER_CHANNEL` from Info.plist and `com.hotupdater.CHANNEL` from AndroidManifest.xml when `HotUpdaterOptions.channel` is omitted.
+The SDK reads `HOT_UPDATER_CHANNEL` from Info.plist and `com.hotupdater.CHANNEL` from AndroidManifest.xml.
 
 ### iOS
 
@@ -74,48 +76,15 @@ sdk_dir=$("$NITRO_BUN_BINARY" -p "require('node:path').dirname(require.resolve('
 /bin/sh "$sdk_dir/scripts/bundle-ios.sh"
 ```
 
-In the template's `AppDelegate.swift`, add `import HotUpdaterCore` and `import HotUpdaterNitro`, then add these members to `AppDelegate`.
+In the template's `AppDelegate.swift`, add `import HotUpdaterNitro` and return the SDK's bundle:
 
 ```swift
-let updater = try! HotUpdaterClient(
-    options: HotUpdaterOptions(
-        baseURL: "https://updates.example.com/hot-updater",
-        requestHeaders: ["x-api-key": "<registered client API key>"]
-    ),
-    builtInBundleId: UUID(uuidString: Bundle.main.object(
-        forInfoDictionaryKey: "HOT_UPDATER_MIN_BUNDLE_ID"
-    ) as! String)!
-)
-
-override func releaseBundleURL() -> URL {
-    updater.beginRuntime(embedded: super.releaseBundleURL())
-}
-
-override func shouldRetryReleaseBundle(at url: URL, after error: Error) -> Bool {
-    updater.rejectFailedLaunch(url)
-}
-```
-
-In `didFinishLaunchingWithOptions`, keep the template's registration calls and register the client before the superclass starts the runtime.
-
-```swift
-nitroUIRegisterAppModules()
-registerDevLoader()
-HotUpdaterBridge.configure(updater)
-return super.application(application, didFinishLaunchingWithOptions: launchOptions)
-```
-
-In `SceneDelegate.swift`, import `UIKit` and `HotUpdaterCore`. Confirm the launch once Nitro UI mounts the root window.
-
-```swift
-override func didMountRootWindow(_ window: UIWindow) {
-    (UIApplication.shared.delegate as? AppDelegate)?.updater.markLaunchCompleted()
-}
+override func releaseBundleURL() -> URL { HotUpdater.bundleURL() }
 ```
 
 An app that also runs JavaScript for silent pushes can defer its first UI runtime. Override `startsRuntimeAtLaunch` to return `false` in `NitroUIAppDelegate`. Start the UI runtime with `startRuntime()` when its scene enters the foreground, before mounting its root. This method starts the runtime once. UIKit can report `.background` in `didFinishLaunchingWithOptions` while a normal foreground scene is still connecting.
 
-Handle the silent push in the app delegate's `didReceiveRemoteNotification` callback. For a separate background runtime, select its bundle with `beginRuntime(embedded: url, verifiesContent: false)` and complete the notification handler after the background work finishes. Only the visible scene confirms first content. The Nitro UI example implements both callbacks. [Example iOS host](https://github.com/gronxb/hot-updater/tree/next/examples/nitro-ui/ios/NitroUI)
+Handle the silent push in the app delegate's `didReceiveRemoteNotification` callback. For a separate background runtime, select its bundle with `HotUpdater.client?.beginRuntime(embedded: url, verifiesContent: false)` and complete the notification handler after the background work finishes. Only the visible scene confirms first content. The Nitro UI example implements both callbacks. [Example iOS host](https://github.com/gronxb/hot-updater/tree/next/examples/nitro-ui/ios/NitroUI)
 
 ### Android
 
@@ -130,47 +99,19 @@ val coreManifest = providers.exec {
 project(":hot-updater-core").projectDir = File(coreManifest).parentFile.resolve("android")
 ```
 
-Add `implementation(project(":hot-updater-core"))` to the app module's dependencies. The library generates the built-in bundle ID during the native build.
+Add `implementation(project(":hot-updater-core"))` to the app module's dependencies. The library generates the built-in bundle ID during the native build. In `MainActivity.kt`, return the SDK's bundle, or the embedded one when no update is installed:
 
 ```kotlin
-import android.os.Bundle
-import com.hotupdater.HotUpdaterClient
-import com.hotupdater.HotUpdaterOptions
-import com.margelo.nitro.hotupdater.HotUpdaterBridge
-import com.margelo.nitroui.runtime.NitroActivity
-import java.io.File
+import com.margelo.nitro.hotupdater.HotUpdater
 
 class MainActivity : NitroActivity() {
-    companion object {
-        private var client: HotUpdaterClient? = null
-    }
-
-    private val updater get() = client ?: HotUpdaterClient(
-        applicationContext,
-        HotUpdaterOptions(
-            baseURL = "https://updates.example.com/hot-updater",
-            requestHeaders = mapOf("x-api-key" to "<registered client API key>"),
-            bundleAssetName = "main.js",
-        ),
-    ).also { client = it }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        HotUpdaterBridge.configure(updater)
-        super.onCreate(savedInstanceState)
-    }
-
-    override fun releaseBundleFile(): File = updater.beginRuntime() ?: super.releaseBundleFile()
-
-    override fun shouldRetryReleaseBundle(source: File, error: Exception): Boolean =
-        updater.rejectFailedLaunch(source)
-
-    override fun onReleaseWindowShown() = updater.markLaunchCompleted()
+    override fun releaseBundleFile() = HotUpdater.getJSBundleFile(this) ?: super.releaseBundleFile()
 }
 ```
 
-For a public server, omit `requestHeaders` on both platforms. Use only the server's client credential in the app.
-
 ## Check from JavaScript
+
+Pass the update server to `HotUpdater.init` once, before the first check. For a public server, omit `requestHeaders`; otherwise send only the server's client credential.
 
 For the first OTA test, use this screen in the template's `src/App.tsx`. Tapping the label checks the app-version catalog, stages the selected release and displays the result. The running JS stays active until the next launch.
 
@@ -178,6 +119,11 @@ For the first OTA test, use this screen in the template's `src/App.tsx`. Tapping
 import { HotUpdater } from "@hot-updater/nitro-ui";
 import { useMemo, useState } from "react";
 import { TapGestureRecognizer, Text, View } from "nitro-ui-renderer";
+
+HotUpdater.init({
+  baseURL: "https://updates.example.com/hot-updater",
+  requestHeaders: { "x-api-key": "<registered client API key>" },
+});
 
 export function App() {
   const [status, setStatus] = useState("Ready");

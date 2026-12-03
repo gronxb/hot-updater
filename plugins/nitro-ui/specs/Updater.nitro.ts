@@ -26,4 +26,13 @@ export declare class Updater extends HybridObject {
     strategy: UpdateStrategy,
     channel?: string,
   ): Promise<Update | undefined>;
+
+  /** Checks the server JavaScript passed to `HotUpdater.init`. `requestHeaders` is a JSON object; `requestTimeout` is in milliseconds. */
+  static checkForUpdateFrom(
+    baseURL: string,
+    requestHeaders: string,
+    requestTimeout: number,
+    strategy: UpdateStrategy,
+    channel?: string,
+  ): Promise<Update | undefined>;
 }

@@ -43,6 +43,16 @@ final class HybridQAHost: HybridQAHostSpec {
     UserDefaults.standard.string(forKey: "HOT_UPDATER_E2E_RUNTIME_CONFIG_URL")
   }
 
+  static func updateServer() throws -> String {
+    let arguments = UserDefaults.standard
+    let port = arguments.string(forKey: "NITRO_QA_PORT").flatMap(UInt16.init) ?? 49628
+    var server: [String: String] = [
+      "baseURL": arguments.string(forKey: "NITRO_QA_BASE_URL") ?? "http://127.0.0.1:\(port)",
+    ]
+    server["clientKey"] = arguments.string(forKey: "NITRO_QA_CLIENT_KEY")
+    return String(decoding: try JSONSerialization.data(withJSONObject: server), as: UTF8.self)
+  }
+
   static func waitForBackground() throws -> any Promise<Void> {
     .async {
       for await _ in NotificationCenter.default.notifications(named: UIApplication.willResignActiveNotification) {

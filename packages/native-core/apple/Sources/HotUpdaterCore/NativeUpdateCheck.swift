@@ -39,7 +39,7 @@ struct NativeCheckRequest {
             headers[name] = value
         }
         self.init(
-            baseURL: instance.baseURL,
+            baseURL: check.baseURL ?? instance.baseURL,
             updateStrategy: check.updateStrategy,
             requestHeaders: headers,
             channel: check.channel,

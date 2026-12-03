@@ -26,7 +26,8 @@ public final class HotUpdaterClient: @unchecked Sendable {
     /// Runtime SDKs supply their adapter's OTA entry independently of the embedded resource.
     /// Legacy: existing host initializers retain the original default entry.
     public init(options: HotUpdaterOptions, builtInBundleId: UUID, artifactEntryPath: String = "index.ios.bundle") throws {
-        _ = try NativeUpdateChecker.validatedBaseURL(options.baseURL)
+        // Empty when the app's JavaScript supplies the server with each check.
+        if !options.baseURL.isEmpty { _ = try NativeUpdateChecker.validatedBaseURL(options.baseURL) }
         self.options = options
         host = try RuntimeUpdateHost(options: options, builtInBundleId: builtInBundleId, artifactEntryPath: artifactEntryPath)
         checker = NativeUpdateChecker(host: host)
@@ -109,10 +110,12 @@ private final class RuntimeUpdateHost: QueuedNativeUpdateHost {
     private var recovery: HotUpdaterPostCrashUpdateCheck?
 
     private static let recoveryStrategyKey = "hot-updater/runtime-recovery-strategy"
+    private static let recoveryServerKey = "hot-updater/runtime-recovery-server"
 
     func configureRecovery(_ checker: NativeUpdateChecker, options: HotUpdaterOptions) {
-        // A UI launch starts recovery. Keep only the strategy on disk and use the current
+        // A UI launch starts recovery. Keep the strategy on disk and use the current
         // native host's credentials and server, which may change with a binary upgrade.
+        // A host without a server uses the one the app's last JavaScript check sent.
         recovery = HotUpdaterPostCrashUpdateCheck(
             storage: pluginStorage,
             pendingBuild: minBundleId,
@@ -124,7 +127,18 @@ private final class RuntimeUpdateHost: QueuedNativeUpdateHost {
                 case "fingerprint": strategy = .fingerprint
                 default: return nil
                 }
-                return NativeCheckRequest(options, HotUpdaterCheckOptions(updateStrategy: strategy))
+                guard options.baseURL.isEmpty else {
+                    return NativeCheckRequest(options, HotUpdaterCheckOptions(updateStrategy: strategy))
+                }
+                guard let json = pluginStorage.getItem(Self.recoveryServerKey)?.data(using: .utf8),
+                      let server = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
+                      let baseURL = server["baseURL"] as? String else { return nil }
+                return NativeCheckRequest(
+                    baseURL: baseURL,
+                    updateStrategy: strategy,
+                    requestHeaders: server["requestHeaders"] as? [String: String] ?? [:],
+                    requestTimeout: server["requestTimeout"] as? TimeInterval ?? options.requestTimeout
+                )
             },
             check: { [weak checker] request in
                 guard let update = try await checker?.checkForUpdate(request) else { return .noUpdate }
@@ -135,6 +149,14 @@ private final class RuntimeUpdateHost: QueuedNativeUpdateHost {
 
     func recordRecoveryRequest(_ request: NativeCheckRequest) {
         setStorageItem(Self.recoveryStrategyKey, value: request.updateStrategy.name)
+        let server: [String: Any] = [
+            "baseURL": request.baseURL,
+            "requestHeaders": request.requestHeaders,
+            "requestTimeout": request.requestTimeout,
+        ]
+        if let json = try? JSONSerialization.data(withJSONObject: server) {
+            setStorageItem(Self.recoveryServerKey, value: String(decoding: json, as: UTF8.self))
+        }
     }
 
     private func consumeCrash() -> PendingCrashRecovery? { recovery?.consumeMarker(crashWatch.consume) }

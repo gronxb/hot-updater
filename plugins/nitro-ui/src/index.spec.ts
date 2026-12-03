@@ -225,4 +225,35 @@ describe("Nitro UI app SDK", () => {
     ).rejects.toThrow("Rebuild the native app");
     expect(getHybridClass).not.toHaveBeenCalled();
   });
+  // Runs last: init keeps the server for the rest of the module's life, as in an app.
+  it("sends the server from init with every check, and keeps older binaries on their native server", async () => {
+    expect(() => HotUpdater.init({ baseURL: "updates.example.com" })).toThrow(
+      "http(s) baseURL",
+    );
+    const checkForUpdateFrom = vi.fn().mockResolvedValue(undefined);
+    getHybridClass.mockReturnValue({ checkForUpdate, checkForUpdateFrom });
+    const updater = HotUpdater.init({
+      baseURL: "https://updates.example.com/hot-updater",
+      requestHeaders: { "x-api-key": "client-key" },
+    });
+
+    await updater.checkForUpdate({
+      updateStrategy: "appVersion",
+      channel: "beta",
+    });
+    expect(checkForUpdateFrom).toHaveBeenCalledWith(
+      "https://updates.example.com/hot-updater",
+      JSON.stringify({ "x-api-key": "client-key" }),
+      5000,
+      "appVersion",
+      "beta",
+    );
+    expect(checkForUpdate).not.toHaveBeenCalled();
+
+    // Legacy: a binary built before checkForUpdateFrom checks its native client's server.
+    getHybridClass.mockReturnValue({ checkForUpdate });
+    checkForUpdate.mockResolvedValue(undefined);
+    await HotUpdater.checkForUpdate({ updateStrategy: "fingerprint" });
+    expect(checkForUpdate).toHaveBeenCalledWith("fingerprint", undefined);
+  });
 });

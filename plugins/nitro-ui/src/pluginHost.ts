@@ -145,12 +145,20 @@ export function createNitroPluginHost(native: NativePluginBridge) {
   return {
     configure<TPlugins extends readonly HotUpdaterClientPlugin[]>(
       options: PluginOptions<TPlugins>,
+      server?: {
+        baseURL: string;
+        requestHeaders?: Record<string, string>;
+        requestTimeout?: number;
+      },
     ): ClientPluginApis<TPlugins> {
       onError = options.onError;
+      // The server JavaScript passed to init, over a native client's.
       const apis = host.configurePlugins(options.plugins, {
-        baseURL: initial.baseURL,
-        requestHeaders: initial.requestHeaders,
-        requestTimeout: initial.requestTimeout,
+        baseURL: server?.baseURL ?? initial.baseURL,
+        requestHeaders: server
+          ? (server.requestHeaders ?? {})
+          : initial.requestHeaders,
+        requestTimeout: server?.requestTimeout ?? initial.requestTimeout,
         onError,
       });
       if (launch === undefined && options.plugins.length > 0) {

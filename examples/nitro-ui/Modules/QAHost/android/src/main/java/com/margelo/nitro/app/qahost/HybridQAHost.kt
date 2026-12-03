@@ -8,6 +8,9 @@ import com.margelo.nitro.core.Promise
 object QALaunch {
   var isHeadless = false
   var runtimeConfigURL: String? = null
+  /** The launch's QA server, which JavaScript passes to HotUpdater.init. */
+  var baseURL = "http://127.0.0.1:49628"
+  var clientKey: String? = null
   private var background: Promise<Unit>? = null
 
   fun waitForBackground(): Promise<Unit> = background ?: Promise<Unit>().also { background = it }
@@ -38,6 +41,9 @@ class HybridQAHost : HybridQAHostSpec() {
       Promise.rejected(UnsupportedOperationException("Android uses its background broadcast receiver."))
 
     override fun runtimeConfigURL() = QALaunch.runtimeConfigURL
+
+    override fun updateServer(): String =
+      org.json.JSONObject().put("baseURL", QALaunch.baseURL).put("clientKey", QALaunch.clientKey).toString()
 
     override fun waitForBackground() = QALaunch.waitForBackground()
   }

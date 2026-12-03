@@ -1,10 +1,11 @@
 Follow [Connect Nitro UI](https://hot-updater.dev/docs/get-started/nitro-ui) to
-install the release loader hooks, register the process's native HotUpdaterClient
-and import HotUpdater from @hot-updater/nitro-ui in app JavaScript. Supply the
-verified server base URL to the native host on each platform.
+install the release loader patch. Return `HotUpdater.bundleURL()` from the iOS
+`releaseBundleURL()` and `HotUpdater.getJSBundleFile(this) ?: super.releaseBundleFile()`
+from the Android `releaseBundleFile()`. In app JavaScript, import HotUpdater from
+@hot-updater/nitro-ui and pass the verified server base URL to `HotUpdater.init`.
 <!-- if credential -->
-Set the client's {{CREDENTIAL_HEADER}} request header to the registered
-{{CREDENTIAL_LABEL}} in the native host configuration.
+Set `HotUpdater.init`'s {{CREDENTIAL_HEADER}} request header to the registered
+{{CREDENTIAL_LABEL}}.
 <!-- end -->
 For a shared backend, choose a channel reserved for this app's compatible
 binaries, configure it on both native hosts, and deploy to the same channel.
