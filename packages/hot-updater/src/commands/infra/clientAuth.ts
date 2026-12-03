@@ -62,9 +62,10 @@ const isCondition = (value: string): value is Condition =>
  */
 const appImportLines = (
   clientPlugins: readonly InfraClientPlugin[],
+  runtime: NonNullable<AgentInstructionsContext["runtime"]>,
 ): string[] => {
   const namesByModule = new Map<string, string[]>([
-    ["@hot-updater/react-native", ["HotUpdater"]],
+    [`@hot-updater/${runtime}`, ["HotUpdater"]],
   ]);
   for (const { module, name } of clientPlugins) {
     const names = namesByModule.get(module) ?? [];
@@ -86,9 +87,10 @@ const appImportLines = (
 const expandClientPlugins = (
   line: string,
   clientPlugins: readonly InfraClientPlugin[],
+  runtime: NonNullable<AgentInstructionsContext["runtime"]>,
 ): string[] => {
   if (line.includes("{{APP_IMPORTS}}")) {
-    return appImportLines(clientPlugins).map((imports) =>
+    return appImportLines(clientPlugins, runtime).map((imports) =>
       // A function inserts the text as it is, `$` included.
       line.replace("{{APP_IMPORTS}}", () => imports),
     );
@@ -153,7 +155,7 @@ export const renderAgentInstructions = (
       block === undefined ||
       (block.branch === "if") === holds[block.condition]
     ) {
-      lines.push(...expandClientPlugins(line, clientPlugins));
+      lines.push(...expandClientPlugins(line, clientPlugins, runtime));
     }
   }
   if (block !== undefined) throw new Error("Unclosed block.");

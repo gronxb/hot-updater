@@ -652,9 +652,7 @@ describe("Cloudflare init discovery", () => {
     // Init's closing prints the next steps and Done, after every step.
     expect(result).toEqual({
       nextSteps: [
-        expect.stringContaining(
-          "hot-updater.dev/docs/managed/cloudflare#step-3-add-hotupdater-to-your-project",
-        ),
+        expect.stringContaining("hot-updater.dev/docs/get-started/app-setup"),
       ],
     });
     expect(mocks.log.success).not.toHaveBeenCalledWith("Done! 🎉");

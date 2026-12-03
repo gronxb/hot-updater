@@ -367,7 +367,10 @@ separate validation result.
     Show the app's JavaScript call and how it stages the selected update:
 
     ```ts
-    import { HotUpdater } from "@hot-updater/nitro-ui";
+    {{APP_IMPORTS}}
+<!-- if clientPlugins -->
+    HotUpdater.init({ plugins: [{{CLIENT_PLUGINS}}] });
+<!-- end -->
 
     const update = await HotUpdater.checkForUpdate({ updateStrategy: "appVersion" });
     if (update) await update.updateBundle();

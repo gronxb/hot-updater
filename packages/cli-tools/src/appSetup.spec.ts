@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { printAppSetup, renderAppSetup } from "./appSetup";
+import { printAppSetup, renderAppSetup, runtimeSetupGuide } from "./appSetup";
 import { ConfigBuilder } from "./ConfigBuilder";
 import {
   createHotUpdaterConfigScaffoldFromBuilder,
@@ -66,13 +66,14 @@ describe("renderAppSetup", () => {
     expect(source).toContain('baseURL: "https://updates.example.com/api"');
     expect(source).toContain('"x-client-key":"registered-key"');
     expect(source).toContain(
-      'import { HotUpdater } from "@hot-updater/nitro-ui";',
+      'import { HotUpdater, insights } from "@hot-updater/nitro-ui";',
     );
     expect(source).toContain(
       'HotUpdater.checkForUpdate({ updateStrategy: "appVersion" })',
     );
     expect(source).toContain("update.updateBundle()");
-    expect(source).not.toMatch(/react-native|\.init\(|\.wrap\(|insights\(\)/);
+    expect(source).toContain("HotUpdater.init({ plugins: [insights()] });");
+    expect(source).not.toMatch(/react-native|\.wrap\(/);
   });
 
   it("checks with the strategy it is given, or says to match the config", () => {
@@ -180,6 +181,7 @@ describe("printAppSetup", () => {
         credential,
         updateStrategy: "fingerprint",
       }),
+      "@hot-updater/react-native",
     );
     expect(prompts.note).toHaveBeenNthCalledWith(
       2,
@@ -190,6 +192,39 @@ describe("printAppSetup", () => {
       "Store this API key separately in a secure place.",
     );
   });
+
+  it.each(["bare", "rock", "expo", "nitro-ui"] as const)(
+    "prints only the %s runtime's SDK and plugin imports",
+    async (build) => {
+      printAppSetup({
+        build,
+        baseURL: "https://updates.example.org",
+        clientPlugins: [
+          { module: "@hot-updater/react-native", name: "insights" },
+        ],
+        cwd: await createProject(),
+      });
+      const sdk =
+        build === "nitro-ui"
+          ? "@hot-updater/nitro-ui"
+          : "@hot-updater/react-native";
+      expect(prompts.note).toHaveBeenCalledWith(
+        expect.stringContaining(
+          `import { HotUpdater, insights } from "${sdk}";`,
+        ),
+        sdk,
+      );
+      expect(runtimeSetupGuide(build)).toBe(
+        `https://hot-updater.dev/docs/get-started/${build === "nitro-ui" ? "nitro-ui" : "app-setup"}`,
+      );
+      const [message] = prompts.note.mock.calls[0]!;
+      expect(message).not.toContain(
+        build === "nitro-ui"
+          ? "@hot-updater/react-native"
+          : "@hot-updater/nitro-ui",
+      );
+    },
+  );
 
   it("prints only the credential without a URL, and only the code without a credential", async () => {
     const cwd = await createProject(`${scaffold().text}\n`);

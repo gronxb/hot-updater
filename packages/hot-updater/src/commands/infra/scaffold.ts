@@ -19,6 +19,7 @@ import path from "node:path";
 import type { BuildType } from "@hot-updater/cli-tools";
 import {
   BUILD_TYPES,
+  appClientPlugins,
   fitText,
   runtimePackages,
   withProviderMessages,
@@ -209,7 +210,7 @@ export async function renderInfraScaffold(
       common,
       renderAgentInstructions(await readFile(common, "utf8"), {
         clientAuth: template.clientAuth,
-        clientPlugins: build === "nitro-ui" ? [] : template.clientPlugins,
+        clientPlugins: appClientPlugins(build, template.clientPlugins),
         runtime: build === "nitro-ui" ? "nitro-ui" : "react-native",
       }),
     );
@@ -509,7 +510,7 @@ export async function scaffoldInfra(
       operation,
       build,
       files,
-      clientPlugins: build === "nitro-ui" ? [] : template.clientPlugins,
+      clientPlugins: appClientPlugins(build, template.clientPlugins),
       packages:
         forAgent && build
           ? Object.fromEntries(

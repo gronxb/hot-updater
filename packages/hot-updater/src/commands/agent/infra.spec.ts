@@ -140,13 +140,18 @@ describe("published agent infrastructure commands", () => {
           expect(
             manifest.packages["@hot-updater/react-native"],
           ).toBeUndefined();
-          expect(manifest.clientPlugins).toEqual([]);
+          expect(manifest.clientPlugins).toEqual([
+            { module: "@hot-updater/nitro-ui", name: "insights" },
+          ]);
           const common = await readFile(result.data.commonInstructions, "utf8");
           expect(common).toContain(
-            'import { HotUpdater } from "@hot-updater/nitro-ui";',
+            'import { HotUpdater, insights } from "@hot-updater/nitro-ui";',
+          );
+          expect(common).toContain(
+            "HotUpdater.init({ plugins: [insights()] });",
           );
           expect(common).not.toMatch(
-            /HotUpdater\.init|@hot-updater\/react-native|fingerprint create|<!-- runtime/,
+            /@hot-updater\/react-native|fingerprint create|<!-- runtime/,
           );
         } else {
           expect(manifest.packages["@hot-updater/react-native"]).toBeTruthy();

@@ -12,7 +12,7 @@ import {
   makeEnv,
   p,
   printAppSetup,
-  appSetupUrl,
+  runtimeSetupGuide,
   provisionClientCredential,
   type ProvisionedClientCredential,
   readHotUpdaterInitEnv,
@@ -767,12 +767,7 @@ export const runInit = async ({
 
   return {
     nextSteps: [
-      link(
-        appSetupUrl(
-          "https://hot-updater.dev/docs/managed/firebase#step-3-add-hotupdater-to-your-project",
-          build,
-        ),
-      ),
+      link(runtimeSetupGuide(build)),
       ...(applicationCredentials
         ? []
         : [
