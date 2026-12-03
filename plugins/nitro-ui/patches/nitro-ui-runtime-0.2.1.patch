@@ -1,42 +1,22 @@
 diff --git a/Sources/NitroUIRuntime/NitroUIAppDelegate.swift b/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
-index 93dd014..9fda48d 100644
+index 93dd014..a1bee4d 100644
 --- a/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
 +++ b/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
-@@ -4,7 +4,17 @@ public import UIKit
+@@ -4,6 +4,13 @@ public import UIKit
  /// Runs the app's JavaScript and reloads it in a new runtime.
  open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor RuntimeReloadableAppDelegate {
    public static var devLoader: (any DevLoader)?
 +
-+  /// Posted on the main thread when a Release bundle throws while it starts, before the app
-+  /// stops. The object is the app delegate. The user info holds the bundle under `NSURLErrorKey`
-+  /// and the error under `NSUnderlyingErrorKey`, and the failed runtime is already released.
-+  /// Calling `reloadRuntime()` while this is posted starts a new runtime instead of stopping.
++  /// Posted on the main thread when a Release bundle throws while it starts. The object is the
++  /// app delegate. The user info holds the bundle under `NSURLErrorKey` and the error under
++  /// `NSUnderlyingErrorKey`, and the failed runtime is already released. The runtime then calls
++  /// `releaseBundleURL()` again and runs a different file, or stops if it returns the same one.
 +  /// The raw name "NitroUIRuntimeDidFailToStart" is stable for observers that don't link this module.
 +  nonisolated public static let runtimeDidFailToStartNotification = Notification.Name("NitroUIRuntimeDidFailToStart")
-+
    private lazy var runtime = JSRuntime()
-+  private var isReportingStartFailure = false
-+  private var isReloadRequested = false
  
    open func application(
-     _ application: UIApplication,
-@@ -34,7 +44,14 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
-     }
-   }
- 
--  public func reloadRuntime() {
-+  /// Exposed to Objective-C for native code that can't import `RuntimeReloadableAppDelegate`, such as
-+  /// an observer of `runtimeDidFailToStartNotification` that calls it on the notification's object.
-+  @objc public func reloadRuntime() {
-+    // A reload requested while a failed start is reported takes that start's place.
-+    if isReportingStartFailure {
-+      isReloadRequested = true
-+      return
-+    }
-     // JavaScript calls this, so the old runtime is replaced after the call returns.
-     DispatchQueue.main.async {
-       if let devLoader = Self.devLoader {
-@@ -47,6 +64,12 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+@@ -47,6 +54,12 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
      }
    }
  
@@ -49,7 +29,7 @@ index 93dd014..9fda48d 100644
    private func mountRoots() {
      for scene in UIApplication.shared.connectedScenes {
        guard let windowScene = scene as? UIWindowScene, let delegate = scene.delegate as? NitroUISceneDelegate else {
-@@ -58,15 +81,32 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+@@ -58,15 +71,33 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
  
    private func runJavaScript() {
      #if DEBUG
@@ -65,53 +45,29 @@ index 93dd014..9fda48d 100644
        fatalError("Could not start NitroUI: \(error)")
      }
 +    #else
++    var url = releaseBundleURL()
 +    while true {
-+      let url = releaseBundleURL()
 +      do {
 +        _ = try runtime.runJavaScript(fromFileURL: url, sourceURL: url)
 +        return
 +      } catch {
 +        // Observers may remove the failed file, so its runtime is released first.
 +        runtime = JSRuntime()
-+        isReloadRequested = false
-+        isReportingStartFailure = true
 +        NotificationCenter.default.post(
 +          name: Self.runtimeDidFailToStartNotification,
 +          object: self,
 +          userInfo: [NSURLErrorKey: url, NSUnderlyingErrorKey: error as NSError]
 +        )
-+        isReportingStartFailure = false
-+        guard isReloadRequested else { fatalError("Could not start NitroUI: \(error)") }
++        let next = releaseBundleURL()
++        guard next.standardizedFileURL != url.standardizedFileURL else {
++          fatalError("Could not start NitroUI: \(error)")
++        }
++        url = next
 +      }
 +    }
 +    #endif
    }
  }
-diff --git a/Sources/NitroUIRuntime/NitroUISceneDelegate.swift b/Sources/NitroUIRuntime/NitroUISceneDelegate.swift
-index fa0ca59..2bf9114 100644
---- a/Sources/NitroUIRuntime/NitroUISceneDelegate.swift
-+++ b/Sources/NitroUIRuntime/NitroUISceneDelegate.swift
-@@ -5,6 +5,12 @@ public import UIKit
- open class NitroUISceneDelegate: UIResponder, UIWindowSceneDelegate {
-   public var window: UIWindow?
- 
-+  /// Posted on the main thread each time a scene shows the window JavaScript
-+  /// registered: when the scene connects and after each reload. The object is
-+  /// the window. The raw name, "NitroUIRootWindowDidMount", is stable for
-+  /// observers that don't link this module.
-+  nonisolated public static let rootWindowDidMountNotification = Notification.Name("NitroUIRootWindowDidMount")
-+
-   open func scene(
-     _ scene: UIScene,
-     willConnectTo session: UISceneSession,
-@@ -33,6 +39,7 @@ open class NitroUISceneDelegate: UIResponder, UIWindowSceneDelegate {
-       let window = try RegisterRootCallback.onSceneCreated(scene)
-       window.makeKeyAndVisible()
-       self.window = window
-+      NotificationCenter.default.post(name: Self.rootWindowDidMountNotification, object: window)
-     } catch {
-       fatalError("Could not mount NitroUI: \(error)")
-     }
 diff --git a/android/consumer-rules.pro b/android/consumer-rules.pro
 index 0771844..3c39dd0 100644
 --- a/android/consumer-rules.pro
@@ -126,19 +82,10 @@ index 0771844..3c39dd0 100644
 +-keep @com.facebook.jni.annotations.DoNotStripAny class com.facebook.jni.** { *; }
 +-keepclassmembers class com.facebook.jni.** { @com.facebook.jni.annotations.DoNotStrip *; }
 diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
-index 33461cb..ac467f4 100644
+index 33461cb..4b19f5b 100644
 --- a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
 +++ b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
-@@ -2,6 +2,8 @@ package com.margelo.nitroui.runtime
- 
- import android.content.ComponentCallbacks2
- import android.os.Bundle
-+import android.os.Handler
-+import android.os.Looper
- import android.view.View
- import androidx.activity.enableEdgeToEdge
- import androidx.appcompat.app.AppCompatActivity
-@@ -11,15 +13,19 @@ import androidx.fragment.app.FragmentContainerView
+@@ -11,8 +11,10 @@ import androidx.fragment.app.FragmentContainerView
  import androidx.lifecycle.Lifecycle
  import androidx.lifecycle.LifecycleEventObserver
  import androidx.lifecycle.ViewModelProvider
@@ -149,26 +96,7 @@ index 33461cb..ac467f4 100644
  
  /** Hosts a JS application whose runtime survives Activity recreation. */
  open class NitroActivity : AppCompatActivity() {
-   internal lateinit var session: NitroSession
-+  private var isReportingStartError = false
-+  private var isReloadRequested = false
-   protected open val bundleAsset = "main.js"
-   private val reloadOnStart = LifecycleEventObserver { _, event ->
--    if (event == Lifecycle.Event.ON_START) reload()
-+    if (event == Lifecycle.Event.ON_START) reloadNow()
-   }
- 
-   override fun onCreate(savedInstanceState: Bundle?) {
-@@ -42,7 +48,7 @@ open class NitroActivity : AppCompatActivity() {
-     container.id = View.generateViewId()
-     setContentView(container)
-     container.doOnLayout {
--      AndroidHost.attach(this, ::reload)
-+      AndroidHost.attach(this, ::reloadNow)
-       val window = session.window
-       if (window == null) start()
-       else {
-@@ -56,21 +62,61 @@ open class NitroActivity : AppCompatActivity() {
+@@ -56,20 +58,43 @@ open class NitroActivity : AppCompatActivity() {
      if (BuildConfig.DEBUG) DevServerStart.start(this) else startBundled()
    }
  
@@ -179,13 +107,12 @@ index 33461cb..ac467f4 100644
 +  protected open fun releaseBundleFile(): File? = null
 +
    private fun startBundled() {
--    session.close()
+     session.close()
 -    val source = filesDir.resolve(bundleAsset)
 -    assets.open(bundleAsset).use { input ->
 -      source.outputStream().use { output -> input.copyTo(output) }
++    var bundle = releaseBundleFile()
 +    while (true) {
-+      session.close()
-+      val bundle = releaseBundleFile()
 +      val runtime = JSRuntime(this)
 +      session.runtime = runtime
 +      try {
@@ -194,14 +121,10 @@ index 33461cb..ac467f4 100644
 +      } catch (error: CppException) {
 +        // Listeners may remove the failed file, so its runtime closes first.
 +        session.close()
-+        isReloadRequested = false
-+        isReportingStartError = true
-+        try {
-+          for (listener in startErrorListeners.toList()) listener.onStartError(this, bundle, error)
-+        } finally {
-+          isReportingStartError = false
-+        }
-+        if (!isReloadRequested) throw error
++        for (listener in startErrorListeners.toList()) listener.onStartError(this, bundle, error)
++        val next = releaseBundleFile()
++        if (next == bundle) throw error
++        bundle = next
 +      }
      }
 -    val runtime = JSRuntime(this)
@@ -212,7 +135,6 @@ index 33461cb..ac467f4 100644
      window.makeKeyAndVisible()
    }
  
--  private fun reload() {
 +  private fun copyBundleAsset(): File {
 +    val source = filesDir.resolve(bundleAsset)
 +    assets.open(bundleAsset).use { input ->
@@ -221,24 +143,10 @@ index 33461cb..ac467f4 100644
 +    return source
 +  }
 +
-+  /**
-+   * Starts the JavaScript again in a new runtime, as `Application.reloadRuntime()` does: after the
-+   * current main-thread task, or in place of a failed start while its error is reported.
-+   */
-+  fun reload() {
-+    if (isReportingStartError) {
-+      isReloadRequested = true
-+      return
-+    }
-+    // A caller inside JavaScript returns before its runtime closes.
-+    Handler(Looper.getMainLooper()).post { reloadNow() }
-+  }
-+
-+  private fun reloadNow() {
+   private fun reload() {
      // Fragments can't change once the Activity has saved its state, so a reload in the background waits for its next start.
      if (supportFragmentManager.isStateSaved) {
-       lifecycle.addObserver(reloadOnStart)
-@@ -103,4 +149,20 @@ open class NitroActivity : AppCompatActivity() {
+@@ -103,4 +128,20 @@ open class NitroActivity : AppCompatActivity() {
      super.onLowMemory()
      session.runtime?.handleMemoryPressure()
    }
@@ -252,10 +160,10 @@ index 33461cb..ac467f4 100644
 +// Upstream declares this in NitroStartErrorListener.kt; Bun's patcher can't add files.
 +fun interface NitroStartErrorListener {
 +  /**
-+   * Called on the main thread when a Release bundle throws while it evaluates, before the app stops.
-+   * [bundle] is the file from [NitroActivity.releaseBundleFile], or null for [NitroActivity.bundleAsset],
-+   * and the failed runtime is already closed. Calling [NitroActivity.reload] before returning starts
-+   * a new runtime instead of stopping.
++   * Called on the main thread when a Release bundle throws while it evaluates. [bundle] is the file
++   * from [NitroActivity.releaseBundleFile], or null for [NitroActivity.bundleAsset], and the failed
++   * runtime is already closed. The Activity then calls [NitroActivity.releaseBundleFile] again and
++   * runs a different bundle, or rethrows if it returns the same one.
 +   */
 +  fun onStartError(activity: NitroActivity, bundle: File?, error: Throwable)
  }

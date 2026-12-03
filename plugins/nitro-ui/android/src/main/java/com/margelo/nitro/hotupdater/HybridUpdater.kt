@@ -32,13 +32,12 @@ object HotUpdater {
     private var retrying = false
     private var recovering = false
 
-    // A bundle that throws while it starts is rejected, and the reload Nitro UI
-    // allows during the report runs the previous one in the same process.
+    // A bundle that throws while it starts is rejected. Nitro UI then asks for
+    // the bundle again, and gets the previous one, which runs in the same process.
     private val startErrors =
         NitroStartErrorListener { activity, bundle, _ ->
             if (bundle != null && HotUpdaterBridge.processClient(activity).rejectFailedLaunch(bundle)) {
                 retrying = true
-                activity.reload()
             }
         }
 

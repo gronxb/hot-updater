@@ -1,14 +1,15 @@
 public import HotUpdaterCore
 internal import NitroModules
 public import Foundation
+internal import UIKit
 
 /// Hot Updater for a Nitro UI host. The app returns `bundle()` from
 /// `NitroUIAppDelegate.releaseBundleURL()`; its JavaScript passes the server
 /// to `HotUpdater.init`.
 public enum HotUpdater {
     /// The bundle a new runtime runs: the installed update, or the embedded
-    /// one. Each call starts a launch the SDK confirms once Nitro UI mounts
-    /// its root window, and rejects if Nitro UI reports that it failed to start.
+    /// one. Each call starts a launch the SDK confirms once a window becomes
+    /// visible, and rejects if Nitro UI reports that it failed to start.
     @MainActor public static func bundle(
         embedded: URL = Bundle.main.bundleURL.appendingPathComponent("main.hbc")
     ) -> URL {
@@ -67,15 +68,15 @@ public enum HotUpdaterBridge {
         register(client)
     }
 
-    /// Called under the lock. Nitro UI posts these after it shows a root window
-    /// and when a bundle throws while it starts; this package doesn't link
-    /// NitroUIRuntime, so it names them.
+    /// Called under the lock. Nitro UI shows its root window after the runtime
+    /// starts, and in a Release build no other window comes first. It posts
+    /// the failure by name because this package doesn't link NitroUIRuntime.
     private static func register(_ client: HotUpdaterClient) {
         self.client = client
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = [
             NotificationCenter.default.addObserver(
-                forName: Notification.Name("NitroUIRootWindowDidMount"), object: nil, queue: nil
+                forName: UIWindow.didBecomeVisibleNotification, object: nil, queue: nil
             ) { _ in
                 MainActor.assumeIsolated { client.markLaunchCompleted() }
             },
@@ -83,15 +84,9 @@ public enum HotUpdaterBridge {
                 forName: Notification.Name("NitroUIRuntimeDidFailToStart"), object: nil, queue: nil
             ) { notification in
                 guard let failed = notification.userInfo?[NSURLErrorKey] as? URL else { return }
-                MainActor.assumeIsolated {
-                    // A reload while Nitro UI reports the error runs the previous bundle in this process.
-                    // The object is Nitro UI's app delegate. This module can't link NitroUIRenderer, whose
-                    // C++ interop hides the Nitro types its specs use, so it reloads by selector.
-                    guard client.rejectFailedLaunch(failed) else { return }
-                    let reload = NSSelectorFromString("reloadRuntime")
-                    guard let delegate = notification.object as? NSObject, delegate.responds(to: reload) else { return }
-                    delegate.perform(reload)
-                }
+                // Nitro UI then asks for the bundle again, and a rejected one
+                // selects the previous bundle, which runs in this process.
+                _ = MainActor.assumeIsolated { client.rejectFailedLaunch(failed) }
             },
         ]
     }
