@@ -4,7 +4,7 @@
   "icon": "Rocket",
   "pages": [
     "introduction",
-    "../guides/ai-agents",
-    "../guides/upgrade-to-v1"
-  ]
+    "first-update"
+  ],
+  "defaultOpen": true
 }

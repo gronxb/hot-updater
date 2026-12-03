@@ -1,0 +1,12 @@
+{
+  "title": "Reference",
+  "icon": "BookOpen",
+  "description": "Look up the delivery contract and implement, test or publish an extension.",
+  "pages": [
+    "../concepts/release-catalog-contract",
+    "../adapters",
+    "../custom/server-plugins",
+    "../react-native-api/client-plugins",
+    "../plugins/publish"
+  ]
+}

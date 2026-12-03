@@ -267,15 +267,19 @@ describe("agent documentation", () => {
   it("gives each framework its own sidebar folder and keeps hosting shared", () => {
     const { source } = readDocumentation("content/docs/(latest)");
     const sections = source.pageTree.children;
-    const frameworks = sections.findIndex(
-      (node) => node.type === "separator" && node.name === "Frameworks",
-    );
-    const shared = sections.findIndex(
-      (node) =>
-        node.type === "separator" && node.name === "Shared infrastructure",
-    );
-    expect(frameworks).toBeGreaterThanOrEqual(0);
-    const folders = sections.slice(frameworks + 1, shared);
+    const folderPages = (name: string) => {
+      const group = sections.find(
+        (node) => node.type === "folder" && node.name === name,
+      );
+      if (group?.type !== "folder")
+        throw new Error(`Missing ${name} sidebar group`);
+      return group;
+    };
+    expect(sections[0]?.name).toBe("Get started");
+    expect(
+      flattenTree([folderPages("Get started")]).map((page) => page.url),
+    ).toContain("/docs/get-started/first-update");
+    const folders = folderPages("Framework integrations").children;
     for (const [name, sdk] of [
       ["React Native", "/docs/react-native-api"],
       ["Nitro UI", "/docs/nitro-ui-api"],
@@ -289,15 +293,16 @@ describe("agent documentation", () => {
       expect(urls).toContain(sdk);
       expect(urls).not.toContain("/docs/get-started/choose-provider");
     }
-    expect(
-      sections
-        .slice(shared)
-        .some(
-          (node) =>
-            node.type === "page" &&
-            node.url === "/docs/get-started/choose-provider",
-        ),
-    ).toBe(true);
+    for (const [section, url] of [
+      ["Infrastructure", "/docs/get-started/choose-provider"],
+      ["Plugins", "/docs/guides/insights"],
+      ["AI resources", "/docs/guides/ai-agents"],
+      ["Reference", "/docs/concepts/release-catalog-contract"],
+    ] as const) {
+      expect(
+        flattenTree([folderPages(section)]).map((page) => page.url),
+      ).toContain(url);
+    }
   });
 
   it("lets each runtime reach its first OTA using its own SDK throughout", () => {

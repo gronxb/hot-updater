@@ -1,0 +1,10 @@
+{
+  "title": "AI resources",
+  "icon": "Bot",
+  "description": "Set up, verify and maintain infrastructure with an agent.",
+  "pages": [
+    "../guides/ai-agents",
+    "../guides/agent-infrastructure",
+    "../guides/infrastructure-templates"
+  ]
+}

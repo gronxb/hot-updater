@@ -19,7 +19,7 @@ guide; do not duplicate its page inventory here.
 - Organize the sidebar by tasks using explicit `meta.json` order, including
   cross-directory references. Preserve source URLs and useful old anchors when
   splitting or merging content. Every latest page needs one visible owner.
-- Separate tutorials from API contracts. Under the Frameworks sidebar heading, give each supported framework its own install,
+- Separate tutorials from API contracts. Under Framework integrations, give each supported framework its own install,
   configuration, native/JS integration and verification path. Provider pages
   own resource and authentication details and link to both integrations.
 - An agent setup request should discover the app and existing resources first,

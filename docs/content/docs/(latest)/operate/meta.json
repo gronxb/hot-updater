@@ -1,12 +1,13 @@
 {
-  "title": "Operate",
-  "description": "Inspect adoption, diagnose updates, and maintain artifacts.",
+  "title": "Guides",
+  "description": "Operate the Console, troubleshoot updates, secure releases and migrate an existing project.",
   "icon": "Activity",
   "pages": [
     "../guides/console",
-    "../guides/insights",
     "../guides/console-deployment",
     "../guides/doctor",
-    "../guides/storage-cleanup"
+    "../guides/storage-cleanup",
+    "../security",
+    "../guides/upgrade-to-v1"
   ]
 }
