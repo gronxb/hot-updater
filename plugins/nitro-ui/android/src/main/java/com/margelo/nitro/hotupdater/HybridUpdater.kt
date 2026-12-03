@@ -12,45 +12,56 @@ import com.hotupdater.HotUpdaterUpdateStatus
 import com.hotupdater.HotUpdaterUpdateStrategy
 import com.margelo.nitro.core.ArrayBuffer
 import com.margelo.nitro.core.Promise
+import com.margelo.nitroui.runtime.NitroActivity
+import com.margelo.nitroui.runtime.NitroStartErrorListener
 import org.json.JSONObject
 import java.io.File
 
 /**
- * Hot Updater for a Nitro UI host. The app returns [getJSBundleFile] from
- * `NitroActivity.releaseBundleFile(failed)`; its JavaScript passes the server to
+ * Hot Updater for a Nitro UI host. The app returns [bundle] from
+ * `NitroActivity.releaseBundleFile()`; its JavaScript passes the server to
  * `HotUpdater.init`.
  */
 object HotUpdater {
     private const val TAG = "HotUpdaterNitro"
 
-    // Main thread only: Nitro UI selects bundles and draws there. They name the
-    // start in the log lines below, which the E2E harness also reads.
+    // Main thread only: Nitro UI selects bundles, reports start errors and
+    // draws there. They name the start in the log lines below, which the E2E
+    // harness also reads.
     private var runtimeStarts = 0
+    private var retrying = false
     private var recovering = false
+
+    // A bundle that throws while it starts is rejected, and the reload Nitro UI
+    // allows during the report runs the previous one in the same process.
+    private val startErrors =
+        NitroStartErrorListener { activity, bundle, _ ->
+            if (bundle != null && HotUpdaterBridge.processClient(activity).rejectFailedLaunch(bundle)) {
+                retrying = true
+                activity.reload()
+            }
+        }
 
     /**
      * The bundle a new runtime runs, or null for the embedded one. Each call
-     * starts a launch the SDK confirms when the Activity first draws. [failed]
-     * is the bundle that threw while starting; the SDK rejects it and selects
-     * the previous one, or returns it when it can't, which stops Nitro UI.
+     * starts a launch the SDK confirms when the Activity first draws, and
+     * rejects if Nitro UI reports that it failed to start.
      */
     @JvmStatic
-    fun getJSBundleFile(
-        activity: Activity,
-        failed: File?,
-    ): File? {
+    fun bundle(activity: Activity): File? {
         val client = HotUpdaterBridge.processClient(activity)
-        if (failed == null) {
+        if (startErrors !in NitroActivity.startErrorListeners) NitroActivity.startErrorListeners += startErrors
+        // A retry draws with the start it replaces, whose listener is already waiting.
+        val isRetry = retrying
+        retrying = false
+        if (isRetry) {
+            recovering = true
+        } else {
             runtimeStarts += 1
             recovering = false
-        } else {
-            // The client keeps this launch's crash attribution; a file already tried stops Nitro UI.
-            if (!client.rejectFailedLaunch(failed)) return failed
-            recovering = true
         }
         val file = client.beginRuntime()
-        // A retry draws with the launch it replaces, whose listener is already waiting.
-        if (failed == null) confirmOnFirstDraw(activity, client)
+        if (!isRetry) confirmOnFirstDraw(activity, client)
         return file
     }
 
@@ -85,7 +96,7 @@ object HotUpdaterBridge {
 
     internal fun configuredClient(): HotUpdaterClient =
         client ?: processClient(
-            checkNotNull(currentApplication()) { "Return HotUpdater.getJSBundleFile(this, failed) from releaseBundleFile(failed)." },
+            checkNotNull(currentApplication()) { "Return HotUpdater.bundle(this) from releaseBundleFile()." },
         )
 
     @Synchronized

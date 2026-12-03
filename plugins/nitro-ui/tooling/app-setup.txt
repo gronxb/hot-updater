@@ -1,8 +1,8 @@
 // iOS AppDelegate (NitroUIAppDelegate)
-override func releaseBundleURL(replacing failed: URL?) -> URL { HotUpdater.bundleURL(replacing: failed) }
+override func releaseBundleURL() -> URL { HotUpdater.bundle() }
 
-// Android MainActivity (NitroActivity), with import java.io.File
-override fun releaseBundleFile(failed: File?) = HotUpdater.getJSBundleFile(this, failed) ?: super.releaseBundleFile(failed)
+// Android MainActivity (NitroActivity)
+override fun releaseBundleFile() = HotUpdater.bundle(this)
 
 // src/hotUpdater.ts
 {{APP_IMPORTS}}

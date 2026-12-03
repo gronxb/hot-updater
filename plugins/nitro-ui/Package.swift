@@ -27,6 +27,7 @@ let package = Package(
   ],
   dependencies: [
     .package(path: "../nitro-core"),
+    .package(path: "../nitro-ui-renderer"),
     .package(path: nativeCorePath()),
   ],
   targets: [
@@ -46,7 +47,12 @@ let package = Package(
     ),
     .target(
       name: name,
-      dependencies: [.target(name: "\(name)AppleCxx"), .product(name: "HotUpdaterCore", package: "apple")] + nitroDependencies,
+      dependencies: [
+        .target(name: "\(name)AppleCxx"),
+        .product(name: "HotUpdaterCore", package: "apple"),
+        // Reloads the runtime when a bundle fails to start.
+        .product(name: "NitroUIRenderer", package: "nitro-ui-renderer"),
+      ] + nitroDependencies,
       path: ".",
       exclude: excludes(in: ".", keeping: swiftSources),
       sources: swiftSources,

@@ -9,22 +9,20 @@ const hosts = {
     files: ["**/*.swift", "!**/*Tests*/**", "!**/Tests/**"],
     entry: /:\s*(?:[\w.]+\.)?NitroUIAppDelegate\b/u,
     loader: /\boverride\s+func\s+releaseBundleURL\s*\(/u,
-    // HotUpdater.bundleURL(replacing:) confirms launches when Nitro UI posts that it mounted a root window.
+    // HotUpdater.bundle() confirms launches when Nitro UI posts that it mounted a root window.
     selection:
-      /\bHotUpdater\s*\.\s*bundleURL\s*\(|\.\s*(?:beginRuntime|launchURL)\s*\(\s*embedded\s*:/u,
-    sdkLoader: /\bHotUpdater\s*\.\s*bundleURL\s*\(/u,
-    loadHint:
-      "Return HotUpdater.bundleURL(replacing: failed) from releaseBundleURL(replacing:).",
+      /\bHotUpdater\s*\.\s*bundle\s*\(|\.\s*(?:beginRuntime|launchURL)\s*\(\s*embedded\s*:/u,
+    sdkLoader: /\bHotUpdater\s*\.\s*bundle\s*\(/u,
+    loadHint: "Return HotUpdater.bundle() from releaseBundleURL().",
   },
   android: {
     files: ["**/src/{main,release}/**/*.{kt,java}"],
     entry: /(?:[:]|\bextends)\s*(?:[\w.]+\.)?NitroActivity\b/u,
     loader: /\b(?:fun|File)\s+releaseBundleFile\s*\(/u,
     selection:
-      /\bHotUpdater\s*\.\s*getJSBundleFile\s*\(|\.\s*(?:beginRuntime|launchFile)\s*\(/u,
-    sdkLoader: /\bHotUpdater\s*\.\s*getJSBundleFile\s*\(/u,
-    loadHint:
-      "Return HotUpdater.getJSBundleFile(this, failed) ?: super.releaseBundleFile(failed) from releaseBundleFile(failed).",
+      /\bHotUpdater\s*\.\s*bundle\s*\(|\.\s*(?:beginRuntime|launchFile)\s*\(/u,
+    sdkLoader: /\bHotUpdater\s*\.\s*bundle\s*\(/u,
+    loadHint: "Return HotUpdater.bundle(this) from releaseBundleFile().",
   },
 };
 

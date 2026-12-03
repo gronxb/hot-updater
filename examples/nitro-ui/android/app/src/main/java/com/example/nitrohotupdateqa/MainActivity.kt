@@ -5,7 +5,6 @@ import com.margelo.nitro.app.qahost.QALaunch
 import com.margelo.nitro.hotupdater.HotUpdater
 import com.margelo.nitro.hotupdater.HotUpdaterBridge
 import com.margelo.nitroui.runtime.NitroActivity
-import java.io.File
 
 class MainActivity : NitroActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -15,7 +14,7 @@ class MainActivity : NitroActivity() {
     super.onCreate(savedInstanceState)
   }
 
-  override fun releaseBundleFile(failed: File?) = HotUpdater.getJSBundleFile(this, failed) ?: super.releaseBundleFile(failed)
+  override fun releaseBundleFile() = HotUpdater.bundle(this)
 
   override fun onPause() {
     super.onPause()

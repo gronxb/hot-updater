@@ -37,7 +37,7 @@ Add the printed entry to `patchedDependencies` in the workspace root’s `packag
 
 ## Connect the native host
 
-Each platform returns the SDK's bundle from one release loader method, as a React Native app returns `HotUpdater.bundleURL()`. The SDK creates the process's client from the native build settings, confirms each launch once Nitro UI shows its root window, and retries once with the previous bundle when a new one fails to start. JavaScript passes the update server to `HotUpdater.init`.
+Each platform returns `HotUpdater.bundle` from one release loader method. The SDK creates the process's client from the native build settings, confirms each launch once Nitro UI shows its root window, and when a new bundle throws while it starts, rejects it and runs the previous one in the same process. JavaScript passes the update server to `HotUpdater.init`.
 
 Set the build-time channel in the native project so a preview build can embed its own channel:
 
@@ -76,10 +76,10 @@ sdk_dir=$("$NITRO_BUN_BINARY" -p "require('node:path').dirname(require.resolve('
 /bin/sh "$sdk_dir/scripts/bundle-ios.sh"
 ```
 
-In the template's `AppDelegate.swift`, add `import HotUpdaterNitro` and return the SDK's bundle. Nitro UI passes the bundle that failed to start, if any, and the SDK returns the previous one:
+In the template's `AppDelegate.swift`, add `import HotUpdaterNitro` and return the SDK's bundle:
 
 ```swift
-override func releaseBundleURL(replacing failed: URL?) -> URL { HotUpdater.bundleURL(replacing: failed) }
+override func releaseBundleURL() -> URL { HotUpdater.bundle() }
 ```
 
 An app that also runs JavaScript for silent pushes can defer its first UI runtime. Override `startsRuntimeAtLaunch` to return `false` in `NitroUIAppDelegate`. Start it with `startRuntime()` when a scene enters the foreground; scenes that connected earlier mount their root when it starts. This method starts the runtime once. UIKit can report `.background` in `didFinishLaunchingWithOptions` while a normal foreground scene is still connecting.
@@ -99,14 +99,47 @@ val coreManifest = providers.exec {
 project(":hot-updater-core").projectDir = File(coreManifest).parentFile.resolve("android")
 ```
 
-Add `implementation(project(":hot-updater-core"))` to the app module's dependencies. The library generates the built-in bundle ID during the native build. In `MainActivity.kt`, return the SDK's bundle, or the embedded one when no update is installed. Nitro UI passes the bundle that failed to start, if any:
+Add `implementation(project(":hot-updater-core"))` to the app module's dependencies. The library generates the built-in bundle ID during the native build. In `MainActivity.kt`, return the SDK's bundle. It returns null when no update is installed, and Nitro UI then runs the embedded one:
 
 ```kotlin
 import com.margelo.nitro.hotupdater.HotUpdater
-import java.io.File
 
 class MainActivity : NitroActivity() {
-    override fun releaseBundleFile(failed: File?) = HotUpdater.getJSBundleFile(this, failed) ?: super.releaseBundleFile(failed)
+    override fun releaseBundleFile() = HotUpdater.bundle(this)
+}
+```
+
+### A host that runs its own runtime
+
+A host that creates `JSRuntime` itself, instead of subclassing `NitroUIAppDelegate` or `NitroActivity`, selects with the same call. When a bundle throws while it starts, reject it and select again; a refused rejection means there is nothing earlier to run. On iOS, confirm the launch once the first Nitro UI screen is visible. On Android, `HotUpdater.bundle(this)` confirms it when the Activity first draws.
+
+```swift
+var runtime = JSRuntime()
+while true {
+  let url = HotUpdater.bundle()
+  do {
+    _ = try runtime.runJavaScript(fromFileURL: url, sourceURL: url)
+    break
+  } catch {
+    runtime = JSRuntime() // Release the failed file first.
+    guard HotUpdater.client?.rejectFailedLaunch(url) == true else { throw error }
+  }
+}
+// After the first Nitro UI screen is visible:
+HotUpdater.client?.markLaunchCompleted()
+```
+
+```kotlin
+while (true) {
+    val file = HotUpdater.bundle(this) ?: embeddedBundle()
+    val runtime = JSRuntime(this)
+    try {
+        runtime.evaluateFile(file.absolutePath)
+        break
+    } catch (error: CppException) {
+        runtime.close() // Release the failed file first.
+        if (!HotUpdater.client(this).rejectFailedLaunch(file)) throw error
+    }
 }
 ```
 

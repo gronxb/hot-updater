@@ -2138,7 +2138,7 @@ describe("doctor", () => {
         await writeFile(
           path.join(cwd, iosPath),
           `class Phone: NitroUIAppDelegate {
-        override func releaseBundleURL(replacing failed: URL?) -> URL { updater.launchURL(embedded: super.releaseBundleURL(replacing: failed)) }
+        override func releaseBundleURL() -> URL { updater.launchURL(embedded: super.releaseBundleURL()) }
         func start() { HotUpdaterBridge.configure(updater) }
       }`,
         );
@@ -2150,7 +2150,7 @@ describe("doctor", () => {
           path.join(cwd, androidPath),
           `class Phone : NitroActivity() {
         override fun onCreate(state: Bundle?) { HotUpdaterBridge.configure(updater); super.onCreate(state) }
-        override fun releaseBundleFile(failed: File?) = updater.launchFile() ?: super.releaseBundleFile(failed)
+        override fun releaseBundleFile() = updater.launchFile()
         fun shown() = updater.markLaunchCompleted()
       }`,
         );
@@ -2177,13 +2177,13 @@ describe("doctor", () => {
       await writeFile(
         path.join(cwd, iosPath),
         `class Phone: NitroUIAppDelegate {
-        override func releaseBundleURL(replacing failed: URL?) -> URL { HotUpdater.bundleURL(replacing: failed) }
+        override func releaseBundleURL() -> URL { HotUpdater.bundle() }
       }`,
       );
       await writeFile(
         path.join(cwd, androidPath),
         `class Phone : NitroActivity() {
-        override fun releaseBundleFile(failed: File?) = HotUpdater.getJSBundleFile(this, failed) ?: super.releaseBundleFile(failed)
+        override fun releaseBundleFile() = HotUpdater.bundle(this)
       }`,
       );
       await expect(doctor()).resolves.toMatchObject({
@@ -2305,7 +2305,7 @@ describe("doctor", () => {
       await writeFile(
         path.join(cwd, iosPath),
         `class Phone: NitroUIAppDelegate {}
-        // override func releaseBundleURL(replacing failed: URL?) -> URL { updater.launchURL(embedded: super.releaseBundleURL(replacing: failed)) }
+        // override func releaseBundleURL() -> URL { updater.launchURL(embedded: super.releaseBundleURL()) }
         /* HotUpdaterBridge.configure(updater); updater.markLaunchCompleted() */`,
       );
       await writeFile(

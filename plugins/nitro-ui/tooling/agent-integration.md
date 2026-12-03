@@ -1,8 +1,8 @@
 Follow [Connect Nitro UI](https://hot-updater.dev/docs/get-started/nitro-ui) to
-install the release loader patch. Return `HotUpdater.bundleURL(replacing: failed)`
-from the iOS `releaseBundleURL(replacing:)` and
-`HotUpdater.getJSBundleFile(this, failed) ?: super.releaseBundleFile(failed)` from the
-Android `releaseBundleFile(failed:)`. In app JavaScript, import HotUpdater from
+install the release loader patch. Return `HotUpdater.bundle()`
+from the iOS `releaseBundleURL()` and
+`HotUpdater.bundle(this)` from the
+Android `releaseBundleFile()`. In app JavaScript, import HotUpdater from
 @hot-updater/nitro-ui and pass the verified server base URL to `HotUpdater.init`.
 <!-- if credential -->
 Set `HotUpdater.init`'s {{CREDENTIAL_HEADER}} request header to the registered

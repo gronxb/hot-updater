@@ -93,10 +93,10 @@ describe("renderAppSetup", () => {
       updateStrategy: "appVersion",
     });
     expect(source).toContain(
-      "override func releaseBundleURL(replacing failed: URL?) -> URL { HotUpdater.bundleURL(replacing: failed) }",
+      "override func releaseBundleURL() -> URL { HotUpdater.bundle() }",
     );
     expect(source).toContain(
-      "override fun releaseBundleFile(failed: File?) = HotUpdater.getJSBundleFile(this, failed) ?: super.releaseBundleFile(failed)",
+      "override fun releaseBundleFile() = HotUpdater.bundle(this)",
     );
     expect(source).toContain('baseURL: "https://updates.example.com/api"');
     expect(source).toContain('"x-client-key": "registered-key"');
