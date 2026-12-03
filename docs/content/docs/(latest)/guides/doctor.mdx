@@ -160,11 +160,12 @@ For a [Nitro UI app](/docs/get-started/nitro-ui), doctor reads the native host
 sources and reports `details.native.runtime: "nitro-ui"`. It looks for these
 connections in the conventional `ios/` and `android/` projects:
 
-- An iOS `NitroUIAppDelegate` overrides `releaseBundleURL()` and selects the
-  file with `beginRuntime(embedded:)`. An Android `NitroActivity` overrides
-  `releaseBundleFile()` and selects it with `beginRuntime(...)`.
-- The host registers its client with `HotUpdaterBridge.configure` and calls
-  `markLaunchCompleted()` after mounting the release window.
+- An iOS `NitroUIAppDelegate` overrides `releaseBundleURL()` and returns
+  `HotUpdater.bundleURL()`. An Android `NitroActivity` overrides
+  `releaseBundleFile()` and returns `HotUpdater.getJSBundleFile(this)`.
+- A host that selects with its own client's `beginRuntime` instead registers
+  it with `HotUpdaterBridge.configure` and calls `markLaunchCompleted()` after
+  mounting the release window.
 - The app declares `@hot-updater/nitro-ui` as a runtime dependency so
   `nitro-ui prepare` can discover the module. Server, version, fingerprint
   and native signing checks still apply. Doctor checks the Nitro UI client

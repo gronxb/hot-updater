@@ -346,6 +346,22 @@ struct NativeUpdateCheckTests {
     }
 
     @Test
+    func aCheckThatNamesAnotherServerSendsNoneOfTheInstancesHeaders() {
+        let instance = HotUpdaterOptions(baseURL: baseURL, requestHeaders: ["X-API-Key": "instance"])
+
+        let elsewhere = NativeCheckRequest(instance.runtimeOptions, RuntimeCheckOptions(
+            updateStrategy: .appVersion,
+            requestHeaders: ["x-tenant": "b"],
+            baseURL: "https://other.example.com"
+        ))
+        #expect(elsewhere.baseURL == "https://other.example.com")
+        #expect(elsewhere.requestHeaders == ["x-tenant": "b"])
+
+        let same = NativeCheckRequest(instance.runtimeOptions, RuntimeCheckOptions(updateStrategy: .appVersion, baseURL: baseURL))
+        #expect(same.requestHeaders == ["X-API-Key": "instance"])
+    }
+
+    @Test
     func invalidBaseURLFailsWithoutARequest() async throws {
         let host = FakeUpdateHost()
         let transport = FakeUpdateTransport.serving(catalog: catalog(releases: []))

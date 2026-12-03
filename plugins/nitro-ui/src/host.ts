@@ -9,16 +9,21 @@ const hosts = {
     files: ["**/*.swift", "!**/*Tests*/**", "!**/Tests/**"],
     entry: /:\s*(?:[\w.]+\.)?NitroUIAppDelegate\b/u,
     loader: /\boverride\s+func\s+releaseBundleURL\s*\(/u,
-    selection: /\.\s*(?:beginRuntime|launchURL)\s*\(\s*embedded\s*:/u,
-    loadHint:
-      "Return the client's beginRuntime(embedded:) from releaseBundleURL().",
+    // HotUpdater.bundleURL() confirms launches through the runtime patch's notifications.
+    selection:
+      /\bHotUpdater\s*\.\s*bundleURL\s*\(|\.\s*(?:beginRuntime|launchURL)\s*\(\s*embedded\s*:/u,
+    sdkLoader: /\bHotUpdater\s*\.\s*bundleURL\s*\(/u,
+    loadHint: "Return HotUpdater.bundleURL() from releaseBundleURL().",
   },
   android: {
     files: ["**/src/{main,release}/**/*.{kt,java}"],
     entry: /(?:[:]|\bextends)\s*(?:[\w.]+\.)?NitroActivity\b/u,
     loader: /\b(?:fun|File)\s+releaseBundleFile\s*\(/u,
-    selection: /\.\s*(?:beginRuntime|launchFile)\s*\(/u,
-    loadHint: "Use the client's beginRuntime() in releaseBundleFile().",
+    selection:
+      /\bHotUpdater\s*\.\s*getJSBundleFile\s*\(|\.\s*(?:beginRuntime|launchFile)\s*\(/u,
+    sdkLoader: /\bHotUpdater\s*\.\s*getJSBundleFile\s*\(/u,
+    loadHint:
+      "Return HotUpdater.getJSBundleFile(this) ?: super.releaseBundleFile() from releaseBundleFile().",
   },
 };
 
@@ -86,7 +91,9 @@ export const nitroUIHost: RuntimeHostChecks = {
         paths: files,
       });
     }
-    if (!has(/\bHotUpdaterBridge\s*\.\s*configure\s*\(/u)) {
+    // The SDK's loader creates, registers and confirms its own client.
+    const sdkLoader = has(host.sdkLoader);
+    if (!sdkLoader && !has(/\bHotUpdaterBridge\s*\.\s*configure\s*\(/u)) {
       issues.push({
         type: "error",
         platform,
@@ -98,7 +105,7 @@ export const nitroUIHost: RuntimeHostChecks = {
         paths: files,
       });
     }
-    if (!has(/\.\s*markLaunchCompleted\s*\(/u)) {
+    if (!sdkLoader && !has(/\.\s*markLaunchCompleted\s*\(/u)) {
       issues.push({
         type: "error",
         platform,

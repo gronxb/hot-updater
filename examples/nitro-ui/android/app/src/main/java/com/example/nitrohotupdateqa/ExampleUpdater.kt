@@ -5,8 +5,13 @@ import android.content.Intent
 import com.hotupdater.HotUpdaterClient
 import com.margelo.nitro.hotupdater.HotUpdaterBridge
 import com.hotupdater.HotUpdaterOptions
+import com.margelo.nitro.app.qahost.QALaunch
 
-/** The Activity and the background entry point use the same bundle store. */
+/**
+ * QA only: the controller picks each launch's channel and signing key. An app
+ * leaves the client to HotUpdater.getJSBundleFile(), which reads the manifest.
+ * The Activity and the background entry point use the same bundle store.
+ */
 object ExampleUpdater {
   private var current: HotUpdaterClient? = null
   val hasUiClient get() = current != null
@@ -16,13 +21,16 @@ object ExampleUpdater {
     val preferences = context.getSharedPreferences("nitro-qa", Context.MODE_PRIVATE)
     val channel = launch?.getStringExtra("NITRO_QA_DEFAULT_CHANNEL")
     if (launch != null) preferences.edit().putString("lastQAChannel", channel).apply()
-    val port = launch?.getStringExtra("NITRO_QA_PORT")?.toUShortOrNull()?.toInt() ?: 49628
-    val clientKey = launch?.getStringExtra("NITRO_QA_CLIENT_KEY")
+    if (launch != null) {
+      val port = launch.getStringExtra("NITRO_QA_PORT")?.toUShortOrNull()?.toInt() ?: 49628
+      QALaunch.baseURL = launch.getStringExtra("NITRO_QA_BASE_URL") ?: "http://127.0.0.1:$port"
+      QALaunch.clientKey = launch.getStringExtra("NITRO_QA_CLIENT_KEY")
+    }
     val client = HotUpdaterBridge.makeClient(
       context.applicationContext,
       HotUpdaterOptions(
-        baseURL = launch?.getStringExtra("NITRO_QA_BASE_URL") ?: "http://127.0.0.1:$port",
-        requestHeaders = clientKey?.let { mapOf("x-api-key" to it) } ?: emptyMap(),
+        // JavaScript passes the server to HotUpdater.init.
+        baseURL = "",
         channel = channel ?: preferences.getString("lastQAChannel", null),
         publicKey = launch?.getStringExtra("NITRO_QA_PUBLIC_KEY"),
         bundleAssetName = "main.js",

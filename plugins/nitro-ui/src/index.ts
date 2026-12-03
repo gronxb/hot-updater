@@ -36,6 +36,19 @@ export type {
 
 export type { RuntimeState as HotUpdaterRuntimeState } from "../specs/RuntimeState";
 
+/** Where checks go, as React Native's `HotUpdater.init` takes it. */
+export interface UpdateServer {
+  baseURL: string;
+  requestHeaders?: Record<string, string>;
+  /** Milliseconds each request may take. Defaults to 5000. */
+  requestTimeout?: number;
+}
+
+export interface HotUpdaterInitOptions<
+  TPlugins extends readonly HotUpdaterClientPlugin[],
+>
+  extends Partial<UpdateServer>, Partial<PluginOptions<TPlugins>> {}
+
 export interface CheckForUpdateOptions {
   updateStrategy: "appVersion" | "fingerprint";
   channel?: string;
@@ -64,6 +77,9 @@ function getUpdater() {
 }
 
 let pluginHost: ReturnType<typeof createNitroPluginHost> | undefined;
+
+/** The server `HotUpdater.init` received, which every check uses. */
+let server: UpdateServer | undefined;
 
 async function observeUpdate<T>(
   operation: () => Promise<T>,
@@ -146,7 +162,18 @@ const sdk = {
     onError,
   }: CheckForUpdateOptions): Promise<HotUpdaterUpdate | null> {
     // A missing native binding or invalid call fails before a check starts.
-    const request = getUpdater().checkForUpdate(updateStrategy, channel);
+    const updater = getUpdater();
+    const request =
+      server && typeof updater.checkForUpdateFrom === "function"
+        ? updater.checkForUpdateFrom(
+            server.baseURL,
+            JSON.stringify(server.requestHeaders ?? {}),
+            server.requestTimeout ?? 5000,
+            updateStrategy,
+            channel,
+          )
+        : // Legacy: a binary whose native client holds the server.
+          updater.checkForUpdate(updateStrategy, channel);
     const update = await observeUpdate(
       () => request,
       onError
@@ -176,18 +203,29 @@ const sdk = {
 export const HotUpdater = {
   ...sdk,
   supportsClientPlugins: () => supportsClientPlugins(getUpdater()),
-  init<const TPlugins extends readonly HotUpdaterClientPlugin[]>(
-    options: PluginOptions<TPlugins>,
+  /**
+   * Sets the update server and the client plugins. Call it once, before the
+   * first check, as in React Native.
+   */
+  init<const TPlugins extends readonly HotUpdaterClientPlugin[] = []>(
+    options: HotUpdaterInitOptions<TPlugins>,
   ): typeof sdk & ClientPluginApis<TPlugins> {
+    const { baseURL, requestHeaders, requestTimeout, onError } = options;
+    const plugins = options.plugins ?? ([] as unknown as TPlugins);
+    if (baseURL !== undefined) {
+      if (!/^https?:\/\//iu.test(baseURL))
+        throw new Error("HotUpdater.init needs an http(s) baseURL.");
+      server = { baseURL, requestHeaders, requestTimeout };
+    }
     const native = getUpdater();
     if (!supportsClientPlugins(native)) {
-      if (options.plugins.length === 0)
+      if (plugins.length === 0)
         return { ...sdk } as typeof sdk & ClientPluginApis<TPlugins>;
       throw new Error(
         "Rebuild the native app with client plugin support before configuring plugins.",
       );
     }
-    for (const plugin of options.plugins) {
+    for (const plugin of plugins) {
       if (Object.prototype.hasOwnProperty.call(sdk, plugin.id)) {
         throw new Error(
           `[HotUpdater] Plugin id "${plugin.id}" conflicts with an SDK method.`,
@@ -195,6 +233,6 @@ export const HotUpdater = {
       }
     }
     pluginHost ??= createNitroPluginHost(native);
-    return { ...sdk, ...pluginHost.configure(options) };
+    return { ...sdk, ...pluginHost.configure({ plugins, onError }, server) };
   },
 };

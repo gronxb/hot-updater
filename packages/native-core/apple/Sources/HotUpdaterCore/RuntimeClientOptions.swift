@@ -24,7 +24,8 @@ public enum RuntimeUpdateStatus: Int, Sendable {
 
 /// The update server and request defaults of a native client.
 public struct RuntimeClientOptions: Sendable {
-    /// The server exposing the Hot Updater v1 client HTTP protocol.
+    /// The server exposing the Hot Updater v1 client HTTP protocol. Empty
+    /// when each check supplies its own, as the app's JavaScript does.
     public let baseURL: String
     /// Sent with every request; a check's own headers override them.
     public let requestHeaders: [String: String]
@@ -74,16 +75,22 @@ public struct RuntimeCheckOptions: Sendable {
     public let requestHeaders: [String: String]
     /// Seconds each request may take; nil uses the instance's.
     public let requestTimeout: TimeInterval?
+    /// The server for this check, over the instance's. A runtime SDK whose
+    /// app passes the server in JavaScript sets it on every check. A check
+    /// to another server sends only its own headers, never the instance's.
+    public let baseURL: String?
 
     public init(
         updateStrategy: RuntimeUpdateStrategy,
         channel: String? = nil,
         requestHeaders: [String: String] = [:],
-        requestTimeout: TimeInterval? = nil
+        requestTimeout: TimeInterval? = nil,
+        baseURL: String? = nil
     ) {
         self.updateStrategy = updateStrategy
         self.channel = channel
         self.requestHeaders = requestHeaders
         self.requestTimeout = requestTimeout
+        self.baseURL = baseURL
     }
 }

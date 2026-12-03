@@ -1,15 +1,18 @@
 diff --git a/Sources/NitroUIRuntime/NitroUIAppDelegate.swift b/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
-index 93dd014..d1d7fa6 100644
+index 93dd014..6e871c1 100644
 --- a/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
 +++ b/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
-@@ -7,2 +7,6 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+@@ -6,4 +6,8 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+   public static var devLoader: (any DevLoader)?
    private lazy var runtime = JSRuntime()
 +  private var hasStartedRuntime = false
 +
 +  /// A scene-based app can wait for a foreground scene before starting its UI runtime.
 +  open var startsRuntimeAtLaunch: Bool { true }
-
-@@ -12,2 +16,10 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+ 
+   open func application(
+@@ -11,4 +15,12 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
    ) -> Bool {
 +    if startsRuntimeAtLaunch { startRuntime() }
 +    return true
@@ -20,18 +23,20 @@ index 93dd014..d1d7fa6 100644
 +    guard !hasStartedRuntime else { return }
 +    hasStartedRuntime = true
      if let devLoader = Self.devLoader {
-@@ -17,3 +29,2 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+       devLoader.showLauncher { [weak self] in self?.mountRoots() }
+@@ -16,5 +28,4 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+       runJavaScript()
      }
 -    return true
    }
-@@ -58,9 +69,15 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
-
+ 
+@@ -57,14 +68,34 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+   }
+ 
++  /// The Release build's bundle. An update SDK returns its selection here.
 +  open func releaseBundleURL() -> URL {
 +    Bundle.main.bundleURL.appendingPathComponent("main.hbc")
 +  }
-+
-+  /// Gives the app one chance to select a fallback after startup evaluation fails.
-+  open func shouldRetryReleaseBundle(at url: URL, after error: Error) -> Bool { false }
 +
    private func runJavaScript() {
      #if DEBUG
@@ -43,12 +48,16 @@ index 93dd014..d1d7fa6 100644
      #endif
 -    let url = Bundle.main.bundleURL.appendingPathComponent(file)
      do {
-@@ -68,2 +85,14 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+       _ = try runtime.runJavaScript(fromFileURL: url, sourceURL: url)
      } catch {
 +      #if !DEBUG
-+      if shouldRetryReleaseBundle(at: url, after: error) {
++      // An update SDK observing this rejects the failed bundle, so the next selection differs.
++      NotificationCenter.default.post(
++        name: Notification.Name("NitroUIReleaseBundleDidFail"), object: self, userInfo: ["url": url]
++      )
++      let fallback = releaseBundleURL()
++      if fallback.standardizedFileURL != url.standardizedFileURL {
 +        runtime = JSRuntime()
-+        let fallback = releaseBundleURL()
 +        do {
 +          _ = try runtime.runJavaScript(fromFileURL: fallback, sourceURL: fallback)
 +          return
@@ -58,15 +67,19 @@ index 93dd014..d1d7fa6 100644
 +      }
 +      #endif
        fatalError("Could not start NitroUI: \(error)")
+     }
 diff --git a/Sources/NitroUIRuntime/NitroUISceneDelegate.swift b/Sources/NitroUIRuntime/NitroUISceneDelegate.swift
-index fa0ca59..e43311f 100644
+index fa0ca59..4bc5e3c 100644
 --- a/Sources/NitroUIRuntime/NitroUISceneDelegate.swift
 +++ b/Sources/NitroUIRuntime/NitroUISceneDelegate.swift
-@@ -35,2 +35,3 @@ open class NitroUISceneDelegate: UIResponder, UIWindowSceneDelegate {
+@@ -34,7 +34,12 @@ open class NitroUISceneDelegate: UIResponder, UIWindowSceneDelegate {
+       window.makeKeyAndVisible()
        self.window = window
 +      didMountRootWindow(window)
++      NotificationCenter.default.post(name: Notification.Name("NitroUIRootWindowDidMount"), object: window)
      } catch {
-@@ -39,2 +40,5 @@ open class NitroUISceneDelegate: UIResponder, UIWindowSceneDelegate {
+       fatalError("Could not mount NitroUI: \(error)")
+     }
    }
 +
 +  /// Runs after mounting the root on initial launch and after an in-process reload.
@@ -76,7 +89,8 @@ diff --git a/android/consumer-rules.pro b/android/consumer-rules.pro
 index 0771844..607ad7e 100644
 --- a/android/consumer-rules.pro
 +++ b/android/consumer-rules.pro
-@@ -4 +4,6 @@
+@@ -3,2 +3,7 @@
+ -keep class com.facebook.hermes.intl.** { *; }
  -keep class com.margelo.nitroui.runtime.** { *; }
 +
 +# fbjni 0.7 uses its own annotations on the Java peers loaded by JNI_OnLoad.
@@ -84,11 +98,12 @@ index 0771844..607ad7e 100644
 +-keep @com.facebook.jni.annotations.DoNotStripAny class com.facebook.jni.** { *; }
 +-keepclassmembers class com.facebook.jni.** { @com.facebook.jni.annotations.DoNotStrip *; }
 diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
-index 33461cb..29004d1 100644
+index 33461cb..8737100 100644
 --- a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
 +++ b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
-@@ -58,4 +58,30 @@ open class NitroActivity : AppCompatActivity() {
-
+@@ -57,18 +57,42 @@ open class NitroActivity : AppCompatActivity() {
+   }
+ 
 -  private fun startBundled() {
 +  private fun startBundled(reloading: Boolean = false) {
 +    val source = releaseBundleFile()
@@ -97,8 +112,10 @@ index 33461cb..29004d1 100644
 +    try {
 +      runtime.evaluateFile(source.absolutePath)
 +    } catch (error: Exception) {
-+      if (!shouldRetryReleaseBundle(source, error)) throw error
-+      val fallback = releaseBundleFile()
++      // An update SDK reading this extra rejects the failed bundle, so the next selection differs.
++      intent.putExtra(FAILED_RELEASE_BUNDLE, source.absolutePath)
++      val fallback = try { releaseBundleFile() } finally { intent.removeExtra(FAILED_RELEASE_BUNDLE) }
++      if (fallback == source) throw error
 +      freshRuntime().evaluateFile(fallback.absolutePath)
 +      recovered = true
 +    }
@@ -110,16 +127,16 @@ index 33461cb..29004d1 100644
 +    else if (reloading) android.util.Log.i("NitroUI", "Reloaded Nitro UI release runtime")
 +  }
 +
-+  protected open fun shouldRetryReleaseBundle(source: java.io.File, error: Exception): Boolean = false
-+
 +  private fun freshRuntime(): JSRuntime {
      session.close()
 +    return JSRuntime(this).also { session.runtime = it }
 +  }
 +
++  /** The Release build's bundle. An update SDK returns its selection here. */
 +  protected open fun releaseBundleFile(): java.io.File {
      val source = filesDir.resolve(bundleAsset)
-@@ -64,10 +90,7 @@ open class NitroActivity : AppCompatActivity() {
+     assets.open(bundleAsset).use { input ->
+       source.outputStream().use { output -> input.copyTo(output) }
      }
 -    val runtime = JSRuntime(this)
 -    session.runtime = runtime
@@ -129,12 +146,25 @@ index 33461cb..29004d1 100644
 -    window.makeKeyAndVisible()
 +    return source
    }
-
+ 
 +  protected open fun onReleaseWindowShown() {}
 +
    private fun reload() {
-@@ -86,3 +109,3 @@ open class NitroActivity : AppCompatActivity() {
+     // Fragments can't change once the Activity has saved its state, so a reload in the background waits for its next start.
+@@ -85,5 +109,5 @@ open class NitroActivity : AppCompatActivity() {
+     }
      // Starting closes the old runtime, after a Debug app has started downloading its next scripts.
 -    start()
 +    if (BuildConfig.DEBUG) start() else startBundled(reloading = true)
    }
+ 
+@@ -100,4 +124,9 @@ open class NitroActivity : AppCompatActivity() {
+   }
+ 
++  companion object {
++    /** Names the release bundle that failed to evaluate while releaseBundleFile() selects another. */
++    const val FAILED_RELEASE_BUNDLE = "com.margelo.nitroui.FAILED_RELEASE_BUNDLE"
++  }
++
+   override fun onLowMemory() {
+     super.onLowMemory()

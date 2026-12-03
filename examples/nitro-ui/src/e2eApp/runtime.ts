@@ -9,8 +9,24 @@ const configuration = remoteConfig({
 });
 
 export function initialize() {
-  if (QAHost.isHeadless() || !HotUpdater.supportsClientPlugins()) return null;
-  const sdk = HotUpdater.init({ plugins: [analytics, configuration] });
+  if (QAHost.isHeadless()) return null;
+  // The controller passes its server with each launch; an app writes its own here.
+  const { baseURL, clientKey } = JSON.parse(QAHost.updateServer()) as {
+    baseURL: string;
+    clientKey?: string;
+  };
+  const requestHeaders: Record<string, string> = clientKey
+    ? { "x-api-key": clientKey }
+    : {};
+  const server = { baseURL, requestHeaders };
+  if (!HotUpdater.supportsClientPlugins()) {
+    HotUpdater.init(server);
+    return null;
+  }
+  const sdk = HotUpdater.init({
+    ...server,
+    plugins: [analytics, configuration],
+  });
   sdk.insights.setUser({ userId: "detox-e2e" });
   return sdk;
 }

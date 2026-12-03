@@ -85,7 +85,7 @@ class HotUpdaterClient
 
 private class RuntimeUpdateHost(
     private val context: Context,
-    options: HotUpdaterOptions,
+    private val options: HotUpdaterOptions,
     private val floor: String,
     artifactEntryPath: String,
 ) : QueuedUpdateCheckState {
@@ -149,6 +149,7 @@ private class RuntimeUpdateHost(
 
     private companion object {
         const val RECOVERY_STRATEGY_KEY = "hot-updater/runtime-recovery-strategy"
+        const val RECOVERY_SERVER_KEY = "hot-updater/runtime-recovery-server"
     }
 
     fun configureRecovery(
@@ -165,14 +166,51 @@ private class RuntimeUpdateHost(
                 pendingBuild = floor,
                 readRequest = {
                     val value = getStorageItem(RECOVERY_STRATEGY_KEY)
-                    HotUpdaterUpdateStrategy.values().find { it.value == value }?.let {
-                        NativeCheckRequest(options, HotUpdaterCheckOptions(it))
+                    HotUpdaterUpdateStrategy.values().find { it.value == value }?.let { strategy ->
+                        // The server a JavaScript check named, such as HotUpdater.init's, is kept
+                        // with its headers and wins; a host without a server has only that one.
+                        recoveryServer()?.let { (baseURL, headers, timeout) ->
+                            NativeCheckRequest(
+                                baseURL,
+                                strategy,
+                                headers,
+                                requestTimeoutMillis = timeout ?: options.requestTimeoutMillis,
+                            )
+                        } ?: options.baseURL.takeIf { it.isNotEmpty() }?.let {
+                            NativeCheckRequest(options, HotUpdaterCheckOptions(strategy))
+                        }
                     }
                 },
             )
     }
 
-    override fun recordRecoveryRequest(request: NativeCheckRequest) = setStorageItem(RECOVERY_STRATEGY_KEY, request.updateStrategy.value)
+    override fun recordRecoveryRequest(request: NativeCheckRequest) {
+        setStorageItem(RECOVERY_STRATEGY_KEY, request.updateStrategy.value)
+        if (request.baseURL == options.baseURL) {
+            setStorageItem(RECOVERY_SERVER_KEY, null)
+            return
+        }
+        setStorageItem(
+            RECOVERY_SERVER_KEY,
+            org.json
+                .JSONObject()
+                .put("baseURL", request.baseURL)
+                .put("requestHeaders", org.json.JSONObject(request.requestHeaders))
+                .put("requestTimeoutMillis", request.requestTimeoutMillis)
+                .toString(),
+        )
+    }
+
+    private fun recoveryServer(): Triple<String, Map<String, String>, Long?>? =
+        runCatching {
+            val server = org.json.JSONObject(getStorageItem(RECOVERY_SERVER_KEY) ?: return null)
+            val headers = server.optJSONObject("requestHeaders")
+            Triple(
+                server.getString("baseURL"),
+                headers?.keys()?.asSequence()?.associateWith { headers.getString(it) } ?: emptyMap(),
+                server.optLong("requestTimeoutMillis").takeIf { it > 0 },
+            )
+        }.getOrNull()
 
     private fun consumeCrash() =
         crashWatch.consume()?.also {

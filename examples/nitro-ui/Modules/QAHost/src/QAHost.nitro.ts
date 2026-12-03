@@ -11,5 +11,7 @@ export declare class QAHost extends HybridObject {
   static reportHeadlessTask(bundleId: string): void;
   static armBackgroundTransfer(url: string): Promise<void>;
   static runtimeConfigURL(): string | undefined;
+  /** The QA server's base URL and client key from the launch, as JSON. */
+  static updateServer(): string;
   static waitForBackground(): Promise<void>;
 }

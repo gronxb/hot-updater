@@ -1737,6 +1737,95 @@ struct BundleFileStorageServiceTests {
     }
 
     @Test
+    func launchSealSelectsBundleWithoutCheckingEachFile() throws {
+        let workingDirectory = try makeWorkingDirectory()
+        defer {
+            cleanupWorkingDirectory(workingDirectory)
+        }
+
+        let stableDirectory = try createBundleDirectory(
+            documentsDirectory: workingDirectory,
+            bundleId: "stable-bundle"
+        )
+        try writeBundle(in: stableDirectory, bundleFileName: "index.ios.bundle")
+        let image = stableDirectory.appendingPathComponent("assets/logo.png")
+        try FileManager.default.createDirectory(
+            at: image.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try Data("png".utf8).write(to: image)
+        try writeManifest(
+            in: stableDirectory,
+            bundleId: "stable-bundle",
+            assetPaths: ["index.ios.bundle", "assets/logo.png"]
+        )
+        try writeMetadata(
+            documentsDirectory: workingDirectory,
+            BundleMetadata(
+                isolationKey: testIsolationKey,
+                stableBundleId: "stable-bundle",
+                stagingBundleId: nil,
+                verificationPending: false
+            )
+        )
+        let seal = stableDirectory.appendingPathComponent(BundleFileStorageService.launchSealFilename)
+
+        // The first launch checks every file the manifest names, then seals the directory.
+        let first = makeStorageService(documentsDirectory: workingDirectory)
+            .prepareLaunch(bundle: .main, pendingRecovery: nil)
+        #expect(first.launchedBundleId == "stable-bundle")
+        #expect(FileManager.default.fileExists(atPath: seal.path))
+
+        // A later process reads the seal and the entry file, not each asset.
+        try FileManager.default.removeItem(at: image)
+        let next = makeStorageService(documentsDirectory: workingDirectory)
+            .prepareLaunch(bundle: .main, pendingRecovery: nil)
+        #expect(next.launchedBundleId == "stable-bundle")
+        #expect(next.bundleURL?.lastPathComponent == "index.ios.bundle")
+    }
+
+    @Test
+    func launchSealOfAnotherManifestFallsBackToFullCheck() throws {
+        let workingDirectory = try makeWorkingDirectory()
+        defer {
+            cleanupWorkingDirectory(workingDirectory)
+        }
+
+        let stableDirectory = try createBundleDirectory(
+            documentsDirectory: workingDirectory,
+            bundleId: "stable-bundle"
+        )
+        try writeBundle(in: stableDirectory, bundleFileName: "index.ios.bundle")
+        try writeManifest(in: stableDirectory, bundleId: "stable-bundle")
+        try writeMetadata(
+            documentsDirectory: workingDirectory,
+            BundleMetadata(
+                isolationKey: testIsolationKey,
+                stableBundleId: "stable-bundle",
+                stagingBundleId: nil,
+                verificationPending: false
+            )
+        )
+        let first = makeStorageService(documentsDirectory: workingDirectory)
+            .prepareLaunch(bundle: .main, pendingRecovery: nil)
+        #expect(first.launchedBundleId == "stable-bundle")
+
+        // A replaced manifest naming a missing file invalidates the seal.
+        try writeManifest(
+            in: stableDirectory,
+            bundleId: "stable-bundle",
+            assetPaths: ["index.ios.bundle", "assets/missing.png"]
+        )
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSinceNow: 60)],
+            ofItemAtPath: stableDirectory.appendingPathComponent("manifest.json").path
+        )
+        let next = makeStorageService(documentsDirectory: workingDirectory)
+            .prepareLaunch(bundle: .main, pendingRecovery: nil)
+        #expect(next.launchedBundleId == nil)
+    }
+
+    @Test
     func readingAnOtaAssetUsesTheRunningManifestsFiles() throws {
         let root = try makeWorkingDirectory()
         defer { cleanupWorkingDirectory(root) }

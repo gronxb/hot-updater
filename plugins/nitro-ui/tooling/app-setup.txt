@@ -1,15 +1,24 @@
-Configure the native HotUpdaterClient in your iOS and Android hosts.
-baseURL: {{BASE_URL}}
-<!-- if credential -->
-requestHeaders: {{REQUEST_HEADERS}}
-<!-- end -->
-Register this client with HotUpdaterBridge before starting JavaScript.
+// iOS AppDelegate (NitroUIAppDelegate)
+override func releaseBundleURL() -> URL { HotUpdater.bundleURL() }
 
+// Android MainActivity (NitroActivity)
+override fun releaseBundleFile() = HotUpdater.getJSBundleFile(this) ?: super.releaseBundleFile()
+
+// src/hotUpdater.ts
 {{APP_IMPORTS}}
-<!-- if clientPlugins -->
-HotUpdater.init({ plugins: [{{CLIENT_PLUGINS}}] });
-<!-- end -->
 
-const update = await HotUpdater.checkForUpdate({ updateStrategy: {{UPDATE_STRATEGY}} });
+export const hotUpdater = HotUpdater.init({
+  baseURL: {{BASE_URL}},
+<!-- if credential -->
+  requestHeaders: {
+    {{CREDENTIAL_HEADER}}: {{CREDENTIAL_VALUE}},
+  },
+<!-- end -->
+<!-- if clientPlugins -->
+  plugins: [{{CLIENT_PLUGINS}}],
+<!-- end -->
+});
+
+const update = await hotUpdater.checkForUpdate({ updateStrategy: {{UPDATE_STRATEGY}} });
 // A successful install takes effect on the next app launch or runtime reload.
 if (update) await update.updateBundle();

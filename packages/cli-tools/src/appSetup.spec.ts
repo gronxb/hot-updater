@@ -92,16 +92,22 @@ describe("renderAppSetup", () => {
       ],
       updateStrategy: "appVersion",
     });
+    expect(source).toContain(
+      "override func releaseBundleURL() -> URL { HotUpdater.bundleURL() }",
+    );
+    expect(source).toContain(
+      "override fun releaseBundleFile() = HotUpdater.getJSBundleFile(this) ?: super.releaseBundleFile()",
+    );
     expect(source).toContain('baseURL: "https://updates.example.com/api"');
-    expect(source).toContain('"x-client-key":"registered-key"');
+    expect(source).toContain('"x-client-key": "registered-key"');
     expect(source).toContain(
       'import { HotUpdater, insights } from "@hot-updater/nitro-ui";',
     );
     expect(source).toContain(
-      'HotUpdater.checkForUpdate({ updateStrategy: "appVersion" })',
+      'hotUpdater.checkForUpdate({ updateStrategy: "appVersion" })',
     );
     expect(source).toContain("update.updateBundle()");
-    expect(source).toContain("HotUpdater.init({ plugins: [insights()] });");
+    expect(source).toContain("plugins: [insights()],");
     expect(source).not.toMatch(/react-native|\.wrap\(/);
   });
 
