@@ -1,5 +1,7 @@
 # @hot-updater/native-core
 
+## 1.2.0-rc.65
+
 ## 1.2.0-rc.64
 
 ### Minor Changes

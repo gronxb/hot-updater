@@ -1,5 +1,7 @@
 # @hot-updater/plugin-api-keys
 
+## 1.2.0-rc.65
+
 ## 1.2.0-rc.64
 
 ## 1.2.0-rc.63
