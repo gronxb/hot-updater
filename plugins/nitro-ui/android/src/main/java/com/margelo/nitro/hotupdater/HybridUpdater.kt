@@ -2,6 +2,7 @@ package com.margelo.nitro.hotupdater
 
 import android.app.Activity
 import android.content.Context
+import android.util.Log
 import android.view.ViewTreeObserver
 import com.hotupdater.HotUpdaterCheckOptions
 import com.hotupdater.HotUpdaterClient
@@ -16,23 +17,40 @@ import java.io.File
 
 /**
  * Hot Updater for a Nitro UI host. The app returns [getJSBundleFile] from
- * `NitroActivity.releaseBundleFile()`; its JavaScript passes the server to
+ * `NitroActivity.releaseBundleFile(failed)`; its JavaScript passes the server to
  * `HotUpdater.init`.
  */
 object HotUpdater {
-    /** The runtime patch puts the failed bundle's path here while it selects another. */
-    private const val FAILED_RELEASE_BUNDLE = "com.margelo.nitroui.FAILED_RELEASE_BUNDLE"
+    private const val TAG = "HotUpdaterNitro"
+
+    // Main thread only: Nitro UI selects bundles and draws there. They name the
+    // start in the log lines below, which the E2E harness also reads.
+    private var runtimeStarts = 0
+    private var recovering = false
 
     /**
      * The bundle a new runtime runs, or null for the embedded one. Each call
-     * starts a launch the SDK confirms when the Activity first draws.
+     * starts a launch the SDK confirms when the Activity first draws. [failed]
+     * is the bundle that threw while starting; the SDK rejects it and selects
+     * the previous one, or returns it when it can't, which stops Nitro UI.
      */
     @JvmStatic
-    fun getJSBundleFile(activity: Activity): File? {
+    fun getJSBundleFile(
+        activity: Activity,
+        failed: File?,
+    ): File? {
         val client = HotUpdaterBridge.processClient(activity)
-        activity.intent?.getStringExtra(FAILED_RELEASE_BUNDLE)?.let { client.rejectFailedLaunch(File(it)) }
+        if (failed == null) {
+            runtimeStarts += 1
+            recovering = false
+        } else {
+            // The client keeps this launch's crash attribution; a file already tried stops Nitro UI.
+            if (!client.rejectFailedLaunch(failed)) return failed
+            recovering = true
+        }
         val file = client.beginRuntime()
-        confirmOnFirstDraw(activity, client)
+        // A retry draws with the launch it replaces, whose listener is already waiting.
+        if (failed == null) confirmOnFirstDraw(activity, client)
         return file
     }
 
@@ -50,6 +68,10 @@ object HotUpdater {
                 override fun onPreDraw(): Boolean {
                     if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnPreDrawListener(this)
                     client.markLaunchCompleted()
+                    when {
+                        recovering -> Log.i(TAG, "Started fallback Nitro UI runtime after failed bundle")
+                        runtimeStarts > 1 -> Log.i(TAG, "Reloaded Nitro UI release runtime")
+                    }
                     return true
                 }
             },
@@ -63,7 +85,7 @@ object HotUpdaterBridge {
 
     internal fun configuredClient(): HotUpdaterClient =
         client ?: processClient(
-            checkNotNull(currentApplication()) { "Return HotUpdater.getJSBundleFile(this) from releaseBundleFile()." },
+            checkNotNull(currentApplication()) { "Return HotUpdater.getJSBundleFile(this, failed) from releaseBundleFile(failed)." },
         )
 
     @Synchronized

@@ -4,7 +4,7 @@ description: "Check for a release and stage it for the next launch from Nitro UI
 icon: Smartphone
 ---
 
-Import `HotUpdater` from `@hot-updater/nitro-ui` in the app. The native release loader returns `HotUpdater.bundleURL()` on iOS and `HotUpdater.getJSBundleFile(this)` on Android; follow [Connect Nitro UI](/docs/get-started/nitro-ui) to add it. JavaScript passes the update server to `HotUpdater.init` once, before the first check.
+Import `HotUpdater` from `@hot-updater/nitro-ui` in the app. The native release loader returns `HotUpdater.bundleURL(replacing: failed)` on iOS and `HotUpdater.getJSBundleFile(this, failed)` on Android; follow [Connect Nitro UI](/docs/get-started/nitro-ui) to add it. JavaScript passes the update server to `HotUpdater.init` once, before the first check.
 
 ```ts
 import { HotUpdater } from "@hot-updater/nitro-ui";

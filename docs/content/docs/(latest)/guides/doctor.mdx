@@ -160,9 +160,10 @@ For a [Nitro UI app](/docs/get-started/nitro-ui), doctor reads the native host
 sources and reports `details.native.runtime: "nitro-ui"`. It looks for these
 connections in the conventional `ios/` and `android/` projects:
 
-- An iOS `NitroUIAppDelegate` overrides `releaseBundleURL()` and returns
-  `HotUpdater.bundleURL()`. An Android `NitroActivity` overrides
-  `releaseBundleFile()` and returns `HotUpdater.getJSBundleFile(this)`.
+- An iOS `NitroUIAppDelegate` overrides `releaseBundleURL(replacing:)` and
+  returns `HotUpdater.bundleURL(replacing: failed)`. An Android `NitroActivity`
+  overrides `releaseBundleFile(failed)` and returns
+  `HotUpdater.getJSBundleFile(this, failed)`.
 - A host that selects with its own client's `beginRuntime` instead registers
   it with `HotUpdaterBridge.configure` and calls `markLaunchCompleted()` after
   mounting the release window.

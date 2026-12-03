@@ -2,17 +2,21 @@ public import HotUpdaterCore
 internal import NitroModules
 public import Foundation
 
-/// Hot Updater for a Nitro UI host. The app returns `bundleURL()` from
-/// `NitroUIAppDelegate.releaseBundleURL()`; its JavaScript passes the server
-/// to `HotUpdater.init`.
+/// Hot Updater for a Nitro UI host. The app returns `bundleURL(replacing:)`
+/// from `NitroUIAppDelegate.releaseBundleURL(replacing:)`; its JavaScript
+/// passes the server to `HotUpdater.init`.
 public enum HotUpdater {
     /// The bundle a new runtime runs: the installed update, or the embedded
     /// one. Each call starts a launch the SDK confirms once Nitro UI mounts
-    /// its root window, and rejects when Nitro UI reports that it failed.
+    /// its root window. `failed` is the bundle that threw while starting; the
+    /// SDK rejects it and selects the previous one, or returns it when it
+    /// can't, which stops Nitro UI.
     @MainActor public static func bundleURL(
+        replacing failed: URL?,
         embedded: URL = Bundle.main.bundleURL.appendingPathComponent("main.hbc")
     ) -> URL {
         guard let client = HotUpdaterBridge.processClient() else { return embedded }
+        if let failed, !client.rejectFailedLaunch(failed) { return failed }
         return client.beginRuntime(embedded: embedded)
     }
 
@@ -60,15 +64,15 @@ public enum HotUpdaterBridge {
     }
 
     /// Register the process client before Nitro UI starts, to replace the one
-    /// `HotUpdater.bundleURL()` creates from Info.plist.
+    /// `HotUpdater.bundleURL(replacing:)` creates from Info.plist.
     public static func configure(_ client: HotUpdaterClient) {
         lock.lock()
         defer { lock.unlock() }
         register(client)
     }
 
-    /// Called under the lock. The runtime patch posts these after mounting a
-    /// root window and before selecting another bundle for a failed one.
+    /// Called under the lock. Nitro UI posts `NitroUISceneDelegate.rootWindowDidMountNotification`
+    /// after it shows a root window; this package doesn't link NitroUIRuntime, so it names it.
     private static func register(_ client: HotUpdaterClient) {
         self.client = client
         observers.forEach(NotificationCenter.default.removeObserver)
@@ -77,12 +81,6 @@ public enum HotUpdaterBridge {
                 forName: Notification.Name("NitroUIRootWindowDidMount"), object: nil, queue: nil
             ) { _ in
                 MainActor.assumeIsolated { client.markLaunchCompleted() }
-            },
-            NotificationCenter.default.addObserver(
-                forName: Notification.Name("NitroUIReleaseBundleDidFail"), object: nil, queue: nil
-            ) { notification in
-                guard let url = notification.userInfo?["url"] as? URL else { return }
-                _ = MainActor.assumeIsolated { client.rejectFailedLaunch(url) }
             },
         ]
     }

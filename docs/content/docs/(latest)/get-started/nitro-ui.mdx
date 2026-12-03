@@ -76,13 +76,13 @@ sdk_dir=$("$NITRO_BUN_BINARY" -p "require('node:path').dirname(require.resolve('
 /bin/sh "$sdk_dir/scripts/bundle-ios.sh"
 ```
 
-In the template's `AppDelegate.swift`, add `import HotUpdaterNitro` and return the SDK's bundle:
+In the template's `AppDelegate.swift`, add `import HotUpdaterNitro` and return the SDK's bundle. Nitro UI passes the bundle that failed to start, if any, and the SDK returns the previous one:
 
 ```swift
-override func releaseBundleURL() -> URL { HotUpdater.bundleURL() }
+override func releaseBundleURL(replacing failed: URL?) -> URL { HotUpdater.bundleURL(replacing: failed) }
 ```
 
-An app that also runs JavaScript for silent pushes can defer its first UI runtime. Override `startsRuntimeAtLaunch` to return `false` in `NitroUIAppDelegate`. Start the UI runtime with `startRuntime()` when its scene enters the foreground, before mounting its root. This method starts the runtime once. UIKit can report `.background` in `didFinishLaunchingWithOptions` while a normal foreground scene is still connecting.
+An app that also runs JavaScript for silent pushes can defer its first UI runtime. Override `startsRuntimeAtLaunch` to return `false` in `NitroUIAppDelegate`. Start it with `startRuntime()` when a scene enters the foreground; scenes that connected earlier mount their root when it starts. This method starts the runtime once. UIKit can report `.background` in `didFinishLaunchingWithOptions` while a normal foreground scene is still connecting.
 
 Handle the silent push in the app delegate's `didReceiveRemoteNotification` callback. For a separate background runtime, select its bundle with `HotUpdater.client?.beginRuntime(embedded: url, verifiesContent: false)` and complete the notification handler after the background work finishes. Only the visible scene confirms first content. The Nitro UI example implements both callbacks. [Example iOS host](https://github.com/gronxb/hot-updater/tree/next/examples/nitro-ui/ios/NitroUI)
 
@@ -99,13 +99,14 @@ val coreManifest = providers.exec {
 project(":hot-updater-core").projectDir = File(coreManifest).parentFile.resolve("android")
 ```
 
-Add `implementation(project(":hot-updater-core"))` to the app module's dependencies. The library generates the built-in bundle ID during the native build. In `MainActivity.kt`, return the SDK's bundle, or the embedded one when no update is installed:
+Add `implementation(project(":hot-updater-core"))` to the app module's dependencies. The library generates the built-in bundle ID during the native build. In `MainActivity.kt`, return the SDK's bundle, or the embedded one when no update is installed. Nitro UI passes the bundle that failed to start, if any:
 
 ```kotlin
 import com.margelo.nitro.hotupdater.HotUpdater
+import java.io.File
 
 class MainActivity : NitroActivity() {
-    override fun releaseBundleFile() = HotUpdater.getJSBundleFile(this) ?: super.releaseBundleFile()
+    override fun releaseBundleFile(failed: File?) = HotUpdater.getJSBundleFile(this, failed) ?: super.releaseBundleFile(failed)
 }
 ```
 

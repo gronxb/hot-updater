@@ -5953,7 +5953,7 @@ function readAndroidAutomaticRestartLogs() {
       "HotUpdaterE2E:I",
       "HotUpdaterImpl:I",
       "HotUpdaterRecovery:I",
-      ...(nitro ? ["NitroUI:I"] : []),
+      ...(nitro ? ["NitroUI:I", "HotUpdaterNitro:I"] : []),
       "*:S",
     ],
     { allowFailure: true, maxBuffer: 1024 * 1024 },

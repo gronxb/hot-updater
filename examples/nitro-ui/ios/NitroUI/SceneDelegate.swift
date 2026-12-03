@@ -1,33 +1,29 @@
 import NitroUIRuntime
 import UIKit
 
+// The app delegate defers its runtime; a scene that connects first mounts its root when it starts.
 final class SceneDelegate: NitroUISceneDelegate {
-  private var connection: (UISceneSession, UIScene.ConnectionOptions)?
-
   override func scene(
     _ scene: UIScene,
     willConnectTo session: UISceneSession,
     options connectionOptions: UIScene.ConnectionOptions
   ) {
-    connection = (session, connectionOptions)
+    super.scene(scene, willConnectTo: session, options: connectionOptions)
     if scene.activationState == .foregroundActive || scene.activationState == .foregroundInactive {
-      connectForegroundScene(scene)
+      startForegroundRuntime()
     }
   }
 
   func sceneWillEnterForeground(_ scene: UIScene) {
-    connectForegroundScene(scene)
+    startForegroundRuntime()
   }
 
   override func sceneDidBecomeActive(_ scene: UIScene) {
-    connectForegroundScene(scene)
+    startForegroundRuntime()
     super.sceneDidBecomeActive(scene)
   }
 
-  private func connectForegroundScene(_ scene: UIScene) {
-    guard let (session, options) = connection else { return }
-    connection = nil
+  private func startForegroundRuntime() {
     (UIApplication.shared.delegate as? AppDelegate)?.startForegroundRuntime()
-    super.scene(scene, willConnectTo: session, options: options)
   }
 }

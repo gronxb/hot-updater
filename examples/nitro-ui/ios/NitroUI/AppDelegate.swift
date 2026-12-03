@@ -12,7 +12,7 @@ final class AppDelegate: NitroUIAppDelegate {
   private var hasForegroundRuntime = false
 
   // QA only: the controller picks each launch's channel and signing key. An app
-  // leaves the client to HotUpdater.bundleURL(), which reads Info.plist.
+  // leaves the client to HotUpdater.bundleURL(replacing:), which reads Info.plist.
   lazy var updater: HotUpdaterClient = {
     let arguments = UserDefaults.standard
     let suppliedChannel = arguments.string(forKey: "NITRO_QA_DEFAULT_CHANNEL")
@@ -76,7 +76,7 @@ final class AppDelegate: NitroUIAppDelegate {
     QALaunch.shared.isHeadless = true
     defer { QALaunch.shared.isHeadless = false }
     HotUpdaterBridge.configure(updater)
-    let selected = updater.beginRuntime(embedded: super.releaseBundleURL(), verifiesContent: false)
+    let selected = updater.beginRuntime(embedded: super.releaseBundleURL(replacing: nil), verifiesContent: false)
     do {
       let runtime = JSRuntime()
       _ = try runtime.runJavaScript(fromFileURL: selected, sourceURL: selected)
@@ -86,5 +86,5 @@ final class AppDelegate: NitroUIAppDelegate {
     }
   }
 
-  override func releaseBundleURL() -> URL { HotUpdater.bundleURL() }
+  override func releaseBundleURL(replacing failed: URL?) -> URL { HotUpdater.bundleURL(replacing: failed) }
 }
