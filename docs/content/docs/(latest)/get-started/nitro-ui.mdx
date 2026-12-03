@@ -120,13 +120,13 @@ private var runtime: JSRuntime?
 @MainActor func startJavaScript() throws {
   while true {
     let url = HotUpdater.bundle()
-    let next = JSRuntime()
+    var next: JSRuntime? = JSRuntime()
     do {
-      _ = try next.runJavaScript(fromFileURL: url, sourceURL: url)
+      _ = try next?.runJavaScript(fromFileURL: url, sourceURL: url)
       runtime = next
       return
     } catch {
-      // Leaving the loop body releases the failed runtime before the next selection.
+      next = nil // Release the failed file first.
       guard HotUpdater.client?.rejectFailedLaunch(url) == true else { throw error }
     }
   }
