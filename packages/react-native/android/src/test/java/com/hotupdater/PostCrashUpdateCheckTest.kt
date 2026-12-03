@@ -15,6 +15,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.lang.ref.Reference
 
 /**
  * Main records a crash for the rest of the process once its launch is
@@ -314,7 +315,9 @@ class PostCrashUpdateCheckTest {
         val application = GateApplication()
         val attribution = HotUpdaterRecoveryAttribution(isStarted = { true })
         // Handed over as the context, before the gate followed activities.
-        attribution.noteActivity(Activity())
+        // Held here: the attribution keeps activities weakly, and a collection would empty it.
+        val activity = Activity()
+        attribution.noteActivity(activity)
         var runs = 0
 
         HotUpdaterImpl
@@ -322,6 +325,7 @@ class PostCrashUpdateCheckTest {
             .runWhenActivityStarted { runs += 1 }
 
         assertEquals(1, runs)
+        Reference.reachabilityFence(activity)
     }
 
     @Test

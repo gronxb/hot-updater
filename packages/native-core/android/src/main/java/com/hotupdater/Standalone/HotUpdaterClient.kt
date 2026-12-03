@@ -172,7 +172,12 @@ private class RuntimeUpdateHost(
                             NativeCheckRequest(options, HotUpdaterCheckOptions(strategy))
                         } else {
                             recoveryServer()?.let { (baseURL, headers, timeout) ->
-                                NativeCheckRequest(baseURL, strategy, headers, requestTimeoutMillis = timeout ?: options.requestTimeoutMillis)
+                                NativeCheckRequest(
+                                    baseURL,
+                                    strategy,
+                                    headers,
+                                    requestTimeoutMillis = timeout ?: options.requestTimeoutMillis,
+                                )
                             }
                         }
                     }
