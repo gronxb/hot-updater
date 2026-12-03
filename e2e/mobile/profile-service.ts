@@ -46,6 +46,7 @@ export function profileService(
   descriptorPath: string,
   resultsDir: string,
   runId: string,
+  shell = "/bin/zsh",
 ) {
   return defineService({
     startupTimeout: 180_000,
@@ -58,7 +59,7 @@ export function profileService(
       const cleanup = async () => {
         if (!cleanupCommand) return;
         try {
-          await exec("/bin/zsh", ["-lc", cleanupCommand], {
+          await exec(shell, ["-lc", cleanupCommand], {
             cwd,
             timeout: 30_000,
           });
@@ -80,7 +81,7 @@ export function profileService(
 
       // The profile lives in the SDK's process group so the launcher can
       // terminate it even if the SDK is killed before running its teardown.
-      const child = spawn("/bin/zsh", ["-lc", command], {
+      const child = spawn(shell, ["-lc", command], {
         cwd,
         stdio: "inherit",
       });

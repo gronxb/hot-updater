@@ -44,7 +44,7 @@ it("boots the prepared provider after restoring its env and receipts a clean shu
       readyUrl,
     }),
   );
-  const run = profileService(config, root, "provider-run").start({
+  const run = profileService(config, root, "provider-run", "/bin/sh").start({
     signal: AbortSignal.timeout(10_000),
   });
   try {
