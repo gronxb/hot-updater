@@ -2,7 +2,20 @@
   "name": "@hot-updater/rock",
   "type": "module",
   "version": "1.2.0-rc.65",
-  "description": "React Native OTA solution for self-hosted",
+  "hotUpdater": {
+    "fingerprint": {
+      "entry": ".",
+      "export": "rockFingerprint"
+    },
+    "init": {
+      "id": "rock",
+      "label": "Rock (React Native)",
+      "entry": ".",
+      "factory": "rock",
+      "runtime": "react-native"
+    }
+  },
+  "description": "Rock build adapter for React Native OTA updates with Hot Updater",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.cts",
@@ -30,6 +43,7 @@
     "uuidv7": "catalog:"
   },
   "devDependencies": {
+    "@hot-updater-internal/react-native-tools": "workspace:*",
     "@types/node": "catalog:",
     "execa": "catalog:tools"
   },
@@ -41,30 +55,51 @@
     "./package.json": "./package.json"
   },
   "inlinedDependencies": {
+    "@nodelib/fs.scandir": "2.1.5",
+    "@nodelib/fs.stat": "2.0.5",
+    "@nodelib/fs.walk": "1.2.8",
     "@sec-ant/readable-stream": "0.4.1",
     "@sindresorhus/merge-streams": "4.0.0",
+    "braces": "3.0.3",
     "cross-spawn": "7.0.6",
     "execa": "9.5.2",
+    "fast-glob": "3.3.3",
+    "fastq": "1.20.1",
     "figures": "6.1.0",
+    "fill-range": "7.1.1",
     "get-stream": "9.0.1",
+    "glob-parent": "5.1.2",
     "human-signals": "8.0.1",
+    "is-extglob": "2.1.1",
+    "is-glob": "4.0.3",
+    "is-number": "7.0.0",
     "is-plain-obj": "4.1.0",
     "is-stream": "4.0.1",
     "is-unicode-supported": "2.1.0",
     "isexe": "2.0.0",
+    "js-yaml": "4.3.2",
+    "merge2": "1.4.1",
+    "micromatch": "4.0.8",
     "npm-run-path": "6.0.0",
     "parse-ms": "4.0.0",
     "path-key": [
       "3.1.1",
       "4.0.0"
     ],
+    "picomatch": "2.3.2",
     "pretty-ms": "9.3.0",
+    "queue-microtask": "1.2.3",
+    "reusify": "1.1.0",
+    "run-parallel": "1.2.0",
     "shebang-command": "2.0.0",
     "shebang-regex": "3.0.0",
     "signal-exit": "4.1.0",
     "strip-final-newline": "4.0.0",
+    "to-regex-range": "5.0.1",
     "unicorn-magic": "0.3.0",
+    "verkit": "0.4.0",
     "which": "2.0.2",
+    "workspace-tools": "0.42.3",
     "yoctocolors": "2.1.2"
   }
 }

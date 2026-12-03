@@ -23,7 +23,8 @@ public final class HotUpdaterClient: @unchecked Sendable {
     private let checker: NativeUpdateChecker
     public let options: HotUpdaterOptions
 
-    /// `artifactEntryPath` is the path in the update manifest, independent of the embedded resource's name.
+    /// Runtime SDKs supply their adapter's OTA entry independently of the embedded resource.
+    /// Legacy: existing host initializers retain the original default entry.
     public init(options: HotUpdaterOptions, builtInBundleId: UUID, artifactEntryPath: String = "index.ios.bundle") throws {
         _ = try NativeUpdateChecker.validatedBaseURL(options.baseURL)
         self.options = options

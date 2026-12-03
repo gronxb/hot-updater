@@ -4,7 +4,12 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { printAppSetup, renderAppSetup, runtimeSetupGuide } from "./appSetup";
+import {
+  appClientPlugins,
+  printAppSetup,
+  renderAppSetup,
+  runtimeSetupGuide,
+} from "./appSetup";
 import { ConfigBuilder } from "./ConfigBuilder";
 import {
   createHotUpdaterConfigScaffoldFromBuilder,
@@ -27,6 +32,30 @@ const credential = {
 };
 
 describe("renderAppSetup", () => {
+  it.each(["bare", "nitro-ui"] as const)(
+    "uses %s SDK re-exports for a canonical or legacy client plugin declaration",
+    (build) => {
+      const module =
+        build === "bare"
+          ? "@hot-updater/react-native"
+          : "@hot-updater/nitro-ui";
+      for (const source of [
+        "@hot-updater/plugin-insights/client",
+        "@hot-updater/react-native",
+        "@hot-updater/react-native/plugins/insights",
+      ]) {
+        expect(
+          appClientPlugins(build, [{ module: source, name: "insights" }]),
+        ).toEqual([{ module, name: "insights" }]);
+      }
+      const external = [
+        { module: "example/client", name: "insights" },
+        { module: "another/client", name: "toString" },
+      ];
+      expect(appClientPlugins(build, external)).toEqual(external);
+    },
+  );
+
   it("sends the credential in its header", () => {
     const source = renderAppSetup({
       baseURL: "https://example.com/hot-updater",

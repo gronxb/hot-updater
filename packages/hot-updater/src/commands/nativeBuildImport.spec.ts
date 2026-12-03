@@ -192,6 +192,46 @@ describe("native-build import", () => {
     expect(await harness.core.getBundle(MIN_BUNDLE_ID)).toBeTruthy();
   });
 
+  it("registers and reimports a runtime's embedded bytes under its declared OTA entry", async () => {
+    loadConfig.mockResolvedValue(
+      config({
+        build: () => ({
+          name: "engine",
+          nativeBuild: {
+            embeddedBundle: { android: "boot.bin", ios: "boot.bin" },
+            artifactEntry: {
+              android: "runtime/start.bin",
+              ios: "runtime/start.bin",
+            },
+          },
+        }),
+      }),
+    );
+    const file = await writeArtifact(dir, "engine.aab", {
+      "base/manifest/AndroidManifest.xml": fixture("release.pb"),
+      "base/dex/classes.dex": fixture("classes.dex"),
+      "base/assets/boot.bin": BUILT_IN,
+    });
+    await handleNativeBuildImport(file, { json: true });
+    const first = printedJson(stdout).nativeBuild;
+    const manifest = JSON.parse(
+      new TextDecoder().decode(
+        storage.objects.get(
+          `bundles/${MIN_BUNDLE_ID}/${first.id}/manifest.json`,
+        ),
+      ),
+    );
+    expect(manifest.entryFile).toBe("runtime/start.bin");
+    expect(Object.keys(manifest.assets)).toEqual([manifest.entryFile]);
+    expect(manifest.assets[manifest.entryFile].fileHash).toBe(sha256(BUILT_IN));
+
+    await handleNativeBuildImport(file, { json: true });
+    expect(printedJson(stdout)).toMatchObject({
+      alreadyImported: true,
+      nativeBuild: { id: first.id },
+    });
+  });
+
   it("uploads an .aab and its built-in bundle, and registers it by what it compiled in", async () => {
     const file = await writeArtifact(dir, "app-release.aab", aab());
 

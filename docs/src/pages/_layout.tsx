@@ -4,19 +4,16 @@ import type { ReactNode } from "react";
 
 import { Provider } from "@/components/provider";
 
-const siteTitle =
-  "Hot Updater - Self-hosted OTA updates for React Native and Nitro UI";
+const siteTitle = "Hot Updater - Self-hosted OTA updates for mobile frameworks";
 const siteDescription =
-  "Self-hosted over-the-air updates for React Native and Nitro UI";
+  "Self-hosted over-the-air updates for mobile frameworks on iOS and Android";
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <>
       <meta charSet="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
-      <title>
-        Hot Updater - Self-hosted OTA updates for React Native and Nitro UI
-      </title>
+      <title>{siteTitle}</title>
 
       {/* Favicon */}
       <link rel="icon" type="image/x-icon" href="/favicon.ico" />

@@ -674,7 +674,7 @@ const deployPlatform = async ({
       return process.exit(1);
     }),
   ]);
-  ensureNoConflicts(buildAdapter.name, cwd);
+  ensureNoConflicts(buildAdapter, cwd);
   const getNativeSigningPublicKey =
     buildAdapter.nativeBuild?.getBundleSigningPublicKey;
   const nativeSigningPublicKey = getNativeSigningPublicKey
@@ -683,6 +683,9 @@ const deployPlatform = async ({
   const nativeFingerprintExtraSources =
     (await buildAdapter.nativeBuild?.getFingerprintExtraSources?.()) ?? [];
   const fingerprintConfig = {
+    adapter: buildAdapter.name,
+    runtime: buildAdapter.runtime?.id,
+    validateFingerprint: buildAdapter.nativeBuild?.validateFingerprint,
     ...config.fingerprint,
     extraSources: appendFingerprintExtraSources(
       config.fingerprint.extraSources,
@@ -690,7 +693,7 @@ const deployPlatform = async ({
     ),
     provider:
       config.updateStrategy === "fingerprint"
-        ? getFingerprintProvider(buildAdapter)
+        ? getFingerprintProvider(buildAdapter, cwd)
         : undefined,
   };
 
@@ -742,7 +745,7 @@ const deployPlatform = async ({
       process.exit(1);
     }
     try {
-      assertNativeSdkEmbedsFingerprint(cwd, buildAdapter.name);
+      assertNativeSdkEmbedsFingerprint(cwd, fingerprintConfig);
     } catch (error) {
       s.error(error instanceof Error ? error.message : String(error));
       process.exit(1);
@@ -948,6 +951,7 @@ const deployPlatform = async ({
             recursive: true,
           });
 
+          const entryFile = buildAdapter.nativeBuild?.artifactEntry?.[platform];
           const targetFiles = await getBundleZipTargets(
             buildPath,
             files
@@ -956,12 +960,14 @@ const deployPlatform = async ({
                   !fs.statSync(path.join(buildPath, file)).isDirectory(),
               )
               .map((file) => path.join(buildPath, file)),
+            buildAdapter,
           );
           const currentBundleId = taskRef.buildResult.bundleId;
           bundleId = currentBundleId;
 
           const manifest = await createBundleManifest({
             bundleId: currentBundleId,
+            ...(entryFile !== undefined && { entryFile }),
             signFileHash: signingSession?.signFileHash,
             targetFiles,
           });

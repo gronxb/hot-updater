@@ -2,12 +2,24 @@ import fs from "fs/promises";
 import path from "path";
 
 import {
+  reactNativeArtifactLayout,
+  reactNativeArchiveFiles,
+} from "@hot-updater-internal/react-native-tools/artifact";
+import {
+  createInterfaceFingerprint,
+  readReactNativeInterface,
+  reactNativeLinkedInputs,
+} from "@hot-updater-internal/react-native-tools/fingerprint";
+import { assertReactNativeSdkEmbedsFingerprint } from "@hot-updater-internal/react-native-tools/fingerprint-sdk";
+import { expoGeneratedProject } from "@hot-updater-internal/react-native-tools/generated-project";
+import { reactNativeRuntimeCapabilities } from "@hot-updater-internal/react-native-tools/runtime";
+import { rockSandbox } from "@hot-updater-internal/react-native-tools/sandbox";
+import {
   commandFailedError,
   npxCommandLine,
-  createInterfaceFingerprint,
   log,
-  readReactNativeInterface,
 } from "@hot-updater/cli-tools";
+import { runtimeGuideForBuild } from "@hot-updater/cli-tools/build-adapter";
 import type {
   BuildAdapterArgs,
   BuildAdapter,
@@ -20,7 +32,7 @@ import { uuidv7 } from "uuidv7";
 interface RunBundleArgs {
   entryFile: string;
   cwd: string;
-  platform: string;
+  platform: keyof typeof reactNativeArtifactLayout.artifactEntry;
   buildPath: string;
   sourcemap: boolean;
   hermes: boolean;
@@ -34,8 +46,10 @@ const runBundle = async ({
   sourcemap,
   hermes,
 }: RunBundleArgs) => {
-  const filename = `index.${platform}`;
-  const bundleOutput = path.join(buildPath, `${filename}.bundle`);
+  const bundleOutput = path.join(
+    buildPath,
+    reactNativeArtifactLayout.artifactEntry[platform],
+  );
   const bundleId = uuidv7();
 
   const args = [
@@ -131,7 +145,14 @@ export const rock =
       hermes = true,
     } = config;
     return {
+      archiveFiles: reactNativeArchiveFiles,
       nativeBuild: {
+        generatedProject: () => expoGeneratedProject(cwd),
+        ...reactNativeArtifactLayout,
+        sandbox: rockSandbox,
+        validateFingerprint: () => assertReactNativeSdkEmbedsFingerprint(cwd),
+        linkedNativeInputs: reactNativeLinkedInputs(cwd, "rock"),
+        fingerprintPackage: "@hot-updater/rock",
         fingerprint: (options) => rockFingerprint(cwd, options),
       },
       build: async ({ platform }) => {
@@ -156,5 +177,9 @@ export const rock =
         };
       },
       name: "rock",
+      runtime: {
+        ...runtimeGuideForBuild("rock"),
+        ...reactNativeRuntimeCapabilities,
+      },
     };
   };

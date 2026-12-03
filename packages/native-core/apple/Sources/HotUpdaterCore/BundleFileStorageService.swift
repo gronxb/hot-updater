@@ -442,6 +442,7 @@ class BundleFileStorageService: BundleStorageService {
     private struct ParsedBundleManifest {
         let bundleId: String
         let assets: [String: ParsedManifestAsset]
+        let entryFile: String?
         let archive: ParsedArchive?
     }
 
@@ -1322,9 +1323,19 @@ class BundleFileStorageService: BundleStorageService {
             archive = nil
         }
 
+        let entryFile: String?
+        if let value = manifest["entryFile"] {
+            guard let declared = value as? String, assets[declared] != nil, artifactEntry.matches(declared) else { return nil }
+            entryFile = declared
+        } else {
+            // Legacy: manifests written before the adapter declared the executable.
+            let candidates = assets.keys.filter(artifactEntry.matches)
+            entryFile = candidates.count == 1 ? candidates.first : nil
+        }
         return ParsedBundleManifest(
             bundleId: manifestBundleId,
             assets: assets,
+            entryFile: entryFile,
             archive: archive
         )
     }
@@ -2096,7 +2107,6 @@ class BundleFileStorageService: BundleStorageService {
                 return .success(nil)
             }
 
-            var bundlePaths: [String] = []
             let directoryURL = URL(fileURLWithPath: directoryPath, isDirectory: true)
             for assetPath in parsedManifest.assets.keys {
                 // The manifest holds only normalized relative paths
@@ -2105,13 +2115,9 @@ class BundleFileStorageService: BundleStorageService {
                 guard fileSystem.isRegularFile(atPath: assetURL.path) else {
                     return .success(nil)
                 }
-
-                if artifactEntry.matches(assetPath) {
-                    bundlePaths.append(assetURL.path)
-                }
             }
 
-            return .success(bundlePaths.count == 1 ? bundlePaths[0] : nil)
+            return .success(parsedManifest.entryFile.map { directoryURL.appendingPathComponent($0).path })
         }
 
         return .success(nil)
@@ -3432,11 +3438,10 @@ class BundleFileStorageService: BundleStorageService {
                     // No single platform bundle file. When the verified
                     // manifest itself names none, or several, it is at fault;
                     // otherwise a local read failed.
-                    let platformBundles = targetManifest.assets.keys.filter(self.artifactEntry.matches)
                     throw UpdateFailureError(
                         underlying: BundleStorageError.invalidBundle,
                         failure: UpdateFailure.invalidResponse.with(resource: .manifest),
-                        rejectsArtifact: platformBundles.count != 1
+                        rejectsArtifact: targetManifest.entryFile == nil
                     )
                 }
 

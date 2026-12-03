@@ -81,7 +81,10 @@ import {
 } from "@/utils/native/registerNativeBuild";
 import { printBanner } from "@/utils/printBanner";
 
-import { appRuntime, declaredAppDependencies } from "../utils/appRuntime";
+import {
+  resolveAppRuntime,
+  declaredAppDependencies,
+} from "../utils/appRuntime";
 import { ARTIFACT_PATH_WIDTH, ui } from "../utils/cli-ui";
 import { loadServer } from "../utils/loadServer";
 import { ensureAscApiKey } from "../utils/native/ascApiKey";
@@ -154,9 +157,8 @@ export interface NativeBuildCreateOptions {
   /** iPhones to look for in the built `.ipa`, which says whether each is in. */
   readonly udid?: readonly string[];
   /**
-   * The channel the build embeds, whatever the native project's files or an
-   * Expo config plugin set: stamped into the artifact at build time, and
-   * checked in it before anything is recorded. Without it, theirs.
+   * Override the app's configured channel, stamp it into the artifact and
+   * verify the embedded value before recording the build.
    */
   readonly channel?: string;
   /**
@@ -421,7 +423,7 @@ const buildNativeInternal = async ({
             iosScheme: iosSchemeConfig,
             androidScheme: androidSchemeConfig,
             submit: upload,
-            buildAdapter: buildAdapter.name,
+            buildAdapter,
           }),
         );
         if (ascApiKey) {
@@ -438,11 +440,11 @@ const buildNativeInternal = async ({
         const installsPods = platform === "ios" && iosSchemeConfig!.installPods;
         const pods = installsPods
           ? await installPodsIfNeeded(path.join(getCwd(), "ios"), {
-              reactNative:
-                appRuntime(
-                  buildAdapter.name,
+              prepare:
+                resolveAppRuntime(
+                  buildAdapter,
                   declaredAppDependencies(getCwd()),
-                ) === "react-native",
+                )?.preparePods ?? null,
             })
           : null;
         preparing.succeed(
@@ -523,6 +525,9 @@ const buildNativeInternal = async ({
                 channel,
                 noCache: !useCache,
                 buildAdapter: buildAdapter.name,
+                runtime: buildAdapter.runtime?.id,
+                linkedNativeInputs:
+                  buildAdapter.nativeBuild?.linkedNativeInputs,
                 linkedNativeHash: buildAdapter.nativeBuild?.linkedNativeHash,
               });
         // A store refuses a version it closed since this build was cached.
@@ -597,7 +602,8 @@ const buildNativeInternal = async ({
                         embeddedBundle: buildAdapter.nativeBuild.embeddedBundle,
                         iosInfoPlistIdentity:
                           buildAdapter.nativeBuild.iosInfoPlistIdentity,
-                        minBundleId: built.minBundleId,
+                        ...(buildAdapter.nativeBuild.verifyEmbeddedBundle !==
+                          false && { minBundleId: built.minBundleId }),
                       },
                     }),
                   }),
@@ -1149,6 +1155,11 @@ const buildNow = async ({
         platform === "android"
           ? await buildAndroid({
               schemeConfig: androidSchemeConfig!,
+              windowsCmakeObjectPathMaxProperty:
+                resolveAppRuntime(
+                  buildAdapter,
+                  declaredAppDependencies(getCwd()),
+                )?.windowsCmakeObjectPathMaxProperty ?? null,
               minBundleId,
               credentials,
               logHeader: header,

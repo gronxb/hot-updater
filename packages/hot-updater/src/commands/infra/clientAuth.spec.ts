@@ -60,7 +60,11 @@ describe("renderAgentInstructions", () => {
 
   it("keeps the public steps when client routes are public", () => {
     expect(
-      renderAgentInstructions(text, { clientAuth: null, clientPlugins: [] }),
+      renderAgentInstructions(text, {
+        sdkModule: "@hot-updater/react-native",
+        clientAuth: null,
+        clientPlugins: [],
+      }),
     ).toBe(
       ["Deploy the server.", "Client routes are public.", "Verify it."].join(
         "\n",
@@ -72,6 +76,7 @@ describe("renderAgentInstructions", () => {
     const feedback = { module: "feedback-rn", name: "feedback" };
     expect(
       renderAgentInstructions(app, {
+        sdkModule: insights.module,
         clientAuth: null,
         clientPlugins: [insights, feedback],
       }),
@@ -94,6 +99,7 @@ describe("renderAgentInstructions", () => {
   it("inserts names as they are, `$` included", () => {
     const dollars = { module: "feedback-rn", name: "$$fb" };
     const rendered = renderAgentInstructions(app, {
+      sdkModule: insights.module,
       clientAuth: null,
       clientPlugins: [dollars],
     });
@@ -104,7 +110,11 @@ describe("renderAgentInstructions", () => {
 
   it("leaves out the client plugin lines when there are none", () => {
     expect(
-      renderAgentInstructions(app, { clientAuth: null, clientPlugins: [] }),
+      renderAgentInstructions(app, {
+        sdkModule: "@hot-updater/react-native",
+        clientAuth: null,
+        clientPlugins: [],
+      }),
     ).toBe(
       [
         "```ts",
@@ -128,7 +138,11 @@ describe("renderAgentInstructions", () => {
     ["<!-- if credential -->", "Unclosed"],
   ])("refuses malformed instructions: %s", (source, message) => {
     expect(() =>
-      renderAgentInstructions(source, { clientAuth: null, clientPlugins: [] }),
+      renderAgentInstructions(source, {
+        sdkModule: "@hot-updater/react-native",
+        clientAuth: null,
+        clientPlugins: [],
+      }),
     ).toThrow(message);
   });
 });

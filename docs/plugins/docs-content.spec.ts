@@ -8,6 +8,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { flattenTree } from "fumadocs-core/page-tree";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { getLLMText } from "../src/lib/get-llm-text";
@@ -261,6 +262,47 @@ describe("agent documentation", () => {
         "native-code-setup",
       ]),
     );
+  });
+
+  it("gives each framework its own sidebar folder and keeps hosting shared", () => {
+    const { source } = readDocumentation("content/docs/(latest)");
+    const sections = source.pageTree.children;
+    const folderPages = (name: string) => {
+      const group = sections.find(
+        (node) => node.type === "folder" && node.name === name,
+      );
+      if (group?.type !== "folder")
+        throw new Error(`Missing ${name} sidebar group`);
+      return group;
+    };
+    expect(sections[0]?.name).toBe("Get started");
+    expect(
+      flattenTree([folderPages("Get started")]).map((page) => page.url),
+    ).toContain("/docs/get-started/first-update");
+    const folders = folderPages("Framework integrations").children;
+    for (const [name, sdk] of [
+      ["React Native", "/docs/react-native-api"],
+      ["Nitro UI", "/docs/nitro-ui-api"],
+    ]) {
+      const folder = folders.find(
+        (node) => node.type === "folder" && node.name === name,
+      );
+      expect(folder?.type).toBe("folder");
+      if (folder?.type !== "folder") throw new Error(`Missing ${name} folder`);
+      const urls = flattenTree([folder]).map((item) => item.url);
+      expect(urls).toContain(sdk);
+      expect(urls).not.toContain("/docs/get-started/choose-provider");
+    }
+    for (const [section, url] of [
+      ["Infrastructure", "/docs/get-started/choose-provider"],
+      ["Plugins", "/docs/guides/insights"],
+      ["AI resources", "/docs/guides/ai-agents"],
+      ["Reference", "/docs/concepts/release-catalog-contract"],
+    ] as const) {
+      expect(
+        flattenTree([folderPages(section)]).map((page) => page.url),
+      ).toContain(url);
+    }
   });
 
   it("lets each runtime reach its first OTA using its own SDK throughout", () => {

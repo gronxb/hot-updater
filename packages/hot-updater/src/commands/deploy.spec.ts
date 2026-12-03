@@ -13,6 +13,7 @@ const { mockBuildAdapter, mockCli, mockServer, mockStorageAdapter } =
             getBundleSigningPublicKey?: ReturnType<typeof vi.fn>;
             getFingerprintExtraSources?: ReturnType<typeof vi.fn>;
             allowDefaultFingerprint?: boolean;
+            fingerprint?: ReturnType<typeof vi.fn>;
           }
         | undefined,
     };
@@ -438,7 +439,7 @@ describe("deploy rollout wiring", () => {
       bundleId: "bundle-123",
       stdout: null,
     });
-    mockBuildAdapter.nativeBuild = undefined;
+    mockBuildAdapter.nativeBuild = { fingerprint: vi.fn() };
     mockStorageAdapter.put.mockImplementation(async ({ key }) => ({
       storageUri: `s3://bundles/${key}`,
     }));
@@ -1954,7 +1955,7 @@ describe("deploy rollout wiring", () => {
 
     expect(assertNativeSdkEmbedsFingerprint).toHaveBeenCalledWith(
       "/mock/cwd",
-      "nitro-ui",
+      expect.objectContaining({ adapter: "nitro-ui" }),
     );
     expect(provider).toHaveBeenCalledWith(
       expect.objectContaining({ platform: "ios" }),

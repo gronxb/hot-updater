@@ -1,7 +1,16 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-export type AppRuntime = "react-native" | "nitro-ui";
+import { reactNativeRuntimeCapabilities } from "@hot-updater-internal/react-native-tools/runtime";
+import { legacyReactNativeSandbox } from "@hot-updater-internal/react-native-tools/sandbox";
+import {
+  packagedRuntimeGuides,
+  runtimeGuideForBuild,
+} from "@hot-updater/cli-tools";
+import { nitroUIRuntime } from "@hot-updater/nitro-ui/adapter";
+import type { BuildAdapter, BuildRuntime } from "@hot-updater/plugin-core";
+
+type Adapter = string | Pick<BuildAdapter, "name" | "runtime">;
 type Dependencies = Readonly<Record<string, string>>;
 
 /** Only the target manifest identifies the app. Node resolution can find sibling SDKs. */
@@ -21,28 +30,39 @@ export function declaredAppDependencies(cwd: string): Dependencies {
   }
 }
 
-const rnAdapters = new Set([
-  "react-native-cli",
-  "react-native",
-  "bare",
-  "expo",
-  "rock",
-  "one",
-]);
-
-/** An official adapter identifies its runtime even when both SDKs are installed. */
-export function appRuntime(
-  adapter: string,
+export const declaredAppRuntimes = (
   dependencies: Dependencies,
-): AppRuntime | undefined {
-  if (adapter === "nitro-ui") return "nitro-ui";
-  if (rnAdapters.has(adapter)) return "react-native";
-  const nitro = Boolean(
-    dependencies["@hot-updater/nitro-ui"] || dependencies["nitro-ui-core"],
+): BuildRuntime[] =>
+  packagedRuntimeGuides.filter((guide) =>
+    [guide.sdkPackage, ...guide.frameworkPackages].some((name) =>
+      Boolean(dependencies[name]),
+    ),
   );
-  const reactNative = Boolean(
-    dependencies["@hot-updater/react-native"] || dependencies["react-native"],
+
+/** Explicit framework metadata wins, including on wrappers that change the adapter's name. */
+export function resolveAppRuntime(
+  adapter: Adapter,
+  dependencies: Dependencies,
+): BuildRuntime | undefined {
+  if (typeof adapter !== "string" && adapter.runtime) return adapter.runtime;
+  // Legacy: adapters and custom wrappers from before BuildAdapter.runtime.
+  const name = typeof adapter === "string" ? adapter : adapter.name;
+  const legacy = packagedRuntimeGuides.find((guide) =>
+    guide.legacyAdapterNames.includes(name),
   );
-  if (nitro === reactNative) return undefined;
-  return nitro ? "nitro-ui" : "react-native";
+  const candidates = legacy ? [legacy] : declaredAppRuntimes(dependencies);
+  if (candidates.length !== 1) return undefined;
+  const guide = candidates[0]!;
+  // The CLI bundles only the oldest adapters' missing Node tooling, never the device runtimes.
+  if (guide.id === runtimeGuideForBuild("bare").id)
+    return {
+      ...guide,
+      ...reactNativeRuntimeCapabilities,
+      sandbox: legacyReactNativeSandbox(name),
+    };
+  if (guide.id === nitroUIRuntime.id) return nitroUIRuntime;
+  return guide;
 }
+
+export const appRuntime = (adapter: Adapter, dependencies: Dependencies) =>
+  resolveAppRuntime(adapter, dependencies)?.id;

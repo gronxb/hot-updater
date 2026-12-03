@@ -64,22 +64,21 @@ const importersOf = (
     .filter(([, specifiers]) => specifiers.some(matches))
     .map(([file]) => file);
 
-const isReactNativeSdk = (specifier: string) =>
-  specifier === "@hot-updater/react-native" ||
-  specifier.startsWith("@hot-updater/react-native/");
+const isDeviceSdk = (specifier: string) =>
+  /^@hot-updater\/(?:react-native|nitro-ui)(?:\/|$)/u.test(specifier);
 
 describe("@hot-updater/test-utils entries", () => {
-  it.each(["index.ts", "node.ts", "react-native.ts"])(
-    "keeps the React Native SDK out of %s and its suites",
+  it.each(["index.ts", "node.ts", "client.ts"])(
+    "keeps device SDKs out of %s and its suites",
     (entry) => {
-      expect(
-        importersOf(collectPackageImports(entry), isReactNativeSdk),
-      ).toEqual([]);
+      expect(importersOf(collectPackageImports(entry), isDeviceSdk)).toEqual(
+        [],
+      );
     },
   );
 
   it("runs client plugins on protocol's plugin host without Vitest or React Native", () => {
-    const graph = collectPackageImports("react-native.ts");
+    const graph = collectPackageImports("client.ts");
 
     expect(graph.get("setupClientPlugins.ts")).toEqual([
       "@hot-updater/protocol",

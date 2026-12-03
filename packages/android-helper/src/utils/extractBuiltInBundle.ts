@@ -3,6 +3,8 @@ import path from "path";
 import { pipeline } from "stream/promises";
 import { createInflateRaw } from "zlib";
 
+import { legacyEmbeddedBundle } from "@hot-updater/protocol/native-artifact";
+
 const EOCD_SIGNATURE = 0x06054b50;
 const ZIP64_EOCD_LOCATOR_SIGNATURE = 0x07064b50;
 const ZIP64_EOCD_SIGNATURE = 0x06064b50;
@@ -117,7 +119,7 @@ const findEntry = async (
 export const extractBuiltInBundle = async ({
   artifactPath,
   outputPath,
-  embeddedBundleFile = "index.android.bundle",
+  embeddedBundleFile = legacyEmbeddedBundle.android,
 }: {
   embeddedBundleFile?: string;
   artifactPath: string;

@@ -35,6 +35,7 @@
     "fast-xml-parser": "5.12.1"
   },
   "devDependencies": {
+    "@hot-updater-internal/react-native-tools": "workspace:*",
     "@types/node": "catalog:"
   }
 }

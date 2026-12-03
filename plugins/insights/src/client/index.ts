@@ -89,9 +89,9 @@ const normalizeUserId = (user: InsightsUser | null): string | null => {
  *
  * @example
  * ```ts
- * import { HotUpdater, insights } from "@hot-updater/react-native";
+ * import { insights } from "@hot-updater/plugin-insights/client";
  *
- * export const hotUpdater = HotUpdater.init({ baseURL, plugins: [insights()] });
+ * export const hotUpdater = HotUpdater.init({ ...appConfig, plugins: [insights()] });
  * hotUpdater.insights.setUser({ userId: "user-123" });
  * ```
  */

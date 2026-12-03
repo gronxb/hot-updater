@@ -67,7 +67,7 @@ describe("hot-updater/plugins", () => {
     ]);
     expect(clientAuthOf(server)?.plugin).toBe("apiKeys");
     expect(server.clientPlugins).toEqual([
-      { module: "@hot-updater/react-native", name: "insights" },
+      { module: "@hot-updater/plugin-insights/client", name: "insights" },
     ]);
   });
 

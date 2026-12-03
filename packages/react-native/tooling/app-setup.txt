@@ -1,0 +1,28 @@
+// src/hotUpdater.ts
+{{APP_IMPORTS}}
+
+export const hotUpdater = HotUpdater.init({
+  baseURL: {{BASE_URL}},
+<!-- if credential -->
+  requestHeaders: {
+    {{CREDENTIAL_HEADER}}: {{CREDENTIAL_VALUE}},
+  },
+<!-- end -->
+<!-- if clientPlugins -->
+  plugins: [{{CLIENT_PLUGINS}}],
+<!-- end -->
+});
+
+// App.tsx
+import { hotUpdater } from "./src/hotUpdater";
+
+function App() {
+  return null; // Replace with your app root.
+}
+
+// Checks for an update when App mounts. For your own flow, call
+// hotUpdater.checkForUpdate() instead.
+<!-- if unknownStrategy -->
+// Use the updateStrategy hot-updater.config.ts sets.
+<!-- end -->
+export default hotUpdater.wrap({ updateStrategy: {{UPDATE_STRATEGY}} })(App);

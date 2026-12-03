@@ -3,6 +3,7 @@ import {
   getManifestAssetDownloadPath,
   isContentAddressedAssetFileHash,
   resolveManifestAssetStorageUri,
+  resolveManifestEntryFile,
 } from "@hot-updater/plugin-core";
 import {
   ARTIFACT_FILES_PROTOCOL_VERSION,
@@ -29,6 +30,7 @@ type BundleManifestAsset = {
 
 type BundleManifest = {
   bundleId: string;
+  entryFile?: unknown;
   assets: Record<string, BundleManifestAsset>;
   archive?: {
     downloadFileHash?: unknown;
@@ -70,20 +72,10 @@ type ResolveFileUrl = (storageUri: string | null) => Promise<string | null>;
 
 type ReadStorageText = (storageUri: string) => Promise<string | null>;
 
-const HBC_ASSET_PATH_RE = /\.bundle$/;
-
 const asByteSize = (value: unknown): number | null =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0
     ? value
     : null;
-
-const resolveUniqueHbcAssetPath = (manifest: BundleManifest) => {
-  const candidates = Object.keys(manifest.assets)
-    .sort((left, right) => left.localeCompare(right))
-    .filter((candidate) => HBC_ASSET_PATH_RE.test(candidate));
-
-  return candidates.length === 1 ? candidates[0] : null;
-};
 
 const isBundleManifest = (value: unknown): value is BundleManifest => {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -158,7 +150,7 @@ function resolveHbcPatchPlan({
   const matchingPatch = currentBundle
     ? getBundlePatch(targetBundle, currentBundle.id)
     : null;
-  const patchAssetPath = resolveUniqueHbcAssetPath(targetManifest);
+  const patchAssetPath = resolveManifestEntryFile(targetManifest);
 
   if (
     !currentBundle ||

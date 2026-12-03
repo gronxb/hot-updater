@@ -70,5 +70,5 @@ export const nativeBuildNoCacheCommandOption = new Option(
 
 export const nativeBuildChannelCommandOption = new Option(
   "-c, --channel <channel>",
-  "the channel the build embeds, whatever the native project or an Expo config plugin sets (default: theirs)",
+  "channel to embed in the build (defaults to the channel configured by the app)",
 );

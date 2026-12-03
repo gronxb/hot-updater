@@ -6,24 +6,14 @@
   "pagesIndex": "[v1.2](/docs/get-started/introduction)",
   "pages": [
     "get-started",
+    "framework-integrations",
     "concepts",
-    "---Hosting---",
-    "get-started/choose-provider",
-    "managed",
-    "custom",
-    "---Workflows---",
     "deliver-updates",
     "native-builds",
-    "operate",
-    "security",
-    "---Adapters and Plugins---",
-    "concepts/plugin-system",
-    "storage-adapters",
-    "database-adapters",
-    "guides/secrets-adapters",
-    "integration-plugins",
-    "adapters",
+    "infrastructure",
     "plugins",
-    "plugins/publish"
+    "operate",
+    "ai-resources",
+    "reference"
   ]
 }

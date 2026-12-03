@@ -312,6 +312,22 @@ describe("computeNativeBuildKey", () => {
     },
   );
 
+  it("lets a custom runtime describe its linked configuration without RN", async () => {
+    const linkedNativeInputs = async () => ({
+      config: { custom: { engine: "2" } },
+      packages: [],
+    });
+    const native = await key({
+      buildAdapter: "custom",
+      runtime: "custom",
+      linkedNativeInputs,
+    });
+    expect(Object.keys(native.components.autolinking)).toEqual(["custom"]);
+    await expect(
+      uncacheable({ buildAdapter: "custom", runtime: "custom" }),
+    ).resolves.toContain("does not provide linked native inputs");
+  });
+
   it("never shares a key between a build --channel stamps and one it doesn't, whichever channel each embeds", async () => {
     // The project's source says production; --channel production stamps it.
     const unstamped = await key({ channel: "production" });

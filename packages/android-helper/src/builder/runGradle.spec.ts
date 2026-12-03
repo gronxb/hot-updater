@@ -25,7 +25,7 @@ vi.mock("../utils/createGradleLogger", () => ({
 }));
 
 import { formatCommand } from "../utils/formatCommand";
-import { WINDOWS_INIT_SCRIPT } from "../utils/windowsGradle";
+import { windowsInitScript } from "../utils/windowsGradle";
 import { runGradle } from "./runGradle";
 
 it("passes its environment to Gradle without printing it", async () => {
@@ -127,17 +127,24 @@ describe("on Windows", () => {
       logPrefix: "android-release-build",
       appModuleName: "app",
       args: {},
+      windowsCmakeObjectPathMaxProperty: "expo.android.cmakeObjectPathMax",
       androidProjectPath: "/app/android",
     });
 
     // What the script does to a module's CMake arguments, Expo's property
     // and a 0 that turns it off included, windowsGradle.integration.spec.ts
     // checks with real Gradle.
-    expect(script).toBe(WINDOWS_INIT_SCRIPT);
+    expect(script).toBe(windowsInitScript("expo.android.cmakeObjectPathMax"));
     expect(script).toContain("-DCMAKE_OBJECT_PATH_MAX=259");
     expect(script).toContain(
       "root.ext.set('expo.android.cmakeObjectPathMax', '259')",
     );
+  });
+
+  it("sets only the CMake limit for a host without a framework property", () => {
+    const script = windowsInitScript();
+    expect(script).toContain("-DCMAKE_OBJECT_PATH_MAX=259");
+    expect(script).not.toMatch(/expo|root.ext|frameworkLimitSetElsewhere/);
   });
 
   it("logs the command it runs, with the init script", async () => {

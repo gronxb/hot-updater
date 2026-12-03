@@ -14,6 +14,7 @@ import {
   getManifestAssetDownloadPath,
   isContentAddressedAssetFileHash,
   resolveManifestAssetStorageUri,
+  resolveManifestEntryFile,
   rowToBundle,
 } from "@hot-updater/plugin-core";
 import {
@@ -27,6 +28,7 @@ import { extractSignature } from "../signedHashUtils";
 
 type BundleManifest = {
   bundleId: string;
+  entryFile?: unknown;
   assets: Record<
     string,
     {
@@ -56,7 +58,6 @@ export interface CreateBundleDiffOptions {
   makePrimary?: boolean;
 }
 
-const HBC_ASSET_PATH_RE = /\.bundle$/;
 const decompressBrotli = promisify(brotliDecompress);
 
 const sha256 = (bytes: Uint8Array) =>
@@ -212,24 +213,6 @@ async function fetchManifest(
   }
 
   return payload;
-}
-
-function resolveHbcAssetPath(manifest: BundleManifest) {
-  const candidates = Object.keys(manifest.assets)
-    .sort((left, right) => left.localeCompare(right))
-    .filter((candidate) => HBC_ASSET_PATH_RE.test(candidate));
-
-  const [candidate] = candidates;
-  if (candidate === undefined) {
-    throw new Error("No Hermes bundle asset found in manifest");
-  }
-  if (candidates.length > 1) {
-    throw new Error(
-      `Expected exactly one Hermes bundle asset in manifest, found ${candidates.length}: ${candidates.join(", ")}`,
-    );
-  }
-
-  return candidate;
 }
 
 async function fetchAssetBytes(
@@ -392,8 +375,13 @@ export async function createBundleDiff(
     fetchManifest(targetBundle, deps.storageAdapter, signingPublicKey),
   ]);
 
-  const baseAssetPath = resolveHbcAssetPath(baseManifest);
-  const targetAssetPath = resolveHbcAssetPath(targetManifest);
+  const baseAssetPath = resolveManifestEntryFile(baseManifest);
+  const targetAssetPath = resolveManifestEntryFile(targetManifest);
+  if (baseAssetPath === null || targetAssetPath === null) {
+    throw new Error(
+      "A patch requires a valid manifest entryFile, or exactly one .bundle file in a legacy manifest.",
+    );
+  }
 
   if (baseAssetPath !== targetAssetPath) {
     throw new Error("Base and target Hermes asset paths do not match");

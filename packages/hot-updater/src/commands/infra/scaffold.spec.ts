@@ -40,6 +40,9 @@ describe("public infrastructure scaffolding", () => {
       // The provider's inputs stay in the CLI's template.
       expect(manifest).not.toHaveProperty("inputs");
       expect(manifest.build).toBeUndefined();
+      expect(manifest.clientPlugins).toEqual([
+        { module: "@hot-updater/plugin-insights/client", name: "insights" },
+      ]);
       expect(manifest.packages).toBeUndefined();
       expect(scaffold.deployment).toBeUndefined();
       expect(scaffold.instructions).toBeUndefined();

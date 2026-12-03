@@ -32,14 +32,17 @@ describe("@hot-updater/test-utils package", () => {
   });
 
   it("advertises the client plugin helper in both module formats, for Vitest and Jest", () => {
-    expect(packageJson.exports["./react-native"]).toEqual({
+    expect(packageJson.exports["./react-native"]).toEqual(
+      packageJson.exports["./client"],
+    );
+    expect(packageJson.exports["./client"]).toEqual({
       import: {
-        types: "./dist/react-native.d.mts",
-        default: "./dist/react-native.mjs",
+        types: "./dist/client.d.mts",
+        default: "./dist/client.mjs",
       },
       require: {
-        types: "./dist/react-native.d.cts",
-        default: "./dist/react-native.cjs",
+        types: "./dist/client.d.cts",
+        default: "./dist/client.cjs",
       },
     });
   });

@@ -5,6 +5,7 @@
  * the artifact as untrusted input. A subpath, so an app's JavaScript bundle,
  * which imports the root, never carries it.
  */
+export { legacyEmbeddedBundle } from "./nativeArtifact/legacyLayout";
 export {
   blobSource,
   NativeArtifactError,

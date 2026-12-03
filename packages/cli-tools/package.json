@@ -18,19 +18,15 @@
     "package.json"
   ],
   "keywords": [
-    "react-native",
-    "react-native-code-push",
-    "code-push",
-    "eas",
-    "eas-update",
-    "expo",
-    "expo-update",
+    "ota",
+    "over-the-air",
+    "mobile",
     "self-hosted"
   ],
   "license": "MIT",
   "scripts": {
-    "build": "tsdown",
-    "test:type": "tsc --noEmit"
+    "build": "node scripts/sync-runtime-guides.mjs && tsdown",
+    "test:type": "node scripts/sync-runtime-guides.mjs && tsc --noEmit"
   },
   "repository": "https://github.com/gronxb/hot-updater",
   "author": "gronxb <gron1gh1@gmail.com> (https://github.com/gronxb)",
@@ -51,6 +47,7 @@
   },
   "devDependencies": {
     "@clack/prompts": "catalog:tools",
+    "@hot-updater-internal/react-native-tools": "workspace:*",
     "@hot-updater/test-utils": "workspace:*",
     "@types/node": "catalog:",
     "boxen": "^8.0.1",
@@ -165,5 +162,25 @@
     "workspace-tools": "0.42.3",
     "wrap-ansi": "9.0.2",
     "yoctocolors": "2.1.2"
+  },
+  "nx": {
+    "targets": {
+      "build": {
+        "inputs": [
+          "default",
+          "^default",
+          "{workspaceRoot}/packages/react-native/package.json",
+          "{workspaceRoot}/packages/react-native/tooling/**/*",
+          "{workspaceRoot}/plugins/nitro-ui/package.json",
+          "{workspaceRoot}/plugins/nitro-ui/tooling/**/*",
+          "{workspaceRoot}/plugins/expo/package.json",
+          "{workspaceRoot}/plugins/rock/package.json"
+        ],
+        "outputs": [
+          "{projectRoot}/dist",
+          "{projectRoot}/src/generated"
+        ]
+      }
+    }
   }
 }

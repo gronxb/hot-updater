@@ -150,6 +150,12 @@ directories exist, `doctor` checks:
   fingerprint hashes match it, and it matches the project's fingerprint now
 - Signing settings match native public key entries
 
+The selected adapter identifies the app SDK. Doctor uses that SDK's host
+checks and client plugin imports, including for wrappers that rename an
+adapter. An integration can supply its own framework ID, native file patterns,
+and loader diagnostics through its build adapter. For older adapters, doctor
+uses the installed project's declared runtime dependencies to resolve the SDK.
+
 For a [Nitro UI app](/docs/get-started/nitro-ui), doctor reads the native host
 sources and reports `details.native.runtime: "nitro-ui"`. It looks for these
 connections in the conventional `ios/` and `android/` projects:

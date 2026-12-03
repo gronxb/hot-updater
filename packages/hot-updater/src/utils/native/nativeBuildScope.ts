@@ -114,7 +114,7 @@ export const resolveNativeBuildScope = async (
   const schemeConfig =
     scheme === undefined ? undefined : config.nativeBuild[platform][scheme];
   if (scheme !== undefined && schemeConfig?.sandbox) {
-    assertSandboxRuntimeAllowed(buildAdapter.name, scheme);
+    assertSandboxRuntimeAllowed(buildAdapter, scheme, platform);
   }
   const prebuildValues =
     (await buildAdapter.nativeBuild?.getNativeProjectValues?.({ platform })) ??

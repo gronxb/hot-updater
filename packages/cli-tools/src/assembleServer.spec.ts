@@ -29,7 +29,7 @@ const uploads = createStorageAdapter({
 });
 
 const insightsClientPlugin = {
-  module: "@hot-updater/react-native",
+  module: "@hot-updater/plugin-insights/client",
   name: "insights",
 };
 

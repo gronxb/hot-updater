@@ -29,7 +29,7 @@ describe("clientPluginsOf", () => {
     ).toEqual([
       { module: "feedback-rn", name: "fb" },
       {
-        module: "@hot-updater/react-native",
+        module: "@hot-updater/plugin-insights/client",
         name: "insights",
       },
     ]);
@@ -75,7 +75,7 @@ describe("Hot Updater's reserved plugin ids in a definition", () => {
 
     expect(hotUpdater.clientAuth?.plugin).toBe("apiKeys");
     expect(hotUpdater.clientPlugins).toEqual([
-      { module: "@hot-updater/react-native", name: "insights" },
+      { module: "@hot-updater/plugin-insights/client", name: "insights" },
     ]);
   });
 

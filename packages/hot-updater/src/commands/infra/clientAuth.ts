@@ -26,7 +26,8 @@ export type InfraClientPlugin = {
 
 /** What agent instructions depend on in the server's plugins. */
 export interface AgentInstructionsContext {
-  readonly runtime?: "react-native" | "nitro-ui";
+  readonly sdkModule?: string;
+  readonly runtimeSections?: Readonly<Record<string, string>>;
   readonly clientAuth: InfraClientAuth;
   readonly clientPlugins: readonly InfraClientPlugin[];
 }
@@ -62,10 +63,12 @@ const isCondition = (value: string): value is Condition =>
  */
 const appImportLines = (
   clientPlugins: readonly InfraClientPlugin[],
-  runtime: NonNullable<AgentInstructionsContext["runtime"]>,
+  sdkModule: string | undefined,
 ): string[] => {
+  if (!sdkModule)
+    throw new Error("An app import template needs the selected SDK module.");
   const namesByModule = new Map<string, string[]>([
-    [`@hot-updater/${runtime}`, ["HotUpdater"]],
+    [sdkModule, ["HotUpdater"]],
   ]);
   for (const { module, name } of clientPlugins) {
     const names = namesByModule.get(module) ?? [];
@@ -87,10 +90,10 @@ const appImportLines = (
 const expandClientPlugins = (
   line: string,
   clientPlugins: readonly InfraClientPlugin[],
-  runtime: NonNullable<AgentInstructionsContext["runtime"]>,
+  sdkModule: string | undefined,
 ): string[] => {
   if (line.includes("{{APP_IMPORTS}}")) {
-    return appImportLines(clientPlugins, runtime).map((imports) =>
+    return appImportLines(clientPlugins, sdkModule).map((imports) =>
       // A function inserts the text as it is, `$` included.
       line.replace("{{APP_IMPORTS}}", () => imports),
     );
@@ -121,7 +124,8 @@ export const renderAgentInstructions = (
   {
     clientAuth,
     clientPlugins,
-    runtime = "react-native",
+    sdkModule,
+    runtimeSections,
   }: AgentInstructionsContext,
 ): string => {
   const holds: Record<Condition, boolean> = {
@@ -132,8 +136,13 @@ export const renderAgentInstructions = (
   let block: { condition: Condition; branch: "if" | "else" } | undefined;
   // Runtime sections may contain server-specific credential/plugin blocks.
   const applicable = text.replace(
-    /^<!-- runtime (react-native|nitro-ui) -->\n([\s\S]*?)^<!-- endruntime -->\n/gm,
-    (_, target: string, section: string) => (target === runtime ? section : ""),
+    /^\{\{RUNTIME_(\w+)\}\}$/gm,
+    (_, name: string) => {
+      const section = runtimeSections?.[name];
+      if (section === undefined)
+        throw new Error(`Missing runtime instructions for ${name}.`);
+      return section;
+    },
   );
   for (const [index, line] of applicable.split("\n").entries()) {
     const marker = line.trim();
@@ -155,7 +164,7 @@ export const renderAgentInstructions = (
       block === undefined ||
       (block.branch === "if") === holds[block.condition]
     ) {
-      lines.push(...expandClientPlugins(line, clientPlugins, runtime));
+      lines.push(...expandClientPlugins(line, clientPlugins, sdkModule));
     }
   }
   if (block !== undefined) throw new Error("Unclosed block.");

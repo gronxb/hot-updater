@@ -114,6 +114,17 @@ if (typeof runtime.setupBundleMethodsTestSuite !== "function") process.exit(1);`
     ).rejects.toMatchObject({ code: 1 });
   });
 
+  it("ships the client harness and its legacy alias as the same module", async () => {
+    await runNode(
+      `import * as client from "@hot-updater/test-utils/client";
+import * as legacy from "@hot-updater/test-utils/react-native";
+if (client !== legacy || typeof client.setupClientPlugin !== "function") process.exit(1);`,
+      true,
+    );
+    await runNode(`const client = require("@hot-updater/test-utils/client");
+if (client !== require("@hot-updater/test-utils/react-native") || typeof client.setupClientPlugin !== "function") process.exit(1);`);
+  });
+
   it("loads the Node entrypoint through its ESM import condition", async () => {
     await runNode(
       `const runtime = await import(${JSON.stringify(`${moduleSpecifier}/node`)});

@@ -1,7 +1,7 @@
 {
   "title": "Nitro UI",
   "description": "Install the Nitro UI SDK, connect the release loader and verify an OTA and rollback.",
-  "icon": "Smartphone",
+  "icon": "nitro-ui",
   "pages": [
     "installation",
     "configure",

@@ -101,7 +101,7 @@ describe("a server definition", () => {
     expect(hotUpdater.plugins).toEqual(plugins);
     // What init prints for the app, each once.
     expect(hotUpdater.clientPlugins).toEqual([
-      { module: "@hot-updater/react-native", name: "insights" },
+      { module: "@hot-updater/plugin-insights/client", name: "insights" },
       { module: "notes-client", name: "notes" },
     ]);
     // A host that routes by path sends these to the server; admin ones stay behind it.

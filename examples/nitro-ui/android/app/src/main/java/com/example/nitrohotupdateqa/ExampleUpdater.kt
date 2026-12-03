@@ -3,6 +3,7 @@ package com.example.nitrohotupdateqa
 import android.content.Context
 import android.content.Intent
 import com.hotupdater.HotUpdaterClient
+import com.margelo.nitro.hotupdater.HotUpdaterBridge
 import com.hotupdater.HotUpdaterOptions
 
 /** The Activity and the background entry point use the same bundle store. */
@@ -17,7 +18,7 @@ object ExampleUpdater {
     if (launch != null) preferences.edit().putString("lastQAChannel", channel).apply()
     val port = launch?.getStringExtra("NITRO_QA_PORT")?.toUShortOrNull()?.toInt() ?: 49628
     val clientKey = launch?.getStringExtra("NITRO_QA_CLIENT_KEY")
-    val client = HotUpdaterClient(
+    val client = HotUpdaterBridge.makeClient(
       context.applicationContext,
       HotUpdaterOptions(
         baseURL = launch?.getStringExtra("NITRO_QA_BASE_URL") ?: "http://127.0.0.1:$port",

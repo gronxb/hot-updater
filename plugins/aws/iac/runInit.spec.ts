@@ -255,7 +255,9 @@ describe("AWS init", () => {
       build: "bare",
       baseURL: "https://d111111abcdef8.cloudfront.net",
       clientPlugins: [
-        expect.objectContaining({ module: "@hot-updater/react-native" }),
+        expect.objectContaining({
+          module: "@hot-updater/plugin-insights/client",
+        }),
       ],
     });
   });

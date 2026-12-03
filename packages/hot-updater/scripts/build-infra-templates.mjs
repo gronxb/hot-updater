@@ -1,4 +1,12 @@
-import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  cp,
+  glob,
+  mkdir,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -7,6 +15,8 @@ import {
   assembleServer,
   BUILD_TYPES,
   buildAdapterSpecifier,
+  buildDevDependencies,
+  runtimePackages,
   clientAuthOf,
   renderImportStatements,
   resolvePackageVersion,
@@ -30,7 +40,14 @@ import { INFRASTRUCTURE_UPDATES } from "../src/commands/infrastructureUpdates.ts
 const packageRoot = fileURLToPath(new URL("..", import.meta.url));
 const repoRoot = path.resolve(packageRoot, "../..");
 const outputRoot = path.join(packageRoot, "dist/infra-templates");
-const providers = ["cloudflare", "supabase", "aws", "firebase", "vercel", "azure"];
+const providers = [
+  "cloudflare",
+  "supabase",
+  "aws",
+  "firebase",
+  "vercel",
+  "azure",
+];
 const builds = BUILD_TYPES;
 const upgradeFiles = await readInfrastructureUpgradeFiles(
   path.join(packageRoot, "infrastructure-upgrades"),
@@ -96,16 +113,24 @@ export const hotUpdater = createHotUpdater({
 });
 `;
 };
+const setupPackages = new Set([
+  "hot-updater",
+  "@hot-updater/server",
+  ...providers.map((provider) => `@hot-updater/${provider}`),
+  ...builds.flatMap(runtimePackages),
+  ...builds.flatMap(buildDevDependencies),
+]);
+// The SDKs and build adapters aren't runtime dependencies of this CLI.
 const versions = {};
-for (const directory of [
-  "packages/hot-updater",
-  "packages/server",
-  "packages/react-native",
-  "packages/native-core",
-  ...[...providers, ...builds.filter((build) => build !== "bare")].map((name) => `plugins/${name}`),
-]) {
-  const pkg = await json(path.join(repoRoot, directory, "package.json"));
-  versions[pkg.name] = pkg.version;
+for await (const file of glob("{packages,plugins}/*/package.json", {
+  cwd: repoRoot,
+})) {
+  const { name, version } = await json(path.join(repoRoot, file));
+  if (setupPackages.has(name)) versions[name] = version;
+}
+for (const name of setupPackages) {
+  if (!versions[name])
+    throw new Error(`Missing workspace package for setup: ${name}`);
 }
 
 // The same built runtimes are deployed by interactive init. Capture their
@@ -163,7 +188,9 @@ for (const provider of providers) {
   await mkdir(output, { recursive: true });
   await cp(path.join(root, "agent"), output, { recursive: true });
   // COMMON.md is rendered during extraction, once the target runtime is known.
-  for (const file of (await readdir(output)).filter((name) => name.endsWith(".md"))) {
+  for (const file of (await readdir(output)).filter((name) =>
+    name.endsWith(".md"),
+  )) {
     const source = path.join(output, file);
     await save(
       path.join(output, file),
@@ -173,7 +200,10 @@ for (const provider of providers) {
       }),
     );
   }
-  await cp(path.join(packageRoot, "agent/COMMON.md"), path.join(output, "COMMON.md"));
+  await cp(
+    path.join(packageRoot, "agent/COMMON.md"),
+    path.join(output, "COMMON.md"),
+  );
   const templateModule = await moduleAt(
     path.join(
       root,
@@ -200,7 +230,11 @@ for (const provider of providers) {
     path.join(output, "app/hotUpdater.ts"),
     renderCredentialDefinition(scaffoldOf(builds[0]), builds[0]),
   );
-  if (provider === "firebase" || provider === "vercel" || provider === "azure") {
+  if (
+    provider === "firebase" ||
+    provider === "vercel" ||
+    provider === "azure"
+  ) {
     // Firestore and Cosmos DB have no migration tooling, and Vercel's
     // PostgreSQL takes the server's migrator, so the credential script runs
     // the migrator of the server definition it loaded: Cosmos DB's container

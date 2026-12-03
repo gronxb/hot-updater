@@ -1,21 +1,23 @@
 ---
-title: "Start here"
+title: "Introduction"
 description: "Set up Hot Updater with an agent or your terminal, then verify an OTA update on a native app."
 icon: Rocket
 ---
 
 ## What is Hot Updater?
 
-Hot Updater delivers JavaScript updates to **React Native and Nitro UI** apps on iOS and Android. You host the server and storage in your own account. Both runtimes use the same CLI, catalog protocol and Console. Native code changes require a new app build.
+Hot Updater is a self-hosted over-the-air (OTA) update system for mobile frameworks. You deploy JavaScript and assets from the CLI and manage releases in the Console. Each framework provides a build adapter and an SDK that loads compatible updates on iOS and Android. Native code changes require a new app build.
 
-## Choose your app runtime
+<a id="choose-your-app-runtime" />
+
+## Supported mobile frameworks
 
 Choose the app you already build. Each guide covers installation, hosting, the native loader, the JavaScript client, and a first update and rollback on the same Release binary.
 
-| Your app | Start here | SDK reference |
+| Framework | Start here | SDK reference |
 | --- | --- | --- |
-| React Native CLI, Expo or Rock | [Set up React Native](/docs/get-started/installation) | [React Native API](/docs/react-native-api) |
-| Nitro UI 0.2.1 on iOS or Android | [Set up Nitro UI](/docs/get-started/nitro/installation) | [Nitro UI API](/docs/nitro-ui-api) |
+| React Native (React Native CLI, Expo, Rock) | [Set up React Native](/docs/get-started/installation) | [React Native API](/docs/react-native-api) |
+| Nitro UI | [Set up Nitro UI](/docs/get-started/nitro/installation) | [Nitro UI API](/docs/nitro-ui-api) |
 
 Use disjoint channels when incompatible apps share a server. Catalog selection uses platform, channel and compatibility target. Two apps on the same platform with overlapping version ranges and the same channel can receive the same artifact.
 
@@ -43,20 +45,7 @@ For an existing v0 app, follow the
 
 ## What a completed setup looks like
 
-Both the agent and manual paths lead to the same verified result:
-
-1. The app has compatible SDK, CLI and plugins.
-2. The deployed server has a known base URL and working client authentication.
-3. A native Release build loads Hot Updater and uses the intended channel and
-   compatibility target.
-4. A JavaScript change arrives through OTA and is visible after the
-   app applies it.
-5. You can inspect that update in the Console and verify its rollback behavior
-   and, when the app runs the Insights plugin, its
-   [Insights](/docs/guides/insights) reports.
-
-Server deployment, native launch and OTA application are separate checks. An
-agent should report which passed and any remaining native release steps.
+Use [Your first OTA update](/docs/get-started/first-update) to verify that an installed Release build can receive a change and roll it back on the same binary.
 
 <a id="key-features" />
 

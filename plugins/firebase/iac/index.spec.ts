@@ -443,7 +443,7 @@ describe("Firebase project creation", () => {
       // The managed server runs insights(), so the app reports to it.
       clientPlugins: [
         {
-          module: "@hot-updater/react-native",
+          module: "@hot-updater/plugin-insights/client",
           name: "insights",
         },
       ],

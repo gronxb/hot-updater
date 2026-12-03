@@ -267,8 +267,9 @@ the manifest to restore the original files before removing that lock.
 ## Choosing regression coverage
 
 For a change shared by the mobile clients, run the full greenfield suite on
-one provider with both app targets. The agent command selects the queued
-combinations and the prepared runner passes the same combination name to e2e.
+one provider for each supported framework’s app target, on iOS and Android.
+The agent queues the selected combinations, and the prepared runner passes
+each combination name to e2e.
 
 ```sh
 hot-updater-agent verify -platform full -profile standalone-kysely -target v0.85.0,nitro-ui

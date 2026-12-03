@@ -1,5 +1,5 @@
 {
-  "title": "Self Hosting (Managed)",
+  "title": "Managed providers",
   "description": "Set up a supported provider in your cloud account.",
   "icon": "Cloud",
   "pages": [
@@ -9,8 +9,6 @@
     "firebase",
     "vercel",
     "azure",
-    "../guides/agent-infrastructure",
-    "../guides/infrastructure-templates",
     "../guides/cloudflare-alchemy"
   ]
 }

@@ -6,7 +6,7 @@ icon: Smartphone
 
 ## Why native builds are tracked
 
-React Native and Nitro UI both support regular native builds, per-PR previews and signed device builds for TestFlight. Connect your app’s [React Native loader](/docs/get-started/app-setup) or [Nitro UI loader](/docs/get-started/nitro-ui) before building.
+Build and track a native binary, create a per-PR preview, or upload a signed iOS build to TestFlight. Before building, connect the release loader in your [framework setup guide](/docs/get-started/introduction#supported-mobile-frameworks).
 
 `hot-updater native-build ios` and `native-build android` build the native
 app from a scheme in `hot-updater.config.ts` and record the build with your
@@ -34,7 +34,7 @@ A build made elsewhere can be tracked too, by
    [Google Play](/docs/native-builds/google-play): upload to the stores.
 4. [React Native sandbox builds](/docs/native-builds/sandbox): build your app with a native
    testing layer that store builds never compile.
-5. [Pull request previews](/docs/guides/pull-request-previews): create a regular per-PR build for either runtime or a QR preview for a React Native sandbox.
+5. [Pull request previews](/docs/guides/pull-request-previews): create a regular per-PR build or a QR preview for a React Native sandbox.
 6. [Install on an iPhone](/docs/native-builds/iphone-install): register iPhones
    in the Console, approve them, and install an ad hoc build.
 7. [CI](/docs/guides/ci-native-build): build and upload from a CI job.

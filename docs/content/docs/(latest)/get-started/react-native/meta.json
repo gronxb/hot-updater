@@ -1,7 +1,7 @@
 {
   "title": "React Native",
   "description": "Install the React Native SDK, connect the app and verify an OTA and rollback.",
-  "icon": "Smartphone",
+  "icon": "react",
   "pages": [
     "../installation",
     "../basic-usage",
@@ -14,6 +14,10 @@
     "---SDK and guides---",
     "../../react-native-api",
     "../../guides/brownfield",
-    "../../guides/migrate-from-expo-updates"
+    "../../guides/migrate-from-expo-updates",
+    "../../guides/custom-update",
+    "../../guides/runtime-channel-switch",
+    "../../native-builds/sandbox",
+    "../../integration-plugins"
   ]
 }

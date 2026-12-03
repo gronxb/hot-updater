@@ -5,36 +5,29 @@ import path from "path";
 /**
  * The init script every Windows build runs with. ninja 1.10.2, which the
  * Android SDK's CMake 3.22.1 ships, can't reach a path over MAX_PATH (260
- * characters), and React Native's codegen object paths, which repeat the
- * project's path, pass it. At 259, CMake hashes the long part of an object's
- * name so the whole path stays within it; at 250, an object directory of
- * 179 characters left no room for the hash and a 40-character file name.
- * Only the names of objects under `.cxx` change, never what they compile
- * to.
- *
- * Expo's root project plugin (expo-modules-autolinking 58,
- * `ExpoRootProjectPlugin.kt` `setDefaultCmakeObjectPathMax`) gives every
- * module `-DCMAKE_OBJECT_PATH_MAX` from the `expo.android.cmakeObjectPathMax`
- * property, 1024 when unset, which it reads with `findProperty` as a string
- * when it applies. So the script sets that property on the root project
- * first, unless gradle.properties, the user's, `-P` or the environment set
- * it. Their value stands, `0` included, which turns Expo's limit off and
- * leaves CMake's own: then no module gets one from this script either. A
- * module whose own CMake arguments set CMAKE_OBJECT_PATH_MAX, in its default
- * config, a build type or a flavor, keeps its own.
+ * characters). A framework may also set this CMake limit via a Gradle
+ * project property. Respect the project's setting (including zero).
  */
-export const WINDOWS_INIT_SCRIPT = `// Written by hot-updater for one Windows build: object paths within MAX_PATH.
-// Set by the project, a person or the environment, not this script: their
-// value stands, and 0, which turns Expo's limit off, too.
-def expoLimitSetElsewhere = false
+export const windowsInitScript = (property?: string | null) => {
+  if (property && !/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(property)) {
+    throw new Error(
+      `Invalid Gradle property for the CMake object path limit: ${property}`,
+    );
+  }
+  return `// Written by hot-updater for one Windows build: object paths within MAX_PATH.
+${
+  property
+    ? `def frameworkLimitSetElsewhere = false
 gradle.rootProject { root ->
-  if (root.hasProperty('expo.android.cmakeObjectPathMax')) {
-    expoLimitSetElsewhere = true
+  if (root.hasProperty('${property}')) {
+    frameworkLimitSetElsewhere = true
   } else {
-    root.ext.set('expo.android.cmakeObjectPathMax', '259')
+    root.ext.set('${property}', '259')
   }
 }
-allprojects { project ->
+`
+    : ""
+}allprojects { project ->
   ['com.android.application', 'com.android.library'].each { id ->
     project.plugins.withId(id) {
       project.extensions.getByName('androidComponents').finalizeDsl { android ->
@@ -42,7 +35,7 @@ allprojects { project ->
         def own = configs.any { config ->
           config.externalNativeBuild.cmake.arguments.any { it.startsWith('-DCMAKE_OBJECT_PATH_MAX') }
         }
-        if (!own && !expoLimitSetElsewhere) {
+        if (!own${property ? " && !frameworkLimitSetElsewhere" : ""}) {
           android.defaultConfig.externalNativeBuild.cmake.arguments.add('-DCMAKE_OBJECT_PATH_MAX=259')
         }
       }
@@ -50,6 +43,7 @@ allprojects { project ->
   }
 }
 `;
+};
 /**
  * Runs `build` with the Gradle arguments a Windows build needs: none
  * elsewhere. The init script is written outside the project, and removed
@@ -57,6 +51,7 @@ allprojects { project ->
  */
 export const withWindowsGradleArgs = async <T>(
   build: (args: string[]) => Promise<T>,
+  property?: string | null,
 ): Promise<T> => {
   if (!process.platform.startsWith("win")) return build([]);
   const directory = await fs.promises.mkdtemp(
@@ -64,7 +59,7 @@ export const withWindowsGradleArgs = async <T>(
   );
   try {
     const script = path.join(directory, "windows.init.gradle");
-    await fs.promises.writeFile(script, WINDOWS_INIT_SCRIPT);
+    await fs.promises.writeFile(script, windowsInitScript(property));
     return await build(["--init-script", script]);
   } finally {
     await fs.promises.rm(directory, { recursive: true, force: true });

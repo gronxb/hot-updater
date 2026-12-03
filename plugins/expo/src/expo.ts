@@ -1,6 +1,16 @@
 import fs from "fs";
 import path from "path";
 
+import {
+  reactNativeArtifactLayout,
+  reactNativeArchiveFiles,
+} from "@hot-updater-internal/react-native-tools/artifact";
+import { diagnoseExpoSdk } from "@hot-updater-internal/react-native-tools/expo-sdk";
+import { reactNativeLinkedInputs } from "@hot-updater-internal/react-native-tools/fingerprint";
+import { assertReactNativeSdkEmbedsFingerprint } from "@hot-updater-internal/react-native-tools/fingerprint-sdk";
+import { expoGeneratedProject } from "@hot-updater-internal/react-native-tools/generated-project";
+import { reactNativeRuntimeCapabilities } from "@hot-updater-internal/react-native-tools/runtime";
+import { expoSandbox } from "@hot-updater-internal/react-native-tools/sandbox";
 import { compileHermes } from "@hot-updater/bare";
 import {
   assertSupportedExpoSdk,
@@ -9,6 +19,7 @@ import {
   log,
   readBundleSigningPublicKeyFile,
 } from "@hot-updater/cli-tools";
+import { runtimeGuideForBuild } from "@hot-updater/cli-tools/build-adapter";
 import type {
   BuildAdapterArgs,
   BuildAdapter,
@@ -144,8 +155,10 @@ const runBundle = async ({
   sourcemap,
   resetCache,
 }: RunBundleArgs) => {
-  const filename = `index.${platform}`;
-  const bundleOutput = path.join(buildPath, `${filename}.bundle`);
+  const bundleOutput = path.join(
+    buildPath,
+    reactNativeArtifactLayout.artifactEntry[platform],
+  );
   const entryFile = resolveMain(cwd);
   const bundleId = uuidv7();
   const enableHermes = await isHermesEnabled(cwd, platform);
@@ -225,7 +238,15 @@ export const expo =
   ({ cwd }: BuildAdapterArgs): BuildAdapter => {
     const { outDir = "dist", sourcemap = false, resetCache = true } = config;
     return {
+      archiveFiles: reactNativeArchiveFiles,
       nativeBuild: {
+        generatedProject: () => expoGeneratedProject(cwd),
+        diagnose: () => diagnoseExpoSdk(cwd),
+        ...reactNativeArtifactLayout,
+        sandbox: expoSandbox,
+        validateFingerprint: () => assertReactNativeSdkEmbedsFingerprint(cwd),
+        linkedNativeInputs: reactNativeLinkedInputs(cwd, "expo"),
+        fingerprintPackage: "@hot-updater/expo",
         fingerprint: (options) => expoFingerprint(cwd, options),
         getBundleSigningPublicKey: () => getExpoBundleSigningPublicKey(cwd),
         getFingerprintExtraSources: async () =>
@@ -258,5 +279,9 @@ export const expo =
         };
       },
       name: "expo",
+      runtime: {
+        ...runtimeGuideForBuild("expo"),
+        ...reactNativeRuntimeCapabilities,
+      },
     };
   };

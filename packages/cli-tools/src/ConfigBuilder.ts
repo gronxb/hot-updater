@@ -1,20 +1,23 @@
-export const BUILD_TYPES = ["bare", "expo", "nitro-ui", "rock"] as const;
-export type BuildType = (typeof BUILD_TYPES)[number];
+import initAdapters from "./generated/initAdapters";
+import { runtimeGuideForBuild } from "./runtimeGuide";
 
-const buildAdapters = {
-  bare: { pkg: "@hot-updater/react-native/adapter", name: "reactNativeCli" },
-  rock: { pkg: "@hot-updater/rock", name: "rock" },
-  expo: { pkg: "@hot-updater/expo", name: "expo" },
-  "nitro-ui": { pkg: "@hot-updater/nitro-ui/adapter", name: "nitroUI" },
-} as const;
-
+export { initAdapters as initBuildAdapters };
+export type BuildType = keyof typeof initAdapters;
+export const BUILD_TYPES: readonly BuildType[] = Object.keys(
+  initAdapters,
+) as BuildType[];
 export const buildAdapterSpecifier = (build: BuildType) =>
-  buildAdapters[build].pkg;
+  initAdapters[build].specifier;
 
-export const runtimePackages = (build: BuildType) =>
-  build === "nitro-ui"
-    ? ["@hot-updater/nitro-ui", "@hot-updater/native-core"]
-    : ["@hot-updater/react-native"];
+export const runtimePackages = (build: BuildType) => [
+  ...runtimeGuideForBuild(build).runtimePackages,
+];
+
+/** Runtime SDKs already supply their own adapter subpaths. */
+export const buildDevDependencies = (build: BuildType): string[] => {
+  const { packageName } = initAdapters[build];
+  return runtimePackages(build).includes(packageName) ? [] : [packageName];
+};
 
 export type ImportInfo = {
   pkg: string;
@@ -160,7 +163,7 @@ export class ConfigBuilder {
     this.buildType = buildType;
     this.imports.push({
       pkg: buildAdapterSpecifier(buildType),
-      named: [buildAdapters[buildType].name],
+      named: [initAdapters[buildType].factory],
     });
     return this;
   }
@@ -211,12 +214,11 @@ export class ConfigBuilder {
       throw new Error("Plugins config must be set using .setPlugins()");
 
     const imports = normalizeImportInfos(this.imports);
-    const buildConfigString = `${buildAdapters[this.buildType].name}()`;
-    const updateStrategy =
-      this.updateStrategy ??
-      (this.buildType === "nitro-ui" ? "appVersion" : "fingerprint");
+    const buildConfigString = `${initAdapters[this.buildType].factory}()`;
+    const { defaultUpdateStrategy } = runtimeGuideForBuild(this.buildType);
+    const updateStrategy = this.updateStrategy ?? defaultUpdateStrategy;
     const strategyComment =
-      this.buildType === "nitro-ui"
+      defaultUpdateStrategy === "appVersion"
         ? ""
         : ` // or "${updateStrategy === "fingerprint" ? "appVersion" : "fingerprint"}"`;
     const plugins = this.pluginsInfo.configString;

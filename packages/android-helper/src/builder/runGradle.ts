@@ -12,7 +12,8 @@ type RunGradleArgs = {
   tasks: string[];
   logPrefix: string;
   appModuleName: string;
-  args: { extraParams?: string[]; port?: string | number };
+  args: { extraParams?: string[] };
+  windowsCmakeObjectPathMaxProperty?: string | null;
   /** Added to the Gradle environment, for values kept off the command line. */
   env?: Record<string, string>;
   androidProjectPath: string;
@@ -92,6 +93,7 @@ export async function runGradleTasks({
   tasks,
   logPrefix,
   args,
+  windowsCmakeObjectPathMaxProperty,
   env,
   androidProjectPath,
   appModuleName,
@@ -103,10 +105,6 @@ export async function runGradleTasks({
 
   if (args.extraParams) {
     gradleArgs.push(...args.extraParams);
-  }
-
-  if ("port" in args && args.port != null) {
-    gradleArgs.push(`-PreactNativeDevServerPort=${args.port}`);
   }
 
   // A Windows build runs with an init script, which the log's command names.
@@ -164,7 +162,7 @@ export async function runGradleTasks({
     }
 
     return logFilePath;
-  });
+  }, windowsCmakeObjectPathMaxProperty);
 }
 
 /**

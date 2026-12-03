@@ -117,4 +117,4 @@ A foreground runtime records fatal process failures against its selected bundle.
 
 A host managing multiple runtimes calls `endRuntime()` when it disposes one. Each client keeps its own recovery record. When a process fails with multiple foreground runtimes, the native observer cannot attribute the failure to a particular bundle.
 
-Nitro UI 0.2.1 handles exceptions from JavaScript timers internally in Release. Crash recovery observes native loader failures and fatal process exits.
+Crash recovery observes native loader failures and fatal process exits. A timer exception handled by the runtime does not trigger a native rollback.

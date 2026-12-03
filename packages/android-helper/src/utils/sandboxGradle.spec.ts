@@ -270,12 +270,29 @@ describe("findSandboxGradleBlocker", () => {
     (_, rootBuild, catalog) => {
       write("android/build.gradle", rootBuild);
       if (catalog) {
+        write(
+          "package.json",
+          JSON.stringify({ dependencies: { "react-native": "*" } }),
+        );
         write("node_modules/react-native/package.json", "{}");
         write("node_modules/react-native/gradle/libs.versions.toml", catalog);
       }
       expect(findSandboxGradleBlocker({})).toContain("AGP 9");
     },
   );
+
+  it("ignores a sibling's hoisted RN catalog when checking a plain Android host", () => {
+    write(
+      "package.json",
+      JSON.stringify({ dependencies: { "custom-mobile": "*" } }),
+    );
+    write("node_modules/react-native/package.json", "{}");
+    write(
+      "node_modules/react-native/gradle/libs.versions.toml",
+      'agp = "9.2.1"',
+    );
+    expect(findSandboxGradleBlocker({})).toBeNull();
+  });
 
   it("allows AGP 8 with the property unset", () => {
     write(

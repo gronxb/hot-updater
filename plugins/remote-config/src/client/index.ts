@@ -223,10 +223,10 @@ const deviceContext = (
  *
  * @example
  * ```ts
- * import { HotUpdater, remoteConfig } from "@hot-updater/react-native";
+ * import { remoteConfig } from "@hot-updater/plugin-remote-config/client";
  *
  * export const hotUpdater = HotUpdater.init({
- *   baseURL,
+ *   ...appConfig,
  *   plugins: [
  *     remoteConfig({ defaults: { welcome_message: "Welcome", max_items: 20 } }),
  *   ],

@@ -34,7 +34,7 @@ describe("loadServer", () => {
     expect(server.storage).toBe(storage);
     expect(Object.keys(server.api ?? {})).toEqual(["insights"]);
     expect(server.clientPlugins).toEqual([
-      { module: "@hot-updater/react-native", name: "insights" },
+      { module: "@hot-updater/plugin-insights/client", name: "insights" },
     ]);
     expect(database.dispose).not.toHaveBeenCalled();
     await server.dispose();
@@ -58,7 +58,7 @@ describe("loadServer", () => {
     expect(server.core).toBe(remote.core);
     expect(server.api).toBeUndefined();
     expect(server.clientPlugins).toEqual([
-      { module: "@hot-updater/react-native", name: "insights" },
+      { module: "@hot-updater/plugin-insights/client", name: "insights" },
     ]);
     await server.dispose();
     expect(remote.dispose).toHaveBeenCalledOnce();

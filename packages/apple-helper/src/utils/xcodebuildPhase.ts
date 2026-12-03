@@ -46,7 +46,7 @@ const plural = (count: number, noun: string) =>
 
 /**
  * Reads the phase of an `xcodebuild` build, archive, or export from its raw
- * output: `Compiling React-Core · 412 files`, `Linking ExampleApp`,
+ * output: `Compiling ExampleApp · 412 files`, `Linking ExampleApp`,
  * `Signing ExampleApp`, `Bundling JavaScript`, with the target each
  * action's line names.
  */
@@ -71,9 +71,7 @@ export const createXcodebuildPhaseReader = (): BuildPhaseReader => {
     }
     if (action === "PhaseScriptExecution") {
       const script = unescape(SCRIPT.exec(line)?.[1] ?? "");
-      if (script === "Bundle React Native code and images") {
-        return "Bundling JavaScript";
-      }
+      if (script.startsWith("Bundle ")) return `Bundling ${script.slice(7)}`;
       return script ? `Running ${script}` : withTarget("Running a script");
     }
     const phase = ACTIONS[action];

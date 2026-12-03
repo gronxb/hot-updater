@@ -52,8 +52,8 @@ export type NativeBuildSchemeOptions = {
   scheme: string;
   /** The config's `secrets` adapter, which the scheme's credentials resolve from. */
   secrets: SecretsAdapter;
-  /** The config's build adapter's name, such as `bare`. */
-  buildAdapter: string;
+  /** The adapter used for this build, including its native capabilities. */
+  buildAdapter: BuildAdapter;
   androidScheme?: NativeBuildAndroidScheme;
   iosScheme?: NativeBuildIosScheme;
 };
@@ -157,19 +157,19 @@ export async function prepareNativeBuild(
   // Created first, so a check refuses what its adapter can't build before
   // anything is written.
   const buildAdapter = await config.build({ cwd });
-  ensureNoConflicts(buildAdapter.name, cwd);
+  ensureNoConflicts(buildAdapter, cwd);
   await options.beforePrebuild?.(
     platform === "ios"
       ? {
           scheme,
           secrets: config.secrets,
-          buildAdapter: buildAdapter.name,
+          buildAdapter,
           iosScheme: config.nativeBuild.ios[scheme]!,
         }
       : {
           scheme,
           secrets: config.secrets,
-          buildAdapter: buildAdapter.name,
+          buildAdapter,
           androidScheme: config.nativeBuild.android[scheme]!,
         },
   );

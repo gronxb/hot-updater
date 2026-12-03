@@ -9,6 +9,23 @@ import { constants, createBrotliCompress } from "node:zlib";
 import type { ManifestArchive } from "@hot-updater/protocol";
 import * as tar from "tar";
 
+/** The archive-relative output names supported by the native installers. */
+export function isArchiveAssetName(name: string): boolean {
+  return (
+    name.length > 0 &&
+    name === name.trim() &&
+    !name.includes("\\") &&
+    !name.includes("\0") &&
+    !name.startsWith("/") &&
+    !/^[A-Za-z]:/.test(name) &&
+    name
+      .split("/")
+      .every((part) => part !== "" && part !== "." && part !== "..") &&
+    name !== "manifest.json" &&
+    name !== "bundle.tar.br"
+  );
+}
+
 /** Build the one supported bulk transport from the exact manifest file set. */
 export async function createTarBrTargetFiles({
   outfile,
@@ -25,20 +42,7 @@ export async function createTarBrTargetFiles({
     const names = new Set<string>();
     for (const target of targetFiles) {
       const name = target.name;
-      if (
-        !name ||
-        name !== name.trim() ||
-        name.includes("\\") ||
-        name.includes("\0") ||
-        name.startsWith("/") ||
-        /^[A-Za-z]:/.test(name) ||
-        name
-          .split("/")
-          .some((part) => !part || part === "." || part === "..") ||
-        name === "manifest.json" ||
-        name === "bundle.tar.br" ||
-        names.has(name)
-      ) {
+      if (!isArchiveAssetName(name) || names.has(name)) {
         throw new Error(`Invalid or duplicate archive asset path: ${name}`);
       }
       if (!(await fs.lstat(target.path)).isFile()) {

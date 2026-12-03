@@ -23,13 +23,9 @@
     "package.json"
   ],
   "keywords": [
-    "react-native",
-    "react-native-code-push",
-    "code-push",
-    "eas",
-    "eas-update",
-    "expo",
-    "expo-update",
+    "ota",
+    "over-the-air",
+    "mobile",
     "self-hosted"
   ],
   "license": "MIT",

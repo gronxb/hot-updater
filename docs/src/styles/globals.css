@@ -110,3 +110,58 @@ pre,
 .font-mono {
   font-family: var(--font-geist-mono);
 }
+
+svg[data-brand="react"] {
+  color: #087ea4;
+}
+.dark svg[data-brand="react"] {
+  color: #58c4dc;
+}
+
+/* The same accessible Fumadocs switcher serves the sidebar and mobile drawer. */
+button:has(.docs-version) {
+  gap: 0.55rem;
+  min-height: 2.5rem;
+  background: var(--color-fd-background);
+}
+.docs-version,
+.docs-version-icon {
+  display: inline-flex;
+  align-items: center;
+}
+.docs-version-icon {
+  height: 100%;
+  color: var(--color-fd-muted-foreground);
+}
+.docs-version {
+  white-space: nowrap;
+  gap: 0.45rem;
+  vertical-align: middle;
+}
+.docs-version-label {
+  font-size: 0.75rem;
+  color: var(--color-fd-muted-foreground);
+}
+a .docs-version-label {
+  display: none;
+}
+.docs-version-number {
+  font-family: var(--font-geist-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.docs-version-status {
+  border: 1px solid var(--color-fd-border);
+  border-radius: 999px;
+  padding: 0.12rem 0.4rem;
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.66rem;
+  font-weight: 500;
+  line-height: 1;
+}
+.docs-version-status[data-current="true"] {
+  color: var(--color-fd-foreground);
+  background: color-mix(in srgb, var(--color-fd-primary) 12%, transparent);
+  border-color: color-mix(in srgb, var(--color-fd-primary) 38%, transparent);
+}

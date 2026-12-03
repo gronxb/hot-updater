@@ -1,26 +1,28 @@
 import { getPackageManager, p } from "@hot-updater/cli-tools";
+import type { BuildAdapter, BuildRuntime } from "@hot-updater/plugin-core";
 
-import { appRuntime, declaredAppDependencies } from "./appRuntime";
+import { declaredAppDependencies, resolveAppRuntime } from "./appRuntime";
 
-/** Check the target app's own dependencies. A sibling can hoist expo-updates. */
-export function hasExpoUpdates(cwd: string, adapter?: string): boolean {
+export const runtimeConflicts = (
+  runtime: BuildRuntime,
+  deps: Readonly<Record<string, string>>,
+) =>
+  (runtime.conflictingPackages ?? []).filter((pkg) => Boolean(deps[pkg.name]));
+
+export function ensureNoConflicts(
+  adapter: string | BuildAdapter,
+  cwd: string,
+): void {
   const deps = declaredAppDependencies(cwd);
-  return (
-    Boolean(deps["expo-updates"]) &&
-    (adapter === undefined || appRuntime(adapter, deps) === "react-native")
-  );
-}
-
-export function ensureNoConflicts(adapter: string, cwd: string): void {
-  if (!hasExpoUpdates(cwd, adapter)) return;
-
-  const manager = getPackageManager(cwd);
-  const command = manager === "npm" ? "uninstall" : "remove";
-  p.log.error(
-    "expo-updates and Hot Updater both load the React Native bundle at startup.",
-  );
-  p.log.info(
-    `Remove expo-updates from this app: ${manager} ${command} expo-updates`,
-  );
-  process.exit(1);
+  const runtime = resolveAppRuntime(adapter, deps);
+  if (!runtime) return;
+  for (const conflict of runtimeConflicts(runtime, deps)) {
+    const manager = getPackageManager(cwd);
+    const command = manager === "npm" ? "uninstall" : "remove";
+    p.log.error(conflict.message);
+    p.log.info(
+      `Remove ${conflict.name} from this app: ${manager} ${command} ${conflict.name}`,
+    );
+    process.exit(1);
+  }
 }

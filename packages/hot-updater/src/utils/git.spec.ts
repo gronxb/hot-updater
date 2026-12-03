@@ -1,10 +1,10 @@
 import fs from "fs";
 import { spawnSync } from "node:child_process";
+import os from "node:os";
 import path from "path";
 
 import { HotUpdateDirUtil } from "@hot-updater/cli-tools";
-import { mockReactNativeProjectRoot } from "@hot-updater/test-utils/node";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { appendToProjectRootGitignore, isProjectFileTracked } from "./git";
 
@@ -13,11 +13,13 @@ describe("appendToProjectRootGitignore", () => {
   const gitIgnorePath = () => path.join(rootDir, ".gitignore");
 
   beforeEach(async () => {
-    const mockedProject = await mockReactNativeProjectRoot({
-      example: "rn-77",
-    });
-    rootDir = mockedProject.rootDir;
-  }, 5000);
+    rootDir = await fs.promises.mkdtemp(
+      path.join(os.tmpdir(), "hot-updater-git-"),
+    );
+    await fs.promises.writeFile(gitIgnorePath(), "node_modules/\n");
+  });
+
+  afterEach(() => fs.promises.rm(rootDir, { recursive: true, force: true }));
 
   it(".gitignore won't be generated if globLines is empty", () => {
     fs.rmSync(gitIgnorePath());

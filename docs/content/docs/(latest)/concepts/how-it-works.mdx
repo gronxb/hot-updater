@@ -4,13 +4,12 @@ description: Understanding the core infrastructure and update decision logic
 icon: Cog
 ---
 
-React Native and Nitro UI use the same deployment and delivery protocol. An app uses its runtime SDK to check the catalog and stage an update. Its native loader chooses the bundle to execute when the runtime starts.
+Supported frameworks share a deployment and delivery protocol. An app uses its runtime SDK to check the catalog and stage an update. Its native loader chooses the bundle to execute when the runtime starts.
 
 ## The Bundle model
 
 A deployment creates a Bundle with one ID. The deployment result, Console,
-the React Native SDK’s `hotUpdater.getBundleId()`, and every `hot-updater bundle` command use that
-same ID.
+and `hot-updater bundle` commands use the same ID.
 
 A Bundle belongs to a channel, platform, and compatibility scope. Supported
 policy edits keep the same ID: app-version range, enabled state, rollout,
@@ -35,8 +34,7 @@ Storage and Database are adapters in `hot-updater.config.ts` and in the
 server's `createHotUpdater`; see
 [Adapters and Plugins](/docs/concepts/plugin-system).
 Start with [agent setup](/docs/guides/ai-agents) or
-[manual setup](/docs/get-started/basic-usage), then
-[verify an OTA update](/docs/get-started/test-ota).
+the [setup and OTA verification guide for your framework](/docs/get-started/introduction#supported-mobile-frameworks).
 
 Internally, Hot Updater can reuse one immutable artifact across multiple bundle
 IDs. This avoids copying uploaded bytes during promotion and lets policy changes

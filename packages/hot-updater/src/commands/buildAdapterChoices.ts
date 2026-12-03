@@ -1,21 +1,11 @@
-import { BUILD_TYPES, type BuildType } from "@hot-updater/cli-tools";
+import {
+  BUILD_TYPES,
+  type BuildType,
+  initBuildAdapters,
+} from "@hot-updater/cli-tools";
 
-export const initAdapters = {
-  bare: { label: "React Native CLI", devDependencies: [] },
-  expo: {
-    label: "Expo (React Native)",
-    devDependencies: ["@hot-updater/expo"],
-  },
-  "nitro-ui": { label: "Nitro UI", devDependencies: [] },
-  rock: {
-    label: "Rock (React Native)",
-    devDependencies: ["@hot-updater/rock"],
-  },
-} satisfies Record<BuildType, { label: string; devDependencies: string[] }>;
-
-// Provider initializers and existing infrastructure manifests use "bare".
-export const buildFlag = (build: BuildType) =>
-  build === "bare" ? "react-native-cli" : build;
+// The flag can differ from the ID saved in older infrastructure manifests.
+export const buildFlag = (build: BuildType) => initBuildAdapters[build].flag;
 
 export const buildFlags = BUILD_TYPES.map(buildFlag);
 
@@ -24,5 +14,5 @@ export const parseBuildFlag = (value: string | undefined) =>
 
 export const buildAdapterChoices = BUILD_TYPES.map((value) => ({
   value,
-  label: initAdapters[value].label,
+  label: initBuildAdapters[value].label,
 }));

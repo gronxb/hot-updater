@@ -390,7 +390,7 @@ the same server that serves the app's updates.
 
 ## Test the plugin
 
-`setupClientPlugin` from `@hot-updater/test-utils/react-native` sets a plugin up
+`setupClientPlugin` from `@hot-updater/test-utils/client` sets a plugin up
 the way `HotUpdater.init` does, on the plugin host the app runs,
 `createPluginHost` from `@hot-updater/protocol`, against an in-memory device and
 a server your test answers. It loads neither React Native nor a test runner, so
@@ -405,7 +405,7 @@ This spec checks that the feedback plugin above sends the selected Release and
 the last update failure:
 
 ```ts title="src/feedback.spec.ts"
-import { setupClientPlugin } from "@hot-updater/test-utils/react-native";
+import { setupClientPlugin } from "@hot-updater/test-utils/client";
 import { expect, it } from "vitest";
 
 import { feedback } from "./feedback";

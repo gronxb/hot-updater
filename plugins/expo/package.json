@@ -1,6 +1,19 @@
 {
   "name": "@hot-updater/expo",
   "version": "1.2.0-rc.65",
+  "hotUpdater": {
+    "fingerprint": {
+      "entry": ".",
+      "export": "expoFingerprint"
+    },
+    "init": {
+      "id": "expo",
+      "label": "Expo (React Native)",
+      "entry": ".",
+      "factory": "expo",
+      "runtime": "react-native"
+    }
+  },
   "description": "Hot Updater build and config plugin for Expo",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
@@ -35,6 +48,7 @@
     "uuidv7": "catalog:"
   },
   "devDependencies": {
+    "@hot-updater-internal/react-native-tools": "workspace:*",
     "@types/node": "catalog:",
     "expo": "^55.0.0",
     "execa": "catalog:tools",

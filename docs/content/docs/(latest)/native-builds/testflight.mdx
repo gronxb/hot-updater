@@ -19,7 +19,7 @@ covers what the sign-in creates and where the key goes.
 
 ## Upload to TestFlight
 
-React Native and Nitro UI can submit a regular signed device scheme. For Nitro UI, configure `nitroUI()` in the app's build config, choose its release Xcode scheme and bundle identifier under `nativeBuild.ios.release`, and provide App Store distribution signing as described below. The upload command is the same for both runtimes:
+Submit a signed iOS device scheme for a regular TestFlight build. For Nitro UI, configure `nitroUI()` in the app's build config, choose its release Xcode scheme and bundle identifier under `nativeBuild.ios.release`, and provide App Store distribution signing as described below. Run the upload from the app directory:
 
 ```package-install
 npx hot-updater native-build ios --scheme release --submit testflight

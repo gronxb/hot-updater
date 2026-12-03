@@ -9,7 +9,7 @@ import {
   type ClientPluginTestStorage,
   createTestStorage,
   setupClientPlugin,
-} from "@hot-updater/test-utils/react-native";
+} from "@hot-updater/test-utils/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { insights, type InsightsOptions, type InsightsUser } from "./index";

@@ -1,22 +1,23 @@
 import fs from "fs";
 import path from "path";
 
+import { legacyPodPreparation } from "@hot-updater-internal/react-native-tools/pods";
 import {
   BuildFailedError,
   BuildLogger,
   commandFailedError,
   getCwd,
-  getReactNativeMetadatas,
   p,
   shellCommandLine,
 } from "@hot-updater/cli-tools";
+import type { PreparePods } from "@hot-updater/plugin-core";
 import { ExecaError, execa } from "execa";
 
 import { formatCommand } from "./formatCommand";
 
 /** What `installPodsIfNeeded` ran. */
 export interface PodInstallSteps {
-  /** React Native codegen, before `pod install`. */
+  /** The adapter generated sources before `pod install`. */
   readonly codegen: boolean;
   /** `pod install`, which a project without a Podfile skips. */
   readonly pods: boolean;
@@ -43,7 +44,7 @@ const commandFailure = (
 
 /**
  * A line of the progress meter curl prints on stderr for each pod it
- * downloads, such as React Native's prebuilt core.
+ * downloads.
  */
 const DOWNLOAD_PROGRESS = [
   /^% Total +% Received/,
@@ -150,7 +151,10 @@ const runPodInstall = async ({
 
 export const installPodsIfNeeded = async (
   sourceDir: string,
-  { reactNative = true }: { reactNative?: boolean } = {},
+  options: {
+    prepare?: PreparePods | null;
+    /** Legacy: rc.65 callers selected React Native preparation by flag. */ reactNative?: boolean;
+  } = {},
 ): Promise<PodInstallSteps> => {
   const podfilePath = path.join(sourceDir, "Podfile");
 
@@ -170,18 +174,32 @@ export const installPodsIfNeeded = async (
     await Promise.all(gemfilePaths.map(checkShouldUseBundler))
   ).some(Boolean);
 
-  const metadata = reactNative ? getReactNativeMetadatas() : undefined;
-  const plan = metadata
-    ? resolvePodInstallPlan({ version: metadata.version, env: process.env })
-    : { runCodegen: false, env: {} };
-
-  if (metadata && plan.runCodegen) {
-    await runReactNativeCodegen({
-      projectRoot: getCwd(),
-      reactNativePath: metadata.packagePath,
-      sourceDir,
-    });
-  }
+  // Legacy callers selected React Native preparation by default. New CLI
+  // callers pass their adapter hook or null for plain CocoaPods.
+  const prepare =
+    options.prepare === undefined
+      ? legacyPodPreparation(getCwd(), options.reactNative)
+      : options.prepare;
+  const cwd = getCwd();
+  const plan = await prepare?.({
+    cwd,
+    sourceDir,
+    run: async (title, executable, args) => {
+      const spinner = p.spinner();
+      spinner.start(`Running ${title}`);
+      try {
+        await execa(executable, args, { cwd, all: true });
+      } catch (error) {
+        spinner.error(`${title} failed`);
+        throw commandFailure(
+          title,
+          error,
+          shellCommandLine(cwd, [executable, ...args]),
+        );
+      }
+      spinner.stop(`${title} done`);
+    },
+  });
 
   if (shouldUseBundler) {
     const bundleSpinner = p.spinner();
@@ -204,8 +222,8 @@ export const installPodsIfNeeded = async (
   const podCommand = shouldUseBundler
     ? ["bundle", "exec", "pod", "install"]
     : ["pod", "install"];
-  await runPodInstall({ command: podCommand, env: plan.env, sourceDir });
-  return { codegen: plan.runCodegen, pods: true };
+  await runPodInstall({ command: podCommand, env: plan?.env ?? {}, sourceDir });
+  return { codegen: plan?.codegen ?? false, pods: true };
 };
 
 const checkShouldUseBundler = async (gemfilePath: string): Promise<boolean> => {
@@ -219,86 +237,4 @@ const checkShouldUseBundler = async (gemfilePath: string): Promise<boolean> => {
   } catch {
     return false;
   }
-};
-
-/**
- * Runs React Native codegen into `<sourceDir>/build/generated/ios`, as the
- * React Native CLI does before `pod install`. Clearing the old output first
- * drops the modules of removed libraries.
- */
-const runReactNativeCodegen = async ({
-  projectRoot,
-  reactNativePath,
-  sourceDir,
-}: {
-  projectRoot: string;
-  reactNativePath: string;
-  sourceDir: string;
-}): Promise<void> => {
-  await fs.promises.rm(path.join(sourceDir, "build", "generated", "ios"), {
-    recursive: true,
-    force: true,
-  });
-
-  const args = [
-    path.join(reactNativePath, "scripts", "generate-codegen-artifacts.js"),
-    "-p",
-    projectRoot,
-    "-o",
-    sourceDir,
-    "-t",
-    "ios",
-  ];
-  const spinner = p.spinner();
-  spinner.start("Running React Native codegen");
-  try {
-    await execa("node", args, { cwd: projectRoot, all: true });
-  } catch (error) {
-    spinner.error("React Native codegen failed");
-    throw commandFailure(
-      "React Native codegen",
-      error,
-      shellCommandLine(projectRoot, ["node", ...args]),
-    );
-  }
-  spinner.stop("React Native codegen done");
-};
-
-/**
- * The environment `pod install` runs with, and whether codegen runs first.
- *
- * From React Native 0.79, `RCT_IGNORE_PODS_DEPRECATION=1` silences the
- * deprecation notice for calling `pod install` directly and also sets
- * `RCT_SKIP_CODEGEN=1`, because the React Native CLI runs codegen itself
- * first. Hot Updater sets it the same way and runs codegen too, unless the
- * user's `RCT_SKIP_CODEGEN=1` takes codegen over. Before 0.79, and when the
- * version is unknown, CocoaPods runs codegen. A user's value of a flag wins.
- */
-export const resolvePodInstallPlan = ({
-  version,
-  env,
-}: {
-  version: { major: number; minor: number };
-  env: NodeJS.ProcessEnv;
-}): { env: Record<string, string>; runCodegen: boolean } => {
-  const podsSkipCodegen = version.major > 0 || version.minor >= 79;
-  const usePrebuiltReactNative = version.major > 0 || version.minor >= 81;
-  const ignorePodsDeprecation =
-    env["RCT_IGNORE_PODS_DEPRECATION"] ?? (podsSkipCodegen ? "1" : undefined);
-
-  return {
-    runCodegen:
-      podsSkipCodegen &&
-      ignorePodsDeprecation === "1" &&
-      env["RCT_SKIP_CODEGEN"] !== "1",
-    env: {
-      ...(ignorePodsDeprecation !== undefined && {
-        RCT_IGNORE_PODS_DEPRECATION: ignorePodsDeprecation,
-      }),
-      RCT_USE_RN_DEP:
-        env["RCT_USE_RN_DEP"] ?? (usePrebuiltReactNative ? "1" : "0"),
-      RCT_USE_PREBUILT_RNCORE:
-        env["RCT_USE_PREBUILT_RNCORE"] ?? (usePrebuiltReactNative ? "1" : "0"),
-    },
-  };
 };

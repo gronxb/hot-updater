@@ -40,7 +40,7 @@ export function llmsIndex(documentation: Documentation, baseUrl: string) {
   const lines = [
     "# Hot Updater Documentation",
     "",
-    "> Set up, deliver, and operate OTA updates for React Native and Nitro UI apps.",
+    "> Self-hosted OTA updates for mobile frameworks on iOS and Android.",
     "",
   ];
   for (const node of source.pageTree.children) {

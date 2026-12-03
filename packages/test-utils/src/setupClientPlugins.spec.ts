@@ -10,7 +10,7 @@ import {
   createTestStorage,
   setupClientPlugin,
   setupClientPlugins,
-} from "./react-native";
+} from "./client";
 
 /** The SDK's `defineClientPlugin`, without loading React Native. */
 const defineClientPlugin = <const P extends HotUpdaterClientPlugin>(

@@ -3,7 +3,7 @@
  * an in-memory device and a server the test answers.
  *
  * ```ts
- * import { setupClientPlugin } from "@hot-updater/test-utils/react-native";
+ * import { setupClientPlugin } from "@hot-updater/test-utils/client";
  *
  * const runtime = setupClientPlugin(myPlugin());
  * runtime.hooks.onAppReady(launch);
@@ -17,8 +17,8 @@
  * unique ids, `setup` once per runtime, storage scoped to the plugin's id
  * with values up to 64 KB, `fetch` relative to `baseURL` with
  * `requestHeaders` and `requestTimeout`, and hooks the SDK never waits for,
- * whose throws and rejections are reported, not raised. It imports neither
- * React Native nor a test runner, so it works under Vitest and Jest.
+ * whose throws and rejections are reported to the host. It runs in plain Node
+ * under Vitest and Jest.
  */
 import {
   createPluginHost,
@@ -197,7 +197,7 @@ const read = <T>(value: TestValue<T>): T =>
   typeof value === "function" ? (value as () => T)() : value;
 
 const abortError = (signal: AbortSignal | null | undefined): Error => {
-  // React Native's AbortSignal type has no `reason`; Node's signal does.
+  // Some device AbortSignal implementations omit `reason`.
   const reason = (signal as { readonly reason?: unknown } | null | undefined)
     ?.reason;
   if (reason instanceof Error && reason.name === "AbortError") return reason;
@@ -206,7 +206,7 @@ const abortError = (signal: AbortSignal | null | undefined): Error => {
   return error;
 };
 
-/** The part of `MessageChannel` it uses; React Native's types have none. */
+/** MessageChannel is optional in the host environment. */
 interface MessageChannelLike {
   readonly port1: {
     addEventListener(

@@ -124,7 +124,7 @@ const prebuild = vi.fn();
 const getNativeProjectValues = vi.fn();
 const build = vi.fn(async () => ({
   name: "test",
-  nativeBuild: { prebuild },
+  nativeBuild: { prebuild, sandbox: { platforms: ["ios", "android"] } },
 }));
 
 const output = () =>

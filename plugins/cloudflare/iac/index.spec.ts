@@ -739,7 +739,7 @@ describe("Cloudflare init discovery", () => {
       baseURL: "https://hot-updater.example.workers.dev",
       credential,
       clientPlugins: [
-        { module: "@hot-updater/react-native", name: "insights" },
+        { module: "@hot-updater/plugin-insights/client", name: "insights" },
       ],
     });
     // The staged Worker is gone.

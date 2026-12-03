@@ -40,6 +40,7 @@ import { type LoadedServer, loadServer } from "../utils/loadServer";
 import {
   isNativeBuildConflict,
   registerNativeBuild,
+  legacyNativeEntry,
 } from "../utils/native/registerNativeBuild";
 import { printBanner } from "../utils/printBanner";
 import { resolveSandboxApplicationId } from "../utils/version/getAndroidVersion";
@@ -144,6 +145,7 @@ const isSameBuild = async (
   row: NativeBuildRow,
   build: ImportableNativeBuild,
   source: ByteSource,
+  entryFile: string,
 ): Promise<boolean> => {
   if (
     row.platform !== build.platform ||
@@ -163,8 +165,7 @@ const isSameBuild = async (
   const manifest = (await response.json()) as {
     assets?: Record<string, { fileHash?: unknown }>;
   };
-  const registered =
-    manifest.assets?.[`index.${build.platform}.bundle`]?.fileHash;
+  const registered = manifest.assets?.[entryFile]?.fileHash;
   return (
     typeof registered === "string" &&
     registered === (await hashBuiltInBundle(source, build))
@@ -317,6 +318,7 @@ export const handleNativeBuildImport = async (
     }
     if (!check.ok) return fail(check.problems, info);
     const { build } = check;
+    const entryFile = adapter?.nativeBuild?.artifactEntry?.[build.platform];
 
     /**
      * The registered build `build` is already, or a refusal of an artifact
@@ -334,7 +336,13 @@ export const handleNativeBuildImport = async (
         if (registered === undefined) return undefined;
         if (
           registered !== null &&
-          (await isSameBuild(server, registered, build, source))
+          (await isSameBuild(
+            server,
+            registered,
+            build,
+            source,
+            entryFile ?? legacyNativeEntry(build.platform),
+          ))
         ) {
           return { nativeBuild: registered };
         }
@@ -371,6 +379,7 @@ export const handleNativeBuildImport = async (
             : { fingerprintHash: build.fingerprintHash, appVersion: null }),
           artifactPath,
           artifactKind: build.kind,
+          ...(entryFile !== undefined && { artifactEntryFile: entryFile }),
           // Read from the artifact, as a build's own is: its
           // CFBundleVersion or versionCode.
           buildNumber: build.buildNumber,

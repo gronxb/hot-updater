@@ -2,7 +2,7 @@
   "name": "@hot-updater/datadog-plugin",
   "version": "1.2.0-rc.65",
   "type": "module",
-  "description": "React Native OTA solution for self-hosted",
+  "description": "Upload React Native OTA sourcemaps to Datadog with Hot Updater",
   "sideEffects": false,
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",

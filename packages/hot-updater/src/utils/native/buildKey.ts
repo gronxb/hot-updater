@@ -8,17 +8,19 @@ import { parseEnv } from "node:util";
 import { parse as parsePbxproj } from "@bacons/xcode/json";
 import { provisioningProfileDirs } from "@hot-updater/apple-helper";
 import {
-  autolinkingConfigCommand,
   CREDENTIAL_ENV_NAMES,
   isSecretRef,
   maskSecretValues,
-  readReactNativeInterface,
 } from "@hot-updater/cli-tools";
-import type { Platform } from "@hot-updater/plugin-core";
+import type {
+  NativeBuildLinkedInputsProvider,
+  Platform,
+} from "@hot-updater/plugin-core";
 import { execa } from "execa";
 import fg from "fast-glob";
 import plist from "plist";
 
+import { legacyLinkedNativeInputs } from "../fingerprint/legacy";
 import type { NativeBuildArtifactKind } from "./createNativeBuild";
 
 /**
@@ -117,6 +119,8 @@ export interface NativeBuildKeyInput {
    * native project's autolinking command lists what the build links.
    */
   readonly buildAdapter?: string;
+  readonly runtime?: string;
+  readonly linkedNativeInputs?: NativeBuildLinkedInputsProvider;
   readonly linkedNativeHash?: (platform: Platform) => Promise<string>;
   readonly env?: NodeJS.ProcessEnv;
   /** The build tools' versions; tests replace the real probes. */
@@ -687,22 +691,21 @@ interface LinkedPackage {
  * links could match a build that links something else.
  */
 const readAutolinking = async (
+  input: NativeBuildKeyInput,
   cwd: string,
-  platform: Platform,
   root: string,
-  buildAdapter: string | undefined,
   env: NodeJS.ProcessEnv,
-): Promise<{
-  config: Record<string, string>;
-  packages: { name: string; root: string; extras: string[] }[];
-}> => {
-  let linked: Awaited<ReturnType<typeof readReactNativeInterface>>;
+) => {
+  const provider =
+    input.linkedNativeInputs ??
+    (await legacyLinkedNativeInputs(cwd, input.buildAdapter, input.runtime));
+  if (!provider)
+    throw new Uncacheable(
+      `the ${input.buildAdapter ?? "configured"} build adapter does not provide linked native inputs for the build cache`,
+    );
+  let linked: Awaited<ReturnType<NativeBuildLinkedInputsProvider>>;
   try {
-    const { command, args } = autolinkingConfigCommand(cwd, platform, {
-      buildAdapter,
-      env,
-    });
-    linked = await readReactNativeInterface({ cwd, command, args, platform });
+    linked = await provider({ platform: input.platform, env });
   } catch (error) {
     const reason =
       error instanceof Error ? firstLine(error.message) : String(error);
@@ -723,31 +726,13 @@ const readAutolinking = async (
               ]),
             )
           : value;
-  const config: Record<string, string> = {
-    "react-native": sha256(
-      stableStringify(independent(linked.autolinking?.reactNative ?? null)),
-    ),
-  };
-  if (linked.autolinking?.expoModules) {
-    config["expo-modules"] = sha256(
-      stableStringify(independent(linked.autolinking.expoModules)),
-    );
-  }
-  const packages = linked.dependencies.flatMap((dependency) =>
-    "root" in dependency
-      ? [
-          {
-            name: dependency.name,
-            root: dependency.root,
-            extras: [
-              ...(dependency.sourceDirs ?? []),
-              ...(dependency.files ?? []),
-            ],
-          },
-        ]
-      : [],
+  const config = Object.fromEntries(
+    Object.entries(linked.config).map(([name, value]) => [
+      name,
+      sha256(stableStringify(independent(value))),
+    ]),
   );
-  return { config, packages };
+  return { config, packages: linked.packages };
 };
 
 /**
@@ -775,7 +760,11 @@ const readPackages = async ({
   root: string;
   hashes: FileHashes;
   excluded: (relativePath: string) => boolean;
-  autolinked: readonly { name: string; root: string; extras: string[] }[];
+  autolinked: readonly {
+    name: string;
+    root: string;
+    extras: readonly string[];
+  }[];
 }): Promise<Record<string, string>> => {
   type Manifest = {
     name?: string;
@@ -1715,7 +1704,7 @@ export const computeNativeBuildKey = async (
           config: { [input.buildAdapter ?? "runtime"]: digest },
           packages: [],
         }))
-      : readAutolinking(realCwd, platform, root, input.buildAdapter, env);
+      : readAutolinking(input, realCwd, root, env);
     const [ignored, packages, linked, settings, signing, env_, toolchain] =
       await Promise.all([
         ignoredInputs.then(({ inputs }) => inputs),

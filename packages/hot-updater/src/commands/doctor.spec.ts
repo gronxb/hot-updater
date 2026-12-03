@@ -75,104 +75,8 @@ vi.mock("../utils/version/getNativeAppVersion", () => ({
 }));
 
 vi.mock("@hot-updater/cli-tools", async (importOriginal) => ({
-  ...(({
-    appClientPlugins,
-    BUILD_TYPES,
-    importsModuleValue,
-    runtimePackages,
-  }) => ({
-    appClientPlugins,
-    BUILD_TYPES,
-    importsModuleValue,
-    runtimePackages,
-  }))(await importOriginal<typeof import("@hot-updater/cli-tools")>()),
-  // The server doctor reads is assembled from the config as the CLI does.
-  assembleServer: (
-    await importOriginal<typeof import("@hot-updater/cli-tools")>()
-  ).assembleServer,
-  colors: (await importOriginal<typeof import("@hot-updater/cli-tools")>())
-    .colors,
-  getPackageManager: (
-    await importOriginal<typeof import("@hot-updater/cli-tools")>()
-  ).getPackageManager,
-  nonInteractiveReason: (
-    await importOriginal<typeof import("@hot-updater/cli-tools")>()
-  ).nonInteractiveReason,
-  getBundleSigningPublicKey: (
-    await importOriginal<typeof import("@hot-updater/cli-tools")>()
-  ).getBundleSigningPublicKey,
-  // The Expo SDK check reads the project's expo as the CLI does.
-  ...(({ EXPO_SDK_UPGRADE_COMMAND, MINIMUM_EXPO_SDK, readExpoSdk }) => ({
-    EXPO_SDK_UPGRADE_COMMAND,
-    MINIMUM_EXPO_SDK,
-    readExpoSdk,
-  }))(await importOriginal<typeof import("@hot-updater/cli-tools")>()),
-  // The secrets check reads the environment and the adapter as the CLI does.
-  ...(({
-    bundleSigningPutCommand,
-    CREDENTIAL_ENV_NAMES,
-    credentialPutCommand,
-    credentialStoreCommand,
-    describeMissingSecret,
-    displayWidth,
-    fitMessage,
-    fitText,
-    getConfiguredAdapter,
-    getHotUpdaterEnvValue,
-    isCommandLine,
-    isSecretRef,
-    LOCAL_SECRETS_NAME,
-    localSecrets,
-    MESSAGE_WIDTH,
-    readLoadedHotUpdaterEnv,
-    resolvePackageVersion,
-    registerCredentialValue,
-    secret,
-    secretVariableName,
-    withCredentialResolver,
-    withProviderMessages,
-  }) => ({
-    bundleSigningPutCommand,
-    CREDENTIAL_ENV_NAMES,
-    credentialPutCommand,
-    credentialStoreCommand,
-    describeMissingSecret,
-    displayWidth,
-    fitMessage,
-    fitText,
-    getConfiguredAdapter,
-    getHotUpdaterEnvValue,
-    isCommandLine,
-    isSecretRef,
-    LOCAL_SECRETS_NAME,
-    localSecrets,
-    MESSAGE_WIDTH,
-    readLoadedHotUpdaterEnv,
-    resolvePackageVersion,
-    registerCredentialValue,
-    secret,
-    secretVariableName,
-    withCredentialResolver,
-    withProviderMessages,
-  }))(await importOriginal<typeof import("@hot-updater/cli-tools")>()),
-  // A spec names the adapter secret()s a config's evaluation would create.
+  ...(await importOriginal<typeof import("@hot-updater/cli-tools")>()),
   getDeploySecretNames: vi.fn(() => []),
-  // The signing row says what deploy says.
-  ...(({
-    INVALID_SIGNING_NEXT_STEP,
-    ISSUE_SIGNING_KEY_COMMAND,
-    PUT_SIGNING_KEY_COMMAND,
-    readBundleSigningState,
-    UNSIGNED_BUNDLES_NEXT_STEP,
-    UNSIGNED_BUNDLES_WARNING,
-  }) => ({
-    INVALID_SIGNING_NEXT_STEP,
-    ISSUE_SIGNING_KEY_COMMAND,
-    PUT_SIGNING_KEY_COMMAND,
-    readBundleSigningState,
-    UNSIGNED_BUNDLES_NEXT_STEP,
-    UNSIGNED_BUNDLES_WARNING,
-  }))(await importOriginal<typeof import("@hot-updater/cli-tools")>()),
   getCwd: vi.fn(() => "/mock/cwd"),
   loadConfig: vi.fn(),
   p: {
@@ -2082,6 +1986,60 @@ describe("doctor", () => {
     });
   });
 
+  it("uses a third-party framework's loader checks and SDK package for a wrapped adapter", async () => {
+    const cwd = await createTempProject();
+    tempProjects.push(cwd);
+    mockGetCwd.mockReturnValue(cwd);
+    mockReadPackageUp.mockResolvedValue({
+      path: path.join(cwd, "package.json"),
+      packageJson: {
+        dependencies: {
+          "hot-updater": "0.31.0",
+          "other-mobile": "1",
+          "@hot-updater/react-native": "0.31.0",
+        },
+      },
+    });
+    const inspect = vi.fn(() => ({
+      bundleProviderConfigured: true,
+      issues: [],
+    }));
+    mockLoadConfig.mockResolvedValue(
+      createConfig({
+        build: () => ({
+          name: "wrapped-app",
+          runtime: {
+            id: "custom-mobile",
+            sdkPackage: "mobile-ota-sdk",
+            frameworkPackages: ["other-mobile"],
+            host: {
+              files: { ios: ["**/*.swift"], android: ["**/*.kt"] },
+              inspect,
+            },
+          },
+        }),
+        plugins: [],
+      }),
+    );
+    await writeInfoPlist(cwd, "");
+    await expect(doctor()).resolves.toMatchObject({
+      success: false,
+      details: {
+        native: {
+          runtime: "custom-mobile",
+          ios: { bundleProviderConfigured: true },
+          issues: [
+            expect.objectContaining({
+              code: "MISSING_APP_SDK",
+              message: expect.stringContaining("mobile-ota-sdk"),
+            }),
+          ],
+        },
+      },
+    });
+    expect(inspect).toHaveBeenCalled();
+  });
+
   describe("Nitro UI projects", () => {
     const iosPath = "ios/Phone/AppDelegate.swift";
     const androidPath = "android/app/src/main/java/com/example/Phone.kt";
@@ -2292,7 +2250,7 @@ describe("doctor", () => {
         },
       });
       if (result !== true)
-        expect(result.details?.native?.runtime).toBeUndefined();
+        expect(result.details?.native?.runtime).toBe("react-native");
     });
 
     it("leaves mixed-workspace native checks unchecked for an unidentified build", async () => {

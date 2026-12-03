@@ -1,7 +1,14 @@
 import fs from "node:fs/promises";
 
-import { appClientPlugins, importsModuleValue } from "@hot-updater/cli-tools";
-import type { PluginClientPlugin } from "@hot-updater/plugin-core";
+import {
+  appClientPlugins,
+  importsModuleValue,
+  runtimeGuideForBuild,
+} from "@hot-updater/cli-tools";
+import type {
+  BuildRuntime,
+  PluginClientPlugin,
+} from "@hot-updater/plugin-core";
 import fg from "fast-glob";
 
 /** Files that hold no app code of the project's own. */
@@ -27,16 +34,15 @@ const NOT_APP_CODE = [
 export const findMissingClientPlugins = async ({
   clientPlugins,
   cwd,
-  runtime = "react-native",
+  runtime = runtimeGuideForBuild(),
 }: {
   readonly clientPlugins: readonly PluginClientPlugin[];
   readonly cwd: string;
-  readonly runtime?: "react-native" | "nitro-ui";
+  readonly runtime?: BuildRuntime | string;
 }): Promise<PluginClientPlugin[]> => {
-  const applicable = appClientPlugins(
-    runtime === "nitro-ui" ? "nitro-ui" : undefined,
-    clientPlugins,
-  );
+  const guide =
+    typeof runtime === "string" ? runtimeGuideForBuild(runtime) : runtime;
+  const applicable = appClientPlugins(guide, clientPlugins);
   if (applicable.length === 0) return [];
   const files = await fg("**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts}", {
     absolute: true,
@@ -51,11 +57,12 @@ export const findMissingClientPlugins = async ({
   );
   return applicable.filter((plugin) => {
     const modules = [plugin.module];
-    if (plugin.module === `@hot-updater/${runtime}`) {
-      if (plugin.name === "insights")
-        modules.push("@hot-updater/plugin-insights/client");
-      if (plugin.name === "remoteConfig")
-        modules.push("@hot-updater/plugin-remote-config/client");
+    if (
+      plugin.module === guide.sdkPackage &&
+      guide.clientPluginExports &&
+      Object.hasOwn(guide.clientPluginExports, plugin.name)
+    ) {
+      modules.push(guide.clientPluginExports[plugin.name]!);
     }
     return !sources.some(({ file, source }) =>
       modules.some(

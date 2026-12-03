@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { WINDOWS_INIT_SCRIPT } from "./windowsGradle";
+import { windowsInitScript } from "./windowsGradle";
 
 /**
  * The Gradle the newest example builds with (9.4.1): its wrapper, which
@@ -141,7 +141,10 @@ gradlePlugin {
         FAKE_ANDROID_PLUGIN,
       );
       script = path.join(project, "windows.init.gradle");
-      await fs.promises.writeFile(script, WINDOWS_INIT_SCRIPT);
+      await fs.promises.writeFile(
+        script,
+        windowsInitScript("expo.android.cmakeObjectPathMax"),
+      );
     }, 60_000);
 
     afterAll(async () => {

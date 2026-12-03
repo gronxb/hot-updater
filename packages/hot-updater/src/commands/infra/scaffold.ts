@@ -20,8 +20,11 @@ import type { BuildType } from "@hot-updater/cli-tools";
 import {
   BUILD_TYPES,
   appClientPlugins,
+  buildDevDependencies,
   fitText,
   runtimePackages,
+  runtimeGuideForBuild,
+  runtimeAgentInstructions,
   withProviderMessages,
 } from "@hot-updater/cli-tools";
 
@@ -39,16 +42,15 @@ const require = createRequire(import.meta.url);
 export const INFRA_BUILDS = BUILD_TYPES;
 
 const runtimeAndBuildPackages = new Set<string>([
-  ...runtimePackages("bare"),
-  ...runtimePackages("nitro-ui"),
-  ...BUILD_TYPES.map((build) => `@hot-updater/${build}`),
+  ...BUILD_TYPES.flatMap(runtimePackages),
+  ...BUILD_TYPES.flatMap(buildDevDependencies),
 ]);
 
 /** Each manifest pins only the selected app SDK and build adapter. */
 export const isPackageForBuild = (name: string, build: BuildType) =>
   !runtimeAndBuildPackages.has(name) ||
   runtimePackages(build).includes(name) ||
-  name === `@hot-updater/${build}`;
+  buildDevDependencies(build).includes(name);
 
 export type InfraOperation = "scaffold" | "setup" | "upgrade";
 
@@ -211,7 +213,8 @@ export async function renderInfraScaffold(
       renderAgentInstructions(await readFile(common, "utf8"), {
         clientAuth: template.clientAuth,
         clientPlugins: appClientPlugins(build, template.clientPlugins),
-        runtime: build === "nitro-ui" ? "nitro-ui" : "react-native",
+        sdkModule: runtimeGuideForBuild(build).sdkPackage,
+        runtimeSections: runtimeAgentInstructions(build),
       }),
     );
     for (const choice of INFRA_BUILDS) {
@@ -510,7 +513,9 @@ export async function scaffoldInfra(
       operation,
       build,
       files,
-      clientPlugins: appClientPlugins(build, template.clientPlugins),
+      clientPlugins: build
+        ? appClientPlugins(build, template.clientPlugins)
+        : template.clientPlugins,
       packages:
         forAgent && build
           ? Object.fromEntries(

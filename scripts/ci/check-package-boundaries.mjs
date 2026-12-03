@@ -14,7 +14,8 @@
  * - @hot-updater/protocol has no dependencies, and exports its root and
  *   `./native-artifact`, the artifact reader of `native-build import`, which
  *   no app imports;
- * - the React Native and Nitro UI SDKs export their app API and Node-only
+ * - shared core and hosted packages do not import or install a mobile framework or its adapter;
+ * - the mobile framework SDKs export their app API and Node-only
  *   build adapter, and neither they nor the
  *   packages it pulls in (dependencies, optional dependencies, and peers that
  *   are not optional) depend on @hot-updater/plugin-core or
@@ -73,10 +74,6 @@ const COMPUTED_IMPORTS = new Map([
   [
     "plugins/nitro-ui/scripts/fingerprint-inputs.mjs",
     "loads the installed Nitro UI CLI's app config, native module resolver, and bundler to fingerprint the same native inputs as the app",
-  ],
-  [
-    "packages/hot-updater/src/utils/fingerprint/dependency.ts",
-    "imports the app's resolved @expo/fingerprint public entry",
   ],
   [
     "packages/hot-updater/src/utils/fingerprint/recorded.ts",
@@ -265,35 +262,127 @@ const installed = (/** @type {Package} */ pkg) => {
   ];
 };
 
+const appSdks = ["@hot-updater/react-native", "@hot-updater/nitro-ui"];
+const neutralHosts = new Set([
+  "@hot-updater/native-core",
+  "@hot-updater/protocol",
+  "@hot-updater/plugin-core",
+  "@hot-updater/server",
+  "@hot-updater/console",
+  "@hot-updater/bsdiff",
+  "@hot-updater/plugin-insights",
+  "@hot-updater/plugin-remote-config",
+  "@hot-updater/plugin-api-keys",
+  "@hot-updater/storage-s3",
+  "@hot-updater/postgres",
+  "@hot-updater/standalone",
+  "@hot-updater/neon",
+  "@hot-updater/aws",
+  "@hot-updater/azure",
+  "@hot-updater/cloudflare",
+  "@hot-updater/firebase",
+  "@hot-updater/supabase",
+  "@hot-updater/vercel",
+]);
+
+/** npm package names, independent of the imported subpath. */
+const packageNameOf = (/** @type {string} */ specifier) =>
+  specifier
+    .split("/")
+    .slice(0, specifier.startsWith("@") ? 2 : 1)
+    .join("/");
+
+const rnPackages = new Set([
+  "react-native",
+  "expo",
+  "expo-updates",
+  "expo-modules-core",
+  "metro",
+  "@expo/cli",
+  "@expo/metro-config",
+  "@expo/fingerprint",
+  "@hot-updater/react-native",
+  "@hot-updater/bare",
+  "@hot-updater/expo",
+  "@hot-updater/rock",
+  "@hot-updater/one",
+  "@hot-updater-internal/react-native-tools",
+]);
+const rnPackagePrefixes = [
+  "react-native-",
+  "@react-native/",
+  "@react-native-community/",
+  "@rock-js/",
+  "metro-",
+];
+const isRnModule = (/** @type {string} */ specifier) => {
+  const name = packageNameOf(specifier);
+  return (
+    rnPackages.has(name) ||
+    rnPackagePrefixes.some((prefix) => name.startsWith(prefix))
+  );
+};
+const isFrameworkModule = (/** @type {string} */ specifier) => {
+  const name = packageNameOf(specifier);
+  return (
+    isRnModule(name) ||
+    name === "@hot-updater/nitro-ui" ||
+    name === "nitro-core" ||
+    name === "nitro-ui" ||
+    name.startsWith("nitro-ui-")
+  );
+};
+
 // The app root and config-time adapter are separate entrypoints.
-for (const sdkName of ["@hot-updater/react-native", "@hot-updater/nitro-ui"]) {
-  const sdk = byName.get(sdkName);
+for (const name of appSdks) {
+  const sdk = byName.get(name);
   if (!sdk) continue;
   const keys = exportKeys(sdk).filter((key) => key !== "./package.json");
   if (keys.length !== 2 || !keys.includes(".") || !keys.includes("./adapter")) {
     fail(
       "app-sdk-root",
-      `${sdkName} exports ${keys.join(", ")}; expected the app root and ./adapter.`,
+      `${name} exports ${keys.join(", ")}; expected the app root and ./adapter.`,
     );
   }
-  /** @type {Map<string, string[]>} */
-  const seen = new Map([[sdk.name, [sdk.name]]]);
-  const queue = [sdk];
-  while (queue.length > 0) {
-    const pkg = /** @type {Package} */ (queue.shift());
-    for (const dep of installed(pkg)) {
-      const next = byName.get(dep);
-      if (!next || seen.has(dep)) continue;
-      const chain = [...(seen.get(pkg.name) ?? []), dep];
-      seen.set(dep, chain);
-      if (dep === "@hot-updater/plugin-core" || dep === "@hot-updater/server") {
+}
+
+// Follow workspace dependencies, including their direct external peers.
+for (const host of packages.filter(
+  (pkg) => neutralHosts.has(pkg.name) || appSdks.includes(pkg.name),
+)) {
+  const neutral = neutralHosts.has(host.name);
+  const seen = new Set([host.name]);
+  const queue = [[host.name]];
+  for (const chain of queue) {
+    const pkg = byName.get(/** @type {string} */ (chain.at(-1)));
+    if (!pkg) continue;
+    const dependencies = installed(pkg);
+    // A neutral package cannot declare an optional peer on a specific mobile framework either.
+    if (neutral && pkg === host)
+      dependencies.push(...namesOf(pkg.json.peerDependencies));
+    for (const dep of dependencies) {
+      if (seen.has(dep)) continue;
+      seen.add(dep);
+      const next = [...chain, dep];
+      if (neutral && isFrameworkModule(dep)) {
+        fail(
+          "framework-neutral",
+          `${next.join(" -> ")}: the app's SDK or build adapter owns this dependency.`,
+        );
+      } else if (
+        !neutral &&
+        ((host.name === "@hot-updater/nitro-ui" && isRnModule(dep)) ||
+          appSdks.includes(dep) ||
+          dep === "@hot-updater/plugin-core" ||
+          dep === "@hot-updater/server")
+      ) {
         fail(
           "app-sdk-closure",
-          `${sdkName} pulls in ${dep} (${chain.join(" -> ")}); the app never runs server code.`,
+          `${next.join(" -> ")}: keep the app install closure specific to its SDK and free of server packages.`,
         );
-        continue;
+      } else if (byName.has(dep)) {
+        queue.push(next);
       }
-      queue.push(next);
     }
   }
 }
@@ -427,6 +516,31 @@ for (const pkg of published) {
       include.some((re) => re.test(file)) &&
       !exclude.some((re) => re.test(file)),
   );
+  if (pkg.name === "@hot-updater/native-core") {
+    // Native dependency edges live in Swift, Gradle, Kotlin and C/C++ rather than npm.
+    // A filename such as index.ios.bundle in an older manifest is a wire identifier.
+    const bindings = [
+      /\b(?:com\.facebook\.react|com\.margelo\.nitro|expo\.modules|ReactAndroid|NitroModules)\b/u,
+      /\b(?:import\s+|canImport\(\s*)(?:React(?:[A-Z_]\w*)?|NitroUI\w*|Expo(?:ModulesCore)?)\b/u,
+      /#(?:import|include)\s*[<"](?:React|ReactCommon|react|jsi)\//u,
+      /github\.com\/(?:facebook\/react-native|margelo\/(?:nitro-ui|nitro))\b/u,
+    ];
+    for (const file of shipped.filter((f) =>
+      /\.(?:swift|gradle|kts?|java|[ch](?:pp)?|[cm]m?)$|CMakeLists\.txt$/u.test(
+        f,
+      ),
+    )) {
+      const code = readFileSync(path.join(pkg.dir, file), "utf8")
+        .replace(/\/\*[\s\S]*?\*\//gu, "")
+        .replace(/^\s*\/\/.*$/gmu, "");
+      if (bindings.some((binding) => binding.test(code))) {
+        fail(
+          "framework-neutral",
+          `${pkg.name}/${file} references a mobile framework binding; keep it in the framework's native SDK.`,
+        );
+      }
+    }
+  }
   const tests = shipped.filter((file) => TEST_FILE.test(file));
   if (tests.length > 0) {
     fail(
@@ -528,10 +642,16 @@ const importers = new Map();
 
 /**
  * Sources outside any package that reach the packages as an app does: the
- * E2E harness, which imports their published entries.
+ * E2E harness and GitHub Actions.
  */
 const OUTSIDE = [
   { name: "e2e", dir: path.join(root, "e2e"), json: {}, published: false },
+  {
+    name: "actions",
+    dir: path.join(root, "actions"),
+    json: {},
+    published: false,
+  },
 ];
 
 // Imports name published exports, and stay inside their own package.
@@ -539,8 +659,19 @@ for (const pkg of [...packages, ...OUTSIDE]) {
   if (!existsSync(pkg.dir)) continue;
   for (const file of sources(pkg.dir)) {
     const text = readFileSync(file, "utf8");
-    if (!/@hot-updater\/|\.\.\/|\bimport\s*\(/.test(text)) continue;
     const at = path.relative(root, file).split(path.sep).join("/");
+    if (pkg.name === "actions" && TEST_FILE.test(at)) continue;
+    const neutralSource =
+      (neutralHosts.has(pkg.name) || pkg.name === "actions") &&
+      !TEST_FILE.test(at);
+    const nitroSource =
+      pkg.name === "@hot-updater/nitro-ui" && !TEST_FILE.test(at);
+    if (
+      !neutralSource &&
+      !nitroSource &&
+      !/@hot-updater\/|\.\.\/|\bimport\s*\(/.test(text)
+    )
+      continue;
     const { specifiers, computed } = importsOf(file, text);
     const privateSource = PRIVATE_SOURCE_SPECS.has(at);
     if (computed && !COMPUTED_IMPORTS.has(at) && !privateSource) {
@@ -550,6 +681,15 @@ for (const pkg of [...packages, ...OUTSIDE]) {
       );
     }
     for (const specifier of specifiers) {
+      if (
+        (neutralSource && isFrameworkModule(specifier)) ||
+        (nitroSource && isRnModule(specifier))
+      ) {
+        fail(
+          "framework-neutral",
+          `${at} imports ${specifier}; keep framework imports in their SDK or adapter.`,
+        );
+      }
       if (specifier.startsWith(".")) {
         const target = path.resolve(path.dirname(file), specifier);
         const owner = ownerOf(target);
@@ -583,15 +723,13 @@ for (const pkg of [...packages, ...OUTSIDE]) {
 }
 
 // The store artifact reader is tooling's: an app's bundle never carries it.
-if (
-  importers
-    .get("@hot-updater/protocol ./native-artifact")
-    ?.has("@hot-updater/react-native")
-) {
-  fail(
-    "protocol-exports",
-    "@hot-updater/react-native imports @hot-updater/protocol/native-artifact, the artifact reader of `native-build import`; an app imports protocol's root only.",
-  );
+for (const sdk of appSdks) {
+  if (importers.get("@hot-updater/protocol ./native-artifact")?.has(sdk)) {
+    fail(
+      "protocol-exports",
+      `${sdk} imports the CLI's artifact reader; an app imports protocol's root only.`,
+    );
+  }
 }
 
 /**

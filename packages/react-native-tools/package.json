@@ -1,0 +1,31 @@
+{
+  "name": "@hot-updater-internal/react-native-tools",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Build-time React Native tooling inlined into the adapters and legacy CLI entries.",
+  "exports": {
+    "./fingerprint": "./dist/interfaceFingerprint.js",
+    "./legacy-app": "./dist/legacyApp.js",
+    "./metadata": "./dist/getReactNativeMetadatas.js",
+    "./runtime": "./dist/runtime.js",
+    "./expo-sdk": "./dist/expoSdk.js",
+    "./generated-project": "./dist/generatedProject.js",
+    "./pods": "./dist/preparePods.js",
+    "./fingerprint-sdk": "./dist/fingerprintSdk.js",
+    "./artifact": "./dist/artifact.js",
+    "./sandbox": "./dist/sandbox.js"
+  },
+  "scripts": {
+    "test:type": "tsc --noEmit",
+    "build": "tsc --project tsconfig.build.json"
+  },
+  "devDependencies": {
+    "@hot-updater/plugin-core": "workspace:*",
+    "@types/node": "catalog:",
+    "execa": "catalog:tools",
+    "fast-glob": "3.3.3",
+    "verkit": "catalog:",
+    "workspace-tools": "^0.42.3"
+  }
+}
