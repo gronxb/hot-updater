@@ -1,7 +1,7 @@
 {
   "name": "@hot-updater/bsdiff",
   "version": "1.2.0-rc.65",
-  "description": "BSDIFF40 patches for Hot Updater bundle delivery",
+  "description": "BSDIFF40 patches for compatible Hermes bytecode in Hot Updater bundles",
   "license": "MIT AND BSD-2-Clause AND bzip2-1.0.6",
   "type": "module",
   "main": "./dist/node.js",

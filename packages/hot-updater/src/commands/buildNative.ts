@@ -157,9 +157,8 @@ export interface NativeBuildCreateOptions {
   /** iPhones to look for in the built `.ipa`, which says whether each is in. */
   readonly udid?: readonly string[];
   /**
-   * The channel the build embeds, whatever the native project's files or an
-   * Expo config plugin set: stamped into the artifact at build time, and
-   * checked in it before anything is recorded. Without it, theirs.
+   * Override the app's configured channel, stamp it into the artifact and
+   * verify the embedded value before recording the build.
    */
   readonly channel?: string;
   /**

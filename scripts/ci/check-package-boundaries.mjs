@@ -15,7 +15,7 @@
  *   `./native-artifact`, the artifact reader of `native-build import`, which
  *   no app imports;
  * - shared core and hosted packages do not import or install a mobile framework or its adapter;
- * - the React Native and Nitro UI SDKs export their app API and Node-only
+ * - the mobile framework SDKs export their app API and Node-only
  *   build adapter, and neither they nor the
  *   packages it pulls in (dependencies, optional dependencies, and peers that
  *   are not optional) depend on @hot-updater/plugin-core or
@@ -74,10 +74,6 @@ const COMPUTED_IMPORTS = new Map([
   [
     "plugins/nitro-ui/scripts/fingerprint-inputs.mjs",
     "loads the installed Nitro UI CLI's app config, native module resolver, and bundler to fingerprint the same native inputs as the app",
-  ],
-  [
-    "packages/hot-updater/src/utils/fingerprint/dependency.ts",
-    "imports the app's resolved @expo/fingerprint public entry",
   ],
   [
     "packages/hot-updater/src/utils/fingerprint/recorded.ts",

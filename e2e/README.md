@@ -267,7 +267,7 @@ the manifest to restore the original files before removing that lock.
 
 ## Choosing regression coverage
 
-For a change shared by the mobile clients, run the full greenfield suite on one provider with both app targets. This exercises the same release and recovery assertions in React Native and Nitro UI on iOS and Android:
+For a change shared by the mobile clients, run the full greenfield suite on one provider for each supported framework's app target. The suite exercises the same release and recovery assertions on iOS and Android:
 
 ```sh
 hot-updater-agent verify -platform full -profile standalone-kysely -target v0.85.0,nitro-ui
