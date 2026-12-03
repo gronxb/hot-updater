@@ -11,10 +11,7 @@ import { fileURLToPath } from "node:url";
 import { smokeScenario } from "../nitro-ui/provider.ts";
 import { listScenarioNames } from "../shared/scenarios.ts";
 import { sameVersionNativeUpgradeScenario } from "../shared/scenarios/same-version-native-upgrade.ts";
-import {
-  buildControlServerEnv,
-  startControlServer,
-} from "../shared/scripts/control-server.ts";
+import { buildControlServerEnv } from "../shared/scripts/control-server.ts";
 import {
   loadE2eTarget,
   nativeAppPath,
@@ -23,10 +20,11 @@ import {
 } from "../shared/targets.ts";
 import { startOwnedAgentDeviceDaemon } from "./agent-device-daemon.ts";
 import { assertAndroidPageSize } from "./android-page-size.ts";
-import { acquireAndroidReverses } from "./android-reverse.ts";
 import { collectAttemptEvidence } from "./attempt.ts";
-import type { MobileContext } from "./context.ts";
+import { otaTargetName, type MobileContext } from "./context.ts";
+import { controllerCleanupPath } from "./control-service.ts";
 import { buildAppVersionUpgrade } from "./native-upgrade.ts";
+import { profileServiceCleanupReceipt } from "./profile-service.ts";
 import { normalizeMobileResult, writeMobileResult } from "./result.ts";
 
 const repoDir = path.resolve(
@@ -71,6 +69,7 @@ export function parseMobileOptions(
     "run-id",
     "head-sha",
     "profile",
+    "profile-service",
     "results-dir",
     "suite",
     "scenario",
@@ -144,7 +143,8 @@ export function parseMobileOptions(
     "";
   if (
     (!values.device && requireDevice) ||
-    (values.device &&
+    (requireDevice &&
+      values.device &&
       values.platform === "ios" &&
       !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(
         values.device,
@@ -185,7 +185,7 @@ export function resolveE2eCli(): string {
   }
 }
 
-async function freePort(): Promise<string> {
+export async function freePort(): Promise<string> {
   const server = net.createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -222,17 +222,17 @@ export async function runSdkChild(
     detached: true,
   });
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const killGroup = () => {
+    if (!child.pid) return;
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    }
+  };
   const interrupt = () => {
     child.kill("SIGTERM");
-    timer = setTimeout(() => {
-      if (child.pid) {
-        try {
-          process.kill(-child.pid, "SIGKILL");
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
-        }
-      }
-    }, shutdownGraceMs);
+    timer = setTimeout(killGroup, shutdownGraceMs);
   };
   signal.addEventListener("abort", interrupt, { once: true });
   if (signal.aborted) interrupt();
@@ -244,7 +244,23 @@ export async function runSdkChild(
   } finally {
     signal.removeEventListener("abort", interrupt);
     clearTimeout(timer);
+    // A profile shell can exit before its descendants. The SDK owns this group.
+    killGroup();
   }
+}
+
+export async function checkMobileReadiness(
+  config: string,
+  env: NodeJS.ProcessEnv,
+  signal: AbortSignal,
+): Promise<void> {
+  const code = await runSdkChild(
+    process.execPath,
+    [resolveE2eCli(), "doctor", "--config", config],
+    env,
+    signal,
+  );
+  if (code !== 0) throw new Error(`e2e doctor failed (exit ${code})`);
 }
 
 export async function runMobile(
@@ -312,6 +328,9 @@ export async function runMobile(
     HOT_UPDATER_E2E_CHANNEL_NAMESPACE:
       env.HOT_UPDATER_E2E_CHANNEL_NAMESPACE ?? `mobile-${randomUUID()}`,
   });
+  const profile = options.values.profile ?? "local";
+  const profileService = options.values["profile-service"];
+  const sdkTargetName = otaTargetName(options.target.name, profile, platform);
   const context: MobileContext = {
     platform,
     target: options.target.name,
@@ -320,7 +339,9 @@ export async function runMobile(
     session,
     runId,
     headSha: actualHead,
-    profile: options.values.profile ?? "local",
+    profile,
+    sdkTargetName,
+    profileService,
     resultsDir,
     appId: childEnv.HOT_UPDATER_E2E_APP_ID!,
     appPath: nativeAppPath(options.target, platform, repoDir, env),
@@ -338,11 +359,9 @@ export async function runMobile(
   const interrupt = () => cancellation.abort(new Error("Mobile run cancelled"));
   process.on("SIGINT", interrupt);
   process.on("SIGTERM", interrupt);
-  let server: Awaited<ReturnType<typeof startControlServer>> | undefined;
   let daemon:
     | Awaited<ReturnType<typeof startOwnedAgentDeviceDaemon>>
     | undefined;
-  let releaseReverse: (() => Promise<void>) | undefined;
   let exitCode: number | null = null;
   let cleanupStatus: "passed" | "failed" | "unknown" = "unknown";
   const errors: string[] = [];
@@ -366,21 +385,24 @@ export async function runMobile(
         childEnv.HOT_UPDATER_E2E_IOS_BINARY_PATH = context.appPath;
     }
     daemon = await startOwnedAgentDeviceDaemon(childEnv, cancellation.signal);
-    server = await startControlServer(platform, childEnv, {
-      detached: true,
-      verifyProcess: true,
-      signal: cancellation.signal,
-    });
-    releaseReverse = await acquireAndroidReverses(context, childEnv);
+    const sdkEnv = {
+      ...daemon.env,
+      // Only the controller child should bind the control port. The SDK's
+      // profile service inherits the port supplied by the bot.
+      ...(profileService ? { PORT: env.PORT } : {}),
+      HOT_UPDATER_E2E_MOBILE_CONTEXT: contextPath,
+    };
+    const config = "e2e.mobile.config.ts";
+    await checkMobileReadiness(config, sdkEnv, cancellation.signal);
     exitCode = await runSdkChild(
       process.execPath,
       [
         resolveE2eCli(),
         "run",
         "--config",
-        "e2e.mobile.config.ts",
+        config,
         "--target",
-        platform,
+        sdkTargetName,
         "--workers",
         "1",
         "--retries",
@@ -392,7 +414,7 @@ export async function runMobile(
         "--output",
         path.join(internalDir, "runner"),
       ],
-      { ...daemon.env, HOT_UPDATER_E2E_MOBILE_CONTEXT: contextPath },
+      sdkEnv,
       cancellation.signal,
     );
   } catch (error) {
@@ -430,46 +452,21 @@ export async function runMobile(
       cancelled: cancellation.signal.aborted,
       errors,
     };
+    if (
+      (await readOptionalJson(controllerCleanupPath(context))) === runId &&
+      (!profileService ||
+        (await readOptionalJson(
+          path.join(resultsDir, profileServiceCleanupReceipt),
+        )) === runId)
+    )
+      cleanupStatus = "passed";
     try {
-      const preliminary = normalizeMobileResult(context, {
-        ...inputs,
-        cleanupStatus: "passed",
-      });
-      if (server && preliminary.cleanupStatus === "passed") {
-        const response = await fetch(`${server.baseUrl}/e2e/cleanup`, {
-          method: "POST",
-          signal: AbortSignal.timeout(10_000),
-        });
-        if (!response.ok)
-          throw new Error(`Control cleanup failed: HTTP ${response.status}`);
-        cleanupStatus = "passed";
-      }
+      await daemon?.stop();
     } catch (error) {
       errors.push(String(error));
       cleanupStatus = "failed";
     } finally {
-      // Artifact/report failures must never skip owned resource teardown.
-      try {
-        await daemon?.stop();
-      } catch (error) {
-        errors.push(String(error));
-        cleanupStatus = "failed";
-      }
       daemon = undefined;
-      try {
-        await releaseReverse?.();
-      } catch (error) {
-        errors.push(String(error));
-        cleanupStatus = "failed";
-      }
-      try {
-        await server?.stop({ cleanup: false });
-      } catch (error) {
-        errors.push(String(error));
-        cleanupStatus = "failed";
-      }
-      releaseReverse = undefined;
-      server = undefined;
     }
     if (cleanupStatus !== "passed") {
       quarantine ??= {
@@ -509,16 +506,8 @@ export async function runMobile(
     try {
       await daemon?.stop();
     } finally {
-      try {
-        await releaseReverse?.();
-      } finally {
-        try {
-          await server?.stop({ cleanup: false });
-        } finally {
-          process.off("SIGINT", interrupt);
-          process.off("SIGTERM", interrupt);
-        }
-      }
+      process.off("SIGINT", interrupt);
+      process.off("SIGTERM", interrupt);
     }
   }
 }

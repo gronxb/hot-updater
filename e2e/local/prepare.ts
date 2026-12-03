@@ -10,12 +10,12 @@ import { createNativeBuildPlan } from "../mobile/build.ts";
 import { runMobile } from "../mobile/run.ts";
 import { publishedBin } from "../shared/published.ts";
 import { loadE2eTarget, resolveE2eTargetName } from "../shared/targets.ts";
+import { bootLocalDevice } from "./devices.ts";
 import { localMutableFiles, preserveFiles } from "./files.ts";
 import {
   createLocalProfile,
   localAppConfig,
   localEnvFile,
-  selectDevice,
   siloImage,
   type LocalPlatform,
   type LocalProfile,
@@ -198,13 +198,24 @@ async function startProvider(profile: LocalProfile, signal: AbortSignal) {
   }
 }
 
-export async function runLocal(
-  argv: readonly string[],
-  root: string,
-  platform: LocalPlatform,
-  requestedDevice: string | undefined,
-  env: NodeJS.ProcessEnv,
-): Promise<number> {
+export async function withLocalEnvironment({
+  argv,
+  root,
+  platform,
+  requestedDevice,
+  env,
+  execute,
+  prepared,
+}: {
+  argv: readonly string[];
+  root: string;
+  platform: LocalPlatform;
+  requestedDevice?: string;
+  env: NodeJS.ProcessEnv;
+  execute: (args: string[], env: NodeJS.ProcessEnv) => Promise<number>;
+  /** A worker whose e2e run already booted its device and built the workspace. */
+  prepared?: { deviceId: string; signal: AbortSignal };
+}): Promise<number> {
   const flag = (name: string) => {
     const index = argv.indexOf(name);
     return index >= 0 ? argv[index + 1] : undefined;
@@ -223,7 +234,9 @@ export async function runLocal(
     cancellation.abort(new Error("Local E2E interrupted"));
   process.on("SIGINT", interrupt);
   process.on("SIGTERM", interrupt);
-  const signal = cancellation.signal;
+  const signal = prepared
+    ? AbortSignal.any([cancellation.signal, prepared.signal])
+    : cancellation.signal;
   const command = (
     name: string,
     args: readonly string[],
@@ -241,16 +254,6 @@ export async function runLocal(
   let failure: unknown;
   const cleanupErrors: unknown[] = [];
   try {
-    const devices = await command(
-      platform === "ios" ? "xcrun" : "adb",
-      platform === "ios"
-        ? ["simctl", "list", "devices", "available", "--json"]
-        : ["devices", "-l"],
-      root,
-      env,
-      true,
-    );
-    const device = selectDevice(platform, devices, requestedDevice);
     await command(
       "docker",
       ["info", "--format", "{{.ServerVersion}}"],
@@ -274,6 +277,10 @@ export async function runLocal(
       );
     }
     releaseLock = () => fs.rm(lock, { recursive: true });
+    const device =
+      prepared?.deviceId ??
+      (await bootLocalDevice(platform, requestedDevice, env, signal));
+
     id = randomUUID().replaceAll("-", "");
     const runDir = path.join(runRoot, id);
     await fs.writeFile(
@@ -302,7 +309,7 @@ export async function runLocal(
       env,
     });
     console.log(`Local E2E: ${platform} ${device}; results: ${runDir}`);
-    await command("pnpm", ["-w", "build"]);
+    if (!prepared) await command("pnpm", ["-w", "build"]);
     if (nitro) {
       // The Bun example is built in disposable copies. Only the local profile
       // config, env and signing pair need a directory for those copies to read.
@@ -430,22 +437,14 @@ export async function runLocal(
     stopProvider = await startProvider(profile, signal);
     signal.throwIfAborted();
     const mobileArgs = [...argv];
-    if (!mobileArgs.includes("--device")) mobileArgs.push("--device", device);
+    const deviceFlag = mobileArgs.indexOf("--device");
+    if (deviceFlag < 0) mobileArgs.push("--device", device);
+    else mobileArgs[deviceFlag + 1] = device;
     if (!mobileArgs.includes("--profile"))
       mobileArgs.push("--profile", "standalone-kysely");
     if (!mobileArgs.includes("--results-dir"))
       mobileArgs.push("--results-dir", path.join(runDir, "results"));
-    if (nitro) {
-      const { runNitroProviderScenarios, runNitro } =
-        await import("../nitro-ui/run.ts");
-      const { parseMobileOptions } = await import("../mobile/run.ts");
-      const selected = parseMobileOptions(mobileArgs, profile.env);
-      result = selected.scenarios.includes("nitro-ui-next-launch")
-        ? await runNitro(selected, true, profile.env)
-        : await runNitroProviderScenarios(mobileArgs, profile.env, runMobile);
-    } else {
-      result = await runMobile(mobileArgs, profile.env);
-    }
+    result = await execute(mobileArgs, profile.env);
   } catch (error) {
     failure = error;
   } finally {
@@ -499,4 +498,31 @@ export async function runLocal(
   }
   if (failure !== undefined) throw failure;
   return result;
+}
+
+export function runLocal(
+  argv: readonly string[],
+  root: string,
+  platform: LocalPlatform,
+  requestedDevice: string | undefined,
+  env: NodeJS.ProcessEnv,
+): Promise<number> {
+  return withLocalEnvironment({
+    argv,
+    root,
+    platform,
+    requestedDevice,
+    env,
+    execute: async (args, preparedEnv) => {
+      const { parseMobileOptions } = await import("../mobile/run.ts");
+      const selected = parseMobileOptions(args, preparedEnv);
+      if (selected.target.runtime !== "nitro-ui")
+        return runMobile(args, preparedEnv);
+      const { runNitroProviderScenarios, runNitro } =
+        await import("../nitro-ui/run.ts");
+      return selected.scenarios.includes("nitro-ui-next-launch")
+        ? runNitro(selected, true, preparedEnv)
+        : runNitroProviderScenarios(args, preparedEnv, runMobile);
+    },
+  });
 }

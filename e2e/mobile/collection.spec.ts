@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 
 import { listScenarioNames } from "../shared/scenarios.ts";
-import type { MobileContext } from "./context.ts";
+import { otaTargetName, type MobileContext } from "./context.ts";
 import { resolveE2eCli } from "./run.ts";
 
 const repoDir = fileURLToPath(new URL("../..", import.meta.url));
@@ -22,8 +22,10 @@ describe("mobile suite collection", () => {
       const dir = await mkdtemp(path.join(os.tmpdir(), "hot-updater-list-"));
       try {
         const scenarioNames = listScenarioNames();
+        const targetName = otaTargetName("v0.85.0", "local", platform);
         const context: MobileContext = {
           platform,
+          sdkTargetName: targetName,
           target: "v0.85.0",
           track: "greenfield",
           deviceId: platform === "ios" ? "UDID" : "emulator-5554",
@@ -49,7 +51,7 @@ describe("mobile suite collection", () => {
             "--config",
             "e2e.mobile.config.ts",
             "--target",
-            platform,
+            targetName,
             "--reporter",
             "json",
           ],
@@ -69,7 +71,7 @@ describe("mobile suite collection", () => {
         expect(pairs.map((pair) => pair.title)).toEqual(scenarioNames);
         expect(
           pairs.every(
-            (pair) => pair.target === platform && pair.disposition === "run",
+            (pair) => pair.target === targetName && pair.disposition === "run",
           ),
         ).toBe(true);
       } finally {
@@ -78,4 +80,25 @@ describe("mobile suite collection", () => {
     },
     60_000,
   );
+
+  it("collects the same OTA scenario for two named app and profile combinations", async () => {
+    const targets = [
+      "v0.85.0-standalone-kysely-ios",
+      "nitro-ui-cloudflare-android",
+    ];
+    const { stdout } = await promisify(execFile)(
+      process.execPath,
+      [
+        resolveE2eCli(),
+        "list",
+        "--target",
+        targets.join(","),
+        "--grep",
+        "release-ota-recovery",
+      ],
+      { cwd: repoDir, encoding: "utf8" },
+    );
+    for (const target of targets)
+      expect(stdout).toContain(`release-ota-recovery [${target}]`);
+  });
 });

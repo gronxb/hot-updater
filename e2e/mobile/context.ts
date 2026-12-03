@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 
 export interface MobileContext {
   platform: "ios" | "android";
+  sdkTargetName?: string;
+  profileService?: string;
   /** The E2E target: `examples/<target>`. */
   target: string;
   /** The app shell: the example app, or the brownfield host apps. */
@@ -19,6 +21,14 @@ export interface MobileContext {
   /** The SDK `timeout`: bootstrap, reset, and the scenario body together. */
   testTimeoutMs: number;
   cleanupTimeoutMs: number;
+}
+
+export function otaTargetName(
+  example: string,
+  profile: string,
+  platform: MobileContext["platform"],
+): string {
+  return `${example}-${profile}-${platform}`;
 }
 
 // Private handoff from run.ts to the SDK child; this is not operator configuration.

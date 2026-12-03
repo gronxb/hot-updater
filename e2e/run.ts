@@ -1,25 +1,25 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { bootLocalDevice, listLocalDevices } from "./local/devices.ts";
 import { runLocal } from "./local/prepare.ts";
-import { selectDevice } from "./local/profile.ts";
 import { parseMobileOptions, runMobile } from "./mobile/run.ts";
 import { smokeScenario } from "./nitro-ui/provider.ts";
 import { runNitroProviderScenarios, runNitro } from "./nitro-ui/run.ts";
 
 const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));
-const usage = `Usage: pnpm e2e --platform ios|android [--device <UDID|serial>]
+const usage = `Usage: pnpm e2e --platform ios|android [--device <ID|name>]
                 [--target <example>] [--scenario <name>]
                 [--suite default|brownfield|nitro-ui] [--dry-run] [--list]
+       pnpm e2e --devices
 
 --target runs examples/<example> (one with an e2e.json); the default is v0.85.0.
 --track brownfield is the brownfield target.
 
 Local runs prepare standalone-kysely with PGlite, S3 storage, signing keys and the Release app.
 --suite nitro-ui explicitly selects the Nitro UI cold-launch smoke test.
-With no --device, exactly one booted device of the selected platform is required.
+Local mode selects the only booted free device, or boots the only free device if none are booted.
 --prepared runs the same suite with a caller-provided provider and native build.
 `;
 
@@ -33,11 +33,16 @@ export async function runE2e(
     nitroProvider?: typeof runNitroProviderScenarios;
   } = { mobile: runMobile, local: runLocal },
 ): Promise<number> {
+  const args = argv.filter((arg) => arg !== "--");
+  if (args.length === 1 && args[0] === "--devices") {
+    await listLocalDevices(env);
+    return 0;
+  }
   const prepared = argv.includes("--prepared");
   if (argv.filter((arg) => arg === "--prepared").length > 1) {
     throw new Error("Duplicate argument: --prepared");
   }
-  const forwarded = argv.filter((arg) => arg !== "--prepared");
+  const forwarded = args.filter((arg) => arg !== "--prepared");
   if (forwarded.includes("--help") || forwarded.includes("-h")) {
     console.log(usage);
     return 0;
@@ -47,7 +52,9 @@ export async function runE2e(
     console.log(validated.scenarios.join("\n"));
     return 0;
   }
-  const platform = validated.values.platform as "ios" | "android";
+  const { platform } = validated.values;
+  if (platform !== "ios" && platform !== "android")
+    throw new Error("--platform must be ios or android");
   const device = validated.values.device || undefined;
   const nitroTarget = validated.target.runtime === "nitro-ui";
   const profile = validated.values.profile;
@@ -69,15 +76,12 @@ export async function runE2e(
       return 0;
     }
     if (!prepared) {
-      const output =
-        platform === "ios"
-          ? execFileSync(
-              "xcrun",
-              ["simctl", "list", "devices", "available", "--json"],
-              { encoding: "utf8", env },
-            )
-          : execFileSync("adb", ["devices", "-l"], { encoding: "utf8", env });
-      validated.values.device = selectDevice(platform, output, device);
+      validated.values.device = await bootLocalDevice(
+        platform,
+        device,
+        env,
+        AbortSignal.timeout(150_000),
+      );
     }
     return (runners.nitro ?? runNitro)(validated, prepared, env);
   }
@@ -107,7 +111,7 @@ export async function runE2e(
       JSON.stringify(
         {
           platform,
-          device: device ?? "one booted device (resolved at execution)",
+          device: device ?? "resolved at execution",
           profile: "standalone-kysely",
           target: validated.target.name,
           scenarios: validated.scenarios,

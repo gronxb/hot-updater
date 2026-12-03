@@ -13,7 +13,6 @@ import {
   createLocalProfile,
   localAppConfig,
   localEnvFile,
-  selectDevice,
   siloImage,
 } from "./profile.ts";
 
@@ -138,50 +137,6 @@ describe("local standalone profile", () => {
     expect(() =>
       siloImage("services:\n  minio:\n    image: pgsty/silo:latest\n"),
     ).toThrow("pinned Silo");
-  });
-
-  it("selects only an unambiguous booted iOS device or the explicit available ID", () => {
-    const state = JSON.stringify({
-      devices: {
-        ios: [
-          { udid: "booted", name: "Phone", state: "Booted", isAvailable: true },
-          {
-            udid: "shutdown",
-            name: "Other",
-            state: "Shutdown",
-            isAvailable: true,
-          },
-          {
-            udid: "unavailable",
-            name: "Old",
-            state: "Booted",
-            isAvailable: false,
-          },
-        ],
-      },
-    });
-    expect(selectDevice("ios", state)).toBe("booted");
-    expect(selectDevice("ios", state, "shutdown")).toBe("shutdown");
-    expect(() => selectDevice("ios", state, "unavailable")).toThrow(
-      "unavailable",
-    );
-  });
-
-  it("refuses ambiguous Android devices, offline emulators, and physical phones", () => {
-    const state =
-      "List of devices attached\nemulator-5554 device product:sdk\nemulator-5556 device\nemulator-5558 offline\nphysical-phone device\n";
-    expect(() => selectDevice("android", state)).toThrow(
-      "emulator-5554, emulator-5556",
-    );
-    expect(selectDevice("android", state, "emulator-5556")).toBe(
-      "emulator-5556",
-    );
-    expect(() => selectDevice("android", state, "physical-phone")).toThrow(
-      "unavailable",
-    );
-    expect(() => selectDevice("android", state, "emulator-5558")).toThrow(
-      "unavailable",
-    );
   });
 
   it("restores existing caller bytes and permissions and removes newly generated files", async () => {
