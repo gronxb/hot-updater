@@ -13,6 +13,7 @@ if (!clientKey || !adminToken || clientKey === adminToken) {
 const port = Number(process.env.NITRO_QA_PORT || 49628);
 
 const objects = new Map();
+const servedPayloads = { count: 0, bytes: 0 };
 const missing = () => new Response(null, { status: 404 });
 
 function readObject(storageUri) {
@@ -43,8 +44,17 @@ const server = Bun.serve({
   port,
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === "/qa/served-payloads" && request.method === "GET") {
+      return Response.json(servedPayloads);
+    }
     if (url.pathname === "/download" && request.method === "GET") {
-      return readObject(url.searchParams.get("object")) ?? missing();
+      const uri = url.searchParams.get("object");
+      const response = readObject(uri);
+      if (response && !uri.endsWith("/manifest.json")) {
+        servedPayloads.count++;
+        servedPayloads.bytes += Number(response.headers.get("content-length"));
+      }
+      return response ?? missing();
     }
     if (url.pathname.startsWith("/admin/") || url.pathname.startsWith("/storage/")) {
       if (request.headers.get("authorization") !== `Bearer ${adminToken}`) {

@@ -1,16 +1,41 @@
-import { HotUpdater } from "@hot-updater/nitro-ui";
+import {
+  HotUpdater,
+  type HotUpdaterInstallReport,
+} from "@hot-updater/nitro-ui";
 import { Text, View } from "nitro-ui-renderer";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Action } from "./Action";
 import { Diagnostics } from "./e2eApp/Diagnostics";
 
 const screenText = "Edit src/App.tsx to get started.";
 
+const transferNames = {
+  bsdiff: "BSDiff patch",
+  file: "Full file",
+  archive: "Archive",
+} as const;
+
 export function App() {
   const [diagnostics, setDiagnostics] = useState(false);
   const [status, setStatus] = useState("Ready");
   const [stagedId, setStagedId] = useState("");
+  const [report, setReport] = useState<HotUpdaterInstallReport | null>(null);
+  const appliedMethods = new Set(
+    report?.transfers
+      .filter((transfer) => transfer.outcome === "applied")
+      .map((transfer) => transferNames[transfer.method]),
+  );
+
+  useEffect(() => {
+    let mounted = true;
+    void HotUpdater.getLastInstallReport().then((last) => {
+      if (mounted) setReport(last);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   async function check(channel?: string) {
     const options = { updateStrategy: "appVersion", channel } as const;
@@ -19,15 +44,30 @@ export function App() {
       setStatus("Up to date");
       return;
     }
-    if (!(await update.updateBundle())) {
+    const unsubscribe = HotUpdater.addListener("onInstallProgress", (event) => {
+      const bytes = event.downloadedBytes;
+      setStatus(
+        bytes == null ? event.phase : `${event.phase} · ${bytes} bytes`,
+      );
+    });
+    let staged: boolean;
+    try {
+      staged = await update.updateBundle();
+    } finally {
+      unsubscribe();
+      setReport(await HotUpdater.getLastInstallReport());
+    }
+    if (!staged) {
       setStatus("Release selection changed");
       return;
     }
     setStagedId(update.id);
-    // A fresh runtime can first adopt the running release's receipt. Once
-    // that transition commits, another check should return null.
-    const next = await HotUpdater.checkForUpdate(options);
-    setStatus(next === null ? "Up to date" : "Ready for next launch");
+    if (update.transitionKind === "ADOPT_RELEASE") {
+      const next = await HotUpdater.checkForUpdate(options);
+      setStatus(next === null ? "Up to date" : "Update available");
+    } else {
+      setStatus("Ready for next launch");
+    }
   }
 
   function run(action: () => Promise<void>) {
@@ -74,6 +114,20 @@ export function App() {
           />
           {stagedId ? <Text>{`JS staged ${stagedId}`}</Text> : null}
           <Text>{status}</Text>
+          {report ? (
+            <>
+              <Text>{`Last install ${report.outcome} · ${report.releaseId ?? report.bundleId}`}</Text>
+              {report.downloadedBytes != null && (
+                <Text>{`Received ${report.downloadedBytes} bytes · ${report.transfers.length} ${report.transfers.length === 1 ? "transfer" : "transfers"}`}</Text>
+              )}
+              {appliedMethods.size > 0 && (
+                <Text>{[...appliedMethods].join(" · ")}</Text>
+              )}
+              {report.outcome === "failed" && <Text>{report.error.code}</Text>}
+            </>
+          ) : (
+            <Text>No install recorded</Text>
+          )}
         </>
       )}
     </View>

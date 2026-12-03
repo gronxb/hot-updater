@@ -144,6 +144,11 @@ export const storeInstallPatchesFromBuiltInScenario: ScenarioDefinition = {
         targetBundleId: "$firstOtaBundleId",
       },
     );
+    await app.assertText(
+      "read the persisted install report for the applied patch",
+      "runtime-release-state",
+      '"appliedPatchReleaseId":"$firstOtaReleaseId"',
+    );
     await assertFirstOtaRuns(app, marker);
   },
 };
