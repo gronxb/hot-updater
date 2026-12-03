@@ -52,9 +52,11 @@ test(scenarioName, async ({ device, screen }) => {
   await expect(text("No install recorded")).toBeVisible();
   const localPayloads = () =>
     fetch(`${context.controlBaseUrl}/qa/served-payloads`).then(
-      (response) => response.json() as Promise<{ bytes: number; count: number }>,
+      (response) =>
+        response.json() as Promise<{ bytes: number; count: number }>,
     );
-  const before = context.profile === "local-fixture" ? await localPayloads() : null;
+  const before =
+    context.profile === "local-fixture" ? await localPayloads() : null;
   await text("Check preview").tap();
   await expect(text(`JS staged ${NITRO_RELEASE_ID}`)).toBeVisible();
   await expect(report).toBeVisible();
@@ -63,7 +65,8 @@ test(scenarioName, async ({ device, screen }) => {
   await expect(transferred).toBeVisible();
   const receipt = await transferred.textContent();
   const counts = receipt?.match(transferSummary);
-  if (!receipt || !counts) throw new Error("Missing installed bundle transfer summary.");
+  if (!receipt || !counts)
+    throw new Error("Missing installed bundle transfer summary.");
   if (before) {
     const served = await localPayloads();
     expect(Number(counts[1])).toBe(served.bytes - before.bytes);
