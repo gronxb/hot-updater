@@ -29,7 +29,7 @@ object HotUpdater {
     // draws there. They name the start in the log lines below, which the E2E
     // harness also reads.
     private var runtimeStarts = 0
-    private var fallback: Fallback? = null
+    private var fallbackStart: FallbackStart? = null
 
     private val rejectedBundles = mutableSetOf<String>()
 
@@ -43,7 +43,7 @@ object HotUpdater {
                 HotUpdaterBridge.processClient(activity).rejectFailedLaunch(bundle) &&
                 rejectedBundles.add(bundle.absolutePath)
             ) {
-                fallback = Fallback.REQUESTED
+                fallbackStart = FallbackStart.RELOAD_REQUESTED
                 activity.reloadRuntime()
             }
         }
@@ -59,21 +59,20 @@ object HotUpdater {
         val client = HotUpdaterBridge.processClient(activity)
         if (startErrors !in NitroActivity.startErrorListeners) NitroActivity.startErrorListeners += startErrors
         // A fallback draws with the start it replaces, whose listener is already waiting.
-        if (fallback == Fallback.REQUESTED) {
-            fallback = Fallback.STARTED
+        if (fallbackStart == FallbackStart.RELOAD_REQUESTED) {
+            fallbackStart = FallbackStart.RUNNING
             return client.beginRuntime()
         }
-        fallback = null
+        fallbackStart = null
         runtimeStarts += 1
         val file = client.beginRuntime()
         confirmOnFirstDraw(activity, client)
         return file
     }
 
-    /** The previous bundle's start after a rejected one. */
-    private enum class Fallback {
-        REQUESTED,
-        STARTED,
+    private enum class FallbackStart {
+        RELOAD_REQUESTED,
+        RUNNING,
     }
 
     /** The process's client: one registered with HotUpdaterBridge.configure, or the default one. */
@@ -91,7 +90,7 @@ object HotUpdater {
                     if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnPreDrawListener(this)
                     client.markLaunchCompleted()
                     when {
-                        fallback == Fallback.STARTED -> Log.i(TAG, "Started fallback Nitro UI runtime after failed bundle")
+                        fallbackStart == FallbackStart.RUNNING -> Log.i(TAG, "Started fallback Nitro UI runtime after failed bundle")
                         runtimeStarts > 1 -> Log.i(TAG, "Reloaded Nitro UI release runtime")
                     }
                     return true
