@@ -32,12 +32,18 @@ object HotUpdater {
     private var retrying = false
     private var recovering = false
 
+    private val rejectedBundles = mutableSetOf<String>()
+
     // A bundle that throws while it starts is rejected, which selects the
     // previous one. A reload requested during the report runs it in the same
-    // process instead of stopping.
+    // process instead of stopping. A bundle that fails again after its
+    // rejection wasn't rolled back, so the app stops instead of reloading it.
     private val startErrors =
         NitroStartErrorListener { activity, bundle, _ ->
-            if (bundle != null && HotUpdaterBridge.processClient(activity).rejectFailedLaunch(bundle)) {
+            if (bundle != null &&
+                HotUpdaterBridge.processClient(activity).rejectFailedLaunch(bundle) &&
+                rejectedBundles.add(bundle.absolutePath)
+            ) {
                 retrying = true
                 activity.reloadRuntime()
             }

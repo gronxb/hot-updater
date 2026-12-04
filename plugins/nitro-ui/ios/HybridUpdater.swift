@@ -32,6 +32,8 @@ public enum HotUpdaterBridge {
     /// Counts `HotUpdater.bundle()` calls, so a window shown for one launch
     /// doesn't confirm the next.
     @MainActor fileprivate static var launches = 0
+    /// Bundles rejected after a failed start in this process.
+    @MainActor private static var rejectedBundles: Set<URL> = []
 
     fileprivate static func configuredClient() throws -> HotUpdaterClient {
         guard let client = processClient() else {
@@ -99,8 +101,12 @@ public enum HotUpdaterBridge {
             NotificationCenter.default.addObserver(
                 forName: Notification.Name("NitroUIRuntimeDidFailToStart"), object: nil, queue: nil
             ) { notification in
+                // A bundle that fails again after its rejection wasn't rolled
+                // back, so the app stops instead of reloading it.
                 guard let failed = notification.userInfo?[NSURLErrorKey] as? URL,
-                      MainActor.assumeIsolated({ client.rejectFailedLaunch(failed) }) else { return }
+                      MainActor.assumeIsolated({
+                          client.rejectFailedLaunch(failed) && rejectedBundles.insert(failed.standardizedFileURL).inserted
+                      }) else { return }
                 // Rejecting selects the previous bundle. A reload requested
                 // during the report runs it in this process instead of stopping.
                 NotificationCenter.default.post(name: Notification.Name("NitroUIReloadRuntime"), object: nil)
