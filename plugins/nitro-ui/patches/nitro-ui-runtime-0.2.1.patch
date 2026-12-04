@@ -1,5 +1,5 @@
 diff --git a/Sources/NitroUIRuntime/NitroUIAppDelegate.swift b/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
-index 93dd014..9f128c7 100644
+index 93dd014..909fa64 100644
 --- a/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
 +++ b/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
 @@ -4,7 +4,27 @@ public import UIKit
@@ -11,7 +11,7 @@ index 93dd014..9f128c7 100644
 +  nonisolated public static let reloadRuntimeNotification = Notification.Name("NitroUIReloadRuntime")
    private lazy var runtime = JSRuntime()
 +  private var reloadObserver: (any NSObjectProtocol)?
-+  private var startErrorReport: StartErrorReport?
++  private var isReloadPending = false
 +
 +  public override init() {
 +    super.init()
@@ -30,18 +30,19 @@ index 93dd014..9f128c7 100644
  
    open func application(
      _ application: UIApplication,
-@@ -35,6 +55,10 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+@@ -35,8 +55,11 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
    }
  
    public func reloadRuntime() {
-+    if startErrorReport != nil {
-+      startErrorReport = .reloadRequested
-+      return
-+    }
++    isReloadPending = true
      // JavaScript calls this, so the old runtime is replaced after the call returns.
      DispatchQueue.main.async {
++      guard self.isReloadPending else { return }
++      self.isReloadPending = false
        if let devLoader = Self.devLoader {
-@@ -47,6 +71,10 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+         devLoader.showLauncher { [weak self] in self?.mountRoots() }
+         return
+@@ -47,6 +70,10 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
      }
    }
  
@@ -52,7 +53,7 @@ index 93dd014..9f128c7 100644
    private func mountRoots() {
      for scene in UIApplication.shared.connectedScenes {
        guard let windowScene = scene as? UIWindowScene, let delegate = scene.delegate as? NitroUISceneDelegate else {
-@@ -58,11 +86,33 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+@@ -58,11 +85,27 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
  
    private func runJavaScript() {
      #if DEBUG
@@ -65,24 +66,18 @@ index 93dd014..9f128c7 100644
 +      _ = try runtime.runJavaScript(fromFileURL: url, sourceURL: url)
 +    } catch {
 +      runtime = JSRuntime()
-+      startErrorReport = .inProgress
++      isReloadPending = false
 +      NotificationCenter.default.post(
 +        name: Self.runtimeDidFailToStartNotification,
 +        object: self,
 +        userInfo: [NSURLErrorKey: url, NSUnderlyingErrorKey: error as NSError]
 +      )
-+      let reloads = startErrorReport == .reloadRequested
-+      startErrorReport = nil
-+      guard reloads else { fatalError("Could not start NitroUI: \(error)") }
++      guard isReloadPending else { fatalError("Could not start NitroUI: \(error)") }
++      isReloadPending = false
 +      runJavaScript()
 +    }
      #endif
 -    let url = Bundle.main.bundleURL.appendingPathComponent(file)
-+  }
-+
-+  private enum StartErrorReport {
-+    case inProgress
-+    case reloadRequested
 +  }
 +
 +  private func run(_ url: URL) {
@@ -103,10 +98,22 @@ index 0771844..3c39dd0 100644
 +-keep @com.facebook.jni.annotations.DoNotStripAny class com.facebook.jni.** { *; }
 +-keepclassmembers class com.facebook.jni.** { @com.facebook.jni.annotations.DoNotStrip *; }
 diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
-index 33461cb..3d96caa 100644
+index 33461cb..76d4a27 100644
 --- a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
 +++ b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
-@@ -13,6 +13,7 @@ import androidx.lifecycle.LifecycleEventObserver
+@@ -2,9 +2,11 @@ package com.margelo.nitroui.runtime
+ 
+ import android.content.ComponentCallbacks2
+ import android.os.Bundle
++import android.os.Looper
+ import android.view.View
+ import androidx.activity.enableEdgeToEdge
+ import androidx.appcompat.app.AppCompatActivity
++import androidx.core.os.HandlerCompat
+ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+ import androidx.core.view.doOnLayout
+ import androidx.fragment.app.FragmentContainerView
+@@ -13,6 +15,7 @@ import androidx.lifecycle.LifecycleEventObserver
  import androidx.lifecycle.ViewModelProvider
  import com.margelo.nitro.renderer.AndroidHost
  import com.margelo.nitro.renderer.HybridApplication
@@ -114,15 +121,16 @@ index 33461cb..3d96caa 100644
  
  /** Hosts a JS application whose runtime survives Activity recreation. */
  open class NitroActivity : AppCompatActivity() {
-@@ -21,6 +22,7 @@ open class NitroActivity : AppCompatActivity() {
+@@ -21,6 +24,8 @@ open class NitroActivity : AppCompatActivity() {
    private val reloadOnStart = LifecycleEventObserver { _, event ->
      if (event == Lifecycle.Event.ON_START) reload()
    }
-+  private var startErrorReport: StartErrorReport? = null
++  private var reloadPending = false
++  private val reloads = HandlerCompat.createAsync(Looper.getMainLooper())
  
    override fun onCreate(savedInstanceState: Bundle?) {
      val splashScreen = installSplashScreen()
-@@ -56,20 +58,54 @@ open class NitroActivity : AppCompatActivity() {
+@@ -56,20 +61,51 @@ open class NitroActivity : AppCompatActivity() {
      if (BuildConfig.DEBUG) DevServerStart.start(this) else startBundled()
    }
  
@@ -142,15 +150,10 @@ index 33461cb..3d96caa 100644
 +      evaluate(runtime, bundle)
 +    } catch (error: Exception) {
 +      session.close()
-+      startErrorReport = StartErrorReport.IN_PROGRESS
-+      val reloads =
-+        try {
-+          for (listener in startErrorListeners.toList()) listener.onStartError(this, bundle, error)
-+          startErrorReport == StartErrorReport.RELOAD_REQUESTED
-+        } finally {
-+          startErrorReport = null
-+        }
-+      if (!reloads) throw error
++      reloadPending = false
++      for (listener in startErrorListeners.toList()) listener.onStartError(this, bundle, error)
++      if (!reloadPending) throw error
++      reloadPending = false
 +      startBundled()
 +      return
 +    }
@@ -172,25 +175,22 @@ index 33461cb..3d96caa 100644
 +  }
 +
 +  fun reloadRuntime() {
-+    if (startErrorReport != null) {
-+      startErrorReport = StartErrorReport.RELOAD_REQUESTED
-+      return
++    reloadPending = true
++    reloads.post {
++      if (reloadPending) {
++        reloadPending = false
++        reload()
++      }
 +    }
-+    HybridApplication.reloadRuntime()
 +  }
 +
    private fun reload() {
      // Fragments can't change once the Activity has saved its state, so a reload in the background waits for its next start.
      if (supportFragmentManager.isStateSaved) {
-@@ -103,4 +139,17 @@ open class NitroActivity : AppCompatActivity() {
+@@ -103,4 +139,12 @@ open class NitroActivity : AppCompatActivity() {
      super.onLowMemory()
      session.runtime?.handleMemoryPressure()
    }
-+
-+  private enum class StartErrorReport {
-+    IN_PROGRESS,
-+    RELOAD_REQUESTED,
-+  }
 +
 +  companion object {
 +    val startErrorListeners: MutableList<NitroStartErrorListener> = mutableListOf()
