@@ -53,7 +53,6 @@
     "dist",
     "patches",
     "scripts/fingerprint-inputs.mjs",
-    "scripts/bundle-ios.sh",
     "package.json",
     "android/nitro-ui.gradle",
     "android/src",

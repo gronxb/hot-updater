@@ -69,14 +69,7 @@ With fingerprint targeting, also add the Info.plist string `HOT_UPDATER_FINGERPR
 
 Pass the same settings to archive jobs. Generating the UUID when the app launches would put the floor ahead of previously deployed updates.
 
-To use the store build as an efficient patch base, replace the generated target’s **Bundle JavaScript** script with the SDK script below. It preserves Nitro’s native framework and packs standalone bytecode in `main.hbc`, matching OTA builds, with the images it imports in `assets/` beside it, so an update reuses them instead of downloading them. Android’s SDK Gradle integration applies the same release mode.
-
-```sh
-set -e
-cd "$NITRO_PROJECT_ROOT"
-sdk_dir=$("$NITRO_BUN_BINARY" -p "require('node:path').dirname(require.resolve('@hot-updater/nitro-ui/package.json'))")
-/bin/sh "$sdk_dir/scripts/bundle-ios.sh"
-```
+Keep the template's **Bundle JavaScript** script: Hot Updater ships updates for Nitro UI's default Release build. The first update after a store build downloads close to its full size, as [the build adapter](/docs/build-adapters/nitro-ui#the-first-update-after-a-store-build) explains.
 
 In the template's `AppDelegate.swift`, add `import HotUpdaterNitro` and return the SDK's bundle:
 

@@ -29,8 +29,10 @@ For the app dependency, loader patch and first update, follow [Connect Nitro UI]
 
 ## Images in an update
 
-Import PNG, JPEG and WebP images as usual. The adapter writes each image the bundle uses to `assets/` beside it, named after its contents, so an update can add or change an image. A running bundle loads an image from the app build when the app packaged the same one, and otherwise from its own `assets/`.
-
-The store build writes the same files beside its embedded bundle through the SDK's iOS script and Gradle integration from [Connect Nitro UI](/docs/get-started/nitro-ui). The first update reuses them, so it downloads nothing for an image the app already has.
+Import PNG, JPEG and WebP images as usual. The adapter writes each image the bundle uses to `assets/` beside it, named after its contents, so an update can add or change an image without a new binary. A running bundle loads an image from the app build when the app packaged the same one, and otherwise from its own `assets/`.
 
 Fonts and SVGs come from the app build. To change one, ship a new binary.
+
+## The first update after a store build
+
+The patch base for a store build is the bundle embedded in the binary, which [`hot-updater native-build` or `native-build import`](/docs/guides/native-build) reads from the built app and uploads, as for React Native. Nitro UI's Release build links the app's modules into a static framework and embeds only the app's own bytecode, while an update carries standalone bytecode with every module. Until Nitro UI lets an update compile against the store build's framework, the first update after a store build downloads close to its full size, and its images download with it even when the app build packages them. Updates after it patch against earlier updates as usual.

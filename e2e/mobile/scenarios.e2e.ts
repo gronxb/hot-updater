@@ -194,6 +194,17 @@ for (const scenarioName of names) {
           { exactText: true },
         );
       }
+      if (
+        context.target === "nitro-ui" &&
+        scenario.name === "store-install-patches-from-built-in"
+      ) {
+        await app.assertText(
+          "decode an OTA image the binary also packages in Nitro UI",
+          "runtime-ota-image",
+          "64x64",
+          { exactText: true },
+        );
+      }
       hotUpdater.consoleInsights =
         await app.verifyConsoleInsights(insightsStartedAtMs);
       hotUpdater.expectedLaunchFailures = app.expectedLaunchFailures;

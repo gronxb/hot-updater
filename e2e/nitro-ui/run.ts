@@ -323,7 +323,7 @@ export async function runNitro(
               ],
               { cwd: app, env: deployEnv, signal },
             );
-            // Replace an existing OTA image with a 1x1 PNG so both transports run.
+            // Change an image the binary packages: the update downloads it whole.
             await fs.writeFile(
               path.join(app, "src/test/builtin_reuse.png"),
               Buffer.from(

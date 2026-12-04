@@ -4685,23 +4685,29 @@ export function handleAssertBundleArtifactTransfers(input: {
           input.targetBundleId,
         )
       : null;
-  // Nitro UI writes a bundle's images unchanged, so a file React Native's
-  // build compiles, which a store install downloads, is not in its bundle.
-  const targetAssetPaths = nitro
-    ? readManifestAssetPaths(input.targetBundleId)
-    : null;
-  const expectedFilePaths =
-    typeof input.fileRequests === "object"
-      ? input.fileRequests.filter(
-          (assetPath) =>
-            targetAssetPaths === null || targetAssetPaths.includes(assetPath),
-        )
+  // Nitro UI's Release build packages no file an update lists, so from the
+  // built-in bundle a store install downloads every file but a patched entry.
+  const fromNitroBuiltIn =
+    nitro &&
+    input.archiveRequests === 0 &&
+    input.fileRequests !== "changed-assets" &&
+    input.currentBundleId?.endsWith(BUILT_IN_MIN_BUNDLE_ID_SUFFIX) === true;
+  const entryPath =
+    fixtureSession.platform === "ios"
+      ? "index.ios.bundle"
+      : "index.android.bundle";
+  const expectedFilePaths = fromNitroBuiltIn
+    ? readManifestAssetPaths(input.targetBundleId).filter(
+        (assetPath) => input.patchRequests === 0 || assetPath !== entryPath,
+      )
+    : typeof input.fileRequests === "object"
+      ? input.fileRequests
       : null;
   const expectedFileRequests =
-    typeof input.fileRequests === "number"
-      ? input.fileRequests
-      : expectedFilePaths !== null
-        ? expectedFilePaths.length
+    expectedFilePaths !== null
+      ? expectedFilePaths.length
+      : typeof input.fileRequests === "number"
+        ? input.fileRequests
         : changedAssetPaths!.length - input.patchRequests;
   const downloadsNamedFiles =
     expectedFilePaths === null ||
@@ -7995,8 +8001,9 @@ function readFirstOtaReuseEvidence(bundleId: string) {
     );
 
   if (nitro) {
-    // Nitro UI names an image after its contents and writes it unchanged
-    // beside both bundles, so every image the example imports is reused.
+    // Nitro UI's Release build packages its images where only the image
+    // module finds them, so the first OTA downloads every file it lists,
+    // the images the binary also has included.
     const manifest = readBundleManifestSnapshot(bundleId);
     const imageHashes = [
       "builtin_reuse.png",
@@ -8021,7 +8028,16 @@ function readFirstOtaReuseEvidence(bundleId: string) {
           required.some(
             ({ path }) => getManifestAssetFileHash(manifest, path) === hash,
           ),
-        ) && reusesEveryBuiltInFile(required),
+        ) &&
+        archive.requests === 0 &&
+        finalFiles.ok &&
+        evidence.every(
+          (asset) =>
+            asset.observed &&
+            !asset.reused &&
+            asset.requests > 0 &&
+            asset.bytes > 0,
+        ),
     };
   }
 
@@ -8082,7 +8098,9 @@ async function assertFirstOtaUsesBuiltInManifest(args: { bundleId: string }) {
       const reuse = readFirstOtaReuseEvidence(args.bundleId);
       if (!reuse.ok) {
         throw createEndpointError(
-          "First OTA did not reuse the built-in image and font files without downloads, or reused a compiled XML drawable instead of downloading its source",
+          nitro
+            ? "First OTA did not download every file it lists, including the images the binary also packages"
+            : "First OTA did not reuse the built-in image and font files without downloads, or reused a compiled XML drawable instead of downloading its source",
           reuse,
         );
       }

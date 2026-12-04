@@ -33,3 +33,13 @@ beside `__nitroUIBundlePath`.
 
 Images in an update, the `feat/bundle-assets-dir` proposal: `nitro-ui bundle
 --bundle-assets-dir <directory>`.
+
+## Not patched
+
+An update compiling against the store build's static framework needs Nitro UI
+to expose that framework's identity, such as the companion bundler API returning
+the Static Hermes framework ID proposed in
+[margelo/nitro-ui#1027](https://github.com/margelo/nitro-ui/issues/1027). The
+store build stays Nitro UI's default Release output, and an update carries
+standalone bytecode, so the first update after a store build downloads close to
+its full size, images included.

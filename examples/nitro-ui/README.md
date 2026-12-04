@@ -22,4 +22,4 @@ bun run typecheck
 
 The installer packs this checkout's SDK and native core, applies the SDK's Nitro UI 0.3.0 patches, then runs Nitro code generation. For a manual Xcode build, pass a new UUIDv7 as the `HOT_UPDATER_MIN_BUNDLE_ID` build setting. See the [Nitro UI integration guide](<../../docs/content/docs/(latest)/get-started/nitro-ui.mdx>).
 
-The images the app imports ship in `assets/` beside each OTA bundle, and the Xcode and Gradle release builds write the same files beside the embedded bundle. The pinned Swift package revisions under the Xcode project are part of the iOS fingerprint.
+The Xcode and Gradle release builds are Nitro UI's defaults. The images the app imports ship in `assets/` beside each OTA bundle, and the first OTA after a store build downloads them with the bundle. The pinned Swift package revisions under the Xcode project are part of the iOS fingerprint.

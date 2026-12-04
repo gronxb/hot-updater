@@ -83,9 +83,10 @@ const packages = Object.fromEntries([
     resolve("@hot-updater/native-core", resolve("@hot-updater/nitro-ui", root)),
   ],
 ]);
-// Nitro compiles tree-shaken fonts and SVGs into the native binary, while an
-// update carries its bitmaps. Hash exactly the fonts and SVGs its bundler
-// retained, independent of the resulting JavaScript.
+// Hash exactly the fonts and SVGs the bundler retains, independent of the
+// resulting JavaScript: an update can't replace them. Bitmaps are packaged too,
+// but each update carries its own, named after their contents, so a changed
+// image never needs a new binary.
 const scratch = await mkdtemp(path.join(tmpdir(), "nitro-fingerprint-"));
 const assetRoot = path.join(scratch, "resources");
 let assets;
