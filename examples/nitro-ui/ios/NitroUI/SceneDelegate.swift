@@ -1,4 +1,3 @@
-import NitroUIRenderer
 import NitroUIRuntime
 import UIKit
 
@@ -8,9 +7,9 @@ final class SceneDelegate: NitroUISceneDelegate {
     willConnectTo session: UISceneSession,
     options connectionOptions: UIScene.ConnectionOptions
   ) {
-    // Before the app delegate starts the deferred runtime there is no root to
-    // mount; starting it mounts every connected scene.
-    guard NitroUIAppDelegate.devLoader != nil || RegisterRootCallback.isRegistered else {
+    // Until the deferred runtime has started there is no root to mount;
+    // starting it mounts every connected scene.
+    guard (UIApplication.shared.delegate as? AppDelegate)?.hasMountedRuntime == true else {
       if scene.activationState == .foregroundActive || scene.activationState == .foregroundInactive {
         startForegroundRuntime()
       }

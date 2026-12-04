@@ -3,4 +3,12 @@
 "@hot-updater/native-core": patch
 ---
 
-Connect a Nitro UI app with one line per platform, as in React Native: return `HotUpdater.bundle()` from `releaseBundleURL()` on iOS and `HotUpdater.bundle(this)` from `releaseBundleFile()` on Android, then pass the server to `HotUpdater.init({ baseURL, requestHeaders })` in JavaScript. The SDK creates the process's client from the native build settings, confirms each launch when Nitro UI shows its window, and runs the previous bundle in the same process when a new one throws while it starts. Update the bundled Nitro UI runtime patch. Hosts that register their own `HotUpdaterClient` keep working.
+Connect a Nitro UI app with one line per platform, as in React Native: return `HotUpdater.bundle()` from `releaseBundleURL()` on iOS and `HotUpdater.bundle(this)` from `releaseBundleFile()` on Android, then pass the server to `HotUpdater.init({ baseURL, requestHeaders })` in JavaScript. The SDK creates the process's client from the native build settings, confirms each launch when a scene shows its main window, and runs the previous bundle in the same process when a new one throws while it starts.
+
+The bundled Nitro UI runtime patch now matches the change proposed to Nitro UI, so a host written for 1.2.0-rc.65 needs edits when it updates:
+
+- Return `HotUpdater.bundle()` from `releaseBundleURL()` and `HotUpdater.bundle(this)` from `releaseBundleFile()`, which may return null for the embedded bundle.
+- Remove overrides of `shouldRetryReleaseBundle`, `didMountRootWindow` (iOS) and `onReleaseWindowShown` (Android); the SDK handles them.
+- Replace `startsRuntimeAtLaunch` and `startRuntime()` with the deferred start in the iOS setup guide.
+
+A host that registers its own `HotUpdaterClient` with `HotUpdaterBridge.configure` keeps doing so.

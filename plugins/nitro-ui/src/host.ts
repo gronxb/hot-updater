@@ -9,7 +9,7 @@ const hosts = {
     files: ["**/*.swift", "!**/*Tests*/**", "!**/Tests/**"],
     entry: /:\s*(?:[\w.]+\.)?NitroUIAppDelegate\b/u,
     loader: /\boverride\s+func\s+releaseBundleURL\s*\(/u,
-    // HotUpdater.bundle() confirms launches when Nitro UI posts that it mounted a root window.
+    // HotUpdater.bundle() confirms a launch when a scene shows its main window.
     selection:
       /\bHotUpdater\s*\.\s*bundle\s*\(|\.\s*(?:beginRuntime|launchURL)\s*\(\s*embedded\s*:/u,
     sdkLoader: /\bHotUpdater\s*\.\s*bundle\s*\(/u,

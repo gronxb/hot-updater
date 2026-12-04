@@ -8,8 +8,8 @@ internal import UIKit
 /// to `HotUpdater.init`.
 public enum HotUpdater {
     /// The bundle a new runtime runs: the installed update, or the embedded
-    /// one. Each call starts a launch the SDK confirms once a window becomes
-    /// visible, and rejects if Nitro UI reports that it failed to start.
+    /// one. Each call starts a launch the SDK confirms once a scene shows its
+    /// main window, and rejects if Nitro UI reports that it failed to start.
     @MainActor public static func bundle(
         embedded: URL = Bundle.main.bundleURL.appendingPathComponent("main.hbc")
     ) -> URL {
@@ -68,17 +68,26 @@ public enum HotUpdaterBridge {
         register(client)
     }
 
-    /// Called under the lock. Nitro UI shows its root window after the runtime
-    /// starts, and in a Release build no other window comes first. It posts
-    /// the failure by name because this package doesn't link NitroUIRuntime.
+    /// Called under the lock. Nitro UI makes the window JavaScript registered
+    /// its scene delegate's `window` after showing it, so other windows, such
+    /// as an overlay or a splash, don't confirm a launch. This package doesn't
+    /// link NitroUIRuntime, so it names the failure notification.
     private static func register(_ client: HotUpdaterClient) {
         self.client = client
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = [
             NotificationCenter.default.addObserver(
                 forName: UIWindow.didBecomeVisibleNotification, object: nil, queue: nil
-            ) { _ in
-                MainActor.assumeIsolated { client.markLaunchCompleted() }
+            ) { notification in
+                guard let window = notification.object as? UIWindow else { return }
+                // The scene delegate takes the window after it becomes visible.
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let delegate = window.windowScene?.delegate as? UIWindowSceneDelegate,
+                              let main = delegate.window ?? nil, main === window else { return }
+                        client.markLaunchCompleted()
+                    }
+                }
             },
             NotificationCenter.default.addObserver(
                 forName: Notification.Name("NitroUIRuntimeDidFailToStart"), object: nil, queue: nil

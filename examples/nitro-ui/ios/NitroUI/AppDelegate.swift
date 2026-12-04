@@ -9,6 +9,8 @@ import UIKit
 @main
 final class AppDelegate: NitroUIAppDelegate {
   private var hasForegroundRuntime = false
+  /// True once the deferred runtime has run its JavaScript and mounted the connected scenes.
+  private(set) var hasMountedRuntime = false
 
   // QA only: the controller picks each launch's channel and signing key. An app
   // leaves the client to HotUpdater.bundle(), which reads Info.plist.
@@ -40,6 +42,7 @@ final class AppDelegate: NitroUIAppDelegate {
     // A Debug build runs the dev server's JavaScript at launch.
     guard Self.devLoader == nil else {
       hasForegroundRuntime = true
+      hasMountedRuntime = true
       HotUpdaterBridge.configure(updater)
       return super.application(application, didFinishLaunchingWithOptions: launchOptions)
     }
@@ -56,7 +59,9 @@ final class AppDelegate: NitroUIAppDelegate {
     hasForegroundRuntime = true
     HotUpdaterBridge.configure(updater)
     // Runs the JavaScript in a new runtime, then mounts every connected scene.
+    // Both run in one main-queue block, which this one follows.
     reloadRuntime()
+    DispatchQueue.main.async { self.hasMountedRuntime = true }
   }
 
   func application(

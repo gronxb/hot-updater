@@ -82,9 +82,9 @@ In the template's `AppDelegate.swift`, add `import HotUpdaterNitro` and return t
 override func releaseBundleURL() -> URL { HotUpdater.bundle() }
 ```
 
-An app that also runs JavaScript for silent pushes should defer its first UI runtime, so a launch without a scene doesn't count as a launch of the installed bundle. In a Release build, return `true` from `didFinishLaunchingWithOptions` without calling `super`, and call `reloadRuntime()` once when a scene enters the foreground. It runs the JavaScript and mounts every connected scene. Until then, the scene delegate's `scene(_:willConnectTo:options:)` calls `super` only if `RegisterRootCallback.isRegistered`. UIKit can report `.background` in `didFinishLaunchingWithOptions` while a normal foreground scene is still connecting.
+An app that iOS can launch in the background, for a silent push, a background fetch, location updates or a background URL session, should defer its first UI runtime. Otherwise a launch without a scene counts as a launch of the installed bundle, and the next launch treats it as unfinished. In a Release build, return `true` from `didFinishLaunchingWithOptions` without calling `super`, and call `reloadRuntime()` once when a scene enters the foreground. It runs the JavaScript and mounts every connected scene in one main-queue block, so set a flag in a block you queue right after it. Until that flag is set, the scene delegate's `scene(_:willConnectTo:options:)` returns without calling `super`. UIKit can report `.background` in `didFinishLaunchingWithOptions` while a normal foreground scene is still connecting.
 
-Handle the silent push in the app delegate's `didReceiveRemoteNotification` callback. For a separate background runtime, select its bundle with `HotUpdater.client?.beginRuntime(embedded: url, verifiesContent: false)` and complete the notification handler after the background work finishes. Only the visible scene confirms first content. The Nitro UI example implements both callbacks. [Example iOS host](https://github.com/gronxb/hot-updater/tree/next/examples/nitro-ui/ios/NitroUI)
+Handle the silent push in the app delegate's `didReceiveRemoteNotification` callback. Run a separate background runtime only while the UI runtime hasn't started and no scene shows a window: selecting a bundle resets the launch the UI runtime is confirming. Select its bundle with `HotUpdater.client?.beginRuntime(embedded: url, verifiesContent: false)`, keep its JavaScript from calling `registerRoot`, and complete the notification handler after the background work finishes. Only the visible scene confirms first content. The Nitro UI example implements both callbacks. [Example iOS host](https://github.com/gronxb/hot-updater/tree/next/examples/nitro-ui/ios/NitroUI)
 
 ### Android
 
@@ -111,7 +111,7 @@ class MainActivity : NitroActivity() {
 
 ### A host that runs its own runtime
 
-A host that creates `JSRuntime` itself, instead of subclassing `NitroUIAppDelegate` or `NitroActivity`, selects with the same call. When a bundle throws while it starts, reject it and select again; a refused rejection means there is nothing earlier to run. On iOS, confirm the launch once the first Nitro UI screen is visible. On Android, `HotUpdater.bundle(this)` confirms it when the Activity first draws.
+A host that creates `JSRuntime` itself, instead of subclassing `NitroUIAppDelegate` or `NitroActivity`, selects with the same call. When a bundle throws while it starts, reject it and select again. A refused rejection means the SDK can't roll that bundle back, so stop. On iOS, the SDK confirms the launch when a scene shows its main window; a host that shows its first screen another way calls `markLaunchCompleted()`. On Android, `HotUpdater.bundle(this)` confirms it when the Activity next draws.
 
 ```swift
 // In the host, on the main actor.
@@ -132,7 +132,7 @@ private var runtime: JSRuntime?
   }
 }
 
-// After the first Nitro UI screen is visible:
+// Only if no scene's main window shows the first screen, once it is visible:
 HotUpdater.client?.markLaunchCompleted()
 ```
 
@@ -145,7 +145,7 @@ while (true) {
         next.evaluateFile(file.absolutePath)
         runtime = next
         break
-    } catch (error: CppException) {
+    } catch (error: Exception) {
         next.close() // Release the failed file first.
         if (!HotUpdater.client(this).rejectFailedLaunch(file)) throw error
     }
