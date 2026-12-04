@@ -272,10 +272,26 @@ index 430d530..964357c 100644
  
  export default image
 diff --git a/src/staticFramework.ts b/src/staticFramework.ts
-index b668b55..e431c42 100644
+index b668b55..6348b96 100644
 --- a/src/staticFramework.ts
 +++ b/src/staticFramework.ts
-@@ -99,6 +99,7 @@ function start(factories, entry) {
+@@ -1,5 +1,6 @@
+ import { createHash } from 'node:crypto'
+ import { readFile } from 'node:fs/promises'
++import { dirname } from 'node:path'
+ import { URL } from 'node:url'
+ import { build, type OutputChunk, type Plugin } from 'rolldown'
+ import { buildOptions } from './buildOptions'
+@@ -56,6 +57,8 @@ export async function splitStaticFramework(entry: string, options: BundleOptions
+   const collectRoots = collectFrameworkRoots(roots)
+   const result = await build({
+     ...input,
++    // Module paths in the output are relative to it, so the framework ID doesn't depend on where the build runs.
++    cwd: dirname(entry),
+     plugins: [input.plugins, collectRoots],
+     write: false,
+     output: {
+@@ -99,6 +102,7 @@ function start(factories, entry) {
    const assignExports = hasExports ? 'var NitroExample = ' : ''
    const returnExports = hasExports ? 'return ' : ''
    return {
