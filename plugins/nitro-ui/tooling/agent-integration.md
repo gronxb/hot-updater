@@ -1,5 +1,5 @@
 Follow [Connect Nitro UI](https://hot-updater.dev/docs/get-started/nitro-ui) to
-install the release loader patch. Return `HotUpdater.bundle()`
+install the SDK's Nitro UI patches. Return `HotUpdater.bundle()`
 from the iOS `releaseBundleURL()` and
 `HotUpdater.bundle(this)` from the
 Android `releaseBundleFile()`. In app JavaScript, import HotUpdater from

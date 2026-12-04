@@ -1,6 +1,5 @@
 import { execFile } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
@@ -13,9 +12,7 @@ import type {
 import { uuidv7 } from "uuidv7";
 
 import manifest from "../package.json" with { type: "json" };
-import { copyNitroUIAssets, type NitroUIAssets } from "./assets";
 import { nitroUIHost } from "./host";
-export { prepareNitroUIAssets, type NitroUIAssets } from "./assets";
 import { nitroUIFingerprint, resolveNitroSwiftPackages } from "./fingerprint";
 
 export { nitroUIFingerprint };
@@ -35,10 +32,7 @@ const artifactEntry = {
 } as const;
 
 export const nitroUI =
-  ({
-    outDir = ".hot-updater/nitro-ui",
-    assets = [],
-  }: BuildAdapterConfig & { assets?: NitroUIAssets } = {}) =>
+  ({ outDir = ".hot-updater/nitro-ui" }: BuildAdapterConfig = {}) =>
   ({ cwd }: BuildAdapterArgs): BuildAdapter => ({
     name: "nitro-ui",
     runtime: nitroUIRuntime,
@@ -56,8 +50,8 @@ export const nitroUI =
       },
     },
     async build({ platform }) {
-      const scratch = await mkdtemp(path.join(tmpdir(), "nitro-ui-"));
-      const bytecode = path.join(scratch, "main.hbc");
+      const bundleId = uuidv7();
+      const buildPath = path.resolve(cwd, outDir, platform, bundleId);
       try {
         // Standalone HBC runs on the app's Hermes without depending on
         // chunk IDs from the machine that compiled its static framework.
@@ -71,21 +65,16 @@ export const nitroUI =
             "--platform",
             platform,
             "--output",
-            bytecode,
-            ...(platform === "ios"
-              ? ["--asset-catalog", path.join(scratch, "Images.xcassets")]
-              : ["--android-assets-dir", path.join(scratch, "res")]),
+            path.join(buildPath, artifactEntry[platform]),
+            "--bundle-assets-dir",
+            path.join(buildPath, "assets"),
           ],
           { cwd },
         );
-        const bundleId = uuidv7();
-        const buildPath = path.resolve(cwd, outDir, platform, bundleId);
-        await mkdir(buildPath, { recursive: true });
-        await copyFile(bytecode, path.join(buildPath, artifactEntry[platform]));
-        await copyNitroUIAssets(cwd, platform, assets, buildPath);
         return { buildPath, bundleId, stdout };
-      } finally {
-        await rm(scratch, { recursive: true, force: true });
+      } catch (error) {
+        await rm(buildPath, { recursive: true, force: true });
+        throw error;
       }
     },
   });

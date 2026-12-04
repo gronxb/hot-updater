@@ -2064,7 +2064,7 @@ describe("doctor", () => {
         packageJson: {
           dependencies: {
             "hot-updater": "0.31.0",
-            "nitro-ui-core": "0.2.1",
+            "nitro-ui-core": "0.3.0",
             ...(options.expoUpdates ? { "expo-updates": "55.0.0" } : {}),
             ...(options.devOnly ? {} : nitro),
             ...(options.alsoReactNative

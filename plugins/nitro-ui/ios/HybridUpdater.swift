@@ -164,13 +164,6 @@ private func withUpdateError<T>(_ operation: () async throws -> T) async throws 
 }
 
 final class HybridUpdater: HybridUpdaterSpec {
-    static func readAsset(path: String) throws -> any Promise<ArrayBuffer> {
-        .async {
-            let data = try HotUpdaterBridge.configuredClient().readAsset(path)
-            return try ArrayBuffer.copy(data: data)
-        }
-    }
-
     static func getPluginContext() throws -> String {
         let client = try HotUpdaterBridge.configuredClient()
         let state = client.runtimeState()

@@ -8,9 +8,9 @@
         "@hot-updater/native-core": "file:./.qa-packages/native-core.tgz",
         "@hot-updater/nitro-ui": "file:./.qa-packages/nitro-ui.tgz",
         "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
-        "nitro-ui-cli": "0.2.1",
-        "nitro-ui-core": "0.2.1",
-        "nitro-ui-renderer": "0.2.1",
+        "nitro-ui-cli": "0.3.0",
+        "nitro-ui-core": "0.3.0",
+        "nitro-ui-renderer": "0.3.0",
         "react": "19.3.0",
       },
       "devDependencies": {
@@ -20,7 +20,9 @@
     },
   },
   "patchedDependencies": {
-    "nitro-ui-runtime@0.2.1": ".qa-packages/nitro-ui-runtime-0.2.1.patch",
+    "nitro-ui-runtime@0.3.0": ".qa-packages/nitro-ui-runtime-0.3.0.patch",
+    "nitro-ui-cli@0.3.0": ".qa-packages/nitro-ui-cli-0.3.0.patch",
+    "nitro-ui-bundler@0.3.0": ".qa-packages/nitro-ui-bundler-0.3.0.patch",
   },
   "overrides": {
     "@hot-updater/native-core": "file:./.qa-packages/native-core.tgz",
@@ -291,33 +293,35 @@
 
     "nitro-core": ["nitro-core@1.0.0-alpha.nightly.137.gd4793c40b8b8", "", {}, "sha512-9qahcBuzPx+yhhtL4whV798AQ3XtaI5aFUPGE59dNHIT6UDHxGb2jq1BhVNPIGP8wFKd724nIL8KW5fAmWb/jA=="],
 
-    "nitro-hermes": ["nitro-hermes@0.2.1", "", { "optionalDependencies": { "nitro-hermes-darwin-arm64": "0.0.0-g26fbb82fad39d9d06901adb1d6d630dacc84c877.baa216da3c4b26e43", "nitro-hermes-linux-x64": "0.0.0-g26fbb82fad39d9d06901adb1d6d630dacc84c877.baa216da3c4b26e43" }, "os": [ "linux", "darwin", ], "cpu": [ "x64", "arm64", ] }, "sha512-Ppmd3BqZsaDFJgvnbvuBrCS5NSSvzqIYCbpgtWBc2ofO9UuJD51c9VhbnuEgHaP6yyLPAxdF5vB+R7C8sRWLrg=="],
+    "nitro-hermes": ["nitro-hermes@0.3.0", "", { "optionalDependencies": { "nitro-hermes-darwin-arm64": "0.0.0-g26fbb82fad39d9d06901adb1d6d630dacc84c877.b3bb940fc2ef06cd7", "nitro-hermes-linux-x64": "0.0.0-g26fbb82fad39d9d06901adb1d6d630dacc84c877.b3bb940fc2ef06cd7", "nitro-hermes-windows64": "0.0.0-g26fbb82fad39d9d06901adb1d6d630dacc84c877.b3bb940fc2ef06cd7" }, "os": [ "linux", "win32", "darwin", ], "cpu": [ "x64", "arm64", ] }, "sha512-FGUQ/kkgs+b/pc6DYxNXJEfGKDogyn7c1SL3Yf1fGZpupg3E1yQIhr+HO2hvta+9znlyO9MF6gBlXSiWVHaSyA=="],
 
-    "nitro-hermes-darwin-arm64": ["nitro-hermes-darwin-arm64@0.0.0-g26fbb82fad39d9d06901adb1d6d630dacc84c877.baa216da3c4b26e43", "", { "os": "darwin", "cpu": "arm64" }, "sha512-W61JYGYOYOvqasvkB/Oci2Ndh2NEGUOjCzqC2hwJg+aIFMxB4Kcr1+o79yB4KUbMibRnn/B6Zpj8Jw3rdcc4qQ=="],
+    "nitro-hermes-darwin-arm64": ["nitro-hermes-darwin-arm64@0.0.0-g26fbb82fad39d9d06901adb1d6d630dacc84c877.b3bb940fc2ef06cd7", "", { "os": "darwin", "cpu": "arm64" }, "sha512-WmGA+RpcyhmuXWI0xVj3UNZ64lMTrcaqj78XslMubaOLiVbOlTnO19iF9+VeNUP4D63Ma//SdxUyEWWz+a9PSA=="],
 
-    "nitro-hermes-linux-x64": ["nitro-hermes-linux-x64@0.0.0-g26fbb82fad39d9d06901adb1d6d630dacc84c877.baa216da3c4b26e43", "", { "os": "linux", "cpu": "x64" }, "sha512-Vnmj+/6VJzETnntNAS7xtRPxezrY9izXxG6lj0f36i75bE+0vo7zj2EE4fhjHIZZryr/FsCtdEsYn27dEpDHRQ=="],
+    "nitro-hermes-linux-x64": ["nitro-hermes-linux-x64@0.0.0-g26fbb82fad39d9d06901adb1d6d630dacc84c877.b3bb940fc2ef06cd7", "", { "os": "linux", "cpu": "x64" }, "sha512-e/b8Cg4tb66oOKm3JEseHkF8ELI1MLBvX0enTHyTNFO1Hd879hhHmlLgV5UBd958ZwlNfFQ1Wr0kUJ78p4Vd0Q=="],
 
-    "nitro-networking": ["nitro-networking@0.2.1", "", { "dependencies": { "event-target-shim": "5.0.1", "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8", "web-streams-polyfill": "4.2.0" } }, "sha512-Q8mxROEwzDSI62sRvxPmqpS0RcPHmfpYQUY6XgFE4k7MgcuLN7RcYCzdBBUb8yepul8IaBC2A7Q6Og12yPG8GA=="],
+    "nitro-hermes-windows64": ["nitro-hermes-windows64@0.0.0-g26fbb82fad39d9d06901adb1d6d630dacc84c877.b3bb940fc2ef06cd7", "", { "os": "win32", "cpu": "x64" }, "sha512-cUx2bJ+AeRmqxtcVounaWB2mx6WTte0+s9DaoNQtUb4soJJtZfhG1XWv2j9Ke/eh4uN7ad+cSe4WO9hRa7RtsA=="],
 
-    "nitro-ui-bundler": ["nitro-ui-bundler@0.2.1", "", { "dependencies": { "@vitejs/plugin-react": "6.3.0", "launch-editor": "^2.14.1", "nitro-hermes": "0.2.1", "nitro-networking": "0.2.1", "nitro-ui-core": "0.2.1", "nitro-ui-dev": "0.2.1", "nitro-ui-renderer": "0.2.1", "nitro-ui-runtime": "0.2.1", "oxc-transform-react": "0.156.0", "oxc-walker": "^1.1.1", "react-refresh": "^0.19.0", "rolldown": "1.3.4", "shiki": "^4.4.3", "vite": "8.4.0" } }, "sha512-XgQ15Qj78+2oDBVlSMl0UcIPP6Bo8efHtYMM7Y54BC4hbms/pUkqiPfOQGYGSEmHMRyTT0eTiD3CtAecsCk4pQ=="],
+    "nitro-networking": ["nitro-networking@0.3.0", "", { "dependencies": { "event-target-shim": "5.0.1", "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8", "web-streams-polyfill": "4.2.0" } }, "sha512-sdSaHV0ey6v80WbwilxNxSdt5YtLErzzInOTjvyA0c5SXU2JJ7aG5oqTiYkz1xoDNZhxYpfYwW1RoH1jSxmVyQ=="],
 
-    "nitro-ui-cli": ["nitro-ui-cli@0.2.1", "", { "dependencies": { "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8", "nitro-hermes": "0.2.1", "nitro-networking": "0.2.1", "nitro-ui-bundler": "0.2.1", "nitro-ui-core": "0.2.1", "nitro-ui-dev": "0.2.1", "nitro-ui-harness": "0.2.1", "nitro-ui-layout": "0.2.1", "nitro-ui-layout-starlight": "0.2.1", "nitro-ui-navigation": "0.2.1", "nitro-ui-renderer": "0.2.1", "nitro-ui-runtime": "0.2.1", "nitrogen": "1.0.0-alpha.nightly.137.gd4793c40b8b8", "zod": "4.6.7" }, "bin": { "nitro-ui": "src/bin.js" } }, "sha512-264PoIRLftmVXEKcN8I6qHNLV7KKyyzhx0hL7rbyC502/t/HjC0dminudSITeQpv3F9aW2U94+x/NMDH17OdGw=="],
+    "nitro-ui-bundler": ["nitro-ui-bundler@0.3.0", "", { "dependencies": { "@vitejs/plugin-react": "6.3.0", "launch-editor": "^2.14.1", "nitro-hermes": "0.3.0", "nitro-networking": "0.3.0", "nitro-ui-core": "0.3.0", "nitro-ui-dev": "0.3.0", "nitro-ui-renderer": "0.3.0", "nitro-ui-runtime": "0.3.0", "oxc-transform-react": "0.156.0", "oxc-walker": "^1.1.1", "react-refresh": "^0.19.0", "rolldown": "1.3.4", "shiki": "^4.4.3", "vite": "8.4.0" } }, "sha512-8gi7sUu2tE4OlgR5IkCETgT30840wEKJ1qnNQV6w+POc3TDrKtGQQADhUNShnObu4gqtxOsISceTQoKVdBCo5w=="],
 
-    "nitro-ui-core": ["nitro-ui-core@0.2.1", "", { "dependencies": { "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8" } }, "sha512-1JmmXU8pGHJ/z1Zq01CCPNtx8TXNJMV9pUset9V6/O2myTtG0P5dboE4S1DQ0sqx9JVryhk2QXawj6vylrS/zg=="],
+    "nitro-ui-cli": ["nitro-ui-cli@0.3.0", "", { "dependencies": { "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8", "nitro-hermes": "0.3.0", "nitro-networking": "0.3.0", "nitro-ui-bundler": "0.3.0", "nitro-ui-core": "0.3.0", "nitro-ui-dev": "0.3.0", "nitro-ui-harness": "0.3.0", "nitro-ui-layout": "0.3.0", "nitro-ui-layout-starlight": "0.3.0", "nitro-ui-navigation": "0.3.0", "nitro-ui-renderer": "0.3.0", "nitro-ui-runtime": "0.3.0", "nitrogen": "1.0.0-alpha.nightly.137.gd4793c40b8b8", "zod": "4.6.7" }, "bin": { "nitro-ui": "src/bin.js" } }, "sha512-+k0xwMh8qyzdil1/6YlywDNrjIKKNKsnYCehuIhQ2P4kRqqhhGLhbTQ88boDmBvLzFHX6pSRT/bl+LErkaFC8g=="],
 
-    "nitro-ui-dev": ["nitro-ui-dev@0.2.1", "", { "dependencies": { "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8" } }, "sha512-4VqKDTbzg6hYtoifuMJ93gIKOyFpYjQtrUfrvLSSPuM/igqBZj2vMCt2Wg3JVmaJN+WACjRONVpuQCKNNAlNQA=="],
+    "nitro-ui-core": ["nitro-ui-core@0.3.0", "", { "dependencies": { "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8" } }, "sha512-YYS5Y/zgC9geXHI299I6QhCCleMZvNg/L2DJT7kSeSSLfIuWttqwqnVLFyz81HRgGdUKuEcMoJ13ES+oghDwbw=="],
 
-    "nitro-ui-harness": ["nitro-ui-harness@0.2.1", "", { "dependencies": { "nitro-networking": "0.2.1", "nitro-ui-bundler": "0.2.1", "nitro-ui-core": "0.2.1", "nitro-ui-dev": "0.2.1", "nitro-ui-renderer": "0.2.1", "nitro-ui-runtime": "0.2.1", "react": "19.3.0", "rolldown": "1.3.4", "zod": "4.6.7" } }, "sha512-cyflfssVIQ64HyihuHCbJHsSASDNMwPMm+MjBwW6kaRXnS1h56bOCTbW0d42F4SvQiEiSUWjaPO+1S3xWsOyKA=="],
+    "nitro-ui-dev": ["nitro-ui-dev@0.3.0", "", { "dependencies": { "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8" } }, "sha512-3v9IN/LWSaH8tEHW6t8ZCEQ0s60fK4UJ8AAOral8qlKy5QQGOtgKg8ttpiCwZgCokkJe8HHoZij8mYvTzmYfVw=="],
 
-    "nitro-ui-layout": ["nitro-ui-layout@0.2.1", "", {}, "sha512-xZ9pSj9qlVH+KPwduBhFxiO3CsB66GyHL7SYdJ6f0cWogX0qVBZC31a3T0ELgO6E1sk/o+sIQCIjH76ivHHpcw=="],
+    "nitro-ui-harness": ["nitro-ui-harness@0.3.0", "", { "dependencies": { "nitro-networking": "0.3.0", "nitro-ui-bundler": "0.3.0", "nitro-ui-core": "0.3.0", "nitro-ui-dev": "0.3.0", "nitro-ui-renderer": "0.3.0", "nitro-ui-runtime": "0.3.0", "react": "19.3.0", "rolldown": "1.3.4", "zod": "4.6.7" } }, "sha512-+WS9DAqtsZhyh3p+SYyp21icM98AjmI5/tLPqBsJeA1GoryVQ+R+ZwwRH3re1EiN1xXrNyPc4amgMX1iIIgPbg=="],
 
-    "nitro-ui-layout-starlight": ["nitro-ui-layout-starlight@0.2.1", "", { "dependencies": { "nitro-ui-layout": "0.2.1" } }, "sha512-egVV3j9NIAZzi7GsitNajQt6ghtU6T+hOvyslpjREviHr5LAdYUb2U1ypwEciIcHB/1qPJT9xS9DgFsj8mxUgw=="],
+    "nitro-ui-layout": ["nitro-ui-layout@0.3.0", "", {}, "sha512-zKSXK8Svb97YZS8yFdueKotVzE4cUe0thzGr31/ZS5jdu39bf41QzwV56M+z8YRZPphbNiFxvC+zvOsnSe4Kfw=="],
 
-    "nitro-ui-navigation": ["nitro-ui-navigation@0.2.1", "", { "dependencies": { "@react-navigation/core": "7.24.0", "@react-navigation/routers": "7.6.5", "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8", "nitro-ui-renderer": "0.2.1", "react": "19.3.0", "sf-symbols-typescript": "2.2.0" } }, "sha512-y38IgvDCPzPuUdaRIwL3mr0G6QcpjKUMV5z9BbRmY+jS87h+8Uc3WRwbQNCJ4u9E986Vep/IXOPMaYHUYbJU/g=="],
+    "nitro-ui-layout-starlight": ["nitro-ui-layout-starlight@0.3.0", "", { "dependencies": { "nitro-ui-layout": "0.3.0" } }, "sha512-qaKmzONiln+KyhSaHGR41+yVT/ooaTZCRMPAnV5dHfHm8DxMhzDAGm0XnaqtKejJZt7AngNQaWBTo0pFfjWSVQ=="],
 
-    "nitro-ui-renderer": ["nitro-ui-renderer@0.2.1", "", { "dependencies": { "@types/react-reconciler": "0.34.1", "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8", "nitro-ui-layout": "0.2.1", "nitro-ui-runtime": "0.2.1", "react": "19.3.0", "react-reconciler": "0.34.0" } }, "sha512-bATFxH2KhqHQbXWLXV5y3F0+2Zh2cOi8nuUKq/n3CUk7MfWAc5qS9vq9Ybk7ncOib6oslVIqaBlihfpaGkmucA=="],
+    "nitro-ui-navigation": ["nitro-ui-navigation@0.3.0", "", { "dependencies": { "@react-navigation/core": "7.24.0", "@react-navigation/routers": "7.6.5", "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8", "nitro-ui-renderer": "0.3.0", "react": "19.3.0", "sf-symbols-typescript": "2.2.0" } }, "sha512-wjkcXmkAecBx1LOyeLH82gJZmYc0T5W7mdLNk+veW+cHmPaTtlX9xBCAF32vvopdc+Wb+spiWR3s3gfibe+HYg=="],
 
-    "nitro-ui-runtime": ["nitro-ui-runtime@0.2.1", "", { "dependencies": { "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8", "nitro-networking": "0.2.1", "nitro-ui-core": "0.2.1" } }, "sha512-itQZ0D1LeUWqUIcUwG3WgNsf0+sgViA4PAi8Kg3yzePpBfk/CK0NtA0eHbArIVef94iidzMiiLrGX7tdBudMXQ=="],
+    "nitro-ui-renderer": ["nitro-ui-renderer@0.3.0", "", { "dependencies": { "@types/react-reconciler": "0.34.1", "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8", "nitro-ui-layout": "0.3.0", "nitro-ui-runtime": "0.3.0", "react": "19.3.0", "react-reconciler": "0.34.0" } }, "sha512-12FmDUAehxJqRpDS/GedThOEi7bPbEHWjJ6Lt/BpFXnBPid69xrjPyf04W1c1FohUvnYdCoKHaNsvdF3Comvjg=="],
+
+    "nitro-ui-runtime": ["nitro-ui-runtime@0.3.0", "", { "dependencies": { "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8", "nitro-networking": "0.3.0", "nitro-ui-core": "0.3.0" } }, "sha512-+Sz0dsM21m+blTlVXQ9ccrFWt8S67CLLhcgXs6DXPlsLR+I+eFSukKx4UpmCXRKUctrfMdDXbRsOhwkaFROPvA=="],
 
     "nitrogen": ["nitrogen@1.0.0-alpha.nightly.137.gd4793c40b8b8", "", { "dependencies": { "chalk": "^5.3.0", "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8", "ts-morph": "^28.0.0", "yargs": "^18.1.0", "zod": "^4.4.3" }, "bin": { "nitrogen": "bin/nitrogen.js" } }, "sha512-U+/MugSAIfM55gzXCFyND9vb2c4FCOWROr/TlYEHE3Bt+55lXmxEFsmK/ohdGL3n7jiDrrWcR2gf7uf55C9eHw=="],
 

@@ -151,15 +151,6 @@ const sdk = {
       throw new Error(`Unknown event: ${eventName}`);
     return installReporting.subscribe(listener);
   },
-  async readAsset(path: string): Promise<ArrayBuffer> {
-    const updater = getUpdater();
-    if (typeof updater.readAsset !== "function")
-      throw new Error(
-        "The installed native SDK cannot read OTA assets. Rebuild the app to use readAsset().",
-      );
-    return updater.readAsset(path);
-  },
-
   /** Reads the native state the getters below return, in one snapshot. */
   getRuntimeState(): RuntimeState {
     snapshot = getUpdater().getRuntimeState();

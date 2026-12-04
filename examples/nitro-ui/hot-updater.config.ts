@@ -6,14 +6,12 @@ import {
 import { defineConfig, secret } from "hot-updater";
 import { apiKeys } from "hot-updater/plugins";
 
-import { otaAssets } from "./ota-assets.mjs";
-
 const baseUrl = `http://127.0.0.1:${process.env.NITRO_QA_PORT || 49628}`;
 const token = secret("NITRO_QA_ADMIN_TOKEN");
 const commonHeaders = { authorization: async () => `Bearer ${await token()}` };
 
 export default defineConfig({
-  build: nitroUI({ assets: otaAssets }),
+  build: nitroUI(),
   nativeBuild: {
     ios: {
       simulator: {

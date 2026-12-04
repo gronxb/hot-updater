@@ -47,11 +47,16 @@ for (const directory of libraries) {
   });
   archives.push({ name, archive });
 }
-const patch = "nitro-ui-runtime-0.2.1.patch";
-await copyFile(
-  path.join(repo, "plugins/nitro-ui/patches", patch),
-  path.join(packs, patch),
-);
+for (const patch of [
+  "nitro-ui-bundler-0.3.0.patch",
+  "nitro-ui-cli-0.3.0.patch",
+  "nitro-ui-runtime-0.3.0.patch",
+]) {
+  await copyFile(
+    path.join(repo, "plugins/nitro-ui/patches", patch),
+    path.join(packs, patch),
+  );
+}
 execFileSync(bun, ["install", "--frozen-lockfile", "--ignore-scripts"], {
   stdio: "inherit",
 });

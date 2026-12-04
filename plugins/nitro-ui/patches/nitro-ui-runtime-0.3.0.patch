@@ -84,19 +84,32 @@ index 93dd014..909fa64 100644
      do {
        _ = try runtime.runJavaScript(fromFileURL: url, sourceURL: url)
      } catch {
-diff --git a/android/consumer-rules.pro b/android/consumer-rules.pro
-index 0771844..3c39dd0 100644
---- a/android/consumer-rules.pro
-+++ b/android/consumer-rules.pro
-@@ -2,3 +2,8 @@
- -keepclassmembers class * { @com.facebook.proguard.annotations.DoNotStrip *; }
- -keep class com.facebook.hermes.intl.** { *; }
- -keep class com.margelo.nitroui.runtime.** { *; }
-+
-+# fbjni 0.7 ships no consumer rules; libfbjni's JNI_OnLoad looks up these peers by name.
-+-keep @com.facebook.jni.annotations.DoNotStrip class com.facebook.jni.** { *; }
-+-keep @com.facebook.jni.annotations.DoNotStripAny class com.facebook.jni.** { *; }
-+-keepclassmembers class com.facebook.jni.** { @com.facebook.jni.annotations.DoNotStrip *; }
+diff --git a/Sources/NitroUIRuntimeCxx/JSRuntime.cpp b/Sources/NitroUIRuntimeCxx/JSRuntime.cpp
+index d48300e..febb8b7 100644
+--- a/Sources/NitroUIRuntimeCxx/JSRuntime.cpp
++++ b/Sources/NitroUIRuntimeCxx/JSRuntime.cpp
+@@ -127,6 +127,8 @@ nitro::Result<std::string> JSRuntime::runJavaScriptFromFile(const std::string& f
+     auto buffer = loadFile(filePath);
+     return _dispatcher->withJSEntry(*_runtime, [&] {
+       installStaticFramework();
++      // Lets the bundle find files next to itself, such as images the app build didn't package.
++      _runtime->global().setProperty(*_runtime, "__nitroUIBundlePath", jsi::String::createFromUtf8(*_runtime, filePath));
+       auto result = _runtime->evaluateJavaScript(buffer, sourceURL);
+       return nitro::Result<std::string>::withValue(result.toString(*_runtime).utf8(*_runtime));
+     });
+diff --git a/android/src/main/cpp/AndroidRuntime.cpp b/android/src/main/cpp/AndroidRuntime.cpp
+index b948c18..4263856 100644
+--- a/android/src/main/cpp/AndroidRuntime.cpp
++++ b/android/src/main/cpp/AndroidRuntime.cpp
+@@ -46,6 +46,8 @@ local_ref<AndroidRuntime::jhybriddata> AndroidRuntime::initHybrid(alias_ref<jhyb
+ std::string AndroidRuntime::evaluateFileNative(const std::string& path, const std::string& sourceURL) {
+   auto source = std::make_shared<MappedFileBuffer>(path);
+   return _dispatcher->withJSEntry(*_runtime, [&] {
++    // Lets the bundle find files next to itself, such as images the app build didn't package.
++    _runtime->global().setProperty(*_runtime, "__nitroUIBundlePath", jsi::String::createFromUtf8(*_runtime, path));
+     auto result = _runtime->evaluateJavaScript(source, sourceURL);
+     return result.toString(*_runtime).utf8(*_runtime);
+   });
 diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
 index 33461cb..76d4a27 100644
 --- a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt

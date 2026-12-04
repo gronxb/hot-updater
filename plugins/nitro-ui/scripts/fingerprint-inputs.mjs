@@ -83,8 +83,9 @@ const packages = Object.fromEntries([
     resolve("@hot-updater/native-core", resolve("@hot-updater/nitro-ui", root)),
   ],
 ]);
-// Nitro compiles tree-shaken images and fonts into the native binary. Hash
-// exactly what its bundler retained, independent of the resulting JavaScript.
+// Nitro compiles tree-shaken fonts and SVGs into the native binary, while an
+// update carries its bitmaps. Hash exactly the fonts and SVGs its bundler
+// retained, independent of the resulting JavaScript.
 const scratch = await mkdtemp(path.join(tmpdir(), "nitro-fingerprint-"));
 const assetRoot = path.join(scratch, "resources");
 let assets;
@@ -93,16 +94,16 @@ try {
     "nitro-ui-bundler",
   );
   const { bundle } = await import(pathToFileURL(entry).href);
-  const platform = process.argv[2];
   await bundle(path.resolve(root, config.entry), path.join(scratch, "app.js"), {
-    platform,
+    platform: process.argv[2],
     reactCompiler: config.reactCompiler,
-    ...(platform === "ios"
-      ? { assetCatalog: assetRoot }
-      : { androidAssetsDirectory: assetRoot }),
+    androidAssetsDirectory: assetRoot,
   });
   const digest = createHash("sha256");
-  for (const name of (await readdir(assetRoot, { recursive: true })).sort()) {
+  const names = (await readdir(assetRoot, { recursive: true }))
+    .filter((name) => /^(?:font|svg)[/\\]/u.test(name))
+    .sort();
+  for (const name of names) {
     const file = Bun.file(path.join(assetRoot, name));
     if (await file.exists())
       digest

@@ -12,7 +12,6 @@ import com.hotupdater.HotUpdaterOptions
 import com.hotupdater.HotUpdaterUpdate
 import com.hotupdater.HotUpdaterUpdateStatus
 import com.hotupdater.HotUpdaterUpdateStrategy
-import com.margelo.nitro.core.ArrayBuffer
 import com.margelo.nitro.core.Promise
 import com.margelo.nitroui.runtime.NitroActivity
 import com.margelo.nitroui.runtime.NitroStartErrorListener
@@ -156,9 +155,6 @@ object HotUpdaterBridge {
 
 class HybridUpdater : HybridUpdaterSpec() {
     companion object : HybridUpdaterSpec.Companion {
-        override fun readAsset(path: String): Promise<ArrayBuffer> =
-            Promise.async { ArrayBuffer.copy(HotUpdaterBridge.configuredClient().readAsset(path)) }
-
         override fun getPluginContext(): String {
             val client = HotUpdaterBridge.configuredClient()
             val state = client.runtimeState()

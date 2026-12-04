@@ -20,6 +20,6 @@ node ../../e2e/nitro-ui/install-checkout.mjs
 bun run typecheck
 ```
 
-The installer packs this checkout's SDK and native core, applies the Nitro UI 0.2.1 loader patch, then runs Nitro code generation. For a manual Xcode build, pass a new UUIDv7 as the `HOT_UPDATER_MIN_BUNDLE_ID` build setting. See the [Nitro UI integration guide](<../../docs/content/docs/(latest)/get-started/nitro-ui.mdx>).
+The installer packs this checkout's SDK and native core, applies the SDK's Nitro UI 0.3.0 patches, then runs Nitro code generation. For a manual Xcode build, pass a new UUIDv7 as the `HOT_UPDATER_MIN_BUNDLE_ID` build setting. See the [Nitro UI integration guide](<../../docs/content/docs/(latest)/get-started/nitro-ui.mdx>).
 
-`ota-assets.mjs` declares the files delivered alongside the JavaScript bundle. The Xcode and Gradle targets also call it to include the first installation’s bytes. The pinned Swift package revisions under the Xcode project are part of the iOS fingerprint.
+The images the app imports ship in `assets/` beside each OTA bundle, and the Xcode and Gradle release builds write the same files beside the embedded bundle. The pinned Swift package revisions under the Xcode project are part of the iOS fingerprint.

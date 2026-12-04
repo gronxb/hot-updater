@@ -6,7 +6,7 @@ import os from "os";
 import path from "path";
 import { setTimeout as sleep } from "timers/promises";
 import { fileURLToPath } from "url";
-import { brotliCompressSync } from "zlib";
+import { brotliCompressSync, crc32, deflateSync } from "zlib";
 
 import type {
   AnyHotUpdaterPlugin,
@@ -188,6 +188,8 @@ const POST_CONTENT_CRASH_EXIT_WAIT_MS = 60_000;
 type DeployedBundleRecord = {
   bundleId: string;
   bundleProfile: BundleProfile;
+  /** The SHA-256 of each fixture image the deploy wrote, by its manifest path in a React Native bundle. */
+  fixtureImageHashes: Record<string, string>;
   channel: string;
   instance: AppInstance;
   diffBaseBundleId: string | null;
@@ -353,10 +355,15 @@ const DEPLOY_PROCESS_LOCK_DIR_ENV_KEY = "HOT_UPDATER_E2E_DEPLOY_LOCK_DIR";
 const DEFAULT_DEPLOY_MAX_OLD_SPACE_SIZE_MB = 8192;
 const NODE_MAX_OLD_SPACE_SIZE_PATTERN = /^--max-old-space-size(?:=|$)/;
 const NIL_UUID = "00000000-0000-0000-0000-000000000000";
-const SIZE_AWARE_LARGE_ASSET_RELATIVE_PATH =
-  "src/test/_fixture-size-aware-large-compressible.bmp";
-const SIZE_AWARE_LARGE_ASSET_REQUIRE_PATH =
-  "../test/_fixture-size-aware-large-compressible.bmp";
+// Nitro UI's bundler packages PNG, JPEG and WebP images, and no BMP.
+const fixtureImagePath = (bmpPath: string) =>
+  nitro ? bmpPath.replace(/\.bmp$/u, ".png") : bmpPath;
+const SIZE_AWARE_LARGE_ASSET_RELATIVE_PATH = fixtureImagePath(
+  "src/test/_fixture-size-aware-large-compressible.bmp",
+);
+const SIZE_AWARE_LARGE_ASSET_REQUIRE_PATH = fixtureImagePath(
+  "../test/_fixture-size-aware-large-compressible.bmp",
+);
 const SIZE_AWARE_LARGE_BMP_WIDTH = 4096;
 const SIZE_AWARE_LARGE_BMP_HEIGHT = 4096;
 const SIZE_AWARE_LARGE_BMP_HEADER_SIZE = 54;
@@ -403,7 +410,7 @@ const ASSET_HEAVY_FILE_NAMES = [
     { length: ASSET_HEAVY_SMALL_COUNT },
     (_, index) => `small-${String(index).padStart(2, "0")}.bmp`,
   ),
-];
+].map(fixtureImagePath);
 const MULTI_ASSET_BMP_WIDTH = 64;
 const MULTI_ASSET_BMP_HEIGHT = 64;
 const MULTI_ASSET_BMP_HEADER_SIZE = 54;
@@ -1203,34 +1210,98 @@ function createMultiAssetBmpBuffer(seedInput: string) {
   return Buffer.concat([createMultiAssetBmpHeader(), pixelData]);
 }
 
-async function ensureMultiAssetFixtures(marker: string) {
-  for (const fixture of MULTI_ASSET_FIXTURES) {
-    const assetPath = path.join(EXAMPLE_DIR, fixture.relativePath);
+const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
-    if (!(fixture.relativePath in fixtureSession.multiAssetBackupPaths)) {
-      fixtureSession.multiAssetBackupPaths[fixture.relativePath] =
+function pngChunk(type: string, data: Buffer) {
+  const header = Buffer.alloc(8);
+  header.writeUInt32BE(data.length, 0);
+  header.write(type, 4, "ascii");
+  const checksum = Buffer.alloc(4);
+  checksum.writeUInt32BE(crc32(data, crc32(header.subarray(4))));
+  return Buffer.concat([header, data, checksum]);
+}
+
+/** An 8-bit RGB PNG of `rgb`'s rows. Level 0 stores them, so the file is as large as its pixels. */
+function encodeRgbPng(
+  width: number,
+  height: number,
+  rgb: Buffer,
+  level: number,
+) {
+  const rowSize = width * 3;
+  const scanlines = Buffer.alloc((rowSize + 1) * height);
+  for (let row = 0; row < height; row += 1) {
+    rgb.copy(
+      scanlines,
+      row * (rowSize + 1) + 1,
+      row * rowSize,
+      (row + 1) * rowSize,
+    );
+  }
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 2;
+  return Buffer.concat([
+    PNG_SIGNATURE,
+    pngChunk("IHDR", header),
+    pngChunk("IDAT", deflateSync(scanlines, { level })),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+function createRandomPngBuffer(size: number, seedInput: string) {
+  const pixels = Buffer.alloc(size * size * 3);
+  fillDeterministicPseudoRandomChunk(
+    pixels,
+    createHash("sha256").update(seedInput).digest().readUInt32LE(0),
+  );
+  return encodeRgbPng(size, size, pixels, 0);
+}
+
+function createMultiAssetImageBuffer(seedInput: string) {
+  return nitro
+    ? createRandomPngBuffer(MULTI_ASSET_BMP_WIDTH, seedInput)
+    : createMultiAssetBmpBuffer(seedInput);
+}
+
+async function ensureMultiAssetFixtures(marker: string) {
+  const fileHashes: Record<string, string> = {};
+  for (const fixture of MULTI_ASSET_FIXTURES) {
+    const relativePath = fixtureImagePath(fixture.relativePath);
+    const assetPath = path.join(EXAMPLE_DIR, relativePath);
+
+    if (!(relativePath in fixtureSession.multiAssetBackupPaths)) {
+      fixtureSession.multiAssetBackupPaths[relativePath] =
         await backupFile(assetPath);
     }
 
     await fsPromises.mkdir(path.dirname(assetPath), { recursive: true });
-    await fsPromises.writeFile(
-      assetPath,
-      createMultiAssetBmpBuffer(`${marker}:${fixture.relativePath}`),
+    const image = createMultiAssetImageBuffer(
+      `${marker}:${fixture.relativePath}`,
     );
+    await fsPromises.writeFile(assetPath, image);
+    fileHashes[fixture.manifestPath] = createHash("sha256")
+      .update(image)
+      .digest("hex");
   }
 
   logE2eFixture("multi asset fixtures ready", {
     marker,
-    paths: MULTI_ASSET_FIXTURES.map((fixture) => fixture.relativePath),
-    sizeBytes: MULTI_ASSET_BMP_SIZE_BYTES,
+    paths: MULTI_ASSET_FIXTURES.map((fixture) =>
+      fixtureImagePath(fixture.relativePath),
+    ),
   });
+  return fileHashes;
 }
 
 async function restoreMultiAssetFixtures() {
   for (const fixture of MULTI_ASSET_FIXTURES) {
+    const relativePath = fixtureImagePath(fixture.relativePath);
     await restoreFile(
-      fixtureSession.multiAssetBackupPaths[fixture.relativePath] ?? null,
-      path.join(EXAMPLE_DIR, fixture.relativePath),
+      fixtureSession.multiAssetBackupPaths[relativePath] ?? null,
+      path.join(EXAMPLE_DIR, relativePath),
     );
   }
 }
@@ -1260,15 +1331,13 @@ function createRandomBmpBuffer(size: number, seedInput: string) {
 async function ensureAssetHeavyFixtures(marker: string) {
   const directory = path.join(EXAMPLE_DIR, ASSET_HEAVY_RELATIVE_DIR);
   await fsPromises.mkdir(directory, { recursive: true });
-  for (const fileName of ASSET_HEAVY_FILE_NAMES) {
+  const createImage = nitro ? createRandomPngBuffer : createRandomBmpBuffer;
+  for (const [index, fileName] of ASSET_HEAVY_FILE_NAMES.entries()) {
     await fsPromises.writeFile(
       path.join(directory, fileName),
-      fileName === "large.bmp"
-        ? createRandomBmpBuffer(ASSET_HEAVY_LARGE_SIZE, "asset-heavy-large")
-        : createRandomBmpBuffer(
-            ASSET_HEAVY_SMALL_SIZE,
-            `${marker}:${fileName}`,
-          ),
+      index === 0
+        ? createImage(ASSET_HEAVY_LARGE_SIZE, "asset-heavy-large")
+        : createImage(ASSET_HEAVY_SMALL_SIZE, `${marker}:${fileName}`),
     );
   }
 
@@ -1318,6 +1387,25 @@ async function ensureSizeAwareLargeAsset(marker: string) {
   await fsPromises.mkdir(path.dirname(fixtureSession.sizeAwareLargeAssetPath), {
     recursive: true,
   });
+  if (nitro) {
+    const pixels = Buffer.alloc(
+      SIZE_AWARE_LARGE_BMP_ROW_SIZE * SIZE_AWARE_LARGE_BMP_HEIGHT,
+    );
+    createHash("sha256").update(marker).digest().copy(pixels);
+    const image = encodeRgbPng(
+      SIZE_AWARE_LARGE_BMP_WIDTH,
+      SIZE_AWARE_LARGE_BMP_HEIGHT,
+      pixels,
+      0,
+    );
+    await fsPromises.writeFile(fixtureSession.sizeAwareLargeAssetPath, image);
+    logE2eFixture("size-aware compressible asset ready", {
+      marker,
+      path: path.relative(REPO_DIR, fixtureSession.sizeAwareLargeAssetPath),
+      sizeBytes: image.length,
+    });
+    return;
+  }
   const handle = await fsPromises.open(
     fixtureSession.sizeAwareLargeAssetPath,
     "w",
@@ -1344,15 +1432,17 @@ async function ensureSizeAwareLargeAsset(marker: string) {
   });
 }
 
-// Nitro packages matching files on disk even when the entry point doesn't
-// import them. Reconcile the inputs under the same lock as the build so that
-// a prior deployment (successful or interrupted) cannot add files to this one.
+// Reconcile the inputs under the same lock as the build so that a prior
+// deployment (successful or interrupted) cannot add files to this one.
+// Returns the SHA-256 of each fixture image written, by its manifest path in
+// a React Native bundle.
 export async function prepareDeployFixtureAssets(
   profile: BundleProfile,
   marker: string,
-) {
+): Promise<Record<string, string>> {
+  let fixtureImageHashes: Record<string, string> = {};
   if (profile === "multiAssetReplacement") {
-    await ensureMultiAssetFixtures(marker);
+    fixtureImageHashes = await ensureMultiAssetFixtures(marker);
   } else {
     await restoreMultiAssetFixtures();
   }
@@ -1369,6 +1459,7 @@ export async function prepareDeployFixtureAssets(
   } else {
     await removeAssetHeavyFixtures();
   }
+  return fixtureImageHashes;
 }
 
 function resolveBundleProfile(value: BundleProfile | undefined): BundleProfile {
@@ -1476,10 +1567,36 @@ async function renderAppScenario({
         ].join("\n")
       : `${CRASH_GUARD_START}\n  ${CRASH_GUARD_END}`;
   const deployAssetSource = (() => {
-    // Nitro UI's configured asset globs ship the files at their project paths.
-    // Metro discovers them through JS imports and rewrites their native names.
-    if (nitro)
-      return `${DEPLOY_ASSET_GUARD_START}\n  ${DEPLOY_ASSET_GUARD_END}`;
+    // Nitro UI ships the images a bundle imports and uses, from the patch
+    // surface's top level. Metro discovers them through `require`.
+    if (nitro) {
+      const images =
+        bundleProfile === "multiAssetReplacement"
+          ? MULTI_ASSET_FIXTURES.map((fixture) =>
+              fixtureImagePath(fixture.requirePath),
+            )
+          : bundleProfile === "assetHeavy"
+            ? ASSET_HEAVY_FILE_NAMES.map(
+                (fileName) => `${ASSET_HEAVY_REQUIRE_DIR}/${fileName}`,
+              )
+            : bundleProfile === "sizeAwareLargeDiff"
+              ? [SIZE_AWARE_LARGE_ASSET_REQUIRE_PATH]
+              : [];
+      const names = images.map((_, index) => `e2eDeployImage${index}`);
+      return [
+        DEPLOY_ASSET_GUARD_START,
+        ...images.map(
+          (image, index) =>
+            `import ${names[index]} from ${JSON.stringify(image)};`,
+        ),
+        ...(images.length > 0
+          ? [
+              `Object.assign(globalThis, { e2eDeployImages: [${names.join(", ")}] });`,
+            ]
+          : []),
+        DEPLOY_ASSET_GUARD_END,
+      ].join("\n");
+    }
     if (bundleProfile === "multiAssetReplacement") {
       return [
         DEPLOY_ASSET_GUARD_START,
@@ -3025,8 +3142,37 @@ function getManifestAssetFileHash(manifest: JsonSnapshot, assetPath: string) {
   return typeof fileHash === "string" && fileHash.length > 0 ? fileHash : null;
 }
 
-function resolveManifestAssetPath(assetPath: string) {
-  if (nitro || fixtureSession.platform === "ios") {
+/**
+ * The manifest path of an asset a scenario names by its path in a React
+ * Native bundle. Nitro UI names an image after its contents, so the image
+ * there is the one whose hash matches the fixture the bundle's deploy wrote.
+ */
+function resolveManifestAssetPath(
+  assetPath: string,
+  bundleId: string,
+  manifest: JsonSnapshot,
+) {
+  if (nitro) {
+    const fileHash = fixtureSession.deployedBundles.findLast(
+      (record) => record.bundleId === bundleId,
+    )?.fixtureImageHashes[assetPath];
+    const assets = manifest.value?.assets;
+    if (
+      fileHash === undefined ||
+      !assets ||
+      typeof assets !== "object" ||
+      Array.isArray(assets)
+    ) {
+      return assetPath;
+    }
+    return (
+      Object.keys(assets).find(
+        (manifestPath) =>
+          getManifestAssetFileHash(manifest, manifestPath) === fileHash,
+      ) ?? assetPath
+    );
+  }
+  if (fixtureSession.platform === "ios") {
     return assetPath;
   }
 
@@ -3149,7 +3295,11 @@ function readBundleAssetsStoredEvidence(args: {
   const manifest = readBundleManifestSnapshot(args.bundleId);
   const builtInLocators = readBuiltInLocators();
   const assets = args.assetPaths.map((assetPath) => {
-    const manifestAssetPath = resolveManifestAssetPath(assetPath);
+    const manifestAssetPath = resolveManifestAssetPath(
+      assetPath,
+      args.bundleId,
+      manifest,
+    );
     const expectedHash = getManifestAssetFileHash(manifest, manifestAssetPath);
     const assetFile = readBundleAssetFileHash(args.bundleId, manifestAssetPath);
     // Re-encoded by the release build: packaged bytes, from the APK.
@@ -3193,10 +3343,20 @@ function readMultipleAssetsReplacementEvidence(args: {
   const previousManifest = readBundleManifestSnapshot(args.previousBundleId);
   const currentManifest = readBundleManifestSnapshot(args.bundleId);
   const assets = args.assetPaths.map((assetPath) => {
-    const manifestAssetPath = resolveManifestAssetPath(assetPath);
+    // Nitro UI names a changed image anew, so each Bundle has its own path.
+    const previousAssetPath = resolveManifestAssetPath(
+      assetPath,
+      args.previousBundleId,
+      previousManifest,
+    );
+    const manifestAssetPath = resolveManifestAssetPath(
+      assetPath,
+      args.bundleId,
+      currentManifest,
+    );
     const previousHash = getManifestAssetFileHash(
       previousManifest,
-      manifestAssetPath,
+      previousAssetPath,
     );
     const currentHash = getManifestAssetFileHash(
       currentManifest,
@@ -3207,6 +3367,7 @@ function readMultipleAssetsReplacementEvidence(args: {
     return {
       assetFile,
       assetPath: manifestAssetPath,
+      previousAssetPath,
       currentHash,
       ok:
         previousHash !== null &&
@@ -4524,8 +4685,18 @@ export function handleAssertBundleArtifactTransfers(input: {
           input.targetBundleId,
         )
       : null;
+  // Nitro UI writes a bundle's images unchanged, so a file React Native's
+  // build compiles, which a store install downloads, is not in its bundle.
+  const targetAssetPaths = nitro
+    ? readManifestAssetPaths(input.targetBundleId)
+    : null;
   const expectedFilePaths =
-    typeof input.fileRequests === "object" ? input.fileRequests : null;
+    typeof input.fileRequests === "object"
+      ? input.fileRequests.filter(
+          (assetPath) =>
+            targetAssetPaths === null || targetAssetPaths.includes(assetPath),
+        )
+      : null;
   const expectedFileRequests =
     typeof input.fileRequests === "number"
       ? input.fileRequests
@@ -6953,12 +7124,16 @@ async function deployFixtureBundle(
   // Deploy jobs of this checkout write its inputs (config, patch surface,
   // fixture assets) before their builds read them, so one deploy writes and
   // builds at a time: no build reads inputs another deploy is rewriting.
+  let fixtureImageHashes: Record<string, string> = {};
   const deployOutput = await withCheckoutInputsLock(
     "deploy",
     signal,
     async () => {
       throwIfAborted(signal);
-      await prepareDeployFixtureAssets(bundleProfile, request.marker);
+      fixtureImageHashes = await prepareDeployFixtureAssets(
+        bundleProfile,
+        request.marker,
+      );
       throwIfAborted(signal);
       await applyDeployConfig(deployConfig);
       await applyAppScenario(appScenario);
@@ -7064,6 +7239,7 @@ async function deployFixtureBundle(
   fixtureSession.deployedBundles.push({
     bundleId,
     bundleProfile,
+    fixtureImageHashes,
     channel: remoteChannel,
     instance,
     diffBaseBundleId: diff?.baseBundleId ?? null,
@@ -7093,7 +7269,7 @@ async function deployFixtureBundle(
     multiAssetPaths:
       bundleProfile === "multiAssetReplacement"
         ? MULTI_ASSET_FIXTURES.map((fixture) =>
-            fixtureSession.platform === "ios"
+            nitro || fixtureSession.platform === "ios"
               ? fixture.manifestPath
               : fixture.androidManifestPath,
           )
@@ -7782,20 +7958,10 @@ function readFirstOtaReuseEvidence(bundleId: string) {
     path,
   }));
   const archive = getRemoteTransfer(artifact?.archiveUrl ?? null);
-  // App-local paths stay identical when E2E shards share a symlinked node_modules.
-  const imageSuffix = "builtin_reuse.png";
-  // Android release builds re-encode this PNG, so only its source matches.
-  const crunchedImageSuffix = "builtin_reuse_uncrunched.png";
-  // Android release builds compile this XML drawable to binary XML, so only a
-  // download has its source.
-  const compiledXmlSuffix = "builtin_reuse_vector.xml";
-  // A font fixture is required too, so an empty resolver cannot satisfy this assertion.
-  const required = assets.filter(
-    ({ path }) =>
-      path.endsWith(imageSuffix) ||
-      path.endsWith(crunchedImageSuffix) ||
-      path.endsWith("builtin_reuse.ttf"),
-  );
+  const finalFiles = readBundleAssetsStoredEvidence({
+    bundleId,
+    assetPaths: assets.map(({ path }) => path),
+  });
   const reused = assets.filter(
     ({ path }) => typeof locators?.[path] === "string",
   );
@@ -7813,10 +7979,66 @@ function readFirstOtaReuseEvidence(bundleId: string) {
       ...transfer,
     };
   });
-  const finalFiles = readBundleAssetsStoredEvidence({
-    bundleId,
-    assetPaths: assets.map(({ path }) => path),
-  });
+  const reusesEveryBuiltInFile = (required: typeof assets) =>
+    index.exists &&
+    index.readError === null &&
+    archive.requests === 0 &&
+    archive.bytes === 0 &&
+    finalFiles.ok &&
+    required.every(({ path }) => reused.some((asset) => asset.path === path)) &&
+    evidence.every(
+      (asset) =>
+        asset.observed &&
+        (asset.reused
+          ? asset.requests === 0 && asset.bytes === 0
+          : asset.requests > 0 && asset.bytes > 0),
+    );
+
+  if (nitro) {
+    // Nitro UI names an image after its contents and writes it unchanged
+    // beside both bundles, so every image the example imports is reused.
+    const manifest = readBundleManifestSnapshot(bundleId);
+    const imageHashes = [
+      "builtin_reuse.png",
+      "builtin_reuse_uncrunched.png",
+    ].map((fileName) =>
+      createHash("sha256")
+        .update(fs.readFileSync(path.join(EXAMPLE_DIR, "src/test", fileName)))
+        .digest("hex"),
+    );
+    const required = assets.filter(({ path }) =>
+      imageHashes.includes(getManifestAssetFileHash(manifest, path) ?? ""),
+    );
+    return {
+      archive,
+      bundleId,
+      platform: fixtureSession.platform,
+      required: required.map(({ path }) => path),
+      evidence,
+      finalFiles,
+      ok:
+        imageHashes.every((hash) =>
+          required.some(
+            ({ path }) => getManifestAssetFileHash(manifest, path) === hash,
+          ),
+        ) && reusesEveryBuiltInFile(required),
+    };
+  }
+
+  // App-local paths stay identical when E2E shards share a symlinked node_modules.
+  const imageSuffix = "builtin_reuse.png";
+  // Android release builds re-encode this PNG, so only its source matches.
+  const crunchedImageSuffix = "builtin_reuse_uncrunched.png";
+  // Android release builds compile this XML drawable to binary XML, so only a
+  // download has its source.
+  const compiledXmlSuffix = "builtin_reuse_vector.xml";
+  // A font fixture is required too, so an empty resolver cannot satisfy this assertion.
+  const required = assets.filter(
+    ({ path }) =>
+      path.endsWith(imageSuffix) ||
+      path.endsWith(crunchedImageSuffix) ||
+      path.endsWith("builtin_reuse.ttf"),
+  );
   return {
     archive,
     bundleId,
@@ -7825,11 +8047,7 @@ function readFirstOtaReuseEvidence(bundleId: string) {
     evidence,
     finalFiles,
     ok:
-      index.exists &&
-      index.readError === null &&
-      archive.requests === 0 &&
-      archive.bytes === 0 &&
-      finalFiles.ok &&
+      reusesEveryBuiltInFile(required) &&
       required.some(({ path }) => path.endsWith(imageSuffix)) &&
       required.some(({ path }) => path.endsWith(crunchedImageSuffix)) &&
       // Android's release build re-encodes it: only its recorded source matches.
@@ -7849,17 +8067,7 @@ function readFirstOtaReuseEvidence(bundleId: string) {
             (asset) =>
               asset.assetPath.endsWith(compiledXmlSuffix) &&
               asset.assetFile.fileHash === asset.expectedHash,
-          ))) &&
-      required.every(({ path }) =>
-        reused.some((asset) => asset.path === path),
-      ) &&
-      evidence.every(
-        (asset) =>
-          asset.observed &&
-          (asset.reused
-            ? asset.requests === 0 && asset.bytes === 0
-            : asset.requests > 0 && asset.bytes > 0),
-      ),
+          ))),
   };
 }
 

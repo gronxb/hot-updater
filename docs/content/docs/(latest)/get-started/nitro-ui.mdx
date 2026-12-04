@@ -14,26 +14,28 @@ Complete [Install Nitro UI packages](/docs/get-started/nitro/installation) befor
 
 ### Enable release bundle selection
 
-The host needs to select a release bundle before JavaScript starts and confirm the first mounted window after launch or reload. This integration requires the loader patch shipped with the SDK for the tested runtime. On Android it also keeps the classes the loader uses through JNI in minified Release builds.
+The host needs to select a release bundle before JavaScript starts and confirm the first mounted window after launch or reload, and an update needs to carry the images its bundle imports. This integration requires the patches shipped with the SDK for the tested Nitro UI runtime, bundler and CLI. On Android they also keep the classes the loader uses through JNI in minified Release builds.
 
 Run this from the app directory. Set `BUN_WORKSPACE_ROOT` to the directory containing `bun.lock` if the app is part of a workspace.
 
 ```sh
 root="${BUN_WORKSPACE_ROOT:-$PWD}"
-runtime_version="$(bun -p 'require("nitro-ui-runtime/package.json").version')"
 sdk_dir="$(bun -p 'require("node:path").dirname(require.resolve("@hot-updater/nitro-ui/package.json"))')"
-patch="nitro-ui-runtime-$runtime_version.patch"
-
-if [ -f "$sdk_dir/patches/$patch" ]; then
-  mkdir -p "$root/patches" && cp "$sdk_dir/patches/$patch" "$root/patches/$patch" &&
-    printf '"nitro-ui-runtime@%s": "patches/%s"\n' "$runtime_version" "$patch"
-else
-  printf 'The SDK has no loader patch for runtime %s. Use the toolchain in the tested app manifest.\n' "$runtime_version" >&2
-  false
-fi
+cli_dir="$(bun -p 'require("node:path").dirname(require.resolve("nitro-ui-cli/package.json"))')"
+mkdir -p "$root/patches"
+for package in nitro-ui-runtime nitro-ui-bundler nitro-ui-cli; do
+  version="$(cd "$cli_dir" && bun -p "require('$package/package.json').version")"
+  patch="$package-$version.patch"
+  if [ ! -f "$sdk_dir/patches/$patch" ]; then
+    printf 'The SDK has no patch for %s %s. Use the toolchain in the tested app manifest.\n' "$package" "$version" >&2
+    false
+  fi
+  cp "$sdk_dir/patches/$patch" "$root/patches/$patch" &&
+    printf '"%s@%s": "patches/%s",\n' "$package" "$version" "$patch"
+done
 ```
 
-Add the printed entry to `patchedDependencies` in the workspace root’s `package.json`, then run `bun install`. Commit the patch and lockfile. Run `bun run nitro-ui prepare` from the app directory to generate its native bindings.
+Add the printed entries to `patchedDependencies` in the workspace root’s `package.json`, then run `bun install`. Commit the patch and lockfile. Run `bun run nitro-ui prepare` from the app directory to generate its native bindings.
 
 ## Connect the native host
 
@@ -67,7 +69,7 @@ With fingerprint targeting, also add the Info.plist string `HOT_UPDATER_FINGERPR
 
 Pass the same settings to archive jobs. Generating the UUID when the app launches would put the floor ahead of previously deployed updates.
 
-To use the store build as an efficient patch base, replace the generated target’s **Bundle JavaScript** script with the SDK script below. It preserves Nitro’s native framework and packs standalone bytecode in `main.hbc`, matching OTA builds. Android’s SDK Gradle integration applies the same release mode.
+To use the store build as an efficient patch base, replace the generated target’s **Bundle JavaScript** script with the SDK script below. It preserves Nitro’s native framework and packs standalone bytecode in `main.hbc`, matching OTA builds, with the images it imports in `assets/` beside it, so an update reuses them instead of downloading them. Android’s SDK Gradle integration applies the same release mode.
 
 ```sh
 set -e

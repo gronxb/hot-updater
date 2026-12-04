@@ -7,10 +7,12 @@ Connect a Nitro UI app with one line per platform, as in React Native: return `H
 
 The bundled Nitro UI runtime patch now matches the change proposed to Nitro UI, so a host written for 1.2.0-rc.65 needs edits when it updates:
 
-- Copy the new runtime patch over the one in your `patches/` directory with the copy step in the Nitro UI setup guide, run `bun install`, and commit the patch and lockfile. The Android host doesn't compile with the old patch.
+- Move to Nitro UI 0.3.0 (`nitro-ui-cli`, `nitro-ui-core` and `nitro-ui-renderer`). Replace the 0.2.1 runtime patch in your `patches/` directory with the SDK's runtime, bundler and CLI patches for 0.3.0 using the copy step in the Nitro UI setup guide, run `bun install`, and commit the patches and lockfile. The Android host doesn't compile with the old patch.
 - Return `HotUpdater.bundle()` from `releaseBundleURL()` on iOS. On Android, return `HotUpdater.bundle(this)` from `releaseBundleFile()`; it returns null for the embedded bundle.
 - Remove overrides of `shouldRetryReleaseBundle`, `didMountRootWindow` (iOS) and `onReleaseWindowShown` (Android); the SDK handles them.
 - Remove `startsRuntimeAtLaunch` and `startRuntime()`. A launch in the background counts once the app comes to the foreground, so an app no longer defers its first runtime.
 - `HotUpdaterBridge` and `HotUpdater.client` are no longer public, and a host that runs its own `JSRuntime` isn't supported. Return `HotUpdater.bundle()` instead.
 
 The JavaScript API matches React Native's: `getBundleId()`, `getChannel()`, `getCohort()` and the other getters return synchronously, and `reload()`, `notifyAppReady()`, `isUpdateDownloaded()` and `clearCrashHistory()` are added. `getRuntimeState()` and `setCohort()` are now synchronous, `getRunningBundleId()` is replaced by `getRuntimeState().bundleId`, and `supportsClientPlugins()` is removed.
+
+Images an app imports now ship with the update, as Metro's `--assets-dest` does for React Native: `nitroUI()` writes them to `assets/` beside the bundle, the store build writes the same files beside its embedded bundle so the first update reuses them, and a running bundle loads each image from the app build when it has it, otherwise from its own `assets/`. Fonts and SVGs still come from the app build, and the fingerprint counts only them. The `nitroUI({ assets })` option, `prepareNitroUIAssets`, the `NitroUIAssets` type and `HotUpdater.readAsset()` are removed: import images instead, and delete the native build steps that ran `prepareNitroUIAssets` or copied `.nitro/hot-updater`.

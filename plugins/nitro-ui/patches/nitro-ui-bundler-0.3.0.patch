@@ -1,0 +1,205 @@
+diff --git a/src/buildOptions.ts b/src/buildOptions.ts
+index bf08049..481a67a 100644
+--- a/src/buildOptions.ts
++++ b/src/buildOptions.ts
+@@ -8,7 +8,7 @@ import { removeRuntimeImports } from './removeRuntimeImports'
+ 
+ export function buildOptions(entry: string, options: BundleOptions): InputOptions {
+   const mode = options.mode ?? 'development'
+-  const assets = nativeAssets(entry, { assetCatalog: options.assetCatalog, androidAssetsDirectory: options.androidAssetsDirectory })
++  const assets = nativeAssets(entry, { assetCatalog: options.assetCatalog, androidAssetsDirectory: options.androidAssetsDirectory, bundleAssetsDirectory: options.bundleAssetsDirectory })
+   const plugins = options.platform === undefined ? [assets, optimizeNitroReexports()] : [inlinePlatform(options.platform), assets, optimizeNitroReexports()]
+   const compiler = options.reactCompiler === false ? [] : [reactCompiler()]
+   return {
+diff --git a/src/bundle.ts b/src/bundle.ts
+index 1851caa..075d670 100644
+--- a/src/bundle.ts
++++ b/src/bundle.ts
+@@ -13,6 +13,11 @@ export interface BundleOptions {
+   assetCatalog?: string
+   /** Generated Android inputs for native resource packaging. Replaced on each build. */
+   androidAssetsDirectory?: string
++  /**
++   * Output directory for the images a downloaded bundle loads from `assets` next to itself
++   * when the app build didn't package them. Replaced on each build.
++   */
++  bundleAssetsDirectory?: string
+   /** Keeps only this platform's values from `Platform.select` calls. */
+   platform?: BundlePlatform
+   /** Runs the React Compiler on the app's own code. Defaults to true. */
+diff --git a/src/nativeAssets.ts b/src/nativeAssets.ts
+index 048ee91..31238b8 100644
+--- a/src/nativeAssets.ts
++++ b/src/nativeAssets.ts
+@@ -6,7 +6,7 @@ import type { Plugin } from 'rolldown'
+ import type { ImageAsset } from './ImageAsset'
+ import type { NativeAsset } from './NativeAsset'
+ import { isImageAsset, readImageAsset } from './readImageAsset'
+-import { writeAndroidAssets, writeAssetCatalog } from './writeAssets'
++import { bundleAssetFile, writeAndroidAssets, writeAssetCatalog, writeBundleAssets } from './writeAssets'
+ 
+ /** Assets the dev server sends to the app instead of packaging them. */
+ export interface DevServerAssets {
+@@ -17,9 +17,9 @@ export interface DevServerAssets {
+ /** Packages the images and fonts retained in the JavaScript bundle, or sends them from a dev server. */
+ export function nativeAssets(
+   entry: string,
+-  options: { assetCatalog?: string; androidAssetsDirectory?: string; devServer?: DevServerAssets },
++  options: { assetCatalog?: string; androidAssetsDirectory?: string; bundleAssetsDirectory?: string; devServer?: DevServerAssets },
+ ): Plugin {
+-  const { assetCatalog, androidAssetsDirectory, devServer } = options
++  const { assetCatalog, androidAssetsDirectory, bundleAssetsDirectory, devServer } = options
+   if (assetCatalog !== undefined && androidAssetsDirectory !== undefined) {
+     throw new Error('Select one native asset output: --asset-catalog or --android-assets-dir.')
+   }
+@@ -27,6 +27,8 @@ export function nativeAssets(
+   const prefix = '\0nitro-asset:'
+   const namePrefix = '\0nitro-image-name:'
+   const nameModule = 'nitro:asset-name'
++  const filePrefix = '\0nitro-image-file:'
++  const fileModule = 'nitro:asset-file'
+   const templateUrl = new URL('./runtime/imageAsset.ts', import.meta.url)
+   const templatePath = fileURLToPath(templateUrl)
+   const devTemplateUrl = new URL('./runtime/devImageAsset.ts', import.meta.url)
+@@ -38,12 +40,16 @@ export function nativeAssets(
+   return {
+     name: 'native-assets',
+     resolveId(source, importer) {
+-      if (source.startsWith(prefix) || source.startsWith(namePrefix)) return source
++      if (source.startsWith(prefix) || source.startsWith(namePrefix) || source.startsWith(filePrefix)) return source
+       if (importer !== undefined && assets.has(importer)) {
+         if (source === nameModule) {
+           const name = importer.slice(prefix.length)
+           return `${namePrefix}${name}`
+         }
++        if (source === fileModule) {
++          const name = importer.slice(prefix.length)
++          return `${filePrefix}${name}`
++        }
+         // Apps depend on the renderer, but only the bundler depends on nitro-ui-dev.
+         const importerPath = source.startsWith('.') || source === 'nitro-ui-dev' ? templatePath : entryPath
+         return this.resolve(source, importerPath)
+@@ -55,6 +61,12 @@ export function nativeAssets(
+         const name = id.slice(namePrefix.length)
+         return assetNameModule(name)
+       }
++      if (id.startsWith(filePrefix)) {
++        const asset = assets.get(`${prefix}${id.slice(filePrefix.length)}`)
++        // SVGs need native resources, so their bundles carry no file.
++        if (asset === undefined || asset.kind !== 'bitmap') return assetNameModule('')
++        return assetNameModule(bundleAssetFile(asset))
++      }
+       const importedAsset = assets.get(id)
+       if (importedAsset !== undefined) {
+         if (importedAsset.kind === 'font') {
+@@ -116,13 +128,17 @@ export { default } from ${serializedModuleId};
+         }
+       }
+ 
++      if (bundleAssetsDirectory !== undefined) {
++        await writeBundleAssets(bundleAssetsDirectory, includedAssets)
++      }
++
+       if (androidAssetsDirectory !== undefined) {
+         await writeAndroidAssets(androidAssetsDirectory, includedAssets)
+         return
+       }
+ 
+       if (assetCatalog === undefined) {
+-        if (includedAssets.size > 0) {
++        if (includedAssets.size > 0 && bundleAssetsDirectory === undefined) {
+           this.error('Image and font imports require --asset-catalog or --android-assets-dir. Rebuild the app to package its native assets.')
+         }
+         return
+diff --git a/src/release.ts b/src/release.ts
+index 84977aa..2cd60c8 100644
+--- a/src/release.ts
++++ b/src/release.ts
+@@ -9,8 +9,8 @@ import { splitStaticFramework } from './staticFramework'
+ const compilerFlags = ['-O', '-g0', '-Xes6-block-scoping', '-Xasync-generators']
+ 
+ /** Build a single optimized Hermes bytecode bundle with the matching compiler. */
+-export function bundleRelease(entry: string, file: string, assetCatalog?: string, androidAssetsDirectory?: string, platform?: BundlePlatform, reactCompiler?: boolean) {
+-  return buildRelease(entry, file, { mode: 'production', assetCatalog: assetCatalog, androidAssetsDirectory: androidAssetsDirectory, platform: platform, reactCompiler: reactCompiler })
++export function bundleRelease(entry: string, file: string, assetCatalog?: string, androidAssetsDirectory?: string, platform?: BundlePlatform, reactCompiler?: boolean, bundleAssetsDirectory?: string) {
++  return buildRelease(entry, file, { mode: 'production', assetCatalog: assetCatalog, androidAssetsDirectory: androidAssetsDirectory, bundleAssetsDirectory: bundleAssetsDirectory, platform: platform, reactCompiler: reactCompiler })
+ }
+ 
+ /** Emit application bytecode and its matching native framework for a Release build. */
+diff --git a/src/runtime/assetName.d.ts b/src/runtime/assetName.d.ts
+index 315ba78..88e672f 100644
+--- a/src/runtime/assetName.d.ts
++++ b/src/runtime/assetName.d.ts
+@@ -2,3 +2,8 @@ declare module 'nitro:asset-name' {
+   const assetName: string
+   export default assetName
+ }
++
++declare module 'nitro:asset-file' {
++  const assetFile: string
++  export default assetFile
++}
+diff --git a/src/runtime/imageAsset.ts b/src/runtime/imageAsset.ts
+index 430d530..525d9bf 100644
+--- a/src/runtime/imageAsset.ts
++++ b/src/runtime/imageAsset.ts
+@@ -1,7 +1,18 @@
+-import { ImageLoader } from 'nitro-ui-renderer/hybrids'
++import { ImageFactory, ImageLoader } from 'nitro-ui-renderer/hybrids'
++import assetFile from 'nitro:asset-file'
+ import assetName from 'nitro:asset-name'
+ 
+-const load = async () => ({ resourceName: assetName })
++declare const __nitroUIBundlePath: string | undefined
++
++const load = async () => {
++  // SVGs, and JavaScript that didn't start from a file, load from native resources only.
++  if (assetFile === '' || typeof __nitroUIBundlePath !== 'string') return { resourceName: assetName }
++  // Names hash the image's contents, so a copy in the app build is never stale.
++  if (ImageFactory.hasResource(assetName)) return { resourceName: assetName }
++  // A downloaded bundle carries the images the app build didn't package in `assets` next to itself.
++  const directory = __nitroUIBundlePath.slice(0, __nitroUIBundlePath.lastIndexOf('/'))
++  return ImageFactory.loadFromFileAsync(`${directory}/assets/${assetFile}`)
++}
+ const image = new ImageLoader(load)
+ 
+ export default image
+diff --git a/src/writeAssets.ts b/src/writeAssets.ts
+index ef8df20..ad63c86 100644
+--- a/src/writeAssets.ts
++++ b/src/writeAssets.ts
+@@ -1,6 +1,6 @@
+ import { mkdir, rm, writeFile } from 'node:fs/promises'
+ import { join } from 'node:path'
+-import type { ImageScale } from './ImageAsset'
++import type { ImageAsset, ImageScale } from './ImageAsset'
+ import type { NativeAsset } from './NativeAsset'
+ 
+ const densities: Record<ImageScale, string> = { 1: 'mdpi', 2: 'xhdpi', 3: 'xxhdpi' }
+@@ -90,3 +90,26 @@ async function writeDataAsset(directory: string, name: string, filename: string,
+   const contentsPath = join(dataset, 'Contents.json')
+   await writeFile(contentsPath, contents)
+ }
++
++type BitmapAsset = Extract<ImageAsset, { kind: 'bitmap' }>
++
++/** The file name of an image in a bundle's `assets` directory. */
++export function bundleAssetFile(asset: BitmapAsset): string {
++  return `${asset.name}.${asset.format}`
++}
++
++/**
++ * Writes each image as one file that a downloaded bundle can load from `assets` next to itself.
++ * Like images from the dev server, the image loads at scale 1, so its smallest file shows at the right size.
++ * Fonts and SVGs need native resources, so they still come from the app build.
++ */
++export async function writeBundleAssets(directory: string, assets: Iterable<NativeAsset>): Promise<void> {
++  await rm(directory, { recursive: true, force: true })
++  await mkdir(directory, { recursive: true })
++  for (const asset of assets) {
++    if (asset.kind !== 'bitmap') continue
++    const [variant] = asset.variants
++    if (variant === undefined) throw new Error(`Image ${asset.name} has no files.`)
++    await writeFile(join(directory, bundleAssetFile(asset)), variant.data)
++  }
++}

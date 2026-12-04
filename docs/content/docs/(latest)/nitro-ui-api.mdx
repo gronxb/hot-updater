@@ -139,20 +139,6 @@ The getters match React Native's and return synchronously, including during JS s
 
 `HotUpdater.setCohort("qa")` persists the app-wide cohort used for later checks. Pass a numeric cohort from 1 to 1000 or a valid custom slug. An invalid value throws. To restore the device's previous cohort, save `HotUpdater.getCohort()` before changing it.
 
-## Read a bundled asset
-
-`await HotUpdater.readAsset(path)` returns an `ArrayBuffer` from the running installation. The path is the asset’s name in the OTA manifest. A staged release's bytes become visible on the next launch. A missing file rejects the promise.
-
-For a bitmap, pass the bytes to Nitro UI's `ImageLoader`. For a font, pass them to `Fonts.registerFont(name, bytes)` from `nitro-ui-renderer/hybrids`.
-
-```ts
-import { HotUpdater } from "@hot-updater/nitro-ui";
-import { ImageLoader } from "nitro-ui-renderer/hybrids";
-
-const illustration = new ImageLoader(() => HotUpdater.readAsset("assets/media/illustration.png"));
-```
-
-
 ## Recover a release
 
 On iOS and Android, when an unverified release throws while it starts, the SDK rejects it and Nitro UI starts a new runtime in the same process with the previous bundle. The core checks the failed file against the running selection before it rolls back.

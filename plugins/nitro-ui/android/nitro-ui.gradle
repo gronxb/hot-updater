@@ -4,7 +4,8 @@ dependencies {
 
 // The Nitro task produces both a static framework for the native linker and
 // its app-only bytecode. Keep the framework and compile the store's main.js
-// with the standalone bundler used by the OTA adapter.
+// with the standalone bundler used by the OTA adapter. Its images go to
+// assets/ beside main.js, where an OTA reuses them instead of downloading.
 tasks.withType(Exec).configureEach { bundle ->
     if (bundle.name.startsWith("bundle") && bundle.name.endsWith("JavaScript") && bundle.hasProperty("frameworkSource")) {
         bundle.doLast {
@@ -12,6 +13,7 @@ tasks.withType(Exec).configureEach { bundle ->
             def split = args.indexOf("--static-framework-output")
             if (split < 0) return
             args.subList(split, split + 2).clear()
+            args.addAll(["--bundle-assets-dir", new File(bundle.outputDirectory.get().asFile, "assets").absolutePath])
             def compile = new ProcessBuilder([bundle.executable] + args)
                     .directory(bundle.workingDir)
                     .inheritIO()
