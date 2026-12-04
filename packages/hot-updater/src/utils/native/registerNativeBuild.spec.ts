@@ -108,7 +108,6 @@ describe("registerNativeBuild", () => {
     vi.mocked(extractAndroid).mockImplementation(async ({ outputPath }) => {
       await fs.promises.mkdir(path.dirname(outputPath), { recursive: true });
       await fs.promises.writeFile(outputPath, "built-in hermes bytecode");
-      return true;
     });
   });
 
@@ -200,7 +199,6 @@ describe("registerNativeBuild", () => {
     vi.mocked(extractIos).mockImplementation(async ({ outputPath }) => {
       await fs.promises.mkdir(path.dirname(outputPath), { recursive: true });
       await fs.promises.writeFile(outputPath, "ios bytecode");
-      return true;
     });
     vi.mocked(archiveAppBundle).mockImplementation(async ({ outputPath }) => {
       await fs.promises.writeFile(outputPath, "zipped app");
@@ -232,62 +230,12 @@ describe("registerNativeBuild", () => {
     });
   });
 
-  it("records the file the adapter names next to the built-in bundle, and nothing when the artifact lacks it", async () => {
-    const artifactPath = path.join(dir, "app-release.apk");
-    await fs.promises.writeFile(artifactPath, "apk bytes");
-    vi.mocked(extractAndroid).mockImplementation(
-      async ({ outputPath, embeddedBundleFile }) => {
-        if (embeddedBundleFile === "NitroUIFramework.id") return false;
-        await fs.promises.mkdir(path.dirname(outputPath), { recursive: true });
-        await fs.promises.writeFile(outputPath, "built-in hermes bytecode");
-        return true;
-      },
-    );
-    const without = await registerNativeBuild(
-      android({ artifactPath, builtInTargetFile: "NitroUIFramework.id" }),
-      { buildKey: null, sandbox: false },
-    );
-    await expect(
-      harness.core.getBundle(without.min_bundle_id),
-    ).resolves.toMatchObject({ bundle: { metadata: {} } });
-    expect(
-      (await harness.core.getBundle(without.min_bundle_id))?.bundle.metadata,
-    ).not.toHaveProperty("built_in_target");
-
-    vi.mocked(extractAndroid).mockImplementation(
-      async ({ outputPath, embeddedBundleFile }) => {
-        await fs.promises.mkdir(path.dirname(outputPath), { recursive: true });
-        await fs.promises.writeFile(
-          outputPath,
-          embeddedBundleFile === "NitroUIFramework.id"
-            ? "framework-a\n"
-            : "built-in hermes bytecode",
-        );
-        return true;
-      },
-    );
-    const otherBundleId = "019a0000-0000-7000-8000-020102030406";
-    await registerNativeBuild(
-      android({
-        artifactPath,
-        minBundleId: otherBundleId,
-        fingerprintHash: "fingerprint-b",
-        builtInTargetFile: "NitroUIFramework.id",
-      }),
-      { buildKey: null, sandbox: false },
-    );
-    await expect(harness.core.getBundle(otherBundleId)).resolves.toMatchObject({
-      bundle: { metadata: { built_in_target: "framework-a" } },
-    });
-  });
-
   it("records how an .ipa was exported, its export options' method confirmed by the .ipa, and none for an import", async () => {
     const { extractBuiltInBundle: extractIos } =
       await import("@hot-updater/apple-helper");
     vi.mocked(extractIos).mockImplementation(async ({ outputPath }) => {
       await fs.promises.mkdir(path.dirname(outputPath), { recursive: true });
       await fs.promises.writeFile(outputPath, "ios bytecode");
-      return true;
     });
     const ipaPath = path.join(dir, "App.ipa");
     await fs.promises.writeFile(ipaPath, "ipa bytes");
@@ -537,7 +485,6 @@ describe("preflightNativeBuildRegistration", () => {
     vi.mocked(extractAndroid).mockImplementation(async ({ outputPath }) => {
       await fs.promises.mkdir(path.dirname(outputPath), { recursive: true });
       await fs.promises.writeFile(outputPath, "built-in hermes bytecode");
-      return true;
     });
   });
 

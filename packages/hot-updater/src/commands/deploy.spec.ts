@@ -14,7 +14,6 @@ const { mockBuildAdapter, mockCli, mockServer, mockStorageAdapter } =
             getFingerprintExtraSources?: ReturnType<typeof vi.fn>;
             allowDefaultFingerprint?: boolean;
             fingerprint?: ReturnType<typeof vi.fn>;
-            builtInTargetFile?: { ios: string; android: string };
           }
         | undefined,
     };
@@ -1515,6 +1514,78 @@ describe("deploy rollout wiring", () => {
     expect(uploadMessages).toContain("Uploading 100% (4/4)");
   });
 
+  it("records the build adapter's native target in manifest.json and with the release", async () => {
+    mockBuildAdapter.build.mockResolvedValue({
+      buildPath: "/mock/build",
+      bundleId: "bundle-123",
+      stdout: null,
+      nativeTarget: "sha256:framework-a",
+    });
+
+    await deploy({
+      channel: "production",
+      forceUpdate: false,
+      interactive: false,
+      platform: "ios",
+      targetAppVersion: "1.0.x",
+    });
+
+    expect(createBundleManifest).toHaveBeenCalledWith(
+      expect.objectContaining({ nativeTarget: "sha256:framework-a" }),
+    );
+    expect((await databaseHarness.releases())[0]).toMatchObject({
+      native_target: "sha256:framework-a",
+    });
+  });
+
+  it("records no native target for a build adapter that returns none", async () => {
+    await deploy({
+      channel: "production",
+      forceUpdate: false,
+      interactive: false,
+      platform: "ios",
+      targetAppVersion: "1.0.x",
+    });
+
+    expect(createBundleManifest).toHaveBeenCalledWith(
+      expect.not.objectContaining({ nativeTarget: expect.anything() }),
+    );
+    expect((await databaseHarness.releases())[0]).toMatchObject({
+      native_target: null,
+    });
+  });
+
+  it("refuses a native target in another form before uploading anything", async () => {
+    mockBuildAdapter.build.mockResolvedValue({
+      buildPath: "/mock/build",
+      bundleId: "bundle-123",
+      stdout: null,
+      nativeTarget: "framework a",
+    });
+
+    const exit = vi.spyOn(process, "exit").mockImplementationOnce(() => {
+      throw new Error("process.exit");
+    });
+
+    try {
+      await expect(
+        deploy({
+          channel: "production",
+          forceUpdate: false,
+          interactive: false,
+          platform: "ios",
+          targetAppVersion: "1.0.x",
+        }),
+      ).rejects.toThrow("process.exit");
+
+      expect(exit).toHaveBeenCalledWith(1);
+      expect(mockStorageAdapter.put).not.toHaveBeenCalled();
+      expect(await databaseHarness.releases()).toEqual([]);
+    } finally {
+      exit.mockRestore();
+    }
+  });
+
   it("uploads hermes bundle artifacts using the manifest filename", async () => {
     vi.mocked(getBundleZipTargets).mockResolvedValue([
       {
@@ -2114,10 +2185,8 @@ describe("deploy rollout wiring", () => {
       isSandbox,
       sandboxUrlScheme,
       sandboxAppId,
-      builtInTarget,
     }: {
       readonly id?: string;
-      readonly builtInTarget?: string;
       readonly buildNumber?: string;
       readonly sandboxUrlScheme?: string;
       readonly sandboxAppId?: string;
@@ -2146,9 +2215,6 @@ describe("deploy rollout wiring", () => {
         manifestStorageUri: `storage://artifacts/${minBundleId}/manifest.json`,
         manifestFileHash: "built-in-manifest-hash",
         assetBaseStorageUri: "storage://assets",
-        ...(builtInTarget === undefined
-          ? {}
-          : { metadata: { built_in_target: builtInTarget } }),
       },
     });
 
@@ -2203,127 +2269,6 @@ describe("deploy rollout wiring", () => {
       [fixtureBundleId(121), { makePrimary: true }],
       [fixtureBundleId(100), { makePrimary: false }],
     ]);
-  });
-
-  const registerBuildWithTarget = async () => {
-    mockCli.loadConfig.mockResolvedValue({
-      build: async () => mockBuildAdapter,
-      fingerprint: {},
-      patch: { enabled: true, maxBaseBundles: 1 },
-      updateStrategy: "fingerprint",
-    });
-    await registerNativeBuild(
-      fixtureBundleId(100),
-      { fingerprintHash: "fingerprint-hash", appVersion: null },
-      { builtInTarget: "framework-a" },
-    );
-  };
-
-  it("builds against what the patch base's native build recorded, when the adapter reads it", async () => {
-    await registerBuildWithTarget();
-    mockBuildAdapter.nativeBuild = {
-      ...mockBuildAdapter.nativeBuild,
-      builtInTargetFile: {
-        ios: "NitroUIFramework.id",
-        android: "NitroUIFramework.id",
-      },
-    };
-
-    await deployByFingerprint();
-
-    expect(mockBuildAdapter.build).toHaveBeenCalledWith({
-      platform: "ios",
-      builtInTarget: "framework-a",
-    });
-  });
-
-  it("passes no built-in target when another build of the fingerprint recorded a different one", async () => {
-    await registerBuildWithTarget();
-    await registerNativeBuild(
-      fixtureBundleId(101),
-      { fingerprintHash: "fingerprint-hash", appVersion: null },
-      {
-        id: "01900000-0000-7000-8000-00000000b002",
-        builtInTarget: "framework-b",
-      },
-    );
-    mockBuildAdapter.nativeBuild = {
-      ...mockBuildAdapter.nativeBuild,
-      builtInTargetFile: {
-        ios: "NitroUIFramework.id",
-        android: "NitroUIFramework.id",
-      },
-    };
-
-    await deployByFingerprint();
-
-    expect(mockBuildAdapter.build).toHaveBeenCalledWith({ platform: "ios" });
-  });
-
-  it("builds against the target every build of the fingerprint recorded", async () => {
-    await registerBuildWithTarget();
-    await registerNativeBuild(
-      fixtureBundleId(101),
-      { fingerprintHash: "fingerprint-hash", appVersion: null },
-      {
-        id: "01900000-0000-7000-8000-00000000b002",
-        builtInTarget: "framework-a",
-      },
-    );
-    mockBuildAdapter.nativeBuild = {
-      ...mockBuildAdapter.nativeBuild,
-      builtInTargetFile: {
-        ios: "NitroUIFramework.id",
-        android: "NitroUIFramework.id",
-      },
-    };
-
-    await deployByFingerprint();
-
-    expect(mockBuildAdapter.build).toHaveBeenCalledWith({
-      platform: "ios",
-      builtInTarget: "framework-a",
-    });
-  });
-
-  it("passes no built-in target to an adapter that names no file for it", async () => {
-    await registerBuildWithTarget();
-
-    await deployByFingerprint();
-
-    expect(mockBuildAdapter.build).toHaveBeenCalledWith({ platform: "ios" });
-  });
-
-  it("passes no built-in target to an appVersion deploy, whose builds keep each other's bundles", async () => {
-    vi.mocked(getNativeAppVersion).mockResolvedValue("1.0.0");
-    mockCli.loadConfig.mockResolvedValue({
-      build: async () => mockBuildAdapter,
-      fingerprint: {},
-      patch: { enabled: true, maxBaseBundles: 1 },
-      updateStrategy: "appVersion",
-    });
-    await registerNativeBuild(
-      fixtureBundleId(100),
-      { fingerprintHash: null, appVersion: "1.0.0" },
-      { builtInTarget: "framework-a" },
-    );
-    mockBuildAdapter.nativeBuild = {
-      ...mockBuildAdapter.nativeBuild,
-      builtInTargetFile: {
-        ios: "NitroUIFramework.id",
-        android: "NitroUIFramework.id",
-      },
-    };
-
-    await deploy({
-      channel: "production",
-      forceUpdate: false,
-      interactive: false,
-      platform: "ios",
-      targetAppVersion: "1.0.0",
-    });
-
-    expect(mockBuildAdapter.build).toHaveBeenCalledWith({ platform: "ios" });
   });
 
   it("finds a built-in bundle by the exact app version its build compiled in", async () => {

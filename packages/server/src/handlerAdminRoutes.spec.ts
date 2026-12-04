@@ -74,6 +74,23 @@ describe("admin API protocol 2 routes", () => {
     expect(deploy).toHaveBeenCalledWith([deployment]);
   });
 
+  it("deploys a release's native target through core", async () => {
+    const deploy = vi.fn(async () => []);
+    const targeted = {
+      ...deployment,
+      release: { ...deployment.release, nativeTarget: "sha256:framework-a" },
+    };
+
+    const response = await routes.deployReleases!(
+      {},
+      post("/releases", { deployments: [targeted] }),
+      apiWith({ deploy }),
+    );
+
+    expect(response.status).toBe(201);
+    expect(deploy).toHaveBeenCalledWith([targeted]);
+  });
+
   it("deploys a stored bundle's new release through core", async () => {
     const deploy = vi.fn(async () => []);
     const stored = {
@@ -91,7 +108,7 @@ describe("admin API protocol 2 routes", () => {
     expect(deploy).toHaveBeenCalledWith([stored]);
   });
 
-  it.each([
+  it.each<readonly [string, unknown]>([
     ["no deployments", { deployments: [] }],
     [
       "both a bundle and a stored bundle id",
@@ -145,6 +162,20 @@ describe("admin API protocol 2 routes", () => {
         ],
       },
     ],
+    ...["", "framework a", "x".repeat(129), 7].map(
+      (nativeTarget) =>
+        [
+          `the native target ${JSON.stringify(nativeTarget)}`,
+          {
+            deployments: [
+              {
+                ...deployment,
+                release: { ...deployment.release, nativeTarget },
+              },
+            ],
+          },
+        ] as const,
+    ),
   ])("refuses %s before core runs", async (_case, body) => {
     const deploy = vi.fn();
 

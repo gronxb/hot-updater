@@ -176,6 +176,63 @@ describe("compileReleaseCatalog", () => {
     expect(descriptors.every(({ kind }) => kind === "BUNDLE")).toBe(true);
   });
 
+  it("carries a release's native target, and none for a release without one", async () => {
+    const compilation = await compileReleaseCatalog({
+      releases: [
+        fingerprintRelease(1, { nativeTarget: "sha256:framework-a" }),
+        fingerprintRelease(2, { nativeTarget: null }),
+        fingerprintRelease(3),
+      ],
+      strategy: "FINGERPRINT",
+    });
+    expect(compilation.payload.releaseDescriptors).toEqual([
+      expect.not.objectContaining({ nativeTarget: expect.anything() }),
+      expect.not.objectContaining({ nativeTarget: expect.anything() }),
+      expect.objectContaining({
+        releaseId: releaseId(1),
+        nativeTarget: "sha256:framework-a",
+      }),
+    ]);
+  });
+
+  it.each(["", "framework a", "x".repeat(129)])(
+    "rejects a release whose native target is %j",
+    async (nativeTarget) => {
+      await expect(
+        compileReleaseCatalog({
+          releases: [fingerprintRelease(1, { nativeTarget })],
+          strategy: "FINGERPRINT",
+        }),
+      ).rejects.toMatchObject({ code: "INVALID_RELEASE" });
+    },
+  );
+
+  it.each<ReleaseStrategy>(["FINGERPRINT", "APP_VERSION"])(
+    "keeps each native target's newest bundles in a %s update frontier",
+    async (strategy) => {
+      const of = strategy === "FINGERPRINT" ? fingerprintRelease : release;
+      // Twelve newer releases a device without the native target skips.
+      const releases = [
+        ...Array.from({ length: 12 }, (_, index) =>
+          of(30 - index, { nativeTarget: "framework-b" }),
+        ),
+        ...Array.from({ length: 12 }, (_, index) => of(18 - index)),
+      ];
+      const compilation = await compileReleaseCatalog({ releases, strategy });
+      const frontier = projectCompiledCatalog(compilation.payload, "1.0.0");
+      const ids = (filter: (release: Release) => boolean) =>
+        releases.filter(filter).map(({ id }) => id);
+
+      expect(frontier.map(({ releaseId: id }) => id)).toEqual([
+        ...ids((release) => release.nativeTarget === "framework-b").slice(
+          0,
+          11,
+        ),
+        ...ids((release) => release.nativeTarget === undefined).slice(0, 11),
+      ]);
+    },
+  );
+
   it("keeps a rollout-ineligible app-version Release for rollback only", async () => {
     const rollbackOnly = release(1, { rolloutCohortCount: 0 });
     const compilation = await compileReleaseCatalog({
@@ -395,7 +452,7 @@ describe("readCompiledCatalogPayload", () => {
       compileReleaseCatalog({
         releases: [
           fingerprintRelease(1, { label: 4, shouldForceUpdate: true }),
-          fingerprintRelease(2, { message: "m" }),
+          fingerprintRelease(2, { message: "m", nativeTarget: "framework-a" }),
         ],
         strategy: "FINGERPRINT",
       }),

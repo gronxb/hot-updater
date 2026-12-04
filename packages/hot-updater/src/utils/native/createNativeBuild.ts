@@ -34,8 +34,6 @@ export type NativeBuildResult = NativeBuildTarget & {
   artifactKind: NativeBuildArtifactKind;
   /** File name in the native app when the build adapter supplies its own layout. */
   embeddedBundleFile?: string;
-  /** The build adapter's `builtInTargetFile`, next to the embedded bundle. */
-  builtInTargetFile?: string;
   /** The corresponding path in OTA manifests. Absent on builds cached by older CLIs. */
   artifactEntryFile?: string;
   /**
@@ -182,9 +180,6 @@ export const createNativeBuild = async ({
       }),
       ...(buildAdapter.nativeBuild?.embeddedBundle && {
         embeddedBundleFile: buildAdapter.nativeBuild.embeddedBundle[platform],
-      }),
-      ...(buildAdapter.nativeBuild?.builtInTargetFile && {
-        builtInTargetFile: buildAdapter.nativeBuild.builtInTargetFile[platform],
       }),
       ...(builtApp?.buildNumber === undefined
         ? {}

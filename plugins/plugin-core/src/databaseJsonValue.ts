@@ -86,6 +86,4 @@ export const isDatabaseMetadataObject = (
   (!Object.hasOwn(value, "app_version") ||
     typeof value["app_version"] === "string") &&
   (!Object.hasOwn(value, "build_adapter") ||
-    typeof value["build_adapter"] === "string") &&
-  (!Object.hasOwn(value, "built_in_target") ||
-    typeof value["built_in_target"] === "string");
+    typeof value["build_adapter"] === "string");

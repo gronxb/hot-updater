@@ -292,13 +292,6 @@ export interface BuildAdapter {
     verifyEmbeddedBundle?: boolean;
     /** The executable bundle file name inside each platform’s native artifact. */
     embeddedBundle?: { ios: string; android: string };
-    /**
-     * A file next to `embeddedBundle` naming what the native build compiled
-     * for an update's bytecode to run against, such as Nitro UI's static
-     * framework ID. Registering a build records its contents with the
-     * built-in bundle, and a deploy passes them to `build` as `builtInTarget`.
-     */
-    builtInTargetFile?: { ios: string; android: string };
     /** Read the built-in UUID and fingerprint from the Apple host's Info.plist. */
     iosInfoPlistIdentity?: boolean;
     /**
@@ -341,18 +334,21 @@ export interface BuildAdapter {
     prebuild?: (args: { platform: Platform }) => Promise<void>;
     postbuild?: (args: { platform: Platform }) => Promise<void>;
   };
-  build: (args: {
-    platform: Platform;
-    /**
-     * The `builtInTargetFile` contents of the native build this update
-     * patches from, the deploy scope's store build or its newest: absent when
-     * that build recorded none, or the scope has no registered build.
-     */
-    builtInTarget?: string;
-  }) => Promise<{
+  build: (args: { platform: Platform }) => Promise<{
     buildPath: string;
     bundleId: string;
     stdout: string | null;
+    /**
+     * The native target the bundle requires: an opaque ID, in
+     * `NATIVE_TARGET_PATTERN`'s form (@hot-updater/protocol), of what the
+     * bundle's code runs against in the binary, such as a framework the
+     * native build compiles in that the bundle's code was compiled for. A
+     * deploy records it with the release and in manifest.json, and a device
+     * selects the release only when its own native target is the same: a
+     * binary built from other sources, or with none, keeps its bundle. Left
+     * out when the bundle runs on every binary of its scope.
+     */
+    nativeTarget?: string;
   }>;
   name: string;
 }

@@ -319,8 +319,6 @@ export const handleNativeBuildImport = async (
     if (!check.ok) return fail(check.problems, info);
     const { build } = check;
     const entryFile = adapter?.nativeBuild?.artifactEntry?.[build.platform];
-    const builtInTargetFile =
-      adapter?.nativeBuild?.builtInTargetFile?.[build.platform];
 
     /**
      * The registered build `build` is already, or a refusal of an artifact
@@ -382,7 +380,6 @@ export const handleNativeBuildImport = async (
           artifactPath,
           artifactKind: build.kind,
           ...(entryFile !== undefined && { artifactEntryFile: entryFile }),
-          ...(builtInTargetFile !== undefined && { builtInTargetFile }),
           // Read from the artifact, as a build's own is: its
           // CFBundleVersion or versionCode.
           buildNumber: build.buildNumber,
@@ -400,7 +397,6 @@ export const handleNativeBuildImport = async (
           gitCommitHash: null,
           writeBuiltInBundle: (outputPath) =>
             writeBuiltInBundle(source, build, outputPath),
-          readBuiltInTarget: (file) => readBuiltInTarget(source, build, file),
         },
       );
     } catch (error) {
@@ -420,26 +416,6 @@ export const handleNativeBuildImport = async (
       await fs.promises.rm(workDir, { recursive: true, force: true });
     }
   }
-};
-
-/** The most a built-in target file holds: an ID, not a payload. */
-const BUILT_IN_TARGET_MAX_BYTES = 1024;
-
-/** Reads a file next to the built-in bundle the check found, or null. */
-const readBuiltInTarget = async (
-  source: ReturnType<typeof blobSource>,
-  build: ImportableNativeBuild,
-  file: string,
-): Promise<string | null> => {
-  const entry = findZipEntry(
-    await readZipDirectory(source),
-    path.posix.join(path.posix.dirname(build.builtInBundlePath), file),
-  );
-  if (entry === undefined) return null;
-  const text = await new Response(
-    await openZipEntry(source, entry, { maxBytes: BUILT_IN_TARGET_MAX_BYTES }),
-  ).text();
-  return text.trim() || null;
 };
 
 /** Streams the built-in bundle the check found out of the artifact. */

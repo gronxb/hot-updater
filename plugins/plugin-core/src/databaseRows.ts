@@ -37,6 +37,7 @@ export const releaseToRow = (
   created_at_ms: release.createdAtMs,
   updated_at_ms: release.updatedAtMs,
   label: release.label ?? null,
+  native_target: release.nativeTarget ?? null,
 });
 
 export const releaseRowToRelease = (row: ReleaseRow): Release => ({
@@ -59,6 +60,7 @@ export const releaseRowToRelease = (row: ReleaseRow): Release => ({
   createdAtMs: row.created_at_ms,
   updatedAtMs: row.updated_at_ms,
   label: row.label ?? null,
+  nativeTarget: row.native_target ?? null,
 });
 
 export const BundleRowHydrationErrorReason = {

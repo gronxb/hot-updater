@@ -107,9 +107,19 @@ const releases = defineTable(
     },
     created_at_ms: { type: "integer" },
     updated_at_ms: { type: "integer" },
-    // Last, so a table that gained it by `ALTER TABLE … ADD COLUMN` (see
-    // `LATE_COLUMNS`) has the columns of one created with it.
+    // Last, so a table that gained them by `ALTER TABLE … ADD COLUMN` (see
+    // `LATE_COLUMNS`) has the columns of one created with them, in order.
     label: { type: "integer", required: false },
+    // The native target the release's bundle requires, an opaque ID in
+    // `NATIVE_TARGET_PATTERN`'s form (@hot-updater/protocol): a device
+    // selects the release only when its own is the same. Null when the
+    // bundle runs on every binary of its scope.
+    native_target: {
+      type: "string",
+      maxLength: 128,
+      ascii: true,
+      required: false,
+    },
   },
   {
     key: ["id"],
@@ -175,12 +185,16 @@ export const LATE_INDEXES: readonly {
  * `db migrate` on a database whose settings match still looks for them,
  * since a database a prerelease migrated records the same settings. Each
  * is optional, so rows written before it, and rows a server of the earlier
- * release still writes, read as null. `releases.label` arrived in 1.2.0.
+ * release still writes, read as null. `releases.label` and
+ * `releases.native_target` arrived in 1.2.0.
  */
 export const LATE_COLUMNS: readonly {
   readonly table: string;
   readonly column: string;
-}[] = [{ table: "releases", column: "label" }];
+}[] = [
+  { table: "releases", column: "label" },
+  { table: "releases", column: "native_target" },
+];
 
 /**
  * One counter per sequence: `releases/<platform>/<channel ID>` holds the

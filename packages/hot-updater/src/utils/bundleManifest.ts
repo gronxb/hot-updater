@@ -11,6 +11,12 @@ const MANIFEST_HASH_CONCURRENCY = 8;
 export interface Manifest {
   bundleId: string;
   entryFile?: string;
+  /**
+   * The native target the bundle requires, the build adapter's: a device
+   * whose own native target differs can refuse the bundle before it
+   * downloads its files. Bundle signing covers it with the manifest.
+   */
+  nativeTarget?: string;
   assets: Record<string, ManifestAsset>;
   archive?: ManifestArchive;
 }
@@ -64,12 +70,14 @@ export const createBundleManifest = async ({
   bundleId,
   entryFile,
   hashConcurrency = MANIFEST_HASH_CONCURRENCY,
+  nativeTarget,
   signFileHash,
   targetFiles,
 }: {
   bundleId: string;
   entryFile?: string;
   hashConcurrency?: number;
+  nativeTarget?: string;
   signFileHash?: (fileHash: string) => Promise<string>;
   targetFiles: { path: string; name: string }[];
 }): Promise<Manifest> => {
@@ -113,6 +121,7 @@ export const createBundleManifest = async ({
   return {
     bundleId,
     ...(entryFile !== undefined && { entryFile }),
+    ...(nativeTarget !== undefined && { nativeTarget }),
     assets,
   };
 };

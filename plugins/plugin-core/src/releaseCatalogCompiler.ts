@@ -3,6 +3,8 @@ import {
   getNumericCohortValue,
   getRolledOutNumericCohorts,
   isCustomCohort,
+  isNativeTarget,
+  isNativeTargetRunnable,
   MAX_COMPILED_CATALOG_BYTES,
   MAX_DISTINCT_TARGET_COHORTS_PER_SCOPE,
   MAX_TARGET_COHORTS_PER_RELEASE,
@@ -194,7 +196,10 @@ function rangeToIntervals(range: string): readonly VersionInterval[] {
   }
 }
 
-/** A release's descriptor; its label only when it has one and `labels`. */
+/**
+ * A release's descriptor; its label only when it has one and `labels`, and
+ * its native target only when it has one.
+ */
 function releaseDescriptor(
   release: Release,
   labels: boolean,
@@ -209,6 +214,9 @@ function releaseDescriptor(
     message: release.message,
     ...(labels && typeof release.label === "number"
       ? { label: release.label }
+      : {}),
+    ...(typeof release.nativeTarget === "string"
+      ? { nativeTarget: release.nativeTarget }
       : {}),
   };
 }
@@ -247,6 +255,16 @@ function validateReleases(
       throw new ReleaseCatalogCompilationError(
         "INVALID_RELEASE",
         `Release ${release.id} has no Bundle`,
+      );
+    }
+    if (
+      release.nativeTarget !== undefined &&
+      release.nativeTarget !== null &&
+      !isNativeTarget(release.nativeTarget)
+    ) {
+      throw new ReleaseCatalogCompilationError(
+        "INVALID_RELEASE",
+        `Release ${release.id} has an invalid native target`,
       );
     }
     if (release.targetCohorts.length > MAX_TARGET_COHORTS_PER_RELEASE) {
@@ -382,6 +400,34 @@ function collectFrontierReleaseIds(
   return retained;
 }
 
+/**
+ * The frontier of every device a release reaches: one without a native
+ * target, and one with each target a release names. A device skips the
+ * releases it can't run, so each keeps the newest bundles it can run, as
+ * though the others weren't there.
+ */
+function collectRunnableFrontierReleaseIds(
+  releases: readonly Release[],
+): ReadonlySet<string> {
+  const nativeTargets = new Set(
+    releases.flatMap((release) =>
+      typeof release.nativeTarget === "string" ? [release.nativeTarget] : [],
+    ),
+  );
+  if (nativeTargets.size === 0) return collectFrontierReleaseIds(releases);
+  const retained = new Set<string>();
+  for (const nativeTarget of [null, ...nativeTargets]) {
+    for (const id of collectFrontierReleaseIds(
+      releases.filter((release) =>
+        isNativeTargetRunnable(release.nativeTarget, nativeTarget),
+      ),
+    )) {
+      retained.add(id);
+    }
+  }
+  return retained;
+}
+
 function intervalContainsSegment(
   interval: VersionInterval,
   segment: VersionInterval,
@@ -510,7 +556,7 @@ function compileAppVersion(releases: readonly Release[]): {
     return {
       rollbackIds: new Set(applicable.map(({ id }) => id)),
       segment,
-      retainedIds: collectFrontierReleaseIds(applicable),
+      retainedIds: collectRunnableFrontierReleaseIds(applicable),
     };
   });
   const retainedIds = new Set(
@@ -563,7 +609,7 @@ function compileFingerprint(releases: readonly Release[]): {
   >;
   readonly retainedReleases: readonly Release[];
 } {
-  const retainedIds = collectFrontierReleaseIds(releases);
+  const retainedIds = collectRunnableFrontierReleaseIds(releases);
   const retainedReleases = releases;
   return {
     envelope: {
@@ -636,6 +682,7 @@ const COMPILED_CATALOG_SHAPE: CatalogShape = {
     shouldForceUpdate: null,
     message: null,
     label: null,
+    nativeTarget: null,
   },
 };
 

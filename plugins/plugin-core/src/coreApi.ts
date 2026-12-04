@@ -71,6 +71,15 @@ export interface DeployReleasePolicy {
   readonly shouldForceUpdate: boolean;
   readonly targetAppVersion: string | null;
   readonly targetCohorts?: string[];
+  /**
+   * The native target the bundle requires, in `NATIVE_TARGET_PATTERN`'s
+   * form (@hot-updater/protocol): what the build adapter's `build` returned
+   * as `nativeTarget`. A device selects the release only when its own
+   * native target is the same. Left out or null when the bundle runs on
+   * every binary of its scope; a stored bundle's release left without one
+   * takes the one its bundle's releases have.
+   */
+  readonly nativeTarget?: string | null;
 }
 
 /** A new bundle and the release that publishes it. */

@@ -17,7 +17,7 @@ export default defineConfig({
 });
 ```
 
-The adapter supports both `appVersion` and `fingerprint` targeting. The adapter runs the installed `nitro-ui bundle --release` for the selected platform and packages standalone Hermes bytecode with the images it imports. `outDir` defaults to `.hot-updater/nitro-ui`. Nitro UI compiles imported fonts and SVGs into the native binary. When these inputs change, ship a new binary. Fingerprint targeting accounts for the native host, linked Nitro modules, compiler packages and fonts and SVGs retained by the bundler.
+The adapter supports both `appVersion` and `fingerprint` targeting. The adapter runs the installed `nitro-ui bundle --release` for the selected platform and packages the app's Hermes bytecode with the images it imports. `outDir` defaults to `.hot-updater/nitro-ui`. Nitro UI compiles imported fonts and SVGs into the native binary. When these inputs change, ship a new binary. Fingerprint targeting accounts for the native host, linked Nitro modules, compiler packages and fonts and SVGs retained by the bundler.
 
 When sharing a server across runtimes, give each incompatible binary family its own channel. For a Nitro host configured with `nitro-qa`, deploy with `bunx hot-updater deploy -c nitro-qa -p ios -t 1.0.0`. App-version catalogs use platform, channel and version to select releases.
 
@@ -35,6 +35,8 @@ Fonts and SVGs come from the app build. To change one, ship a new binary.
 
 ## The first update after a store build
 
-The patch base for a store build is the bundle embedded in the binary, which [`hot-updater native-build` or `native-build import`](/docs/guides/native-build) reads from the built app and uploads, as for React Native. Nitro UI's Release build links the app's modules into a static framework, embeds only the app's own bytecode, and writes the framework's ID to `NitroUIFramework.id` beside it, which registering the build records.
+A Release build of a Nitro UI app compiles the framework, React and the Nitro UI packages the app imports, into the binary, and embeds only the app's own bytecode. Every update is app bytecode the same way, so it keeps running on the framework the binary has. The patch base for a store build is the bundle embedded in the binary, which [`hot-updater native-build` or `native-build import`](/docs/guides/native-build) reads from the built app and uploads, as for React Native, so the first update after a store build downloads only what changed. Images download with it only when the app build doesn't package them.
 
-With `updateStrategy: "fingerprint"`, a deploy compiles the update against the store build's framework when the sources still compile the same one, so the first update patches from the embedded bytecode as in a React Native app. When they compile another framework, as after the app first imports framework code the store build left out, or with `updateStrategy: "appVersion"`, whose builds of one version share updates, the update carries standalone bytecode that runs on any build, and the first update after a store build downloads close to its full size. Its images download with it even when the app build packages them. Updates after it patch against earlier updates as usual.
+A deploy records which framework the update was compiled for, and an app takes the update only when its binary has that framework. The framework changes when the app starts importing framework code its build left out, such as a Nitro UI component it didn't use before. A build whose framework differs doesn't take that update and keeps running its current bundle. Ship a new binary for that change, then deploy updates for it as usual.
+
+This works the same with `updateStrategy: "appVersion"` and `"fingerprint"`. A deploy needs the Nitro UI patches the SDK ships, as [Connect Nitro UI](/docs/get-started/nitro-ui) describes: without them it stops rather than ship an update a binary might not run.

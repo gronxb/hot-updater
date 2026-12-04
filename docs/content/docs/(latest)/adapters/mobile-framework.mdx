@@ -23,6 +23,8 @@ Export a build adapter factory for use in the app's `hot-updater.config.ts`. Its
 
 The CLI records the OTA entry in the manifest so the server can offer a patch for the intended file even when another file looks executable. Existing manifests keep their original entry selection behavior.
 
+When a bundle runs only on binaries built a certain way, such as bytecode compiled against a framework the native build links in, `build` also returns a `nativeTarget`: an opaque ID of 1 to 128 ASCII letters, digits, `.`, `_`, `:` or `-`. The deploy records it with the release and in `manifest.json`, and a device selects the release only when its own native target, which the app SDK passes to native selection, is the same. A device whose native target differs, or that has none, selects as if the release weren't there and keeps its bundle. Leave it out when the bundle runs on every binary of its scope.
+
 ## Identify the SDK and its fingerprint provider
 
 In the adapter, return a `runtime` descriptor with a framework ID and the SDK's package name. List any additional framework packages that can identify the app before it installs the SDK. For example, a package author could supply this descriptor for a native-configured host:

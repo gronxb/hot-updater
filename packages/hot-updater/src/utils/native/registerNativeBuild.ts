@@ -209,7 +209,6 @@ export const registerNativeBuild = async (
     sandboxAppId = null,
     gitCommitHash,
     writeBuiltInBundle,
-    readBuiltInTarget,
     buildAdapterName,
   }: {
     readonly buildKey: string | null;
@@ -240,11 +239,6 @@ export const registerNativeBuild = async (
      * helper extracts it from the artifact.
      */
     readonly writeBuiltInBundle?: (outputPath: string) => Promise<void>;
-    /**
-     * Reads `file` next to the built-in bundle, or null when the artifact
-     * has none: by default the platform helper extracts it from the artifact.
-     */
-    readonly readBuiltInTarget?: (file: string) => Promise<string | null>;
   },
 ): Promise<NativeBuildRow> => {
   const assetPath =
@@ -304,12 +298,6 @@ export const registerNativeBuild = async (
         outputPath: builtInBundlePath,
       });
     }
-    const builtInTarget =
-      build.builtInTargetFile === undefined
-        ? null
-        : await (readBuiltInTarget ?? extractBuiltInTarget(build, workDir))(
-            build.builtInTargetFile,
-          );
     const targetFiles = [{ path: builtInBundlePath, name: assetPath }];
     const manifest = await createBundleManifest({
       bundleId: build.minBundleId,
@@ -408,7 +396,6 @@ export const registerNativeBuild = async (
           ...(buildAdapterName === undefined
             ? {}
             : { build_adapter: buildAdapterName }),
-          ...(builtInTarget === null ? {} : { built_in_target: builtInTarget }),
         },
       },
     };
@@ -429,36 +416,3 @@ export const registerNativeBuild = async (
     await server.dispose();
   }
 };
-
-const BUILT_IN_TARGET_MAX_BYTES = 1024;
-
-/** Extracts a file next to the built-in bundle from the build's artifact. */
-const extractBuiltInTarget =
-  (
-    build: Pick<
-      NativeBuildResult,
-      "platform" | "artifactPath" | "builtInTargetFile"
-    >,
-    workDir: string,
-  ) =>
-  async (file: string): Promise<string | null> => {
-    const outputPath = path.join(workDir, "built-in-target");
-    const extracted = await (
-      build.platform === "android"
-        ? extractAndroidBuiltInBundle
-        : extractIosBuiltInBundle
-    )({
-      artifactPath: build.artifactPath,
-      embeddedBundleFile: file,
-      outputPath,
-      required: false,
-    });
-    if (!extracted) return null;
-    // An ID, not a payload: a larger file is no target this records.
-    if ((await fs.promises.stat(outputPath)).size > BUILT_IN_TARGET_MAX_BYTES) {
-      throw new Error(
-        `${file} in ${path.basename(build.artifactPath)} is larger than ${BUILT_IN_TARGET_MAX_BYTES} bytes.`,
-      );
-    }
-    return (await fs.promises.readFile(outputPath, "utf8")).trim() || null;
-  };

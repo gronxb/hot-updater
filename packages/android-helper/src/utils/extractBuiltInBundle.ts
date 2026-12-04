@@ -115,20 +115,16 @@ const findEntry = async (
  * Copies the configured runtime asset from an APK or AAB to `outputPath`: the built-in bundle,
  * byte for byte, which no rebuild reproduces. It reads only the archive's
  * directory and that entry, streamed, so a large artifact stays on disk.
- * With `required: false`, an asset the archive lacks copies nothing and
- * returns false.
  */
 export const extractBuiltInBundle = async ({
   artifactPath,
   outputPath,
   embeddedBundleFile = legacyEmbeddedBundle.android,
-  required = true,
 }: {
   embeddedBundleFile?: string;
   artifactPath: string;
   outputPath: string;
-  required?: boolean;
-}): Promise<boolean> => {
+}): Promise<void> => {
   const name =
     path.extname(artifactPath) === ".aab"
       ? `base/assets/${embeddedBundleFile}`
@@ -139,7 +135,6 @@ export const extractBuiltInBundle = async ({
   try {
     entry = await findEntry(file, name);
     if (entry === null) {
-      if (!required) return false;
       throw new Error(
         `${path.basename(artifactPath)} has no ${name}. Check the release build's embedded bundle name.`,
       );
@@ -164,7 +159,7 @@ export const extractBuiltInBundle = async ({
   await fs.promises.mkdir(path.dirname(outputPath), { recursive: true });
   if (entry.compressedSize === 0) {
     await fs.promises.writeFile(outputPath, "");
-    return true;
+    return;
   }
   const source = fs.createReadStream(artifactPath, {
     start: dataOffset,
@@ -173,5 +168,4 @@ export const extractBuiltInBundle = async ({
   await (entry.method === 8
     ? pipeline(source, createInflateRaw(), fs.createWriteStream(outputPath))
     : pipeline(source, fs.createWriteStream(outputPath)));
-  return true;
 };

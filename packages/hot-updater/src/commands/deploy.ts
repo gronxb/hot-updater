@@ -32,12 +32,12 @@ import {
   assertStorageOperations,
   createBundleStorageKey,
   createStorageRootUriWithPath,
-  createUUIDv7,
   ReleaseCatalogCompilationError,
   ReleaseCatalogMutationError,
   semverSatisfies,
   targetBaseCandidateKey,
 } from "@hot-updater/plugin-core";
+import { isNativeTarget } from "@hot-updater/protocol";
 import isPortReachable from "is-port-reachable";
 import open from "open";
 import { normalizeRange } from "verkit";
@@ -224,8 +224,6 @@ const getPatchBaseBundleIds = async ({
   platform,
   target,
 }: {
-  /** The built-in base the bundle was compiled against, when it was. */
-  builtInBase?: BuiltInBase;
   bundleId: string;
   channel: string;
   core: HotUpdaterCoreApi;
@@ -355,100 +353,25 @@ const getBuiltInBase = async ({
   }
 };
 
-type BuiltInBase = NonNullable<Awaited<ReturnType<typeof getBuiltInBase>>>;
-
-const BUILT_IN_TARGET_SCOPE_LIMIT = 20;
-
 /**
- * The native build this deploy patches from and what it recorded as its
- * `builtInTargetFile`, read before the build so the adapter can compile
- * against it, and kept so the patch step patches from that same build. Only
- * a fingerprint deploy reads it: a fingerprint build keeps no stored bundle
- * of another build, while an appVersion build installed over another of the
- * same version keeps the other's newer bundles. The release reaches every
- * build of the fingerprint, so each one the scope tracks must have recorded
- * the same target. Null when one differs or recorded none, when there are
- * more than it reads, or when it can't read them: the adapter then builds as
- * it does without one.
+ * The native target a build adapter's `build` returned, checked before
+ * anything uploads: a release with one in another form would be refused,
+ * and a device would read the catalog that carries it as invalid.
  */
-const readBuiltInTarget = async ({
-  buildAdapter,
-  channel,
-  core,
-  platform,
-  target,
-}: {
-  buildAdapter: Awaited<ReturnType<DeployConfig["build"]>>;
-  channel: string;
-  core: HotUpdaterCoreApi;
-  platform: Platform;
-  target: {
-    appVersion: string | null;
-    fingerprintHash: string | null;
-  };
-}): Promise<{
-  readonly base: BuiltInBase;
-  readonly builtInTarget: string;
-} | null> => {
-  if (
-    buildAdapter.nativeBuild?.builtInTargetFile === undefined ||
-    target.fingerprintHash === null
-  ) {
-    return null;
-  }
-  const scope: NativeBuildScope = {
-    platform,
-    channel,
-    fingerprintHash: target.fingerprintHash,
-    appVersion: null,
-  };
-  try {
-    const builtInBundleIds: string[] = [];
-    let olderThan = createUUIDv7();
-    for (;;) {
-      const build = await core.findNativeBuild(scope, {
-        builtInOlderThan: olderThan,
-      });
-      if (build === null) break;
-      // A server from before `builtInOlderThan` answers its newest build
-      // again, which lists no further.
-      if (
-        build.min_bundle_id.localeCompare(olderThan) >= 0 ||
-        builtInBundleIds.length === BUILT_IN_TARGET_SCOPE_LIMIT
-      ) {
-        return null;
-      }
-      builtInBundleIds.push(build.min_bundle_id);
-      olderThan = build.min_bundle_id;
-    }
-    const targets = new Set(
-      await Promise.all(
-        builtInBundleIds.map(
-          async (id) =>
-            (await core.getBundle(id))?.bundle.metadata.built_in_target,
-        ),
-      ),
+const readNativeTarget = (
+  nativeTarget: unknown,
+  buildAdapterName: string,
+): string | undefined => {
+  if (nativeTarget === undefined) return undefined;
+  if (!isNativeTarget(nativeTarget)) {
+    throw new Error(
+      `${buildAdapterName} returned the native target ${JSON.stringify(nativeTarget)}; a native target is 1 to 128 ASCII letters, digits, '.', '_', ':', or '-'.`,
     );
-    const [builtInTarget] = targets;
-    if (targets.size !== 1 || builtInTarget === undefined) return null;
-    const base = await getBuiltInBase({
-      bundleId: createUUIDv7(),
-      channel,
-      core,
-      platform,
-      projectAppVersion: null,
-      target,
-    });
-    return base !== null && builtInBundleIds.includes(base.build.min_bundle_id)
-      ? { base, builtInTarget }
-      : null;
-  } catch {
-    return null;
   }
+  return nativeTarget;
 };
 
 const createAutoPatches = async ({
-  builtInBase: pinnedBuiltInBase,
   bundleId,
   channel,
   core,
@@ -459,8 +382,6 @@ const createAutoPatches = async ({
   storageAdapter,
   target,
 }: {
-  /** The built-in base the bundle was compiled against, when it was. */
-  builtInBase?: BuiltInBase;
   bundleId: string;
   channel: string;
   core: HotUpdaterCoreApi;
@@ -483,10 +404,9 @@ const createAutoPatches = async ({
     target,
   });
   const failures: { baseBundleId: string; message: string }[] = [];
-  let builtInBase: Awaited<ReturnType<typeof getBuiltInBase>> =
-    pinnedBuiltInBase ?? null;
+  let builtInBase: Awaited<ReturnType<typeof getBuiltInBase>> = null;
   try {
-    builtInBase ??= await getBuiltInBase({
+    builtInBase = await getBuiltInBase({
       bundleId,
       channel,
       core,
@@ -1012,12 +932,12 @@ const deployPlatform = async ({
   assertStorageOperations(storageAdapter, ["put", "get", "exists", "delete"]);
 
   try {
-    let compiledAgainst: Awaited<ReturnType<typeof readBuiltInTarget>> = null;
     const taskRef: {
       buildResult: {
         buildPath: string;
         bundleId: string;
         stdout: string | null;
+        nativeTarget?: string;
       } | null;
       assetUploadTargets: PreparedAssetUploadTarget[];
       manifestPath: string | null;
@@ -1037,18 +957,8 @@ const deployPlatform = async ({
       {
         title: `📦 Building Bundle (${platformName} • ${buildAdapter.name})`,
         task: async () => {
-          compiledAgainst = await readBuiltInTarget({
-            buildAdapter,
-            channel,
-            core,
-            platform,
-            target,
-          });
           taskRef.buildResult = await buildAdapter.build({
             platform: platform,
-            ...(compiledAgainst !== null && {
-              builtInTarget: compiledAgainst.builtInTarget,
-            }),
           });
 
           await fs.promises.mkdir(outputRoot, { recursive: true });
@@ -1061,6 +971,10 @@ const deployPlatform = async ({
             recursive: true,
           });
 
+          const nativeTarget = readNativeTarget(
+            taskRef.buildResult.nativeTarget,
+            buildAdapter.name,
+          );
           const entryFile = buildAdapter.nativeBuild?.artifactEntry?.[platform];
           const targetFiles = await getBundleZipTargets(
             buildPath,
@@ -1078,6 +992,7 @@ const deployPlatform = async ({
           const manifest = await createBundleManifest({
             bundleId: currentBundleId,
             ...(entryFile !== undefined && { entryFile }),
+            ...(nativeTarget !== undefined && { nativeTarget }),
             signFileHash: signingSession?.signFileHash,
             targetFiles,
           });
@@ -1232,6 +1147,9 @@ const deployPlatform = async ({
                 rolloutCohortCount,
                 shouldForceUpdate: options.forceUpdate,
                 targetAppVersion: target.appVersion,
+                ...(taskRef.buildResult?.nativeTarget !== undefined && {
+                  nativeTarget: taskRef.buildResult.nativeTarget,
+                }),
               },
             });
           } catch (e) {
@@ -1275,9 +1193,6 @@ const deployPlatform = async ({
             task: async () => {
               try {
                 patchSummary = await createAutoPatches({
-                  ...(compiledAgainst !== null && {
-                    builtInBase: compiledAgainst.base,
-                  }),
                   bundleId: confirmedBundleId,
                   channel,
                   core,
