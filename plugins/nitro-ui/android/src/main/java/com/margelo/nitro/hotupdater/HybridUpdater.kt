@@ -43,7 +43,7 @@ object HotUpdater {
 
     /**
      * The bundle a new runtime runs, or null for the embedded one. Each call
-     * starts a launch the SDK confirms when the Activity first draws, and
+     * starts a launch the SDK confirms when the Activity next draws, and
      * rejects if Nitro UI reports that it failed to start.
      */
     @JvmStatic

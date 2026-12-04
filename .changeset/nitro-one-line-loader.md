@@ -7,7 +7,7 @@ Connect a Nitro UI app with one line per platform, as in React Native: return `H
 
 The bundled Nitro UI runtime patch now matches the change proposed to Nitro UI, so a host written for 1.2.0-rc.65 needs edits when it updates:
 
-- Return `HotUpdater.bundle()` from `releaseBundleURL()` and `HotUpdater.bundle(this)` from `releaseBundleFile()`, which may return null for the embedded bundle.
+- Return `HotUpdater.bundle()` from `releaseBundleURL()` on iOS. On Android, return `HotUpdater.bundle(this)` from `releaseBundleFile()`; it returns null for the embedded bundle.
 - Remove overrides of `shouldRetryReleaseBundle`, `didMountRootWindow` (iOS) and `onReleaseWindowShown` (Android); the SDK handles them.
 - Replace `startsRuntimeAtLaunch` and `startRuntime()` with the deferred start in the iOS setup guide.
 
