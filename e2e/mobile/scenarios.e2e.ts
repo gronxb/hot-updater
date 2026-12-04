@@ -154,15 +154,6 @@ async function resetAttempt(
   );
 }
 
-// Nitro UI's store build embeds app-only bytecode, so a patch from it costs as
-// much as the update and the server offers none. These run once an update can
-// compile against the store build (margelo/nitro-ui#1027).
-const needsNitroUIStoreBuildPatchBase = new Set([
-  "store-install-patches-from-built-in",
-  "store-install-built-in-mismatch-downloads",
-  "store-install-patches-from-marked-build",
-]);
-
 for (const scenarioName of names) {
   const scenario = getScenarioDefinition(scenarioName);
   test(
@@ -171,11 +162,6 @@ for (const scenarioName of names) {
       test.skip(
         !context.scenarioNames.includes(scenarioName),
         "Scenario is outside the selected app's suite",
-      );
-      test.skip(
-        context.target === "nitro-ui" &&
-          needsNitroUIStoreBuildPatchBase.has(scenarioName),
-        "Nitro UI can't patch from its store build yet",
       );
       hotUpdater.name = scenarioName;
       await resetAttempt(context, hotUpdater);

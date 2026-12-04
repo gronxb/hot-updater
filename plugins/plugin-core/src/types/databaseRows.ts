@@ -15,6 +15,8 @@ export type DatabaseJsonObject = {
 export type DatabaseBundleMetadata = DatabaseJsonObject & {
   readonly app_version?: string;
   readonly build_adapter?: string;
+  /** A built-in bundle's `builtInTargetFile` contents, recorded with its native build. */
+  readonly built_in_target?: string;
 };
 
 export interface BundleRow {

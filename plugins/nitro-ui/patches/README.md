@@ -29,22 +29,29 @@ writes each imported bitmap to `<directory>/<name>.<format>`, and the image modu
 loads the native resource when the app has it, otherwise the file in `assets/`
 beside `__nitroUIBundlePath`.
 
+Updates compiled against the store build's static framework, proposed for
+[margelo/nitro-ui#1027](https://github.com/margelo/nitro-ui/issues/1027): a
+Release build writes its framework's ID to `NitroUIFramework.id` next to its
+bytecode, `staticFrameworkId` returns the ID an entry compiles, and
+`bundleForStaticFramework` emits app bytecode for an installed framework.
+
 ## `nitro-ui-cli-0.3.0.patch`
 
 Images in an update, [margelo/nitro-ui#1120](https://github.com/margelo/nitro-ui/pull/1120): `nitro-ui bundle
 --bundle-assets-dir <directory>`.
 
-## Not patched
+Updates compiled against the store build's static framework, proposed for
+[margelo/nitro-ui#1027](https://github.com/margelo/nitro-ui/issues/1027):
+`nitro-ui framework-id --platform <platform>` and `nitro-ui bundle
+--static-framework-id <id>`.
 
-An update compiling against the store build's static framework needs Nitro UI
-to expose that framework's identity, such as the companion bundler API returning
-the Static Hermes framework ID proposed in
-[margelo/nitro-ui#1027](https://github.com/margelo/nitro-ui/issues/1027). The
-store build stays Nitro UI's default Release output, and an update carries
-standalone bytecode, so the first update after a store build downloads close to
-its full size, images included.
+## How an update reaches the store build
 
-Until then, the Nitro UI E2E suite skips the three store install scenarios that
-patch from the built-in bundle (`needsNitroUIStoreBuildPatchBase` in
-`e2e/mobile/scenarios.e2e.ts`). Remove that set once an update compiles against
-the store build, so they pass as they do for React Native.
+Registering a native build records the `NitroUIFramework.id` its artifact
+carries. A deploy compares it with the ID the current sources compile: when they
+match, the update carries app bytecode for that framework, which patches from
+the built-in bundle as React Native's does. When they differ, as after the app
+first imports framework code the store build left out, or when no registered
+build recorded one, the update carries standalone bytecode and downloads close
+to its full size. A build of the same scope with another framework rejects app
+bytecode at start and keeps the bundle it runs.

@@ -8,17 +8,20 @@ import { escapeUnzipPattern } from "./escapeUnzipPattern";
 
 /**
  * Copies the runtime adapter’s embedded bundle from a simulator app or IPA to `outputPath`:
- * the built-in bundle, byte for byte, which no rebuild reproduces.
+ * the built-in bundle, byte for byte, which no rebuild reproduces. With
+ * `required: false`, a file the app lacks copies nothing and returns false.
  */
 export const extractBuiltInBundle = async ({
   artifactPath,
   outputPath,
   embeddedBundleFile = legacyEmbeddedBundle.ios,
+  required = true,
 }: {
   embeddedBundleFile?: string;
   artifactPath: string;
   outputPath: string;
-}): Promise<void> => {
+  required?: boolean;
+}): Promise<boolean> => {
   if (
     !embeddedBundleFile ||
     embeddedBundleFile.includes("/") ||
@@ -33,12 +36,13 @@ export const extractBuiltInBundle = async ({
   if (path.extname(artifactPath) === ".app") {
     const source = path.join(artifactPath, embeddedBundleFile);
     if (!fs.existsSync(source)) {
+      if (!required) return false;
       throw new Error(
         `${path.basename(artifactPath)} has no ${embeddedBundleFile}. Import a release build.`,
       );
     }
     await fs.promises.copyFile(source, outputPath);
-    return;
+    return true;
   }
   const { stdout } = await execa("unzip", ["-Z1", artifactPath]);
   const entry = stdout
@@ -50,6 +54,7 @@ export const extractBuiltInBundle = async ({
     )
     ?.trim();
   if (entry === undefined) {
+    if (!required) return false;
     throw new Error(
       `${path.basename(artifactPath)} has no Payload/<App>.app/${embeddedBundleFile}.`,
     );
@@ -57,6 +62,7 @@ export const extractBuiltInBundle = async ({
   await execa("unzip", ["-p", artifactPath, escapeUnzipPattern(entry)], {
     stdout: { file: outputPath },
   });
+  return true;
 };
 
 /**

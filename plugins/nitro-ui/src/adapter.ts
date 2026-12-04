@@ -43,18 +43,39 @@ export const nitroUI =
         (await nitroUIFingerprint(cwd, { platform })).hash,
       artifactEntry,
       embeddedBundle: { ios: "main.hbc", android: "main.js" },
+      builtInTargetFile: {
+        ios: "NitroUIFramework.id",
+        android: "NitroUIFramework.id",
+      },
       iosInfoPlistIdentity: true,
       async prebuild({ platform }) {
         await run("bun", ["run", "nitro-ui", "prepare"], { cwd });
         if (platform === "ios") await resolveNitroSwiftPackages(cwd);
       },
     },
-    async build({ platform }) {
+    async build({ platform, builtInTarget }) {
       const bundleId = uuidv7();
       const buildPath = path.resolve(cwd, outDir, platform, bundleId);
       try {
-        // Standalone HBC runs on the app's Hermes without depending on
-        // chunk IDs from the machine that compiled its static framework.
+        // Bytecode compiled against the store build's static framework runs
+        // only with it, so it targets that framework only when these sources
+        // compile the same one. Otherwise standalone bytecode runs on any
+        // build of the app's Hermes. A Nitro UI CLI without `framework-id`
+        // can't tell, so it builds standalone, and the bundle step reports
+        // any error compiling the sources.
+        const frameworkId =
+          builtInTarget === undefined
+            ? undefined
+            : await run(
+                "bun",
+                ["run", "nitro-ui", "framework-id", "--platform", platform],
+                { cwd },
+              ).then(
+                ({ stdout }) => stdout.trim(),
+                () => undefined,
+              );
+        const targetsStoreBuild =
+          frameworkId !== undefined && frameworkId === builtInTarget;
         const { stdout } = await run(
           "bun",
           [
@@ -68,10 +89,23 @@ export const nitroUI =
             path.join(buildPath, artifactEntry[platform]),
             "--bundle-assets-dir",
             path.join(buildPath, "assets"),
+            ...(targetsStoreBuild
+              ? ["--static-framework-id", builtInTarget]
+              : []),
           ],
           { cwd },
         );
-        return { buildPath, bundleId, stdout };
+        const note =
+          builtInTarget === undefined
+            ? null
+            : targetsStoreBuild
+              ? "Compiled against the store build's static framework."
+              : "The store build's static framework differs from these sources', so the update carries standalone bytecode.";
+        return {
+          buildPath,
+          bundleId,
+          stdout: [stdout.trim(), note].filter(Boolean).join("\n"),
+        };
       } catch (error) {
         await rm(buildPath, { recursive: true, force: true });
         throw error;

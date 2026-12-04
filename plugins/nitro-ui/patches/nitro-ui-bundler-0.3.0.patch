@@ -112,17 +112,18 @@ index 048ee91..31238b8 100644
          }
          return
 diff --git a/src/release.ts b/src/release.ts
-index 84977aa..eb97ee4 100644
+index 84977aa..c0f0a8e 100644
 --- a/src/release.ts
 +++ b/src/release.ts
-@@ -1,5 +1,5 @@
+@@ -1,5 +1,6 @@
  import { existsSync } from 'node:fs'
 -import { appendFile, copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 +import { appendFile, copyFile, cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
++import { tmpdir } from 'node:os'
  import { basename, dirname, join } from 'node:path'
  import { spawn } from 'bun'
  import { bundle, type BundleOptions } from './bundle'
-@@ -9,8 +9,8 @@ import { splitStaticFramework } from './staticFramework'
+@@ -9,14 +10,42 @@ import { splitStaticFramework } from './staticFramework'
  const compilerFlags = ['-O', '-g0', '-Xes6-block-scoping', '-Xasync-generators']
  
  /** Build a single optimized Hermes bytecode bundle with the matching compiler. */
@@ -132,35 +133,112 @@ index 84977aa..eb97ee4 100644
 +  return buildRelease(entry, file, { mode: 'production', assetCatalog: assetCatalog, androidAssetsDirectory: androidAssetsDirectory, bundleAssetsDirectory: bundleAssetsDirectory, platform: platform, reactCompiler: reactCompiler })
  }
  
- /** Emit application bytecode and its matching native framework for a Release build. */
-@@ -39,10 +39,14 @@ async function buildRelease(entry: string, file: string, options: BundleOptions,
+-/** Emit application bytecode and its matching native framework for a Release build. */
++/** Names the static framework a Release build compiled, next to its application bytecode. */
++export const staticFrameworkIdFile = 'NitroUIFramework.id'
++
++type StaticFramework = { source: string } | { installedId: string }
++
++/**
++ * Emit application bytecode and its matching native framework for a Release build.
++ * Writes the framework's ID to {@linkcode staticFrameworkIdFile} next to the bytecode and returns it.
++ */
+ export function bundleStaticFramework(entry: string, file: string, frameworkSource: string, assetsDirectory: string, platform: BundlePlatform = 'ios', reactCompiler?: boolean) {
+   const assets = platform === 'ios' ? { assetCatalog: assetsDirectory } : { androidAssetsDirectory: assetsDirectory }
+-  return buildRelease(entry, file, { ...assets, mode: 'production', platform: platform, reactCompiler: reactCompiler }, frameworkSource)
++  return buildRelease(entry, file, { ...assets, mode: 'production', platform: platform, reactCompiler: reactCompiler }, { source: frameworkSource })
++}
++
++/**
++ * Emit application bytecode that runs on an installed Release build whose static framework has `frameworkId`.
++ * Throws when this entry needs a different framework, such as one with components the installed build left out.
++ */
++export function bundleForStaticFramework(entry: string, file: string, frameworkId: string, options: BundleOptions = {}) {
++  return buildRelease(entry, file, { ...options, mode: 'production' }, { installedId: frameworkId })
++}
++
++/** The ID of the static framework a Release build of this entry compiles, as {@linkcode bundleStaticFramework} names it. */
++export async function staticFrameworkId(entry: string, platform: BundlePlatform = 'ios', reactCompiler?: boolean) {
++  const directory = await mkdtemp(join(tmpdir(), 'nitro-ui-framework-'))
++  try {
++    const assets = platform === 'ios' ? { assetCatalog: join(directory, 'Images.xcassets') } : { androidAssetsDirectory: join(directory, 'assets') }
++    const split = await splitStaticFramework(entry, { ...assets, mode: 'production', platform: platform, reactCompiler: reactCompiler })
++    return split.id
++  } finally {
++    await rm(directory, { recursive: true, force: true })
++  }
+ }
+ 
+ async function compile(compiler: string, flags: string[], directory: string) {
+@@ -29,7 +58,7 @@ async function compile(compiler: string, flags: string[], directory: string) {
+   }
+ }
+ 
+-async function buildRelease(entry: string, file: string, options: BundleOptions, frameworkSource?: string) {
++async function buildRelease(entry: string, file: string, options: BundleOptions, framework?: StaticFramework) {
+   const { hermescPath, shermesPath } = await import('nitro-hermes')
+   const parent = dirname(file)
+   await mkdir(parent, { recursive: true })
+@@ -39,28 +68,50 @@ async function buildRelease(entry: string, file: string, options: BundleOptions,
      const source = join(directory, 'main.js')
      const bytecode = join(directory, 'main.hbc')
      const unit = join(directory, 'framework.c')
+-    if (frameworkSource === undefined) {
+-      await bundle(entry, source, options)
 +    // Images replace the published ones only with the bytecode that loads them.
 +    const assets = options.bundleAssetsDirectory
 +    const stagedAssets = assets === undefined ? undefined : join(directory, 'assets')
 +    const stagedOptions = { ...options, bundleAssetsDirectory: stagedAssets }
-     if (frameworkSource === undefined) {
--      await bundle(entry, source, options)
++    let frameworkId: string | undefined
++    if (framework === undefined) {
 +      await bundle(entry, source, stagedOptions)
      } else {
 -      const split = await splitStaticFramework(entry, options)
+-      const framework = join(directory, 'framework.js')
+-      await writeFile(framework, split.framework)
 +      const split = await splitStaticFramework(entry, stagedOptions)
-       const framework = join(directory, 'framework.js')
-       await writeFile(framework, split.framework)
++      frameworkId = split.id
++      if ('installedId' in framework && split.id !== framework.installedId) {
++        throw new Error(`The app needs static framework ${split.id}, but the installed build has ${framework.installedId}. Rebuild the app.`)
++      }
        await writeFile(source, split.app)
-@@ -60,6 +64,10 @@ __attribute__((constructor)) static void registerNitroUIFramework(void) {
+-      await compile(shermesPath, ['-w', '-emit-c', '-exported-unit=nitro_framework', '-o', 'framework.c', 'framework.js'], directory)
+-      if (options.platform === 'ios') {
+-        await appendFile(unit, `
++      if ('source' in framework) {
++        const frameworkFile = join(directory, 'framework.js')
++        await writeFile(frameworkFile, split.framework)
++        await compile(shermesPath, ['-w', '-emit-c', '-exported-unit=nitro_framework', '-o', 'framework.c', 'framework.js'], directory)
++        if (options.platform === 'ios') {
++          await appendFile(unit, `
+ #include <NitroUIRuntimeCxx/StaticFramework.h>
+ 
+ __attribute__((constructor)) static void registerNitroUIFramework(void) {
+   NitroUIRegisterStaticFramework(sh_export_nitro_framework);
+ }
+ `)
++        }
+       }
+     }
  
      await compile(hermescPath, ['-emit-binary', '-out', 'main.hbc', 'main.js'], directory)
-     if (frameworkSource !== undefined) await publishFrameworkSource(unit, frameworkSource)
+-    if (frameworkSource !== undefined) await publishFrameworkSource(unit, frameworkSource)
++    const frameworkIdFile = join(parent, staticFrameworkIdFile)
++    if (framework !== undefined && 'source' in framework && frameworkId !== undefined) {
++      await publishFrameworkSource(unit, framework.source)
++      await writeFile(frameworkIdFile, frameworkId)
++    } else {
++      await rm(frameworkIdFile, { force: true })
++    }
 +    if (assets !== undefined && stagedAssets !== undefined) {
 +      await rm(assets, { recursive: true, force: true })
 +      await cp(stagedAssets, assets, { recursive: true })
 +    }
      await rename(bytecode, file)
++    return frameworkId
    } finally {
      await rm(directory, { recursive: true, force: true })
+   }
 diff --git a/src/runtime/assetName.d.ts b/src/runtime/assetName.d.ts
 index 315ba78..88e672f 100644
 --- a/src/runtime/assetName.d.ts
@@ -202,6 +280,18 @@ index 430d530..964357c 100644
  const image = new ImageLoader(load)
  
  export default image
+diff --git a/src/staticFramework.ts b/src/staticFramework.ts
+index b668b55..e431c42 100644
+--- a/src/staticFramework.ts
++++ b/src/staticFramework.ts
+@@ -99,6 +99,7 @@ function start(factories, entry) {
+   const assignExports = hasExports ? 'var NitroExample = ' : ''
+   const returnExports = hasExports ? 'return ' : ''
+   return {
++    id: fingerprint,
+     framework: `(function () {\n${frameworkCode}\nglobalThis.__nitroUIFramework = { id: ${id}, start: start }\n})()\n`,
+     app: `${assignExports}(function () {
+   const framework = globalThis.__nitroUIFramework
 diff --git a/src/writeAssets.ts b/src/writeAssets.ts
 index ef8df20..ad63c86 100644
 --- a/src/writeAssets.ts
