@@ -218,7 +218,14 @@ describe("Nitro UI app SDK", () => {
       message: "First",
       transitionKind: "ADOPT_RELEASE",
     });
-    expect(checkForUpdate).toHaveBeenCalledWith("appVersion", "beta");
+    expect(checkForUpdate).toHaveBeenCalledWith(
+      "appVersion",
+      undefined,
+      "beta",
+      undefined,
+      undefined,
+      undefined,
+    );
 
     await HotUpdater.checkForUpdate({ updateStrategy: "fingerprint" });
     const { updateBundle } = update!;
@@ -325,17 +332,13 @@ describe("Nitro UI app SDK", () => {
   });
 
   it("checks with the binary's native target, the server the native client holds without init", async () => {
-    const checkForUpdateOnNativeTarget = vi.fn().mockResolvedValue(undefined);
-    getHybridClass.mockReturnValue({
-      checkForUpdate,
-      checkForUpdateOnNativeTarget,
-    });
+    checkForUpdate.mockResolvedValue(undefined);
     staticFrameworkId.mockReturnValue("framework-a");
     await HotUpdater.checkForUpdate({
       updateStrategy: "fingerprint",
       channel: "beta",
     });
-    expect(checkForUpdateOnNativeTarget).toHaveBeenCalledWith(
+    expect(checkForUpdate).toHaveBeenCalledWith(
       "fingerprint",
       "framework-a",
       "beta",
@@ -347,7 +350,7 @@ describe("Nitro UI app SDK", () => {
     // A Debug build has no static framework, so it runs only releases without a native target.
     staticFrameworkId.mockReturnValue(undefined);
     await HotUpdater.checkForUpdate({ updateStrategy: "appVersion" });
-    expect(checkForUpdateOnNativeTarget).toHaveBeenLastCalledWith(
+    expect(checkForUpdate).toHaveBeenLastCalledWith(
       "appVersion",
       undefined,
       undefined,
@@ -355,7 +358,6 @@ describe("Nitro UI app SDK", () => {
       undefined,
       undefined,
     );
-    expect(checkForUpdate).not.toHaveBeenCalled();
   });
 
   it("explains the required native integration when the app binary lacks it", async () => {
@@ -366,12 +368,12 @@ describe("Nitro UI app SDK", () => {
     expect(getHybridClass).not.toHaveBeenCalled();
   });
   // Runs last: init keeps the server for the rest of the module's life, as in an app.
-  it("sends the server from init with every check, and keeps older binaries on their native server", async () => {
+  it("sends the server from init with every check", async () => {
     expect(() => HotUpdater.init({ baseURL: "updates.example.com" })).toThrow(
       "http(s) baseURL",
     );
-    const checkForUpdateFrom = vi.fn().mockResolvedValue(undefined);
-    getHybridClass.mockReturnValue({ checkForUpdate, checkForUpdateFrom });
+    checkForUpdate.mockResolvedValue(undefined);
+    staticFrameworkId.mockReturnValue("framework-a");
     const updater = HotUpdater.init({
       baseURL: "https://updates.example.com/hot-updater",
       requestHeaders: { "x-api-key": "client-key" },
@@ -381,37 +383,13 @@ describe("Nitro UI app SDK", () => {
       updateStrategy: "appVersion",
       channel: "beta",
     });
-    expect(checkForUpdateFrom).toHaveBeenCalledWith(
-      "https://updates.example.com/hot-updater",
-      JSON.stringify({ "x-api-key": "client-key" }),
-      5000,
-      "appVersion",
-      "beta",
-    );
-    expect(checkForUpdate).not.toHaveBeenCalled();
-
-    // Legacy: a binary built before checkForUpdateFrom checks its native client's server.
-    getHybridClass.mockReturnValue({ checkForUpdate });
-    checkForUpdate.mockResolvedValue(undefined);
-    await HotUpdater.checkForUpdate({ updateStrategy: "fingerprint" });
-    expect(checkForUpdate).toHaveBeenCalledWith("fingerprint", undefined);
-
-    const checkForUpdateOnNativeTarget = vi.fn().mockResolvedValue(undefined);
-    getHybridClass.mockReturnValue({
-      checkForUpdate,
-      checkForUpdateFrom,
-      checkForUpdateOnNativeTarget,
-    });
-    staticFrameworkId.mockReturnValue("framework-a");
-    await HotUpdater.checkForUpdate({ updateStrategy: "appVersion" });
-    expect(checkForUpdateOnNativeTarget).toHaveBeenCalledWith(
+    expect(checkForUpdate).toHaveBeenCalledWith(
       "appVersion",
       "framework-a",
-      undefined,
+      "beta",
       "https://updates.example.com/hot-updater",
       JSON.stringify({ "x-api-key": "client-key" }),
       5000,
     );
-    expect(checkForUpdateFrom).toHaveBeenCalledOnce();
   });
 });

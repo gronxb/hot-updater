@@ -24,20 +24,6 @@ export declare class Updater extends HybridObject {
   /** Starts a new Nitro UI runtime in this process, which selects its bundle again. */
   static reload(): void;
 
-  static checkForUpdate(
-    strategy: UpdateStrategy,
-    channel?: string,
-  ): Promise<Update | undefined>;
-
-  /** Checks the server JavaScript passed to `HotUpdater.init`. `requestHeaders` is a JSON object; `requestTimeout` is in milliseconds. */
-  static checkForUpdateFrom(
-    baseURL: string,
-    requestHeaders: string,
-    requestTimeout: number,
-    strategy: UpdateStrategy,
-    channel?: string,
-  ): Promise<Update | undefined>;
-
   /**
    * Checks for an update this binary runs: a release that requires no native
    * target, or `nativeTarget`, the ID of the static framework the binary
@@ -45,7 +31,7 @@ export declare class Updater extends HybridObject {
    * checks the server the native client holds. `requestHeaders` is a JSON
    * object; `requestTimeout` is in milliseconds.
    */
-  static checkForUpdateOnNativeTarget(
+  static checkForUpdate(
     strategy: UpdateStrategy,
     nativeTarget?: string,
     channel?: string,

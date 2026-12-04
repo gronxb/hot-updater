@@ -255,28 +255,6 @@ class HybridUpdater : HybridUpdaterSpec() {
 
         override fun checkForUpdate(
             strategy: UpdateStrategy,
-            channel: String?,
-        ): Promise<HybridUpdateSpec?> = check(HotUpdaterCheckOptions(strategy.native(), channel))
-
-        override fun checkForUpdateFrom(
-            baseURL: String,
-            requestHeaders: String,
-            requestTimeout: Double,
-            strategy: UpdateStrategy,
-            channel: String?,
-        ): Promise<HybridUpdateSpec?> =
-            check(
-                HotUpdaterCheckOptions(
-                    strategy.native(),
-                    channel,
-                    headers(requestHeaders),
-                    requestTimeout.toLong(),
-                    baseURL,
-                ),
-            )
-
-        override fun checkForUpdateOnNativeTarget(
-            strategy: UpdateStrategy,
             nativeTarget: String?,
             channel: String?,
             baseURL: String?,

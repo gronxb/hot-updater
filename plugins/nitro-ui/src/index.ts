@@ -263,28 +263,14 @@ const sdk = {
     onError,
   }: CheckForUpdateOptions): Promise<HotUpdaterUpdate | null> {
     // A missing native binding or invalid call fails before a check starts.
-    const updater = getUpdater();
-    const request =
-      typeof updater.checkForUpdateOnNativeTarget === "function"
-        ? updater.checkForUpdateOnNativeTarget(
-            updateStrategy,
-            staticFrameworkId(),
-            channel,
-            server?.baseURL,
-            server && JSON.stringify(server.requestHeaders ?? {}),
-            server && (server.requestTimeout ?? 5000),
-          )
-        : // Legacy: a binary that selects without its native target.
-          server && typeof updater.checkForUpdateFrom === "function"
-          ? updater.checkForUpdateFrom(
-              server.baseURL,
-              JSON.stringify(server.requestHeaders ?? {}),
-              server.requestTimeout ?? 5000,
-              updateStrategy,
-              channel,
-            )
-          : // Legacy: a binary whose native client holds the server.
-            updater.checkForUpdate(updateStrategy, channel);
+    const request = getUpdater().checkForUpdate(
+      updateStrategy,
+      staticFrameworkId(),
+      channel,
+      server?.baseURL,
+      server && JSON.stringify(server.requestHeaders ?? {}),
+      server && (server.requestTimeout ?? 5000),
+    );
     const update = await observeUpdate(
       () => request,
       onError

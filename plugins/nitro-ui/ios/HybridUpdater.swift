@@ -236,20 +236,7 @@ final class HybridUpdater: HybridUpdaterSpec {
         }
     }
 
-    static func checkForUpdate(strategy: UpdateStrategy, channel: String?) throws -> any Promise<(any HybridUpdateSpec)?> {
-        try check(HotUpdaterCheckOptions(updateStrategy: strategy == .appversion ? .appVersion : .fingerprint, channel: channel))
-    }
-
-    static func checkForUpdateFrom(
-        baseURL: String, requestHeaders: String, requestTimeout: Double, strategy: UpdateStrategy, channel: String?
-    ) throws -> any Promise<(any HybridUpdateSpec)?> {
-        try check(HotUpdaterCheckOptions(
-            updateStrategy: strategy == .appversion ? .appVersion : .fingerprint, channel: channel,
-            requestHeaders: headers(requestHeaders), requestTimeout: requestTimeout / 1000, baseURL: baseURL
-        ))
-    }
-
-    static func checkForUpdateOnNativeTarget(
+    static func checkForUpdate(
         strategy: UpdateStrategy, nativeTarget: String?, channel: String?,
         baseURL: String?, requestHeaders: String?, requestTimeout: Double?
     ) throws -> any Promise<(any HybridUpdateSpec)?> {
