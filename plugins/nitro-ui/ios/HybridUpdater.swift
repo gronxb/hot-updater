@@ -9,7 +9,8 @@ internal import UIKit
 public enum HotUpdater {
     /// The bundle a new runtime runs: the installed update, or the embedded
     /// one. Each call starts a launch the SDK confirms once a scene shows its
-    /// main window, and rejects if Nitro UI reports that it failed to start.
+    /// main window. If Nitro UI reports that it failed to start, the SDK
+    /// rejects it and reloads Nitro UI with the previous bundle.
     @MainActor public static func bundle(
         embedded: URL = Bundle.main.bundleURL.appendingPathComponent("main.hbc")
     ) -> URL {
@@ -75,7 +76,7 @@ public enum HotUpdaterBridge {
     /// Called under the lock. Nitro UI makes the window JavaScript registered
     /// its scene delegate's `window` after showing it, so other windows, such
     /// as an overlay or a splash, don't confirm a launch. This package doesn't
-    /// link NitroUIRuntime, so it names the failure notification.
+    /// link NitroUIRuntime, so it names its failure and reload notifications.
     private static func register(_ client: HotUpdaterClient) {
         self.client = client
         observers.forEach(NotificationCenter.default.removeObserver)
@@ -98,10 +99,11 @@ public enum HotUpdaterBridge {
             NotificationCenter.default.addObserver(
                 forName: Notification.Name("NitroUIRuntimeDidFailToStart"), object: nil, queue: nil
             ) { notification in
-                guard let failed = notification.userInfo?[NSURLErrorKey] as? URL else { return }
-                // Nitro UI then asks for the bundle again, and a rejected one
-                // selects the previous bundle, which runs in this process.
-                _ = MainActor.assumeIsolated { client.rejectFailedLaunch(failed) }
+                guard let failed = notification.userInfo?[NSURLErrorKey] as? URL,
+                      MainActor.assumeIsolated({ client.rejectFailedLaunch(failed) }) else { return }
+                // Rejecting selects the previous bundle. A reload requested
+                // during the report runs it in this process instead of stopping.
+                NotificationCenter.default.post(name: Notification.Name("NitroUIReloadRuntime"), object: nil)
             },
         ]
     }

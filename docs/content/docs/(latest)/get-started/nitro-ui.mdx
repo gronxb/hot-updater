@@ -37,7 +37,7 @@ Add the printed entry to `patchedDependencies` in the workspace root’s `packag
 
 ## Connect the native host
 
-Each platform returns `HotUpdater.bundle` from one release loader method. The SDK creates the process's client from the native build settings, confirms each launch once Nitro UI shows its root window, and when a new bundle throws while it starts, rejects it and runs the previous one in the same process. JavaScript passes the update server to `HotUpdater.init`.
+Each platform returns `HotUpdater.bundle` from one release loader method. The SDK creates the process's client from the native build settings, confirms each launch once Nitro UI shows its root window, and when a new bundle throws while it starts, rejects it and reloads Nitro UI with the previous one in the same process. JavaScript passes the update server to `HotUpdater.init`.
 
 Set the build-time channel in the native project so a preview build can embed its own channel:
 
