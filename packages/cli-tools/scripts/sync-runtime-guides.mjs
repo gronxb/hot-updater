@@ -3,6 +3,7 @@
 import {
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   renameSync,
   writeFileSync,
@@ -11,24 +12,32 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const cliTools = fileURLToPath(new URL("..", import.meta.url));
-// Menu order. Each package owns its flags, factory, SDK requirements and setup text.
-const adapterDirectories = [
-  "../react-native",
-  "../../plugins/expo",
-  "../../plugins/nitro-ui",
-  "../../plugins/rock",
-];
+const workspace = path.resolve(cliTools, "../..");
+const manifestOf = (directory) => {
+  const file = path.join(directory, "package.json");
+  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
+};
+// Every workspace package whose manifest registers an init choice, in menu
+// order: the SDKs under packages/, then the adapters under plugins/, each by
+// directory name. Each package owns its flags, factory, SDK requirements and
+// setup text.
+const adapterDirectories = ["packages", "plugins"].flatMap((root) =>
+  readdirSync(path.join(workspace, root), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => path.join(workspace, root, entry.name))
+    .sort()
+    .filter((directory) => manifestOf(directory)?.hotUpdater?.init),
+);
 const adapters = {};
 const descriptors = [];
 const onboarding = {};
-for (const directory of adapterDirectories) {
-  const sdk = path.resolve(cliTools, directory);
+for (const sdk of adapterDirectories) {
   const read = (file) => readFileSync(path.join(sdk, file), "utf8");
   const {
     name,
     exports,
     hotUpdater: { init, runtime: hotUpdaterRuntime },
-  } = JSON.parse(read("package.json"));
+  } = manifestOf(sdk);
   if (!exports[init.entry] || Object.hasOwn(adapters, init.id)) {
     throw new Error(`Invalid init registration for ${name}`);
   }
@@ -42,7 +51,9 @@ for (const directory of adapterDirectories) {
   };
   if (!hotUpdaterRuntime) continue;
   if (name !== hotUpdaterRuntime.sdkPackage) {
-    throw new Error(`Runtime SDK must match package name in ${directory}`);
+    throw new Error(
+      `Runtime SDK must match package name in ${path.relative(workspace, sdk)}`,
+    );
   }
   descriptors.push(hotUpdaterRuntime);
   onboarding[hotUpdaterRuntime.id] = {

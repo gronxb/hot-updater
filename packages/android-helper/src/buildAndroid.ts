@@ -31,6 +31,11 @@ export const buildAndroid = async ({
   credentials?: Pick<CredentialResolver, "resolve">;
   /** Lines the build log starts with, such as the native build key. */
   logHeader?: string[];
+  /**
+   * The build runtime's `windowsCmakeObjectPathMaxProperty`, or null without
+   * one. Legacy: omitted by released callers, React Native's in a React
+   * Native app.
+   */
   windowsCmakeObjectPathMaxProperty?: string | null;
   /** The lowest version code a sandbox build may have. */
   minVersionCode?: number;

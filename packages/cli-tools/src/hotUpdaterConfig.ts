@@ -22,6 +22,7 @@ import {
   type BuildType,
   ConfigBuilder,
   type ImportInfo,
+  initBuildAdapters,
   type ProviderConfig,
   renderImportStatements,
   type UpdateStrategy,
@@ -90,6 +91,48 @@ export type WriteHotUpdaterConfigResult = {
   reason?: string;
 };
 
+/**
+ * Legacy: build adapters earlier releases' init wrote that no SDK manifest
+ * registers any more, by factory, with the init choice that succeeded each.
+ * A config still calling one keeps its build when init offers that choice.
+ */
+const LEGACY_BUILD_FACTORIES: Readonly<Record<string, BuildType | null>> = {
+  bare: "bare",
+  one: null,
+};
+/**
+ * Legacy: the import specifiers of those factories, and the root of
+ * `@hot-updater/nitro-ui`, which exported Nitro UI's early previews' build
+ * adapter.
+ */
+const LEGACY_BUILD_IMPORT_PACKAGES = [
+  "@hot-updater/bare",
+  "@hot-updater/one",
+  "@hot-updater/nitro-ui",
+];
+
+const initAdapterEntries = Object.values(initBuildAdapters);
+/** Build adapter factories init writes or once wrote. */
+const KNOWN_BUILD_CALLEES = new Set<string>([
+  ...initAdapterEntries.map(({ factory }) => factory),
+  ...Object.keys(LEGACY_BUILD_FACTORIES),
+]);
+/** Build adapter packages, whose imports a kept build still needs. */
+const BUILD_IMPORT_PACKAGES = new Set<string>([
+  ...initAdapterEntries.map(({ specifier }) => specifier),
+  ...LEGACY_BUILD_IMPORT_PACKAGES,
+]);
+
+/** Whether a config's `existingCallee` build stays when init offers `nextCallee`. */
+const keepsLegacyBuild = (existingCallee: string, nextCallee: string) => {
+  const successor = Object.hasOwn(LEGACY_BUILD_FACTORIES, existingCallee)
+    ? LEGACY_BUILD_FACTORIES[existingCallee]
+    : null;
+  return (
+    successor != null && initBuildAdapters[successor].factory === nextCallee
+  );
+};
+
 const HOT_UPDATER_CONFIG_PATH = "hot-updater.config.ts";
 const CONFIG_FILE_NAME = "hot-updater.config.ts";
 const MANAGED_IMPORT_PACKAGES = new Set([
@@ -101,19 +144,13 @@ const MANAGED_IMPORT_PACKAGES = new Set([
   "@aws-sdk/credential-providers",
   "@hot-updater/aws",
   "@hot-updater/azure",
-  "@hot-updater/bare",
-  "@hot-updater/react-native/adapter",
-  "@hot-updater/nitro-ui", // Early Nitro previews exported the build adapter from the root.
-  "@hot-updater/nitro-ui/adapter",
   "@hot-updater/cloudflare",
-  "@hot-updater/expo",
   "@hot-updater/firebase",
-  "@hot-updater/one",
   "@hot-updater/postgres",
-  "@hot-updater/rock",
   "@hot-updater/server/plugins",
   "@hot-updater/supabase",
   "@hot-updater/vercel",
+  ...BUILD_IMPORT_PACKAGES,
 ]);
 const MANAGED_HELPER_NAMES = new Set([
   "awsOptions",
@@ -123,24 +160,6 @@ const MANAGED_HELPER_NAMES = new Set([
   "databaseSecrets",
   "deploySecrets",
   "storageSecrets",
-]);
-
-const KNOWN_BUILD_CALLEES = new Set([
-  "bare",
-  "reactNativeCli",
-  "nitroUI",
-  "expo",
-  "one",
-  "rock",
-]);
-/** Build adapter packages, whose imports a kept build still needs. */
-const BUILD_IMPORT_PACKAGES = new Set([
-  "@hot-updater/bare",
-  "@hot-updater/react-native/adapter",
-  "@hot-updater/nitro-ui/adapter",
-  "@hot-updater/expo",
-  "@hot-updater/one",
-  "@hot-updater/rock",
 ]);
 
 type ConfigSource = {
@@ -892,7 +911,7 @@ const updateManagedObject = (
     if (propertyName === "build") {
       if (
         !KNOWN_BUILD_CALLEES.has(existingCallee) ||
-        (existingCallee === "bare" && nextCallee === "reactNativeCli")
+        keepsLegacyBuild(existingCallee, nextCallee)
       ) {
         keptBuild = true;
         continue;
