@@ -1,7 +1,13 @@
 diff --git a/src/bundleApp.ts b/src/bundleApp.ts
-index 52ec5dd..358e262 100644
+index 52ec5dd..0ac215d 100644
 --- a/src/bundleApp.ts
 +++ b/src/bundleApp.ts
+@@ -1,4 +1,4 @@
+-import { join, resolve } from 'node:path'
++import { dirname, join, resolve } from 'node:path'
+ import { bundle } from 'nitro-ui-bundler'
+ import { bundleRelease, bundleStaticFramework } from 'nitro-ui-bundler/release'
+ import { readAppConfig } from './appConfig'
 @@ -12,11 +12,12 @@ export async function bundleApp(options: {
    entry: string | undefined
    assetCatalog: string | undefined
@@ -24,12 +30,15 @@ index 52ec5dd..358e262 100644
      if (androidAssetsDirectory !== undefined) throw new Error('Select one native asset output: --asset-catalog or --android-assets-dir.')
      const frameworkSource = join(derivedFiles, 'NitroUIFramework.c')
      const assetCatalogPath = join(derivedFiles, 'NitroUIImages.xcassets')
-@@ -47,15 +49,17 @@ export async function bundleApp(options: {
+@@ -47,15 +49,20 @@ export async function bundleApp(options: {
    if (assetCatalog !== undefined) assetCatalogPath = resolve(root, assetCatalog)
    let androidAssetsPath: string | undefined
    if (androidAssetsDirectory !== undefined) androidAssetsPath = resolve(root, androidAssetsDirectory)
 +  let bundleAssetsPath: string | undefined
 +  if (bundleAssetsDirectory !== undefined) bundleAssetsPath = resolve(root, bundleAssetsDirectory)
++  if (bundleAssetsPath !== undefined && bundleAssetsPath !== join(dirname(destination), 'assets')) {
++    throw new Error('--bundle-assets-dir must be the assets directory next to --output, where the bundle loads its images.')
++  }
    if (staticFrameworkOutput !== undefined) {
 -    if (release === false || platform !== 'android' || androidAssetsPath === undefined || assetCatalogPath !== undefined) {
 +    if (release === false || platform !== 'android' || androidAssetsPath === undefined || assetCatalogPath !== undefined || bundleAssetsPath !== undefined) {

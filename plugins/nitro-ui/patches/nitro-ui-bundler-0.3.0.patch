@@ -112,9 +112,16 @@ index 048ee91..31238b8 100644
          }
          return
 diff --git a/src/release.ts b/src/release.ts
-index 84977aa..2cd60c8 100644
+index 84977aa..eb97ee4 100644
 --- a/src/release.ts
 +++ b/src/release.ts
+@@ -1,5 +1,5 @@
+ import { existsSync } from 'node:fs'
+-import { appendFile, copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
++import { appendFile, copyFile, cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+ import { basename, dirname, join } from 'node:path'
+ import { spawn } from 'bun'
+ import { bundle, type BundleOptions } from './bundle'
 @@ -9,8 +9,8 @@ import { splitStaticFramework } from './staticFramework'
  const compilerFlags = ['-O', '-g0', '-Xes6-block-scoping', '-Xasync-generators']
  
@@ -126,6 +133,34 @@ index 84977aa..2cd60c8 100644
  }
  
  /** Emit application bytecode and its matching native framework for a Release build. */
+@@ -39,10 +39,14 @@ async function buildRelease(entry: string, file: string, options: BundleOptions,
+     const source = join(directory, 'main.js')
+     const bytecode = join(directory, 'main.hbc')
+     const unit = join(directory, 'framework.c')
++    // Images replace the published ones only with the bytecode that loads them.
++    const assets = options.bundleAssetsDirectory
++    const stagedAssets = assets === undefined ? undefined : join(directory, 'assets')
++    const stagedOptions = { ...options, bundleAssetsDirectory: stagedAssets }
+     if (frameworkSource === undefined) {
+-      await bundle(entry, source, options)
++      await bundle(entry, source, stagedOptions)
+     } else {
+-      const split = await splitStaticFramework(entry, options)
++      const split = await splitStaticFramework(entry, stagedOptions)
+       const framework = join(directory, 'framework.js')
+       await writeFile(framework, split.framework)
+       await writeFile(source, split.app)
+@@ -60,6 +64,10 @@ __attribute__((constructor)) static void registerNitroUIFramework(void) {
+ 
+     await compile(hermescPath, ['-emit-binary', '-out', 'main.hbc', 'main.js'], directory)
+     if (frameworkSource !== undefined) await publishFrameworkSource(unit, frameworkSource)
++    if (assets !== undefined && stagedAssets !== undefined) {
++      await rm(assets, { recursive: true, force: true })
++      await cp(stagedAssets, assets, { recursive: true })
++    }
+     await rename(bytecode, file)
+   } finally {
+     await rm(directory, { recursive: true, force: true })
 diff --git a/src/runtime/assetName.d.ts b/src/runtime/assetName.d.ts
 index 315ba78..88e672f 100644
 --- a/src/runtime/assetName.d.ts
@@ -140,10 +175,10 @@ index 315ba78..88e672f 100644
 +  export default assetFile
 +}
 diff --git a/src/runtime/imageAsset.ts b/src/runtime/imageAsset.ts
-index 430d530..525d9bf 100644
+index 430d530..964357c 100644
 --- a/src/runtime/imageAsset.ts
 +++ b/src/runtime/imageAsset.ts
-@@ -1,7 +1,18 @@
+@@ -1,7 +1,21 @@
 -import { ImageLoader } from 'nitro-ui-renderer/hybrids'
 +import { ImageFactory, ImageLoader } from 'nitro-ui-renderer/hybrids'
 +import assetFile from 'nitro:asset-file'
@@ -152,13 +187,16 @@ index 430d530..525d9bf 100644
 -const load = async () => ({ resourceName: assetName })
 +declare const __nitroUIBundlePath: string | undefined
 +
++// Read while the bundle that carries this image is evaluating, before a later file can replace the global.
++const bundlePath = typeof __nitroUIBundlePath === 'string' ? __nitroUIBundlePath : undefined
++
 +const load = async () => {
 +  // SVGs, and JavaScript that didn't start from a file, load from native resources only.
-+  if (assetFile === '' || typeof __nitroUIBundlePath !== 'string') return { resourceName: assetName }
++  if (assetFile === '' || bundlePath === undefined) return { resourceName: assetName }
 +  // Names hash the image's contents, so a copy in the app build is never stale.
 +  if (ImageFactory.hasResource(assetName)) return { resourceName: assetName }
 +  // A downloaded bundle carries the images the app build didn't package in `assets` next to itself.
-+  const directory = __nitroUIBundlePath.slice(0, __nitroUIBundlePath.lastIndexOf('/'))
++  const directory = bundlePath.slice(0, bundlePath.lastIndexOf('/'))
 +  return ImageFactory.loadFromFileAsync(`${directory}/assets/${assetFile}`)
 +}
  const image = new ImageLoader(load)

@@ -16,7 +16,7 @@ Bundle selection and start failure, [margelo/nitro-ui#1101](https://github.com/m
   `releaseBundleFile()`, `startErrorListeners`, `NitroStartErrorListener` and a
   public, pending-flag `reloadRuntime()`.
 
-Images in an update, the runtime half of the `feat/bundle-assets-dir` proposal:
+Images in an update, the runtime half of [margelo/nitro-ui#1120](https://github.com/margelo/nitro-ui/pull/1120):
 
 - `Sources/NitroUIRuntimeCxx/JSRuntime.cpp` and
   `android/src/main/cpp/AndroidRuntime.cpp`: set `__nitroUIBundlePath` before
@@ -24,14 +24,14 @@ Images in an update, the runtime half of the `feat/bundle-assets-dir` proposal:
 
 ## `nitro-ui-bundler-0.3.0.patch`
 
-Images in an update, the `feat/bundle-assets-dir` proposal: `bundleAssetsDirectory`
+Images in an update, [margelo/nitro-ui#1120](https://github.com/margelo/nitro-ui/pull/1120): `bundleAssetsDirectory`
 writes each imported bitmap to `<directory>/<name>.<format>`, and the image module
 loads the native resource when the app has it, otherwise the file in `assets/`
 beside `__nitroUIBundlePath`.
 
 ## `nitro-ui-cli-0.3.0.patch`
 
-Images in an update, the `feat/bundle-assets-dir` proposal: `nitro-ui bundle
+Images in an update, [margelo/nitro-ui#1120](https://github.com/margelo/nitro-ui/pull/1120): `nitro-ui bundle
 --bundle-assets-dir <directory>`.
 
 ## Not patched
