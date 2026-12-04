@@ -41,6 +41,8 @@ internal data class ReleaseSelectionInput(
     val minBundleId: String,
     val cohort: String?,
     val crashedBundleIds: List<String>,
+    /** The native target of the running binary; null when it has none, which runs only Releases that require none. */
+    val nativeTarget: String? = null,
 )
 
 internal data class ReleaseSelectionContextInput(
@@ -209,6 +211,17 @@ internal object ReleaseSelector {
         val running = input.runningReleaseId
         val runningReleaseId = if (running is RunningReleaseId.Explicit) running.releaseId else activeReleaseId
 
+        /**
+         * Whether the Release's code runs on this binary. One that requires
+         * another native target is no update, current Release, rollback, or
+         * forced Release.
+         */
+        fun runsOnNativeTarget(release: ReleaseCatalogDescriptor): Boolean =
+            release.nativeTarget == null || release.nativeTarget == input.nativeTarget
+
+        val releases = catalog.releases.filter(::runsOnNativeTarget)
+        val rollbackReleases = catalog.rollbackReleases.filter(::runsOnNativeTarget)
+
         fun isNewerThanRunning(release: ReleaseCatalogDescriptor): Boolean {
             if (runningReleaseId != null) return release.releaseId > runningReleaseId
             val bundleId = release.bundleId ?: return false
@@ -220,7 +233,7 @@ internal object ReleaseSelector {
         // forced Release of the running bundle is already satisfied, and one
         // below the native floor is older than what the binary ships.
         fun passesForcedRelease(selected: ReleaseCatalogDescriptor): Boolean =
-            (listOf(selected) + catalog.rollbackReleases).any { passed ->
+            (listOf(selected) + rollbackReleases).any { passed ->
                 val bundleId = passed.bundleId
                 passed.shouldForceUpdate &&
                     bundleId != null &&
@@ -244,7 +257,7 @@ internal object ReleaseSelector {
                 shouldForceUpdate = status == DesiredReleaseStatus.ROLLBACK || passesForcedRelease(release),
             )
 
-        for (release in catalog.releases) {
+        for (release in releases) {
             if (!isReleaseEligibleForCohort(release, input.cohort)) continue
 
             val bundleId = release.bundleId
@@ -262,7 +275,6 @@ internal object ReleaseSelector {
         }
 
         if (activeReleaseId != null || hasActiveBundle) {
-            val rollbackReleases = catalog.rollbackReleases
             val current =
                 rollbackReleases.firstOrNull { release ->
                     release.releaseId == activeReleaseId ||

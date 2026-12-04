@@ -238,6 +238,36 @@ struct NativeUpdateCheckTests {
     }
 
     @Test
+    func aCheckSelectsOnlyReleasesItsNativeTargetRunsAndStagesWithIt() async throws {
+        let body = catalog(releases: [
+            descriptor(release2, bundle2, nativeTarget: "framework-a"),
+            descriptor(release1, bundle1),
+        ])
+        for (nativeTarget, expected) in [(nil, release1), ("framework-b", release1), ("framework-a", release2)] as [(String?, String)] {
+            let host = FakeUpdateHost()
+            host.stage = { _, _ in ["delivery": "archive", "patchFallback": false] }
+            let checker = NativeUpdateChecker(host: host, transport: FakeUpdateTransport.serving(catalog: body))
+
+            let update = try #require(try await checker.checkForUpdate(options(nativeTarget: nativeTarget)))
+
+            #expect(update.releaseId == expected)
+            #expect(try await update.updateBundle())
+            let params = try #require(host.stagedParams.first)
+            #expect(params["nativeTarget"] as? String == nativeTarget)
+        }
+    }
+
+    @Test
+    func aCatalogOfOnlyAnotherNativeTargetsReleasesHasNoUpdate() async throws {
+        let checker = NativeUpdateChecker(host: FakeUpdateHost(), transport: FakeUpdateTransport.serving(
+            catalog: catalog(releases: [descriptor(release2, bundle2, nativeTarget: "framework-a")])
+        ))
+
+        #expect(try await checker.checkForUpdate(options()) == nil)
+        #expect(try await checker.checkForUpdate(options(nativeTarget: "framework-b")) == nil)
+    }
+
+    @Test
     func adoptReleaseCommitsWithoutDownloadAndReportsItUnchanged() async throws {
         let host = FakeUpdateHost()
         host.bundleIdValue = bundle2
@@ -358,6 +388,10 @@ struct NativeUpdateCheckTests {
         #expect(elsewhere.requestHeaders == ["x-tenant": "b"])
 
         let same = NativeCheckRequest(instance.runtimeOptions, RuntimeCheckOptions(updateStrategy: .appVersion, baseURL: baseURL))
+        #expect(same.nativeTarget == nil)
+        #expect(NativeCheckRequest(instance.runtimeOptions, RuntimeCheckOptions(
+            updateStrategy: .appVersion, nativeTarget: "framework-a"
+        )).nativeTarget == "framework-a")
         #expect(same.requestHeaders == ["X-API-Key": "instance"])
     }
 
@@ -1344,13 +1378,15 @@ struct NativeUpdateCheckTests {
 private func options(
     baseURL: String = baseURL,
     headers: [String: String] = [:],
-    channel: String? = nil
+    channel: String? = nil,
+    nativeTarget: String? = nil
 ) -> NativeCheckRequest {
     NativeCheckRequest(
         baseURL: baseURL,
         updateStrategy: .appVersion,
         requestHeaders: headers,
-        channel: channel
+        channel: channel,
+        nativeTarget: nativeTarget
     )
 }
 
@@ -1369,7 +1405,8 @@ private func descriptor(
     _ bundleId: String,
     force: Bool = false,
     message: String? = nil,
-    label: Any? = nil
+    label: Any? = nil,
+    nativeTarget: String? = nil
 ) -> [String: Any] {
     var descriptor: [String: Any] = [
         "releaseId": releaseId,
@@ -1381,6 +1418,7 @@ private func descriptor(
         "message": message ?? NSNull(),
     ]
     if let label { descriptor["label"] = label }
+    if let nativeTarget { descriptor["nativeTarget"] = nativeTarget }
     return descriptor
 }
 

@@ -36,6 +36,7 @@ internal class FakeBundleStorageService(
         archiveUrl: String?,
         fileResolver: ArtifactFileResolver?,
         selection: PersistedSelection?,
+        nativeTarget: String?,
         progressCallback: (UpdateProgressPayload) -> Unit,
     ) = UpdateBundleResult(BundleDelivery.MANIFEST, patchFallback = false)
 

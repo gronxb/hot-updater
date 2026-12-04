@@ -307,6 +307,20 @@ class HotUpdaterException(
                 failure = invalidResponse,
             )
 
+        /**
+         * A bundle whose manifest requires a native target this binary lacks;
+         * [required] is null when the manifest's is malformed. The bundle is
+         * not rejected: it runs on a binary with that target.
+         */
+        fun nativeTargetMismatch(
+            required: String?,
+            device: String?,
+        ) = HotUpdaterException(
+            "INVALID_BUNDLE",
+            "The bundle requires native target '${required ?: "invalid"}', and this binary has ${device?.let { "'$it'" } ?: "none"}",
+            failure = invalidResponse.copy(resource = UpdateFailureResource.MANIFEST),
+        )
+
         fun insufficientDiskSpace(
             required: Long,
             available: Long,

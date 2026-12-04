@@ -323,7 +323,7 @@ enum UpdateFailureClassifier {
             return classify(underlying, during: .transfer)
         case .incompleteDownload:
             return .network
-        case .invalidBundle:
+        case .invalidBundle, .nativeTargetMismatch:
             return .invalidResponse
         case .signatureVerificationFailed(let underlying):
             return classifySignatureError(underlying, during: phase)

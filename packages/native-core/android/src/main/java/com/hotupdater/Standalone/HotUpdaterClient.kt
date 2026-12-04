@@ -153,6 +153,9 @@ private class RuntimeUpdateHost(
     private companion object {
         const val RECOVERY_STRATEGY_KEY = "hot-updater/runtime-recovery-strategy"
         const val RECOVERY_SERVER_KEY = "hot-updater/runtime-recovery-server"
+
+        /** The native target of the last check, with the build it ran on: only that build checks after a crash with it. */
+        const val RECOVERY_NATIVE_TARGET_KEY = "hot-updater/runtime-recovery-native-target"
     }
 
     fun configureRecovery(
@@ -170,6 +173,7 @@ private class RuntimeUpdateHost(
                 readRequest = {
                     val value = getStorageItem(RECOVERY_STRATEGY_KEY)
                     HotUpdaterUpdateStrategy.values().find { it.value == value }?.let { strategy ->
+                        val nativeTarget = recoveryNativeTarget()
                         // The server a JavaScript check named, such as HotUpdater.init's, is kept
                         // with its headers and wins; a host without a server has only that one.
                         recoveryServer()?.let { (baseURL, headers, timeout) ->
@@ -178,9 +182,10 @@ private class RuntimeUpdateHost(
                                 strategy,
                                 headers,
                                 requestTimeoutMillis = timeout ?: options.requestTimeoutMillis,
+                                nativeTarget = nativeTarget,
                             )
                         } ?: options.baseURL.takeIf { it.isNotEmpty() }?.let {
-                            NativeCheckRequest(options, HotUpdaterCheckOptions(strategy))
+                            NativeCheckRequest(options, HotUpdaterCheckOptions(strategy, nativeTarget = nativeTarget))
                         }
                     }
                 },
@@ -189,6 +194,16 @@ private class RuntimeUpdateHost(
 
     override fun recordRecoveryRequest(request: NativeCheckRequest) {
         setStorageItem(RECOVERY_STRATEGY_KEY, request.updateStrategy.value)
+        setStorageItem(
+            RECOVERY_NATIVE_TARGET_KEY,
+            request.nativeTarget?.let {
+                org.json
+                    .JSONObject()
+                    .put("build", floor)
+                    .put("nativeTarget", it)
+                    .toString()
+            },
+        )
         if (request.baseURL == options.baseURL) {
             setStorageItem(RECOVERY_SERVER_KEY, null)
             return
@@ -203,6 +218,12 @@ private class RuntimeUpdateHost(
                 .toString(),
         )
     }
+
+    private fun recoveryNativeTarget(): String? =
+        runCatching {
+            val recorded = org.json.JSONObject(getStorageItem(RECOVERY_NATIVE_TARGET_KEY) ?: return null)
+            recorded.getString("nativeTarget").takeIf { recorded.optString("build") == floor }
+        }.getOrNull()
 
     private fun recoveryServer(): Triple<String, Map<String, String>, Long?>? =
         runCatching {
@@ -365,6 +386,7 @@ private class RuntimeUpdateHost(
             archiveUrl,
             filesUrl?.let { HttpArtifactFileResolver(it, requestHeaders, requestTimeoutMillis, onFilesResponse) },
             selection,
+            nativeTarget,
         ) { onProgress(it.progress) }
     }
 
