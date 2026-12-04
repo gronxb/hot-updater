@@ -3,11 +3,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { reactNativeBuildKeyRules } from "@hot-updater-internal/react-native-tools/build-key";
 import {
   maskSecretValues,
   registerSecretValue,
   secret,
 } from "@hot-updater/cli-tools";
+import type { NativeBuildKeyRules } from "@hot-updater/plugin-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -1353,6 +1355,229 @@ describe("computeNativeBuildKey", () => {
       diffNativeBuildKeyComponents(withSecret.components, withOther.components),
     ).toEqual([]);
     expect(withOther.key).toBe(withSecret.key);
+  });
+});
+
+describe("the build adapter's key rules", () => {
+  const env = (vars: Record<string, string>) => ({
+    GRADLE_USER_HOME: gradleHome,
+    ...vars,
+  });
+  const nitroUI = {
+    buildAdapter: "nitro-ui",
+    linkedNativeHash: async () => "nitro-host",
+  } satisfies Partial<NativeBuildKeyInput>;
+  const reactNativeEnv = (value: string) =>
+    env({
+      RCT_NEW_ARCH_ENABLED: value,
+      EXPO_PUBLIC_API_URL: value,
+      BABEL_ENV: value,
+      ENVFILE: value,
+      EXPO_USE_COMMUNITY_AUTOLINKING: value,
+    });
+  const jscTemplate = () =>
+    write(
+      "apps/mobile/android/app/build.gradle",
+      [
+        "def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'",
+        "dependencies {",
+        "    if (hermesEnabled.toBoolean()) {",
+        '        implementation("com.facebook.react:hermes-android")',
+        "    } else {",
+        "        implementation jscFlavor",
+        "    }",
+        "}",
+        "",
+      ].join("\n"),
+    );
+
+  it("keys a build by the environment, config files, and Gradle source its adapter names", async () => {
+    const buildKeyRules = {
+      envPrefixes: { android: ["FRAMEWORK_"] },
+      envNames: ["FRAMEWORK"],
+      publicEnvPrefixes: ["FRAMEWORK_PUBLIC_"],
+      configFiles: [/(^|\/)framework\.config\.js$/g],
+      gradleBranches: [
+        {
+          property: "frameworkEngine",
+          value: "native",
+          source: /if\s*\(\s*nativeEngine\s*\)\s*\{[^{}]*\}/,
+        },
+      ],
+    } satisfies NativeBuildKeyRules;
+    const rules = { ...nitroUI, buildKeyRules };
+    expect(
+      (
+        await changedBy(
+          () => {},
+          { ...rules, env: env({ FRAMEWORK_FLAG: "a", FRAMEWORK: "a" }) },
+          { ...rules, env: env({ FRAMEWORK_FLAG: "b", FRAMEWORK: "b" }) },
+        )
+      ).changed,
+    ).toEqual(["env:FRAMEWORK", "env:FRAMEWORK_FLAG"]);
+    expect(
+      (
+        await changedBy(
+          () => {},
+          { ...rules, env: env({ FRAMEWORK_PUBLIC_TOKEN: "a" }) },
+          { ...rules, env: env({ FRAMEWORK_PUBLIC_TOKEN: "b" }) },
+        )
+      ).changed,
+    ).toEqual(["env:FRAMEWORK_PUBLIC_TOKEN"]);
+    // The prefixes are Android's alone.
+    const ios = {
+      ...rules,
+      platform: "ios" as const,
+      schemeConfig: { configuration: "Release", simulator: true },
+      artifactKind: "app" as const,
+    };
+    expect(
+      await changedBy(
+        () => {},
+        { ...ios, env: env({ FRAMEWORK_FLAG: "a" }) },
+        { ...ios, env: env({ FRAMEWORK_FLAG: "b" }) },
+      ),
+    ).toEqual({ changed: [], same: true });
+
+    write("apps/mobile/framework.config.js", "process.env[name];\n");
+    expect(await uncacheable(rules)).toBe(
+      "framework.config.js reads environment variables by a computed name, which no key can follow",
+    );
+    // A global pattern matches again.
+    expect(await uncacheable(rules)).toBe(
+      "framework.config.js reads environment variables by a computed name, which no key can follow",
+    );
+    fs.rmSync(path.join(app, "framework.config.js"));
+
+    write(
+      "apps/mobile/android/app/build.gradle",
+      [
+        "def engine = 'com.example:engine:1.+'",
+        "dependencies {",
+        "    if (nativeEngine) {",
+        "        implementation engine",
+        "    }",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    write("apps/mobile/android/gradle.properties", "frameworkEngine=js\n");
+    expect(await uncacheable(rules)).toBe(
+      "android/app/build.gradle declares a dynamic dependency version without a gradle.lockfile, so Gradle may resolve another version on each build",
+    );
+    expect(
+      await uncacheable({
+        ...rules,
+        env: env({ ORG_GRADLE_PROJECT_frameworkEngine: "native" }),
+      }),
+    ).toBeNull();
+    write("apps/mobile/android/gradle.properties", "frameworkEngine=native\n");
+    expect(await uncacheable(rules)).toBeNull();
+  });
+
+  it("leaves package folders only the other platform's build reads out of the key", async () => {
+    const ios = {
+      ...nitroUI,
+      platform: "ios" as const,
+      schemeConfig: { configuration: "Release", simulator: true },
+      artifactKind: "app" as const,
+    };
+    const extra = () =>
+      write(
+        "apps/mobile/node_modules/native-lib/androidExtra/Lib.kt",
+        `class Lib${Math.random()}\n`,
+      );
+    expect(
+      await changedBy(extra, {
+        ...ios,
+        buildKeyRules: { platformDirs: { android: ["androidExtra"] } },
+      }),
+    ).toEqual({ changed: [], same: true });
+    expect(
+      (await changedBy(extra, { ...ios, buildKeyRules: {} })).changed,
+    ).toEqual(["input:package:native-lib@1.0.0"]);
+  });
+
+  it("keys a Nitro UI build without React Native's environment, configs, or Gradle template", async () => {
+    const nitro = { ...nitroUI, buildKeyRules: {} };
+    expect(
+      await changedBy(
+        () => {},
+        { ...nitro, env: reactNativeEnv("a") },
+        { ...nitro, env: reactNativeEnv("b") },
+      ),
+    ).toEqual({ changed: [], same: true });
+    // What every build reads still counts.
+    expect(
+      (
+        await changedBy(
+          () => {},
+          { ...nitro, env: env({ NODE_ENV: "a", HOT_UPDATER_CHANNEL: "a" }) },
+          { ...nitro, env: env({ NODE_ENV: "b", HOT_UPDATER_CHANNEL: "b" }) },
+        )
+      ).changed,
+    ).toEqual(["env:HOT_UPDATER_CHANNEL", "env:NODE_ENV"]);
+    // EXPO_PUBLIC_ is no public prefix: a credential's name stays out.
+    write(
+      "apps/mobile/src/config.ts",
+      "export const key = process.env.EXPO_PUBLIC_API_TOKEN;\n",
+    );
+    expect(
+      await changedBy(
+        () => {},
+        { ...nitro, env: env({ EXPO_PUBLIC_API_TOKEN: "a" }) },
+        { ...nitro, env: env({ EXPO_PUBLIC_API_TOKEN: "b" }) },
+      ),
+    ).toEqual({ changed: [], same: true });
+    // A Metro config is no config of a Nitro UI build.
+    write("apps/mobile/metro.config.js", "process.env[name];\n");
+    expect(await uncacheable(nitro)).toBeNull();
+    fs.rmSync(path.join(app, "metro.config.js"));
+    jscTemplate();
+    write("apps/mobile/android/gradle.properties", "hermesEnabled=true\n");
+    expect(await uncacheable(nitro)).toBe(
+      "android/app/build.gradle declares a dynamic dependency version without a gradle.lockfile, so Gradle may resolve another version on each build",
+    );
+  });
+
+  it("keys an adapter without rules, from before them, by React Native's, as the React Native adapters are", async () => {
+    const before = await key({ ...nitroUI, env: reactNativeEnv("a") });
+    const after = await key({ ...nitroUI, env: reactNativeEnv("b") });
+    expect(
+      diffNativeBuildKeyComponents(before.components, after.components),
+    ).toEqual([
+      "env:BABEL_ENV",
+      "env:ENVFILE",
+      "env:EXPO_PUBLIC_API_URL",
+      "env:EXPO_USE_COMMUNITY_AUTOLINKING",
+      "env:RCT_NEW_ARCH_ENABLED",
+    ]);
+    write("apps/mobile/metro.config.js", "process.env[name];\n");
+    expect(await uncacheable(nitroUI)).toBe(
+      "metro.config.js reads environment variables by a computed name, which no key can follow",
+    );
+    fs.rmSync(path.join(app, "metro.config.js"));
+    jscTemplate();
+    write("apps/mobile/android/gradle.properties", "hermesEnabled=true\n");
+    expect(await uncacheable(nitroUI)).toBeNull();
+
+    for (const platform of ["android", "ios"] as const) {
+      const scheme =
+        platform === "ios"
+          ? {
+              platform,
+              schemeConfig: { configuration: "Release", simulator: true },
+              artifactKind: "app" as const,
+            }
+          : {};
+      const legacy = await key({ ...scheme, env: reactNativeEnv("a") });
+      const reactNative = await key({
+        ...scheme,
+        env: reactNativeEnv("a"),
+        buildKeyRules: reactNativeBuildKeyRules,
+      });
+      expect(reactNative.key).toBe(legacy.key);
+    }
   });
 });
 

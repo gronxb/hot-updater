@@ -41,6 +41,7 @@ export const nitroUI =
       fingerprint: (options) => nitroUIFingerprint(cwd, options),
       linkedNativeHash: async (platform) =>
         (await nitroUIFingerprint(cwd, { platform })).hash,
+      buildKeyRules: {},
       artifactEntry,
       embeddedBundle: { ios: "main.hbc", android: "main.js" },
       builtInTargetFile: {

@@ -5,6 +5,7 @@ import {
   reactNativeArtifactLayout,
   reactNativeArchiveFiles,
 } from "@hot-updater-internal/react-native-tools/artifact";
+import { reactNativeBuildKeyRules } from "@hot-updater-internal/react-native-tools/build-key";
 import {
   createInterfaceFingerprint,
   readReactNativeInterface,
@@ -152,6 +153,7 @@ export const rock =
         sandbox: rockSandbox,
         validateFingerprint: () => assertReactNativeSdkEmbedsFingerprint(cwd),
         linkedNativeInputs: reactNativeLinkedInputs(cwd, "rock"),
+        buildKeyRules: reactNativeBuildKeyRules,
         fingerprintPackage: "@hot-updater/rock",
         fingerprint: (options) => rockFingerprint(cwd, options),
       },

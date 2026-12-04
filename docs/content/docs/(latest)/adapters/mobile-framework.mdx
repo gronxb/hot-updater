@@ -19,6 +19,7 @@ Export a build adapter factory for use in the app's `hot-updater.config.ts`. Its
 | `nativeBuild.artifactEntry` | Name that executable in the OTA manifest for each platform. Use the same logical path when registering a native build as the initial patch base. |
 | `nativeBuild.fingerprint` | Calculate native compatibility for apps using fingerprint targeting. Use app-version targeting if the adapter does not implement a fingerprint. |
 | `nativeBuild.linkedNativeInputs` or `linkedNativeHash` | Include the framework’s native modules or their digest in the native build cache key. |
+| `nativeBuild.buildKeyRules` | Name what else the framework's native build reads for the cache key: environment variable prefixes and names, public prefixes the app bundles, JavaScript config files whose `process.env` reads count, package folders only one platform builds, and Gradle source a project property leaves out. Set `{}` when the build reads nothing beyond Gradle, Xcode, and CocoaPods. An adapter that leaves it out is keyed with React Native's rules. |
 
 The CLI records the OTA entry in the manifest so the server can offer a patch for the intended file even when another file looks executable. Existing manifests keep their original entry selection behavior.
 

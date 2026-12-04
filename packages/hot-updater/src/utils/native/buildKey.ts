@@ -6,6 +6,7 @@ import path from "node:path";
 import { parseEnv } from "node:util";
 
 import { parse as parsePbxproj } from "@bacons/xcode/json";
+import { reactNativeBuildKeyRules } from "@hot-updater-internal/react-native-tools/build-key";
 import { provisioningProfileDirs } from "@hot-updater/apple-helper";
 import {
   CREDENTIAL_ENV_NAMES,
@@ -13,6 +14,8 @@ import {
   maskSecretValues,
 } from "@hot-updater/cli-tools";
 import type {
+  NativeBuildKeyGradleBranch,
+  NativeBuildKeyRules,
   NativeBuildLinkedInputsProvider,
   Platform,
 } from "@hot-updater/plugin-core";
@@ -50,9 +53,8 @@ export interface NativeBuildKeyComponents {
    */
   readonly inputs: Readonly<Record<string, string>>;
   /**
-   * What autolinking links, as it prints it, without this machine's
-   * directories: `react-native`, React Native's config, and `expo-modules`,
-   * expo-modules-autolinking's. Name → SHA-256.
+   * What the build adapter's linker links, as it prints it, without this
+   * machine's directories, such as React Native's config. Name → SHA-256.
    */
   readonly autolinking: Readonly<Record<string, string>>;
   /** The scheme's settings and what the build embeds. */
@@ -122,6 +124,8 @@ export interface NativeBuildKeyInput {
   readonly runtime?: string;
   readonly linkedNativeInputs?: NativeBuildLinkedInputsProvider;
   readonly linkedNativeHash?: (platform: Platform) => Promise<string>;
+  /** The build adapter's `nativeBuild.buildKeyRules`. */
+  readonly buildKeyRules?: NativeBuildKeyRules;
   readonly env?: NodeJS.ProcessEnv;
   /** The build tools' versions; tests replace the real probes. */
   readonly readToolchain?: (
@@ -198,16 +202,21 @@ const HOT_UPDATER_CREDENTIAL_NAMES = new Set<string>(
   Object.values(CREDENTIAL_ENV_NAMES).flatMap((fields) => fields.flat()),
 );
 
+/** Whether a variable's name says it holds a credential. */
+type CredentialName = (name: string) => boolean;
+
 /**
- * Whether `name` holds a credential. `EXPO_PUBLIC_*` values are bundled
- * into the app, so they are public whatever their name, and key the build;
- * a value the CLI masks is still left out.
+ * Whether `name` holds a credential. A variable the framework bundles into
+ * the app, by one of `publicPrefixes`, is public whatever its name, and keys
+ * the build; a value the CLI masks is still left out.
  */
-const isCredentialName = (name: string) =>
-  !name.startsWith("EXPO_PUBLIC_") &&
-  (CREDENTIAL_NAME.test(name) ||
-    HOT_UPDATER_KEY_NAME.test(name) ||
-    HOT_UPDATER_CREDENTIAL_NAMES.has(name));
+const credentialName =
+  (publicPrefixes: readonly string[]): CredentialName =>
+  (name) =>
+    !publicPrefixes.some((prefix) => name.startsWith(prefix)) &&
+    (CREDENTIAL_NAME.test(name) ||
+      HOT_UPDATER_KEY_NAME.test(name) ||
+      HOT_UPDATER_CREDENTIAL_NAMES.has(name));
 
 /** Whether `value` holds a secret the CLI resolved, which its logs mask. */
 const isSecretValue = (value: string) => maskSecretValues(value) !== value;
@@ -220,20 +229,31 @@ const machineIndependent = (value: string, root: string) =>
   value.split(root).join("<root>").split(os.homedir()).join("~");
 
 /**
- * Environment variables the build reads by prefix, whatever the project
- * names: Gradle's project properties only reach an Android build.
+ * Environment variables every build reads by prefix, whatever the project
+ * names, beside its framework's: Gradle's project properties only reach an
+ * Android build.
  */
 const ENV_PREFIXES = {
-  ios: ["EXPO_PUBLIC_", "RCT_", "HOT_UPDATER_"],
-  android: ["EXPO_PUBLIC_", "RCT_", "ORG_GRADLE_PROJECT_", "HOT_UPDATER_"],
+  ios: ["HOT_UPDATER_"],
+  android: ["ORG_GRADLE_PROJECT_", "HOT_UPDATER_"],
 } as const satisfies Record<Platform, readonly string[]>;
-const ENV_NAMES = [
-  "NODE_ENV",
-  "BABEL_ENV",
-  "ENVFILE",
-  // Expo's native templates link with React Native CLI when it is 1.
-  "EXPO_USE_COMMUNITY_AUTOLINKING",
-];
+/** Environment variables every build reads, as JavaScript tooling does. */
+const ENV_NAMES = ["NODE_ENV"];
+
+/**
+ * Package folders only one platform's build reads, beside its framework's:
+ * the other platform's key leaves them out.
+ */
+const PLATFORM_DIRS = {
+  ios: ["ios", "apple", "macos"],
+  android: ["android"],
+} as const satisfies Record<Platform, readonly string[]>;
+
+/**
+ * Legacy: a build adapter from before `nativeBuild.buildKeyRules` is keyed
+ * with React Native's rules, as every build was.
+ */
+const LEGACY_BUILD_KEY_RULES: NativeBuildKeyRules = reactNativeBuildKeyRules;
 
 /** The shell's own variables, which a script names but no build input sets. */
 const SYSTEM_ENV_NAMES = new Set([
@@ -305,15 +325,18 @@ const javaScriptReads = (contents: string): EnvReads => {
   return { names, dynamic };
 };
 
+/** Files that configure the build, and how each reads the environment. */
+type EnvReader = {
+  readonly pattern: RegExp;
+  readonly scan: (contents: string) => EnvReads;
+};
+
 /**
- * The files that configure the build, and how each reads the environment:
+ * The files that configure every build, and how each reads the environment:
  * by names it spells out, which the key follows, or by a computed name,
  * which it can't.
  */
-const ENV_READS: readonly {
-  readonly pattern: RegExp;
-  readonly scan: (contents: string) => EnvReads;
-}[] = [
+const ENV_READS: readonly EnvReader[] = [
   {
     // Gradle, in Groovy or Kotlin.
     pattern: /\.gradle(\.kts)?$/,
@@ -340,12 +363,6 @@ const ENV_READS: readonly {
     ),
   },
   {
-    // Babel, Metro, Expo, and React Native CLI configs.
-    pattern:
-      /(^|\/)(babel|metro|app|react-native)\.config\.(c|m)?(j|t)s$|(^|\/)\.babelrc(\.js)?$/,
-    scan: javaScriptReads,
-  },
-  {
     // Xcode build phases, and the environment files they source.
     pattern: /\.pbxproj$|(^|\/)\.xcode\.env(\.local)?$/,
     scan: patternReads(/\$(?:\{|\()?([A-Z_][A-Z0-9_]*)/g, []),
@@ -358,6 +375,50 @@ const ENV_READS: readonly {
  * object the app doesn't have, which builds nothing.
  */
 const SOURCE_FILE = /\.(c|m)?(j|t)sx?$/;
+
+/** What keys one platform's build: every build's rules, with its framework's. */
+interface KeyRules {
+  readonly envPrefixes: readonly string[];
+  readonly envNames: readonly string[];
+  readonly envReads: readonly EnvReader[];
+  readonly publicEnvPrefixes: readonly string[];
+  readonly credentialName: CredentialName;
+  /** Package folders only the other platform's build reads. */
+  readonly otherPlatformDirs: readonly string[];
+  readonly gradleBranches: readonly NativeBuildKeyGradleBranch[];
+}
+
+/** A pattern without the flags that make `test` remember a position. */
+const stateless = (pattern: RegExp) =>
+  pattern.global || pattern.sticky
+    ? new RegExp(pattern.source, pattern.flags.replace(/[gy]/g, ""))
+    : pattern;
+
+const keyRules = (rules: NativeBuildKeyRules, platform: Platform): KeyRules => {
+  const other: Platform = platform === "ios" ? "android" : "ios";
+  const publicEnvPrefixes = rules.publicEnvPrefixes ?? [];
+  return {
+    envPrefixes: [
+      ...ENV_PREFIXES[platform],
+      ...(rules.envPrefixes?.[platform] ?? []),
+    ],
+    envNames: [...ENV_NAMES, ...(rules.envNames ?? [])],
+    envReads: [
+      ...ENV_READS,
+      ...(rules.configFiles ?? []).map((pattern) => ({
+        pattern: stateless(pattern),
+        scan: javaScriptReads,
+      })),
+    ],
+    publicEnvPrefixes,
+    credentialName: credentialName(publicEnvPrefixes),
+    otherPlatformDirs: [
+      ...PLATFORM_DIRS[other],
+      ...(rules.platformDirs?.[other] ?? []),
+    ],
+    gradleBranches: rules.gradleBranches ?? [],
+  };
+};
 
 /**
  * SHA-256s of files, kept across runs by size, modification time, and inode,
@@ -599,6 +660,7 @@ const parseDotenv = (contents: string): [string, string][] =>
 const assignmentsDigest = (
   entries: readonly [string, string][],
   root: string,
+  isCredential: CredentialName,
   omit: ReadonlySet<string> = new Set(),
 ) =>
   sha256(
@@ -608,7 +670,7 @@ const assignmentsDigest = (
           .filter(([name]) => !omit.has(name))
           .map(([name, value]) => [
             name,
-            isCredentialName(name) || isSecretValue(value)
+            isCredential(name) || isSecretValue(value)
               ? null
               : machineIndependent(value, root),
           ]),
@@ -754,12 +816,14 @@ const readPackages = async ({
   hashes,
   excluded,
   autolinked,
+  rules,
 }: {
   cwd: string;
   platform: Platform;
   root: string;
   hashes: FileHashes;
   excluded: (relativePath: string) => boolean;
+  rules: KeyRules;
   autolinked: readonly {
     name: string;
     root: string;
@@ -795,10 +859,6 @@ const readPackages = async ({
       dir = parent;
     }
   };
-  const otherPlatformDirs =
-    platform === "ios"
-      ? ["android", "ReactAndroid"]
-      : ["ios", "apple", "macos"];
   const isNative = async (dir: string) =>
     platform === "ios"
       ? (await fs.readdir(dir)).some((name) => name.endsWith(".podspec")) ||
@@ -893,7 +953,7 @@ const readPackages = async ({
   // sets, count by where each is.
   const digests = new Map<string, { where: string; digest: string }[]>();
   const otherPlatform = (relative: string) =>
-    otherPlatformDirs.some(
+    rules.otherPlatformDirs.some(
       (other) => relative === other || relative.startsWith(`${other}/`),
     );
   const allFiles = async (dir: string) =>
@@ -920,7 +980,11 @@ const readPackages = async ({
   // A `.env*` file's settings count without their credentials.
   const fileDigest = async (file: string) =>
     path.basename(file).startsWith(".env")
-      ? assignmentsDigest(parseDotenv(await fs.readFile(file, "utf8")), root)
+      ? assignmentsDigest(
+          parseDotenv(await fs.readFile(file, "utf8")),
+          root,
+          rules.credentialName,
+        )
       : hashes.hash(file);
   await mapLimit([...linked.values()], 8, async (entry) => {
     // A package of the repository has its tracked files among the
@@ -1003,12 +1067,14 @@ const readIgnoredInputs = async ({
   platform,
   hashes,
   excluded,
+  isCredential,
 }: {
   cwd: string;
   root: string;
   platform: Platform;
   hashes: FileHashes;
   excluded: (relativePath: string) => boolean;
+  isCredential: CredentialName;
 }): Promise<{
   inputs: Record<string, string>;
   /** The native project's ignored files, by path from the repository. */
@@ -1054,6 +1120,7 @@ const readIgnoredInputs = async ({
         inputs[".xcode.env.local"] = assignmentsDigest(
           settings,
           root,
+          isCredential,
           new Set(["NODE_BINARY"]),
         );
       }
@@ -1064,6 +1131,7 @@ const readIgnoredInputs = async ({
         inputs["local.properties"] = assignmentsDigest(
           parseProperties(contents),
           root,
+          isCredential,
           new Set(["sdk.dir", "ndk.dir", "cmake.dir"]),
         );
       }
@@ -1078,6 +1146,7 @@ const readIgnoredInputs = async ({
       inputs[`env-file:${fromRoot(file)}`] = assignmentsDigest(
         parseDotenv(await fs.readFile(file, "utf8")),
         root,
+        isCredential,
       );
     }
     // What the package manager installed. pnpm's .modules.yaml records an
@@ -1103,6 +1172,11 @@ export interface ToolchainContext {
   readonly root: string;
   readonly simulator: boolean;
   readonly env: NodeJS.ProcessEnv;
+  /**
+   * Prefixes of the variables the framework bundles into the app, public
+   * whatever their name: `nativeBuild.buildKeyRules.publicEnvPrefixes`.
+   */
+  readonly publicEnvPrefixes?: readonly string[];
 }
 
 const firstLine = (text: string) => text.trim().split("\n")[0]?.trim() ?? "";
@@ -1138,7 +1212,7 @@ const readJdk = async (home: string) => {
  */
 export const readToolchain = async (
   platform: Platform,
-  { cwd, root, simulator, env }: ToolchainContext,
+  { cwd, root, simulator, env, publicEnvPrefixes = [] }: ToolchainContext,
 ): Promise<Record<string, string>> => {
   if (platform === "ios") {
     const cocoaPodsVersion = async () => {
@@ -1227,6 +1301,7 @@ export const readToolchain = async (
           "gradle.properties (user)": assignmentsDigest(
             parseProperties(userProperties),
             root,
+            credentialName(publicEnvPrefixes),
             new Set(["org.gradle.java.home"]),
           ),
         }),
@@ -1241,6 +1316,7 @@ const readEnv = async ({
   nativeFiles,
   env,
   platform,
+  rules,
 }: {
   cwd: string;
   root: string;
@@ -1249,12 +1325,13 @@ const readEnv = async ({
   nativeFiles: readonly string[];
   env: NodeJS.ProcessEnv;
   platform: Platform;
+  rules: KeyRules;
 }): Promise<Record<string, string>> => {
   const names = new Set(
     Object.keys(env).filter(
       (name) =>
-        ENV_NAMES.includes(name) ||
-        ENV_PREFIXES[platform].some((prefix) => name.startsWith(prefix)),
+        rules.envNames.includes(name) ||
+        rules.envPrefixes.some((prefix) => name.startsWith(prefix)),
     ),
   );
   const prefix = toPosix(path.relative(root, cwd));
@@ -1270,14 +1347,14 @@ const readEnv = async ({
     filePath: string;
     appPath: string;
     /** How the file reads the environment; null for app JavaScript. */
-    reads: (typeof ENV_READS)[number] | null;
+    reads: EnvReader | null;
   };
   // A generated native project, which git ignores, configures the build too.
   const scanned = [...Object.keys(files), ...nativeFiles].flatMap(
     (filePath): Scanned[] => {
       const appPath = inApp(filePath);
       if (appPath === null || appPath.startsWith(otherNativeDir)) return [];
-      const reads = ENV_READS.find(({ pattern }) => pattern.test(appPath));
+      const reads = rules.envReads.find(({ pattern }) => pattern.test(appPath));
       if (reads) return [{ filePath, appPath, reads }];
       return SOURCE_FILE.test(appPath) &&
         !appPath.startsWith("ios/") &&
@@ -1305,7 +1382,11 @@ const readEnv = async ({
   const values: Record<string, string> = {};
   for (const name of [...names].sort()) {
     const value = env[name];
-    if (value === undefined || isCredentialName(name) || isSecretValue(value)) {
+    if (
+      value === undefined ||
+      rules.credentialName(name) ||
+      isSecretValue(value)
+    ) {
       continue;
     }
     values[name] = sha256(machineIndependent(value, root));
@@ -1528,29 +1609,30 @@ const DYNAMIC_GRADLE_VERSION = new RegExp(
   "m",
 );
 
-/** A variable that holds a dependency with such a version, such as `jscFlavor`. */
+/** A variable that holds a dependency with such a version. */
 const DYNAMIC_GRADLE_VARIABLE = new RegExp(
   String.raw`\b(?:def|val|var)\s+(\w+)\s*=\s*["'][\w.-]+:[\w.-]+:${DYNAMIC_VERSION}["']`,
   "g",
 );
 
-/**
- * The React Native template's JavaScriptCore dependency, which only a build
- * with Hermes disabled resolves.
- */
-const TEMPLATE_JSC_BRANCH =
-  /if\s*\(\s*hermesEnabled\.toBoolean\(\)\s*\)\s*\{[^{}]*\}\s*else\s*\{\s*implementation\s*\(?\s*jscFlavor\s*\)?\s*\}/g;
+/** A pattern that replaces every match. */
+const everyMatch = (pattern: RegExp) =>
+  pattern.global ? pattern : new RegExp(pattern.source, `${pattern.flags}g`);
 
 /**
  * Whether a Gradle file builds with a dependency Gradle resolves anew:
  * declared with a dynamic version, or through a variable that holds one,
- * except the template's `jscFlavor` when Hermes is enabled.
+ * except where only source the build leaves out uses it.
  */
-const declaresDynamicVersion = (contents: string, hermesEnabled: boolean) => {
+const declaresDynamicVersion = (
+  contents: string,
+  leftOut: readonly RegExp[],
+) => {
   if (DYNAMIC_GRADLE_VERSION.test(contents)) return true;
-  const used = hermesEnabled
-    ? contents.replace(TEMPLATE_JSC_BRANCH, "")
-    : contents;
+  const used = leftOut.reduce(
+    (source, pattern) => source.replace(everyMatch(pattern), ""),
+    contents,
+  );
   return [...contents.matchAll(DYNAMIC_GRADLE_VARIABLE)].some(([, name]) =>
     new RegExp(String.raw`${CONFIGURATION}${name}\b`).test(used),
   );
@@ -1567,6 +1649,7 @@ const checkPinned = async (
   filePaths: readonly string[],
   root: string,
   env: NodeJS.ProcessEnv,
+  gradleBranches: readonly NativeBuildKeyGradleBranch[],
 ) => {
   const relative = (file: string) => toPosix(path.relative(root, file));
   if (platform === "ios") {
@@ -1611,20 +1694,22 @@ const checkPinned = async (
       filePath.endsWith("gradle.lockfile"),
   );
   if (locked) return;
-  // React Native's templates read hermesEnabled from gradle.properties.
-  const gradleProperties = await readIfExists(
-    path.join(cwd, "android", "gradle.properties"),
+  const gradleProperties = new Map(
+    parseProperties(
+      (await readIfExists(path.join(cwd, "android", "gradle.properties"))) ??
+        "",
+    ),
   );
-  const hermesEnabled =
-    (env["ORG_GRADLE_PROJECT_hermesEnabled"] ??
-      (gradleProperties === null
-        ? undefined
-        : Object.fromEntries(parseProperties(gradleProperties))[
-            "hermesEnabled"
-          ])) === "true";
+  const leftOut = gradleBranches
+    .filter(
+      ({ property, value }) =>
+        (env[`ORG_GRADLE_PROJECT_${property}`] ??
+          gradleProperties.get(property)) === value,
+    )
+    .map(({ source }) => source);
   for (const filePath of gradleFiles) {
     const contents = await readIfExists(path.join(root, filePath));
-    if (contents && declaresDynamicVersion(contents, hermesEnabled)) {
+    if (contents && declaresDynamicVersion(contents, leftOut)) {
       throw new Uncacheable(
         `${toPosix(path.relative(cwd, path.join(root, filePath)))} declares a dynamic dependency version without a gradle.lockfile, so Gradle may resolve another version on each build`,
       );
@@ -1645,6 +1730,10 @@ export const computeNativeBuildKey = async (
 ): Promise<NativeBuildKey> => {
   const env = input.env ?? process.env;
   const { cwd, platform } = input;
+  const rules = keyRules(
+    input.buildKeyRules ?? LEGACY_BUILD_KEY_RULES,
+    platform,
+  );
   try {
     const buildType =
       platform === "ios"
@@ -1691,6 +1780,7 @@ export const computeNativeBuildKey = async (
       platform,
       hashes,
       excluded,
+      isCredential: rules.credentialName,
     });
     await checkPinned(
       realCwd,
@@ -1698,6 +1788,7 @@ export const computeNativeBuildKey = async (
       [...Object.keys(files), ...(await ignoredInputs).nativeFiles],
       root,
       env,
+      rules.gradleBranches,
     );
     const autolinking = input.linkedNativeHash
       ? input.linkedNativeHash(platform).then((digest) => ({
@@ -1716,19 +1807,29 @@ export const computeNativeBuildKey = async (
             hashes,
             excluded,
             autolinked,
+            rules,
           }),
         ),
         autolinking.then(({ config }) => config),
         readSettings({ ...input, cwd: realCwd }, root),
         readSigning(input),
         ignoredInputs.then(({ nativeFiles }) =>
-          readEnv({ cwd: realCwd, root, files, nativeFiles, env, platform }),
+          readEnv({
+            cwd: realCwd,
+            root,
+            files,
+            nativeFiles,
+            env,
+            platform,
+            rules,
+          }),
         ),
         (input.readToolchain ?? readToolchain)(platform, {
           cwd: realCwd,
           root,
           simulator: input.schemeConfig["simulator"] === true,
           env,
+          publicEnvPrefixes: rules.publicEnvPrefixes,
         }),
       ]);
     await hashes.save();

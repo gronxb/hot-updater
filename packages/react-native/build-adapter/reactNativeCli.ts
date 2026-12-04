@@ -5,6 +5,7 @@ import {
   reactNativeArtifactLayout,
   reactNativeArchiveFiles,
 } from "@hot-updater-internal/react-native-tools/artifact";
+import { reactNativeBuildKeyRules } from "@hot-updater-internal/react-native-tools/build-key";
 import {
   reactNativeCliFingerprint as computeFingerprint,
   reactNativeLinkedInputs,
@@ -172,6 +173,7 @@ export const reactNativeCli =
         ...reactNativeArtifactLayout,
         validateFingerprint: () => assertReactNativeSdkEmbedsFingerprint(cwd),
         linkedNativeInputs: reactNativeLinkedInputs(cwd, "react-native-cli"),
+        buildKeyRules: reactNativeBuildKeyRules,
         fingerprintPackage: "@hot-updater/react-native",
         fingerprint: (options) => reactNativeCliFingerprint(cwd, options),
       },

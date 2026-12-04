@@ -5,6 +5,7 @@ import {
   reactNativeArtifactLayout,
   reactNativeArchiveFiles,
 } from "@hot-updater-internal/react-native-tools/artifact";
+import { reactNativeBuildKeyRules } from "@hot-updater-internal/react-native-tools/build-key";
 import { diagnoseExpoSdk } from "@hot-updater-internal/react-native-tools/expo-sdk";
 import { reactNativeLinkedInputs } from "@hot-updater-internal/react-native-tools/fingerprint";
 import { assertReactNativeSdkEmbedsFingerprint } from "@hot-updater-internal/react-native-tools/fingerprint-sdk";
@@ -246,6 +247,7 @@ export const expo =
         sandbox: expoSandbox,
         validateFingerprint: () => assertReactNativeSdkEmbedsFingerprint(cwd),
         linkedNativeInputs: reactNativeLinkedInputs(cwd, "expo"),
+        buildKeyRules: reactNativeBuildKeyRules,
         fingerprintPackage: "@hot-updater/expo",
         fingerprint: (options) => expoFingerprint(cwd, options),
         getBundleSigningPublicKey: () => getExpoBundleSigningPublicKey(cwd),

@@ -1,3 +1,4 @@
+import { legacyExportComplianceSetting } from "@hot-updater-internal/react-native-tools/generated-project";
 import { resolveTestFlightUploadKey } from "@hot-updater/apple-helper";
 import type { ConfigResponse } from "@hot-updater/cli-tools";
 
@@ -38,13 +39,13 @@ export const checkTestFlightCompliance = async (
   ).flat();
   if (schemes.length === 0) return [];
 
-  const adapter = await Promise.resolve(config.build({ cwd }))
-    .then(({ name }) => name)
-    .catch(() => undefined);
+  const adapter = await Promise.resolve(config.build({ cwd })).catch(
+    () => undefined,
+  );
   const setting =
-    adapter === "expo"
-      ? "ios.config.usesNonExemptEncryption in the app config"
-      : `${COMPLIANCE_KEY} in Info.plist`;
+    adapter?.nativeBuild?.generatedProject?.()?.exportComplianceSetting ??
+    legacyExportComplianceSetting(adapter?.name) ??
+    `${COMPLIANCE_KEY} in Info.plist`;
   return [
     {
       type: "warning",

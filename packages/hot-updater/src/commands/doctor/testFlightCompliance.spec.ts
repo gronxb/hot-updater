@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { type ConfigResponse, secret } from "@hot-updater/cli-tools";
+import type { BuildAdapter } from "@hot-updater/plugin-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let root: string;
@@ -35,12 +36,16 @@ const release = {
   signing: { ascApiKey: secret("asc-api-key") },
 };
 
-const check = (ios: Record<string, unknown>, adapter = "bare") =>
+const check = (
+  ios: Record<string, unknown>,
+  adapter: string | Partial<BuildAdapter> = "bare",
+) =>
   checkTestFlightCompliance(
     {
       nativeBuild: { ios, android: {} },
       platform: { ios: { infoPlistPaths: [PLIST] } },
-      build: async () => ({ name: adapter }),
+      build: async () =>
+        typeof adapter === "string" ? { name: adapter } : adapter,
     } as unknown as ConfigResponse,
     root,
   );
@@ -78,6 +83,43 @@ describe("checkTestFlightCompliance", () => {
 
     expect(issue?.resolution).toBe(
       "Set ios.config.usesNonExemptEncryption in the app config, or answer each build in App Store Connect.",
+    );
+  });
+
+  it("names the setting the adapter's generated project answers with", async () => {
+    writePlist();
+    const generatedProject = (exportComplianceSetting?: string) => ({
+      command: "npx framework prebuild",
+      channelInstructions: () => "",
+      overwritesChannel: "",
+      configureLoader: [],
+      configurePublicKey: [],
+      exportComplianceSetting,
+    });
+
+    const [issue] = await check(
+      { release },
+      {
+        name: "custom",
+        nativeBuild: {
+          generatedProject: () =>
+            generatedProject("encryption in framework.config.ts"),
+        },
+      },
+    );
+    const [fromInfoPlist] = await check(
+      { release },
+      {
+        name: "custom",
+        nativeBuild: { generatedProject: () => generatedProject() },
+      },
+    );
+
+    expect(issue?.resolution).toBe(
+      "Set encryption in framework.config.ts, or answer each build in App Store Connect.",
+    );
+    expect(fromInfoPlist?.resolution).toBe(
+      "Set ITSAppUsesNonExemptEncryption in Info.plist, or answer each build in App Store Connect.",
     );
   });
 

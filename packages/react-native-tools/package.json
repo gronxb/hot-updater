@@ -6,6 +6,7 @@
   "description": "Build-time React Native tooling inlined into the adapters and legacy CLI entries.",
   "exports": {
     "./fingerprint": "./dist/interfaceFingerprint.js",
+    "./build-key": "./dist/buildKeyRules.js",
     "./legacy-app": "./dist/legacyApp.js",
     "./metadata": "./dist/getReactNativeMetadatas.js",
     "./runtime": "./dist/runtime.js",

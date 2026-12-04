@@ -521,10 +521,11 @@ iOS build that installs CocoaPods dependencies, after `pod install`, so the key 
   or the JDK, the Android SDK's
   installed components, and Gradle's machine-wide properties, with Node.js,
   the OS, the architecture, and Hot Updater's version;
-- the environment variables the build reads: `EXPO_PUBLIC_*`, `RCT_*`,
-  `ORG_GRADLE_PROJECT_*`, `HOT_UPDATER_*`, `NODE_ENV`, `BABEL_ENV`,
-  `ENVFILE`, and each name the Gradle files, the Podfile, the Xcode project,
-  and the Babel, Metro, and app configs read.
+- the environment variables the build reads: `ORG_GRADLE_PROJECT_*`,
+  `HOT_UPDATER_*`, `NODE_ENV`, each name the Gradle files, the Podfile, and
+  the Xcode project read, and the build adapter's: in a React Native app,
+  `EXPO_PUBLIC_*`, `RCT_*`, `BABEL_ENV`, `ENVFILE`, and each name the Babel,
+  Metro, and app configs read.
 
 Passwords, tokens, and other credentials never enter the key, nor this
 machine's directories, so another machine computes the same key from the same
