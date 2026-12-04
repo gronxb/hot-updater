@@ -35,6 +35,11 @@
       "defaultUpdateStrategy": "appVersion"
     }
   },
+  "nitroUI": {
+    "android": {
+      "activityInitializer": "com.margelo.nitro.hotupdater.HotUpdaterActivityInitializer"
+    }
+  },
   "description": "Native OTA SDK and build adapter for Nitro UI",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",

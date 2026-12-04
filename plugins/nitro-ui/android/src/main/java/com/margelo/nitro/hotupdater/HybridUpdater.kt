@@ -16,6 +16,7 @@ import com.hotupdater.HotUpdaterUpdateStatus
 import com.hotupdater.HotUpdaterUpdateStrategy
 import com.margelo.nitro.core.Promise
 import com.margelo.nitroui.runtime.NitroActivity
+import com.margelo.nitroui.runtime.NitroActivityInitializer
 import com.margelo.nitroui.runtime.NitroStartErrorListener
 import org.json.JSONObject
 import java.io.File
@@ -150,10 +151,17 @@ object HotUpdaterBridge {
     @Volatile
     private var client: HotUpdaterClient? = null
 
+    @Volatile
+    private var applicationContext: Context? = null
+
     internal fun configuredClient(): HotUpdaterClient =
         client ?: processClient(
-            checkNotNull(currentApplication()) { "Return HotUpdater.bundle(this) from releaseBundleFile()." },
+            checkNotNull(applicationContext) { "Return HotUpdater.bundle(this) from releaseBundleFile()." },
         )
+
+    internal fun attach(context: Context) {
+        applicationContext = context.applicationContext
+    }
 
     @Synchronized
     internal fun processClient(context: Context): HotUpdaterClient =
@@ -174,11 +182,11 @@ object HotUpdaterBridge {
         this.client = client
     }
 
-    // A Debug build loads JavaScript from the dev server without asking for a release bundle.
-    private fun currentApplication(): Context? =
-        runCatching {
-            Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null) as? Context
-        }.getOrNull()
+    // A Debug build loads JavaScript from the dev server without asking for a release bundle.}
+
+/** Nitro UI runs it for each NitroActivity, including a Debug one that starts from the dev server without [HotUpdater.bundle]. */
+object HotUpdaterActivityInitializer : NitroActivityInitializer {
+    override fun onCreate(activity: NitroActivity) = HotUpdaterBridge.attach(activity)
 }
 
 class HybridUpdater : HybridUpdaterSpec() {
