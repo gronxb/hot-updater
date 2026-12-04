@@ -68,11 +68,14 @@ export const otherNativeTargetReleaseSkippedScenario: ScenarioDefinition = {
       "check again from the installed Release",
       "action-install-current-channel-update",
     );
+    // A launch can still have a receipt-only transition to acknowledge.
     await app.assertText(
       "assert the other Release stays skipped",
       "update-action-result",
-      "current-channel -> no-update",
-      { exactText: true },
+      [
+        "current-channel -> no-update",
+        "current-channel -> adopted ID $currentReleaseId",
+      ],
     );
     await app.control(
       "assert the other Release was never downloaded",

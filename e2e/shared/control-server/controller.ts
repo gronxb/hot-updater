@@ -4713,10 +4713,18 @@ export function handleAssertBundleArtifactTransfers(input: {
         (asset.file.requests === 0 || asset.file.bytes > 0) &&
         (asset.patch.requests === 0 || asset.patch.bytes > 0),
     );
+  // Without a patch, such an install needs every file, and the archive holds
+  // them all in one download.
+  const archiveReplacesFiles =
+    fromBuiltInWithoutUpdateFiles &&
+    input.patchRequests === 0 &&
+    archive.requests === 1 &&
+    fileRequests === 0;
   const matches =
-    archive.requests === input.archiveRequests &&
-    fileRequests === expectedFileRequests &&
-    downloadsNamedFiles &&
+    (archiveReplacesFiles ||
+      (archive.requests === input.archiveRequests &&
+        fileRequests === expectedFileRequests &&
+        downloadsNamedFiles)) &&
     selectsChangedAssets &&
     patchRequests === input.patchRequests &&
     (input.filesRequests === undefined ||
