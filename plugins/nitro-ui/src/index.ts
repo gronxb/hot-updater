@@ -6,6 +6,7 @@ import {
   type HotUpdaterClientPlugin,
 } from "@hot-updater/protocol";
 import { NitroModules } from "nitro-core";
+import { staticFrameworkId } from "nitro-ui-core";
 
 import type { RuntimeState } from "../specs/RuntimeState";
 import type { Updater } from "../specs/Updater.nitro";
@@ -264,16 +265,26 @@ const sdk = {
     // A missing native binding or invalid call fails before a check starts.
     const updater = getUpdater();
     const request =
-      server && typeof updater.checkForUpdateFrom === "function"
-        ? updater.checkForUpdateFrom(
-            server.baseURL,
-            JSON.stringify(server.requestHeaders ?? {}),
-            server.requestTimeout ?? 5000,
+      typeof updater.checkForUpdateOnNativeTarget === "function"
+        ? updater.checkForUpdateOnNativeTarget(
             updateStrategy,
+            staticFrameworkId(),
             channel,
+            server?.baseURL,
+            server && JSON.stringify(server.requestHeaders ?? {}),
+            server && (server.requestTimeout ?? 5000),
           )
-        : // Legacy: a binary whose native client holds the server.
-          updater.checkForUpdate(updateStrategy, channel);
+        : // Legacy: a binary that selects without its native target.
+          server && typeof updater.checkForUpdateFrom === "function"
+          ? updater.checkForUpdateFrom(
+              server.baseURL,
+              JSON.stringify(server.requestHeaders ?? {}),
+              server.requestTimeout ?? 5000,
+              updateStrategy,
+              channel,
+            )
+          : // Legacy: a binary whose native client holds the server.
+            updater.checkForUpdate(updateStrategy, channel);
     const update = await observeUpdate(
       () => request,
       onError

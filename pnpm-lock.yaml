@@ -124,6 +124,9 @@ overrides:
 
 packageExtensionsChecksum: sha256-q7unnnzsYw1z/6h9/dSrllxFrzPQxTiRuq2g1DiBLTA=
 
+patchedDependencies:
+  nitro-ui-core@0.3.0: 75b88c15f8c6dc9c71c9f6ded3413c8da3c423df88a88bd81f4c5567e8abb605
+
 importers:
 
   .:
@@ -2807,6 +2810,9 @@ importers:
       fast-glob:
         specifier: 3.3.3
         version: 3.3.3
+      nitro-ui-core:
+        specifier: 0.3.0
+        version: 0.3.0(patch_hash=75b88c15f8c6dc9c71c9f6ded3413c8da3c423df88a88bd81f4c5567e8abb605)
       uuidv7:
         specifier: 'catalog:'
         version: 1.2.1
@@ -17307,6 +17313,9 @@ packages:
 
   nitro-core@1.0.0-alpha.nightly.137.gd4793c40b8b8:
     resolution: {integrity: sha512-9qahcBuzPx+yhhtL4whV798AQ3XtaI5aFUPGE59dNHIT6UDHxGb2jq1BhVNPIGP8wFKd724nIL8KW5fAmWb/jA==}
+
+  nitro-ui-core@0.3.0:
+    resolution: {integrity: sha512-YYS5Y/zgC9geXHI299I6QhCCleMZvNg/L2DJT7kSeSSLfIuWttqwqnVLFyz81HRgGdUKuEcMoJ13ES+oghDwbw==}
 
   nitro@3.0.260610-beta:
     resolution: {integrity: sha512-KPb4L5yaF/Rx/xoGMpgHRJvZhbhGiqbRKOwwPLCH9jKTKTsEUHLjnJas85AeCzaswqa8Wi52eQBtRsODC4PS0Q==}
@@ -42064,6 +42073,10 @@ snapshots:
       path-to-regexp: 8.4.2
 
   nitro-core@1.0.0-alpha.nightly.137.gd4793c40b8b8: {}
+
+  nitro-ui-core@0.3.0(patch_hash=75b88c15f8c6dc9c71c9f6ded3413c8da3c423df88a88bd81f4c5567e8abb605):
+    dependencies:
+      nitro-core: 1.0.0-alpha.nightly.137.gd4793c40b8b8
 
   nitro@3.0.260610-beta(feb486cd87120081aa417b35e8ceef70):
     dependencies:

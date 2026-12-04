@@ -81,6 +81,7 @@
     "@types/node": "catalog:",
     "@hot-updater/plugin-core": "workspace:*",
     "fast-glob": "3.3.3",
+    "nitro-ui-core": "0.3.0",
     "uuidv7": "catalog:"
   },
   "exports": {
@@ -95,7 +96,8 @@
     "./package.json": "./package.json"
   },
   "peerDependencies": {
-    "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8"
+    "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+    "nitro-ui-core": "0.3.0"
   },
   "imports": {
     "#nitro/*": "./nitrogen/generated/shared/javascript/*.cjs"

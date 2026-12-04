@@ -243,11 +243,25 @@ final class HybridUpdater: HybridUpdaterSpec {
     static func checkForUpdateFrom(
         baseURL: String, requestHeaders: String, requestTimeout: Double, strategy: UpdateStrategy, channel: String?
     ) throws -> any Promise<(any HybridUpdateSpec)?> {
-        let headers = (try? JSONSerialization.jsonObject(with: Data(requestHeaders.utf8))) as? [String: String] ?? [:]
-        return try check(HotUpdaterCheckOptions(
+        try check(HotUpdaterCheckOptions(
             updateStrategy: strategy == .appversion ? .appVersion : .fingerprint, channel: channel,
-            requestHeaders: headers, requestTimeout: requestTimeout / 1000, baseURL: baseURL
+            requestHeaders: headers(requestHeaders), requestTimeout: requestTimeout / 1000, baseURL: baseURL
         ))
+    }
+
+    static func checkForUpdateOnNativeTarget(
+        strategy: UpdateStrategy, nativeTarget: String?, channel: String?,
+        baseURL: String?, requestHeaders: String?, requestTimeout: Double?
+    ) throws -> any Promise<(any HybridUpdateSpec)?> {
+        try check(HotUpdaterCheckOptions(
+            updateStrategy: strategy == .appversion ? .appVersion : .fingerprint, channel: channel,
+            requestHeaders: requestHeaders.map { headers($0) } ?? [:], requestTimeout: requestTimeout.map { $0 / 1000 },
+            baseURL: baseURL, nativeTarget: nativeTarget
+        ))
+    }
+
+    private static func headers(_ json: String) -> [String: String] {
+        (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: String] ?? [:]
     }
 
     private static func check(_ options: HotUpdaterCheckOptions) throws -> any Promise<(any HybridUpdateSpec)?> {

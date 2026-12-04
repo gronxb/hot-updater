@@ -265,17 +265,39 @@ class HybridUpdater : HybridUpdaterSpec() {
             requestTimeout: Double,
             strategy: UpdateStrategy,
             channel: String?,
-        ): Promise<HybridUpdateSpec?> {
-            val headers = runCatching { JSONObject(requestHeaders) }.getOrNull()
-            return check(
+        ): Promise<HybridUpdateSpec?> =
+            check(
                 HotUpdaterCheckOptions(
                     strategy.native(),
                     channel,
-                    headers?.keys()?.asSequence()?.associateWith { headers.getString(it) } ?: emptyMap(),
+                    headers(requestHeaders),
                     requestTimeout.toLong(),
                     baseURL,
                 ),
             )
+
+        override fun checkForUpdateOnNativeTarget(
+            strategy: UpdateStrategy,
+            nativeTarget: String?,
+            channel: String?,
+            baseURL: String?,
+            requestHeaders: String?,
+            requestTimeout: Double?,
+        ): Promise<HybridUpdateSpec?> =
+            check(
+                HotUpdaterCheckOptions(
+                    strategy.native(),
+                    channel,
+                    requestHeaders?.let { headers(it) } ?: emptyMap(),
+                    requestTimeout?.toLong(),
+                    baseURL,
+                    nativeTarget,
+                ),
+            )
+
+        private fun headers(json: String): Map<String, String> {
+            val headers = runCatching { JSONObject(json) }.getOrNull() ?: return emptyMap()
+            return headers.keys().asSequence().associateWith { headers.getString(it) }
         }
 
         private fun UpdateStrategy.native() =

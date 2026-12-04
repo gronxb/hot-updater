@@ -37,4 +37,20 @@ export declare class Updater extends HybridObject {
     strategy: UpdateStrategy,
     channel?: string,
   ): Promise<Update | undefined>;
+
+  /**
+   * Checks for an update this binary runs: a release that requires no native
+   * target, or `nativeTarget`, the ID of the static framework the binary
+   * installed (undefined in a Debug build, which has none). Without `baseURL`,
+   * checks the server the native client holds. `requestHeaders` is a JSON
+   * object; `requestTimeout` is in milliseconds.
+   */
+  static checkForUpdateOnNativeTarget(
+    strategy: UpdateStrategy,
+    nativeTarget?: string,
+    channel?: string,
+    baseURL?: string,
+    requestHeaders?: string,
+    requestTimeout?: number,
+  ): Promise<Update | undefined>;
 }

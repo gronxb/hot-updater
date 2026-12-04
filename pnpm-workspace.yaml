@@ -19,6 +19,10 @@ packageExtensions:
     dependencies:
       "@xmldom/xmldom": 0.9.10
 
+# The Nitro UI SDK type-checks against the nitro-ui-core an app patches.
+patchedDependencies:
+  nitro-ui-core@0.3.0: plugins/nitro-ui/patches/nitro-ui-core-0.3.0.patch
+
 allowBuilds:
   '@bugsnag/cli': true
   '@firebase/util': true
