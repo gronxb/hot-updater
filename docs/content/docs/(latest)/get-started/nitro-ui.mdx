@@ -111,24 +111,22 @@ class MainActivity : NitroActivity() {
 
 ### A host that runs its own runtime
 
-A host that creates `JSRuntime` itself, instead of subclassing `NitroUIAppDelegate` or `NitroActivity`, selects with the same call. When a bundle throws while it starts, reject it and select again. A refused rejection means the SDK can't roll that bundle back, so stop. On iOS, the SDK confirms the launch when a window becomes visible and is its scene delegate's `window`. A host whose first screen appears another way, such as in a window that was already visible, calls `markLaunchCompleted()`. On Android, `HotUpdater.bundle(this)` confirms it when the Activity next draws.
+A host that creates `JSRuntime` itself, instead of subclassing `NitroUIAppDelegate` or `NitroActivity`, selects with the same call. When a bundle throws while it starts, reject it and select once more: the selection is then the previous bundle. A refused rejection means the SDK can't roll that bundle back, so stop. On iOS, the SDK confirms the launch when a window becomes visible and is its scene delegate's `window`. A host whose first screen appears another way, such as in a window that was already visible, calls `markLaunchCompleted()`. On Android, `HotUpdater.bundle(this)` confirms it when the Activity next draws.
 
 ```swift
 // In the host, on the main actor.
 private var runtime: JSRuntime?
 
 @MainActor func startJavaScript() throws {
-  while true {
-    let url = HotUpdater.bundle()
-    var next: JSRuntime? = JSRuntime()
-    do {
-      _ = try next?.runJavaScript(fromFileURL: url, sourceURL: url)
-      runtime = next
-      return
-    } catch {
-      next = nil // Release the failed file first.
-      guard HotUpdater.client?.rejectFailedLaunch(url) == true else { throw error }
-    }
+  let url = HotUpdater.bundle()
+  runtime = JSRuntime()
+  do {
+    _ = try runtime?.runJavaScript(fromFileURL: url, sourceURL: url)
+  } catch {
+    runtime = JSRuntime() // Release the failed file first.
+    guard HotUpdater.client?.rejectFailedLaunch(url) == true else { throw error }
+    let previous = HotUpdater.bundle()
+    _ = try runtime?.runJavaScript(fromFileURL: previous, sourceURL: previous)
   }
 }
 
@@ -138,17 +136,16 @@ HotUpdater.client?.markLaunchCompleted()
 
 ```kotlin
 // In the Activity: private var runtime: JSRuntime? = null
-while (true) {
-    val file = HotUpdater.bundle(this) ?: embeddedBundleFile() // The app's copy of the embedded bundle.
-    val next = JSRuntime(this)
-    try {
-        next.evaluateFile(file.absolutePath)
-        runtime = next
-        break
-    } catch (error: Exception) {
-        next.close() // Release the failed file first.
-        if (!HotUpdater.client(this).rejectFailedLaunch(file)) throw error
-    }
+// embeddedBundleFile() returns the app's copy of the embedded bundle.
+fun start(file: File) = JSRuntime(this).also { runtime = it }.evaluateFile(file.absolutePath)
+
+val file = HotUpdater.bundle(this) ?: embeddedBundleFile()
+try {
+    start(file)
+} catch (error: Exception) {
+    runtime?.close() // Release the failed file first.
+    if (!HotUpdater.client(this).rejectFailedLaunch(file)) throw error
+    start(HotUpdater.bundle(this) ?: embeddedBundleFile())
 }
 ```
 

@@ -1,5 +1,5 @@
 diff --git a/Sources/NitroUIRuntime/NitroUIAppDelegate.swift b/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
-index 93dd014..3643636 100644
+index 93dd014..63233a7 100644
 --- a/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
 +++ b/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
 @@ -4,6 +4,12 @@ public import UIKit
@@ -10,7 +10,7 @@ index 93dd014..3643636 100644
 +  /// Posted on the main thread when a Release bundle throws while it starts. The object is the
 +  /// app delegate. The user info holds the bundle under `NSURLErrorKey` and the error under
 +  /// `NSUnderlyingErrorKey`, and the failed runtime is already released. The runtime then calls
-+  /// `releaseBundleURL()` again and runs the result, or stops if that bundle already failed.
++  /// `releaseBundleURL()` once more and runs the result. If that bundle also throws, the app stops.
 +  nonisolated public static let runtimeDidFailToStartNotification = Notification.Name("NitroUIRuntimeDidFailToStart")
    private lazy var runtime = JSRuntime()
  
@@ -28,46 +28,35 @@ index 93dd014..3643636 100644
    private func mountRoots() {
      for scene in UIApplication.shared.connectedScenes {
        guard let windowScene = scene as? UIWindowScene, let delegate = scene.delegate as? NitroUISceneDelegate else {
-@@ -58,15 +70,34 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+@@ -58,11 +70,25 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
  
    private func runJavaScript() {
      #if DEBUG
 -    let file = "main.js"
--    #else
++    run(Bundle.main.bundleURL.appendingPathComponent("main.js"))
+     #else
 -    let file = "main.hbc"
--    #endif
++    let url = releaseBundleURL()
++    do {
++      _ = try runtime.runJavaScript(fromFileURL: url, sourceURL: url)
++    } catch {
++      // Observers may remove the failed file, so its runtime is released first.
++      runtime = JSRuntime()
++      NotificationCenter.default.post(
++        name: Self.runtimeDidFailToStartNotification,
++        object: self,
++        userInfo: [NSURLErrorKey: url, NSUnderlyingErrorKey: error as NSError]
++      )
++      run(releaseBundleURL())
++    }
+     #endif
 -    let url = Bundle.main.bundleURL.appendingPathComponent(file)
-+    let url = Bundle.main.bundleURL.appendingPathComponent("main.js")
++  }
++
++  private func run(_ url: URL) {
      do {
        _ = try runtime.runJavaScript(fromFileURL: url, sourceURL: url)
      } catch {
-       fatalError("Could not start NitroUI: \(error)")
-     }
-+    #else
-+    var url = releaseBundleURL()
-+    var failed: Set<URL> = []
-+    while true {
-+      do {
-+        _ = try runtime.runJavaScript(fromFileURL: url, sourceURL: url)
-+        return
-+      } catch {
-+        // Observers may remove the failed file, so its runtime is released first.
-+        runtime = JSRuntime()
-+        NotificationCenter.default.post(
-+          name: Self.runtimeDidFailToStartNotification,
-+          object: self,
-+          userInfo: [NSURLErrorKey: url, NSUnderlyingErrorKey: error as NSError]
-+        )
-+        failed.insert(url.standardizedFileURL)
-+        url = releaseBundleURL()
-+        guard !failed.contains(url.standardizedFileURL) else {
-+          fatalError("Could not start NitroUI: \(error)")
-+        }
-+      }
-+    }
-+    #endif
-   }
- }
 diff --git a/android/consumer-rules.pro b/android/consumer-rules.pro
 index 0771844..3c39dd0 100644
 --- a/android/consumer-rules.pro
@@ -82,7 +71,7 @@ index 0771844..3c39dd0 100644
 +-keep @com.facebook.jni.annotations.DoNotStripAny class com.facebook.jni.** { *; }
 +-keepclassmembers class com.facebook.jni.** { @com.facebook.jni.annotations.DoNotStrip *; }
 diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
-index 33461cb..0e8156c 100644
+index 33461cb..ed36f94 100644
 --- a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
 +++ b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
 @@ -13,6 +13,7 @@ import androidx.lifecycle.LifecycleEventObserver
@@ -93,7 +82,7 @@ index 33461cb..0e8156c 100644
  
  /** Hosts a JS application whose runtime survives Activity recreation. */
  open class NitroActivity : AppCompatActivity() {
-@@ -56,20 +57,44 @@ open class NitroActivity : AppCompatActivity() {
+@@ -56,20 +57,42 @@ open class NitroActivity : AppCompatActivity() {
      if (BuildConfig.DEBUG) DevServerStart.start(this) else startBundled()
    }
  
@@ -108,22 +97,14 @@ index 33461cb..0e8156c 100644
 -    val source = filesDir.resolve(bundleAsset)
 -    assets.open(bundleAsset).use { input ->
 -      source.outputStream().use { output -> input.copyTo(output) }
-+    var bundle = releaseBundleFile()
-+    val failed = mutableSetOf<File?>()
-+    while (true) {
-+      val runtime = JSRuntime(this)
-+      session.runtime = runtime
-+      try {
-+        runtime.evaluateFile((bundle ?: copyBundleAsset()).absolutePath)
-+        break
-+      } catch (error: Exception) {
-+        // Listeners may remove the failed file, so its runtime closes first.
-+        session.close()
-+        for (listener in startErrorListeners.toList()) listener.onStartError(this, bundle, error)
-+        failed += bundle?.absoluteFile
-+        bundle = releaseBundleFile()
-+        if (bundle?.absoluteFile in failed) throw error
-+      }
++    val bundle = releaseBundleFile()
++    try {
++      evaluate(bundle)
++    } catch (error: Exception) {
++      // Listeners may remove the failed file, so its runtime closes first.
++      session.close()
++      for (listener in startErrorListeners.toList()) listener.onStartError(this, bundle, error)
++      evaluate(releaseBundleFile())
      }
 -    val runtime = JSRuntime(this)
 -    session.runtime = runtime
@@ -133,6 +114,12 @@ index 33461cb..0e8156c 100644
      window.makeKeyAndVisible()
    }
  
++  private fun evaluate(bundle: File?) {
++    val runtime = JSRuntime(this)
++    session.runtime = runtime
++    runtime.evaluateFile((bundle ?: copyBundleAsset()).absolutePath)
++  }
++
 +  private fun copyBundleAsset(): File {
 +    val source = filesDir.resolve(bundleAsset)
 +    assets.open(bundleAsset).use { input ->
@@ -144,7 +131,7 @@ index 33461cb..0e8156c 100644
    private fun reload() {
      // Fragments can't change once the Activity has saved its state, so a reload in the background waits for its next start.
      if (supportFragmentManager.isStateSaved) {
-@@ -103,4 +128,20 @@ open class NitroActivity : AppCompatActivity() {
+@@ -103,4 +126,20 @@ open class NitroActivity : AppCompatActivity() {
      super.onLowMemory()
      session.runtime?.handleMemoryPressure()
    }
@@ -160,8 +147,8 @@ index 33461cb..0e8156c 100644
 +  /**
 +   * Called on the main thread when a Release bundle throws while it evaluates. [bundle] is the file
 +   * from [NitroActivity.releaseBundleFile], or null for [NitroActivity.bundleAsset], and the failed
-+   * runtime is already closed. The Activity then calls [NitroActivity.releaseBundleFile] again and
-+   * runs the result, or rethrows if that bundle already failed.
++   * runtime is already closed. The Activity then calls [NitroActivity.releaseBundleFile] once more
++   * and runs the result. If that bundle also throws, the error propagates.
 +   */
 +  fun onStartError(activity: NitroActivity, bundle: File?, error: Throwable)
  }
