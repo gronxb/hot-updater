@@ -1,3 +1,5 @@
+@file:OptIn(HotUpdaterTestingApi::class)
+
 package com.margelo.nitro.hotupdater
 
 import android.app.Activity
@@ -16,6 +18,7 @@ import com.margelo.nitroui.runtime.NitroActivity
 import com.margelo.nitroui.runtime.NitroStartErrorListener
 import org.json.JSONObject
 import java.io.File
+import java.lang.ref.WeakReference
 
 /**
  * Hot Updater for a Nitro UI host. The app returns [bundle] from
@@ -32,6 +35,8 @@ object HotUpdater {
     private var fallbackStart: FallbackStart? = null
 
     private val rejectedBundles = mutableSetOf<String>()
+
+    private var reloadingActivity = WeakReference<NitroActivity>(null)
 
     // A bundle that throws while it starts is rejected, which selects the
     // previous one. A reload requested during the report runs it in the same
@@ -57,6 +62,7 @@ object HotUpdater {
     @JvmStatic
     fun bundle(activity: Activity): File? {
         val client = HotUpdaterBridge.processClient(activity)
+        (activity as? NitroActivity)?.let { reloadingActivity = WeakReference(it) }
         if (startErrors !in NitroActivity.startErrorListeners) NitroActivity.startErrorListeners += startErrors
         // A fallback draws with the start it replaces, whose listener is already waiting.
         if (fallbackStart == FallbackStart.RELOAD_REQUESTED) {
@@ -75,9 +81,11 @@ object HotUpdater {
         RUNNING,
     }
 
-    /** The process's client: one registered with HotUpdaterBridge.configure, or the default one. */
-    @JvmStatic
-    fun client(context: Context): HotUpdaterClient = HotUpdaterBridge.processClient(context)
+    /** Asks the Activity that last selected a bundle for a new runtime, which selects its bundle again. */
+    internal fun reload() {
+        val activity = checkNotNull(reloadingActivity.get()) { "Return HotUpdater.bundle(this) from releaseBundleFile()." }
+        activity.runOnUiThread { activity.reloadRuntime() }
+    }
 
     private fun confirmOnFirstDraw(
         activity: Activity,
@@ -100,6 +108,17 @@ object HotUpdater {
     }
 }
 
+/** Only Hot Updater's E2E app replaces the process client. */
+@RequiresOptIn(message = "Only Hot Updater's E2E app replaces the process client. An app returns HotUpdater.bundle(this).")
+@Retention(AnnotationRetention.BINARY)
+@Target(AnnotationTarget.CLASS)
+annotation class HotUpdaterTestingApi
+
+/**
+ * The E2E app's client, which takes each launch's channel and signing key. An
+ * app leaves the client to HotUpdater.bundle(this), which reads the manifest.
+ */
+@HotUpdaterTestingApi
 object HotUpdaterBridge {
     @Volatile
     private var client: HotUpdaterClient? = null
@@ -175,26 +194,31 @@ class HybridUpdater : HybridUpdaterSpec() {
 
         override fun takePluginEvents(): String? = HotUpdaterBridge.configuredClient().takeUpdateEvents()
 
-        override fun getRuntimeState(): Promise<RuntimeState> =
-            Promise.async {
-                val state = HotUpdaterBridge.configuredClient().runtimeState()
-                RuntimeState(
-                    state.bundleId,
-                    state.minBundleId,
-                    state.releaseId,
-                    state.releaseLabel?.toDouble(),
-                    state.activeReleaseId,
-                    state.channel,
-                    state.defaultChannel,
-                    state.cohort,
-                    state.appVersion,
-                    state.fingerprintHash,
-                    state.launchStatus,
-                    state.crashHistory.toTypedArray(),
-                )
-            }
+        override fun getRuntimeState(): RuntimeState {
+            val client = HotUpdaterBridge.configuredClient()
+            val state = client.runtimeState()
+            return RuntimeState(
+                state.bundleId,
+                state.minBundleId,
+                state.releaseId,
+                state.releaseLabel?.toDouble(),
+                state.activeReleaseId,
+                state.channel,
+                state.defaultChannel,
+                state.cohort,
+                client.installId,
+                state.appVersion,
+                state.fingerprintHash,
+                state.launchStatus,
+                state.crashHistory.toTypedArray(),
+            )
+        }
 
-        override fun setCohort(value: String): Promise<Unit> = Promise.async { HotUpdaterBridge.configuredClient().setCohort(value) }
+        override fun setCohort(value: String) = HotUpdaterBridge.configuredClient().setCohort(value)
+
+        override fun clearCrashHistory(): Boolean = HotUpdaterBridge.configuredClient().clearCrashHistory()
+
+        override fun reload() = HotUpdater.reload()
 
         override fun resetChannel(): Promise<Boolean> = Promise.async { HotUpdaterBridge.configuredClient().resetChannel() }
 

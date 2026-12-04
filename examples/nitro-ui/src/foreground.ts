@@ -7,7 +7,6 @@ import {
   maybeCrashForE2E,
 } from "./e2eApp/patchSurface";
 
-const runningBundleId = HotUpdater.getRunningBundleId();
-if (runningBundleId) maybeCrashForE2E(runningBundleId);
+maybeCrashForE2E(HotUpdater.getRuntimeState().bundleId);
 loadE2EDeployBundleAssets();
 registerApp(App);

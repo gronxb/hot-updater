@@ -1,9 +1,12 @@
+@file:OptIn(HotUpdaterTestingApi::class)
+
 package com.example.nitrohotupdateqa
 
 import android.os.Bundle
 import com.margelo.nitro.app.qahost.QALaunch
 import com.margelo.nitro.hotupdater.HotUpdater
 import com.margelo.nitro.hotupdater.HotUpdaterBridge
+import com.margelo.nitro.hotupdater.HotUpdaterTestingApi
 import com.margelo.nitroui.runtime.NitroActivity
 
 class MainActivity : NitroActivity() {

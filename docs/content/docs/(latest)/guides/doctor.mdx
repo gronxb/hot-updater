@@ -164,18 +164,14 @@ connections in the conventional `ios/` and `android/` projects:
   returns `HotUpdater.bundle()`. An Android `NitroActivity`
   overrides `releaseBundleFile()` and returns
   `HotUpdater.bundle(this)`.
-- A host that selects with its own client's `beginRuntime` instead registers
-  it with `HotUpdaterBridge.configure` and calls `markLaunchCompleted()` after
-  mounting the release window.
 - The app declares `@hot-updater/nitro-ui` as a runtime dependency so
   `nitro-ui prepare` can discover the module. Server, version, fingerprint
   and native signing checks still apply. Doctor checks the Nitro UI client
   plugin imports against the plugins configured on the server.
 
 A custom host that doctor cannot identify is reported as
-`NITRO_UI_HOST_UNCHECKED`. Source checks cannot verify which client runs,
-callback timing, the patch in the installed binary or an actual OTA. Complete
-the [Nitro UI cold-launch check](/docs/get-started/nitro-ui#verify-the-next-launch)
+`NITRO_UI_HOST_UNCHECKED`. Source checks cannot verify the patch in the
+installed binary or an actual OTA. Complete the [Nitro UI cold-launch check](/docs/get-started/nitro-ui#verify-the-next-launch)
 on the built app.
 
 An Expo project below SDK 55 fails with `EXPO_SDK_UNSUPPORTED`, with or without

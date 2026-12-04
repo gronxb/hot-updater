@@ -16,22 +16,25 @@ public enum HotUpdater {
     ) -> URL {
         guard let client = HotUpdaterBridge.processClient() else { return embedded }
         HotUpdaterBridge.launches += 1
-        return client.beginRuntime(embedded: embedded)
+        // A launch in the background, such as a silent push's, may never show,
+        // so it counts once the app comes to the foreground, as in React Native.
+        let inForeground = UIApplication.shared.applicationState != .background
+        HotUpdaterBridge.backgroundLaunch = inForeground ? nil : embedded
+        return client.beginRuntime(embedded: embedded, verifiesContent: inForeground)
     }
-
-    /// The process's client: one registered with `HotUpdaterBridge.configure`,
-    /// or one created from the app's Info.plist. Nil without a valid
-    /// `HOT_UPDATER_MIN_BUNDLE_ID`.
-    public static var client: HotUpdaterClient? { HotUpdaterBridge.processClient() }
 }
 
-public enum HotUpdaterBridge {
+/// The E2E app's client, which takes each launch's channel and signing key.
+/// An app leaves the client to `HotUpdater.bundle()`, which reads Info.plist.
+@_spi(Testing) public enum HotUpdaterBridge {
     private static let lock = NSLock()
     private static var client: HotUpdaterClient?
     private static var observers: [NSObjectProtocol] = []
     /// Counts `HotUpdater.bundle()` calls, so a window shown for one launch
     /// doesn't confirm the next.
     @MainActor fileprivate static var launches = 0
+    /// The embedded bundle of a launch that began in the background.
+    @MainActor fileprivate static var backgroundLaunch: URL?
     /// Bundles rejected after a failed start in this process.
     @MainActor private static var rejectedBundles: Set<URL> = []
 
@@ -75,6 +78,19 @@ public enum HotUpdaterBridge {
         register(client)
     }
 
+    /// Counts a launch that began in the background, once the app shows it.
+    @MainActor private static func foreground(_ client: HotUpdaterClient) {
+        guard let embedded = backgroundLaunch else { return }
+        backgroundLaunch = nil
+        _ = client.launchURL(embedded: embedded)
+    }
+
+    @MainActor private static func isMainWindow(_ window: UIWindow) -> Bool {
+        guard let delegate = window.windowScene?.delegate as? UIWindowSceneDelegate,
+              let main = delegate.window ?? nil else { return false }
+        return main === window
+    }
+
     /// Called under the lock. Nitro UI makes the window JavaScript registered
     /// its scene delegate's `window` after showing it, so other windows, such
     /// as an overlay or a splash, don't confirm a launch. This package doesn't
@@ -82,7 +98,23 @@ public enum HotUpdaterBridge {
     private static func register(_ client: HotUpdaterClient) {
         self.client = client
         observers.forEach(NotificationCenter.default.removeObserver)
+        let showForeground: (Notification) -> Void = { _ in
+            MainActor.assumeIsolated {
+                guard backgroundLaunch != nil else { return }
+                foreground(client)
+                let shown = UIApplication.shared.connectedScenes
+                    .compactMap { ($0 as? UIWindowScene)?.windows.first(where: isMainWindow) }
+                    .contains { !$0.isHidden }
+                if shown { client.markLaunchCompleted() }
+            }
+        }
         observers = [
+            NotificationCenter.default.addObserver(
+                forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main, using: showForeground
+            ),
+            NotificationCenter.default.addObserver(
+                forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main, using: showForeground
+            ),
             NotificationCenter.default.addObserver(
                 forName: UIWindow.didBecomeVisibleNotification, object: nil, queue: nil
             ) { notification in
@@ -91,9 +123,12 @@ public enum HotUpdaterBridge {
                 // The scene delegate takes the window after it becomes visible.
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
-                        guard launch == launches,
-                              let delegate = window.windowScene?.delegate as? UIWindowSceneDelegate,
-                              let main = delegate.window ?? nil, main === window else { return }
+                        guard launch == launches, isMainWindow(window) else { return }
+                        // A window shown in the background confirms nothing until the app comes to the foreground.
+                        if backgroundLaunch != nil {
+                            guard UIApplication.shared.applicationState != .background else { return }
+                            foreground(client)
+                        }
                         client.markLaunchCompleted()
                     }
                 }
@@ -105,13 +140,20 @@ public enum HotUpdaterBridge {
                 // back, so the app stops instead of reloading it.
                 guard let failed = notification.userInfo?[NSURLErrorKey] as? URL,
                       MainActor.assumeIsolated({
-                          client.rejectFailedLaunch(failed) && rejectedBundles.insert(failed.standardizedFileURL).inserted
+                          // A failed start fails in the background too.
+                          foreground(client)
+                          return client.rejectFailedLaunch(failed) && rejectedBundles.insert(failed.standardizedFileURL).inserted
                       }) else { return }
                 // Rejecting selects the previous bundle. A reload requested
                 // during the report runs it in this process instead of stopping.
-                NotificationCenter.default.post(name: Notification.Name("NitroUIReloadRuntime"), object: nil)
+                reload()
             },
         ]
+    }
+
+    /// Asks Nitro UI for a new runtime, which selects its bundle again.
+    fileprivate static func reload() {
+        NotificationCenter.default.post(name: Notification.Name("NitroUIReloadRuntime"), object: nil)
     }
 }
 
@@ -170,23 +212,28 @@ final class HybridUpdater: HybridUpdaterSpec {
         try HotUpdaterBridge.configuredClient().takeUpdateEvents()
     }
 
-    static func getRuntimeState() throws -> any Promise<RuntimeState> {
-        .async {
-            let state = try HotUpdaterBridge.configuredClient().runtimeState()
-            return RuntimeState(
-                bundleId: state.bundleId, minBundleId: state.minBundleId,
-                releaseId: state.releaseId, releaseLabel: state.releaseLabel.map(Double.init),
-                activeReleaseId: state.activeReleaseId, channel: state.channel, defaultChannel: state.defaultChannel,
-                cohort: state.cohort, appVersion: state.appVersion, fingerprintHash: state.fingerprintHash,
-                launchStatus: state.launchStatus, crashHistory: state.crashHistory
-            )
-        }
+    static func getRuntimeState() throws -> RuntimeState {
+        let client = try HotUpdaterBridge.configuredClient()
+        let state = client.runtimeState()
+        return RuntimeState(
+            bundleId: state.bundleId, minBundleId: state.minBundleId,
+            releaseId: state.releaseId, releaseLabel: state.releaseLabel.map(Double.init),
+            activeReleaseId: state.activeReleaseId, channel: state.channel, defaultChannel: state.defaultChannel,
+            cohort: state.cohort, installId: client.installId, appVersion: state.appVersion,
+            fingerprintHash: state.fingerprintHash, launchStatus: state.launchStatus, crashHistory: state.crashHistory
+        )
     }
 
-    static func setCohort(value: String) throws -> any Promise<Void> {
-        .async {
-            try await withUpdateError { try HotUpdaterBridge.configuredClient().setCohort(value) }
-        }
+    static func setCohort(value: String) throws {
+        do { try HotUpdaterBridge.configuredClient().setCohort(value) } catch { throw RuntimeError(error.localizedDescription) }
+    }
+
+    static func clearCrashHistory() throws -> Bool {
+        try HotUpdaterBridge.configuredClient().clearCrashHistory()
+    }
+
+    static func reload() throws {
+        if Thread.isMainThread { HotUpdaterBridge.reload() } else { DispatchQueue.main.async(execute: HotUpdaterBridge.reload) }
     }
 
     static func resetChannel() throws -> any Promise<Bool> {

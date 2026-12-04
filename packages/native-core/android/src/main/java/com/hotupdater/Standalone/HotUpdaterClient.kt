@@ -79,6 +79,9 @@ class HotUpdaterClient
 
         fun setCohort(value: String) = host.setCohort(NativeUpdateChecker.normalizeAndValidateCohort(value))
 
+        /** Lets the bundles in the crash history install again. */
+        fun clearCrashHistory(): Boolean = host.clearCrashHistory()
+
         suspend fun checkForUpdate(check: HotUpdaterCheckOptions): HotUpdaterUpdate? =
             checker.checkForUpdate(NativeCheckRequest(options, check))
     }
@@ -281,6 +284,8 @@ private class RuntimeUpdateHost(
         storage.readAsset(checkNotNull(launch) { "The runtime has not launched." }.launchedBundleId, path)
 
     fun setCohort(cohort: String) = cohorts.setCohort(cohort)
+
+    fun clearCrashHistory() = storage.clearCrashHistory()
 
     fun runtimeState(): HotUpdaterRuntimeState {
         val bundle = getBundleId()

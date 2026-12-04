@@ -45,7 +45,7 @@ if (update && await update.updateBundle()) {
 
 A receipt-only selection can appear on the first check after starting a staged bundle. Apply it with `updateBundle()` to record the current selection without downloading the same artifact again.
 
-A successful install leaves the current JS runtime active. The native loader selects the staged file on the next cold launch. To apply it immediately, connect the [release loader and first-window callbacks](/docs/get-started/nitro-ui#connect-the-native-host), then call `Application.reloadRuntime()` from `nitro-ui-renderer` after installation.
+A successful install leaves the current JS runtime active, and `HotUpdater.isUpdateDownloaded()` returns `true`. The native loader selects the staged file on the next launch. To apply it now, call `await HotUpdater.reload()`: Nitro UI starts a new JavaScript runtime in the same process, which runs the staged bundle.
 
 ## Inspect an installation
 
@@ -85,8 +85,6 @@ export const updater = HotUpdater.init({
 });
 ```
 
-When an OTA also runs on an older binary, use `HotUpdater.supportsClientPlugins()` before configuring plugins. The original native bridge still supports the static update check and install methods.
-
 ### Insights
 
 The [server plugin and Console](/docs/guides/insights) collect reports from both app SDKs. The Nitro UI client receives the native launch result and replays recorded checks, HTTP responses, downloads and failures. Attach an application user ID at sign-in and clear it with `updater.insights.setUser(null)` on sign-out:
@@ -117,14 +115,29 @@ Use this when leaving a preview channel. After the reset succeeds, omit `channel
 
 ## Read the running release
 
-`await HotUpdater.getRuntimeState()` reads the runtime's native state, including its running artifact ID (`bundleId`), built-in artifact ID (`minBundleId`), optional running `releaseId` and numeric `releaseLabel`, and the selected `activeReleaseId`. A staged update can change `activeReleaseId` while the current runtime continues to report its own release. A fresh launch reads its receipt offline. The snapshot also includes the native app version and optional fingerprint, the current and default channel, the cohort, the launch status and the crashed artifact IDs.
+The getters match React Native's and return synchronously, including during JS startup.
 
-`HotUpdater.getRunningBundleId()` reads the current artifact ID synchronously, including during JS startup. Both readers return `null` on a native binding that predates their method.
+| Method | Returns |
+| --- | --- |
+| `getBundleId()` | The selected update's ID, as the Console shows it. A staged update changes it before the app reloads. |
+| `getMinBundleId()` | The built-in bundle's ID. |
+| `getReleaseLabel()` | The running release's label, such as `12` for `v12`, or `null` for the built-in bundle. |
+| `getChannel()` / `getDefaultChannel()` | The channel checks use, and the one the native build embeds. |
+| `isChannelSwitched()` | Whether a runtime channel replaces the build's default. |
+| `getCohort()` | The rollout cohort. |
+| `getAppVersion()` / `getFingerprintHash()` | The native app version and fingerprint, or `null`. |
+| `getInstallId()` | The ID of this installation. |
+| `getCrashHistory()` | The bundles this device refuses to install. |
+
+`HotUpdater.getRuntimeState()` returns all of it in one snapshot, with the running artifact ID (`bundleId`), the running `releaseId`, the selected `activeReleaseId` and the launch status. A staged update can change `activeReleaseId` while the current runtime keeps reporting its own release. A fresh launch reads its receipt offline.
+
+`HotUpdater.notifyAppReady()` reports what this launch applied or recovered, as in React Native: `{ status: "UNCHANGED" }`, or `"UPDATE_APPLIED"` and `"RECOVERED"` with `fromBundleId` and `toBundleId`. The SDK confirms the launch itself when the main window appears, so read it after the first screen shows.
+
+`HotUpdater.clearCrashHistory()` lets the bundles in the crash history install again.
 
 ## Set the rollout cohort
 
-`await HotUpdater.setCohort("qa")` persists the app-wide cohort used for subsequent checks. Pass a numeric cohort from 1 to 1000 or a valid custom slug. Invalid values reject the promise. The method resolves to `true` on success and to `false` on an older native binding. To restore the device's previous cohort, save `(await HotUpdater.getRuntimeState())?.cohort` before changing it.
-
+`HotUpdater.setCohort("qa")` persists the app-wide cohort used for later checks. Pass a numeric cohort from 1 to 1000 or a valid custom slug. An invalid value throws. To restore the device's previous cohort, save `HotUpdater.getCohort()` before changing it.
 
 ## Read a bundled asset
 
@@ -142,10 +155,10 @@ const illustration = new ImageLoader(() => HotUpdater.readAsset("assets/media/il
 
 ## Recover a release
 
-On iOS and Android the native loader retries once when it fails to evaluate an unverified release: the SDK's loader rejects the failed file and returns the previous bundle. The core checks the failed file against the running selection before it rolls back.
+On iOS and Android, when an unverified release throws while it starts, the SDK rejects it and Nitro UI starts a new runtime in the same process with the previous bundle. The core checks the failed file against the running selection before it rolls back.
 
-A foreground runtime records fatal process failures against its selected bundle. Before first content, a fatal crash allows the next launch to roll back the staged bundle. After first content, a crash leaves the verified bundle in place. If a previous check reached the update server, the next foreground launch checks the current channel natively and stages an eligible fix or rollback for the following launch. It uses the previous check's strategy, server and request headers. A host starting without UI calls `HotUpdater.client`'s `beginRuntime` with `verifiesContent: false`, which leaves launch confirmation to the runtime that shows content.
+A foreground runtime records fatal process failures against its selected bundle. Before first content, a fatal crash allows the next launch to roll back the staged bundle. After first content, a crash leaves the verified bundle in place. If a previous check reached the update server, the next foreground launch checks the current channel natively and stages an eligible fix or rollback for the following launch. It uses the previous check's strategy, server and request headers.
 
-A host managing multiple runtimes calls `endRuntime()` when it disposes one. Each client keeps its own recovery record. When a process fails with multiple foreground runtimes, the native observer cannot attribute the failure to a particular bundle.
+On iOS, a launch in the background, such as for a silent push, counts once the app comes to the foreground, as in React Native. A background launch that ends without showing the app doesn't roll back the installed bundle.
 
 Crash recovery observes native loader failures and fatal process exits. A timer exception handled by the runtime does not trigger a native rollback.

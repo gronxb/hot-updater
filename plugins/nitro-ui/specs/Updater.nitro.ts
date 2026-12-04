@@ -18,9 +18,12 @@ export declare class Updater extends HybridObject {
   static getPluginStorageItem(key: string): string | undefined;
   static setPluginStorageItem(key: string, value?: string): void;
   static takePluginEvents(): string | undefined;
-  static getRuntimeState(): Promise<RuntimeState>;
-  static setCohort(value: string): Promise<void>;
+  static getRuntimeState(): RuntimeState;
+  static setCohort(value: string): void;
+  static clearCrashHistory(): boolean;
   static resetChannel(): Promise<boolean>;
+  /** Starts a new Nitro UI runtime in this process, which selects its bundle again. */
+  static reload(): void;
 
   static checkForUpdate(
     strategy: UpdateStrategy,

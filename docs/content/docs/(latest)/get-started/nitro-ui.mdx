@@ -82,9 +82,7 @@ In the template's `AppDelegate.swift`, add `import HotUpdaterNitro` and return t
 override func releaseBundleURL() -> URL { HotUpdater.bundle() }
 ```
 
-An app that iOS can launch in the background, for a silent push, a background fetch, location updates or a background URL session, should defer its first UI runtime. Otherwise a launch without a scene counts as a launch of the installed bundle, and the next launch treats it as unfinished. In a Release build, return `true` from `didFinishLaunchingWithOptions` without calling `super`, and call `reloadRuntime()` once when a scene enters the foreground. It runs the JavaScript and mounts every connected scene in one main-queue block, so set a flag in a block you queue right after it. Until that flag is set, the scene delegate's `scene(_:willConnectTo:options:)` returns without calling `super`. UIKit can report `.background` in `didFinishLaunchingWithOptions` while a normal foreground scene is still connecting.
-
-Handle the silent push in the app delegate's `didReceiveRemoteNotification` callback. Run a separate background runtime only while the UI runtime hasn't started and no scene shows a window: selecting a bundle resets the launch the UI runtime is confirming. Select its bundle with `HotUpdater.client?.beginRuntime(embedded: url, verifiesContent: false)`, keep its JavaScript from calling `registerRoot`, and complete the notification handler after the background work finishes. Only the visible scene confirms first content. The Nitro UI example implements both callbacks. [Example iOS host](https://github.com/gronxb/hot-updater/tree/next/examples/nitro-ui/ios/NitroUI)
+iOS can launch the app in the background, for a silent push, a background fetch or a background URL session. The SDK counts that launch once the app comes to the foreground, as React Native does, so a background launch that ends without showing the app doesn't roll back the installed bundle. Keep calling `super` in `didFinishLaunchingWithOptions`.
 
 ### Android
 
@@ -106,46 +104,6 @@ import com.margelo.nitro.hotupdater.HotUpdater
 
 class MainActivity : NitroActivity() {
     override fun releaseBundleFile() = HotUpdater.bundle(this)
-}
-```
-
-### A host that runs its own runtime
-
-A host that creates `JSRuntime` itself, instead of subclassing `NitroUIAppDelegate` or `NitroActivity`, selects with the same call. When a bundle throws while it starts, reject it and select once more: the selection is then the previous bundle. A refused rejection means the SDK can't roll that bundle back, so stop. On iOS, the SDK confirms the launch when a window becomes visible and is its scene delegate's `window`. A host whose first screen appears another way, such as in a window that was already visible, calls `markLaunchCompleted()`. On Android, `HotUpdater.bundle(this)` confirms it when the Activity next draws.
-
-```swift
-// In the host, on the main actor.
-private var runtime: JSRuntime?
-
-@MainActor func startJavaScript() throws {
-  let url = HotUpdater.bundle()
-  runtime = JSRuntime()
-  do {
-    _ = try runtime?.runJavaScript(fromFileURL: url, sourceURL: url)
-  } catch {
-    runtime = JSRuntime() // Release the failed file first.
-    guard HotUpdater.client?.rejectFailedLaunch(url) == true else { throw error }
-    let previous = HotUpdater.bundle()
-    _ = try runtime?.runJavaScript(fromFileURL: previous, sourceURL: previous)
-  }
-}
-
-// Only if the first screen doesn't appear in a newly visible main window, once it is visible:
-HotUpdater.client?.markLaunchCompleted()
-```
-
-```kotlin
-// In the Activity: private var runtime: JSRuntime? = null
-// embeddedBundleFile() returns the app's copy of the embedded bundle.
-fun start(file: File) = JSRuntime(this).also { runtime = it }.evaluateFile(file.absolutePath)
-
-val file = HotUpdater.bundle(this) ?: embeddedBundleFile()
-try {
-    start(file)
-} catch (error: Exception) {
-    runtime?.close() // Release the failed file first.
-    if (!HotUpdater.client(this).rejectFailedLaunch(file)) throw error
-    start(HotUpdater.bundle(this) ?: embeddedBundleFile())
 }
 ```
 
@@ -171,20 +129,26 @@ export function App() {
     const tap = new TapGestureRecognizer();
     tap.onTap = () => {
       async function checkForUpdates() {
-        const update = await HotUpdater.checkForUpdate({ updateStrategy: "appVersion" });
+        const update = await HotUpdater.checkForUpdate({
+          updateStrategy: "appVersion",
+        });
         if (!update) return "Up to date";
         if (!(await update.updateBundle())) return "Update selection changed";
         return "Update ready for the next launch";
       }
       setStatus("Checking");
-      void checkForUpdates().then(setStatus).catch((error) => setStatus(String(error)));
+      void checkForUpdates()
+        .then(setStatus)
+        .catch((error) => setStatus(String(error)));
     };
     return [tap];
   }, []);
   return (
     <View layout={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
       <Text>OTA baseline</Text>
-      <Text gestureRecognizers={check} layout={{ marginVertical: 12 }}>Check for updates</Text>
+      <Text gestureRecognizers={check} layout={{ marginVertical: 12 }}>
+        Check for updates
+      </Text>
       <Text>{status}</Text>
     </View>
   );

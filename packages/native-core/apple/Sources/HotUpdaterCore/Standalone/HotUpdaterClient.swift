@@ -82,6 +82,9 @@ public final class HotUpdaterClient: @unchecked Sendable {
         host.setCohort(try NativeUpdateChecker.normalizeAndValidateCohort(value))
     }
 
+    /// Lets the bundles in the crash history install again.
+    public func clearCrashHistory() -> Bool { host.clearCrashHistory() }
+
     public func checkForUpdate(_ check: HotUpdaterCheckOptions) async throws -> HotUpdaterUpdate? {
         try await checker.checkForUpdate(NativeCheckRequest(options, check))
     }
@@ -290,6 +293,7 @@ private final class RuntimeUpdateHost: QueuedNativeUpdateHost {
     func cohort() -> String { cohorts.getCohort() }
     func fingerprintHash() -> String? { environment.fingerprintHash() }
     func crashHistory() -> [String] { storage.getCrashHistory().bundles.map { $0.bundleId } }
+    func clearCrashHistory() -> Bool { storage.clearCrashHistory() }
     func activeUpdateState() -> [String: Any] { storage.getActiveUpdateState() }
 
     func acceptReleaseCatalog(_ params: [String: Any]) -> Bool {

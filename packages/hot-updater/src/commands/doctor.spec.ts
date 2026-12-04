@@ -2138,20 +2138,13 @@ describe("doctor", () => {
         await writeFile(
           path.join(cwd, iosPath),
           `class Phone: NitroUIAppDelegate {
-        override func releaseBundleURL() -> URL { updater.launchURL(embedded: super.releaseBundleURL()) }
-        func start() { HotUpdaterBridge.configure(updater) }
+        override func releaseBundleURL() -> URL { HotUpdater.bundle() }
       }`,
-        );
-        await writeFile(
-          path.join(cwd, "ios/Phone/SceneDelegate.swift"),
-          "func appeared() { updater.markLaunchCompleted() }",
         );
         await writeFile(
           path.join(cwd, androidPath),
           `class Phone : NitroActivity() {
-        override fun onCreate(state: Bundle?) { HotUpdaterBridge.configure(updater); super.onCreate(state) }
-        override fun releaseBundleFile() = updater.launchFile()
-        fun shown() = updater.markLaunchCompleted()
+        override fun releaseBundleFile() = HotUpdater.bundle(this)
       }`,
         );
         await expect(doctor()).resolves.toMatchObject({
@@ -2167,37 +2160,6 @@ describe("doctor", () => {
         });
       },
     );
-
-    it("accepts the one-line Nitro UI loaders, which register and confirm their own client", async () => {
-      const cwd = await nitroProject({});
-      await writeFile(
-        path.join(cwd, "src/plugins.ts"),
-        'import { insights } from "@hot-updater/nitro-ui";',
-      );
-      await writeFile(
-        path.join(cwd, iosPath),
-        `class Phone: NitroUIAppDelegate {
-        override func releaseBundleURL() -> URL { HotUpdater.bundle() }
-      }`,
-      );
-      await writeFile(
-        path.join(cwd, androidPath),
-        `class Phone : NitroActivity() {
-        override fun releaseBundleFile() = HotUpdater.bundle(this)
-      }`,
-      );
-      await expect(doctor()).resolves.toMatchObject({
-        success: true,
-        details: {
-          native: {
-            runtime: "nitro-ui",
-            ios: { bundleProviderConfigured: true },
-            android: { bundleProviderConfigured: true },
-            issues: [],
-          },
-        },
-      });
-    });
 
     it("recognizes the shipped Nitro UI release hosts and ignores the RN startup conflict", async () => {
       const cwd = await nitroProject({
@@ -2300,17 +2262,18 @@ describe("doctor", () => {
       });
     });
 
-    it("reports Nitro-specific missing hooks and still checks signing", async () => {
+    it("reports Nitro hosts that don't return HotUpdater.bundle and still checks signing", async () => {
       const cwd = await nitroProject();
       await writeFile(
         path.join(cwd, iosPath),
         `class Phone: NitroUIAppDelegate {}
-        // override func releaseBundleURL() -> URL { updater.launchURL(embedded: super.releaseBundleURL()) }
-        /* HotUpdaterBridge.configure(updater); updater.markLaunchCompleted() */`,
+        // override func releaseBundleURL() -> URL { HotUpdater.bundle() }`,
       );
       await writeFile(
         path.join(cwd, androidPath),
-        "class Phone : NitroActivity()",
+        `class Phone : NitroActivity() {
+        override fun releaseBundleFile() = updater.launchFile()
+      }`,
       );
       await writeInfoPlist(
         cwd,
@@ -2333,8 +2296,6 @@ describe("doctor", () => {
         expect.arrayContaining([
           "MISSING_IOS_BUNDLE_PROVIDER",
           "MISSING_ANDROID_BUNDLE_PROVIDER",
-          "MISSING_NITRO_UI_BRIDGE",
-          "MISSING_NITRO_UI_LAUNCH_CONFIRMATION",
           "ORPHAN_PUBLIC_KEY",
         ]),
       );

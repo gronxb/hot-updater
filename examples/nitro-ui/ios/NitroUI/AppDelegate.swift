@@ -1,5 +1,5 @@
 import HotUpdaterCore
-import HotUpdaterNitro
+@_spi(Testing) import HotUpdaterNitro
 import NitroUIApp
 import NitroUIDev
 import NitroUIRuntime
@@ -46,9 +46,9 @@ final class AppDelegate: NitroUIAppDelegate {
       HotUpdaterBridge.configure(updater)
       return super.application(application, didFinishLaunchingWithOptions: launchOptions)
     }
-    // A silent push can launch the app without a scene. Skipping super defers the
-    // UI runtime to startForegroundRuntime(), so that launch doesn't count as a
-    // launch of the installed bundle.
+    // QA only: a background launch runs runHeadlessBundle()'s separate runtime,
+    // so the UI runtime waits for startForegroundRuntime(). An app calls super;
+    // HotUpdater.bundle() counts a background launch once the app comes to the foreground.
     return true
   }
 
