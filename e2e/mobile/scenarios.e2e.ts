@@ -177,6 +177,7 @@ for (const scenarioName of names) {
         launchArguments: context.launchArguments,
         initialValues: hotUpdater.bootstrap,
         platform: context.platform,
+        runtime: context.target === "nitro-ui" ? "nitro-ui" : "react-native",
         screen,
         nitroScreen: context.target === "nitro-ui" ? screen : undefined,
         signal: hotUpdater.signal,

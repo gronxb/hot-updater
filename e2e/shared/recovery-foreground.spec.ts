@@ -37,6 +37,7 @@ async function recordRecoveryCalls(
       return Promise.resolve();
     },
     platform: "ios",
+    runtime: "react-native",
     reload: (stage) => {
       calls.push({ kind: "device", stage });
       return Promise.resolve();

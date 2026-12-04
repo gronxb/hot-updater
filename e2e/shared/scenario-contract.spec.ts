@@ -189,6 +189,7 @@ type RecordedScenarioCall =
 async function recordScenarioCalls(
   scenarioName: string,
   platform: ScenarioAppDriver["platform"] = "ios",
+  runtime: ScenarioAppDriver["runtime"] = "react-native",
 ): Promise<readonly RecordedScenarioCall[]> {
   const calls: RecordedScenarioCall[] = [];
   const app: ScenarioAppDriver = {
@@ -209,6 +210,7 @@ async function recordScenarioCalls(
       return Promise.resolve();
     },
     platform,
+    runtime,
     reload: (stage) => {
       calls.push({ kind: "reload", stage });
       return Promise.resolve();
@@ -256,6 +258,7 @@ async function runScenarioFailingAt(
     control: step,
     launch: step,
     platform,
+    runtime: "react-native",
     reload: step,
     resetAppState: step,
     tap: step,
@@ -607,6 +610,35 @@ describe("E2E scenario contract", () => {
     expect(scenarios).toEqual(defaultScenarioNames);
     expect(listScenarioNames()).toEqual(defaultScenarioNames);
     expect(new Set(listScenarioNames()).size).toBe(44);
+  });
+
+  it("expects Nitro UI's first store update to download whole, with no patch from its app-only bytecode", async () => {
+    const calls = await recordScenarioCalls(
+      "store-install-patches-from-built-in",
+      "ios",
+      "nitro-ui",
+    );
+    const stages = calls.map((call) => call.stage);
+    expect(stages).not.toContain("assert the built-in bundle was patched");
+    expect(
+      calls.some(
+        (call) =>
+          call.kind === "assertText" &&
+          JSON.stringify(call.contains).includes("appliedPatchReleaseId"),
+      ),
+    ).toBe(false);
+    expect(
+      calls.find(
+        (call) => call.stage === "assert the first update downloaded whole",
+      ),
+    ).toMatchObject({
+      body: {
+        archiveRequests: 1,
+        fileRequests: 0,
+        patchRequests: 0,
+      },
+      pathName: "/e2e/assert-bundle-artifact-transfers",
+    });
   });
 
   it("runs every default scenario a native app shell can host in the brownfield suite", () => {

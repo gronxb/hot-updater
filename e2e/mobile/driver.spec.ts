@@ -132,6 +132,7 @@ function fixture(platform: "ios" | "android" = "ios", nitro = false) {
     iosAlert,
     initialValues: { builtInBundleId: "builtin" },
     platform,
+    runtime: nitro ? "nitro-ui" : "react-native",
     screen,
     nitroScreen: nitro
       ? {

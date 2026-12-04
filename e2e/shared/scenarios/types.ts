@@ -32,6 +32,8 @@ export type ScenarioAppDriver = {
   ) => Promise<void>;
   readonly launch: (stage: string, options?: LaunchOptions) => Promise<void>;
   readonly platform: "ios" | "android";
+  /** The app framework the target builds. */
+  readonly runtime: "react-native" | "nitro-ui";
   readonly reload: (stage: string) => Promise<void>;
   readonly resetAppState: (stage: string) => Promise<void>;
   readonly tap: (stage: string, testID: string) => Promise<void>;
