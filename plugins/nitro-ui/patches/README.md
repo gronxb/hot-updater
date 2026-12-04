@@ -42,7 +42,7 @@ Images in an update, [margelo/nitro-ui#1120](https://github.com/margelo/nitro-ui
 
 Updates compiled against an installed build's static framework, item 3 of
 [margelo/nitro-ui#1159](https://github.com/margelo/nitro-ui/issues/1159):
-`nitro-ui framework-id --platform <platform>` and `nitro-ui bundle
+`nitro-ui framework-id --platform <platform> [--json]` and `nitro-ui bundle
 --static-framework-id <id>`.
 
 ## `nitro-ui-core-0.3.0.patch`
