@@ -1299,6 +1299,7 @@ async function ensureMultiAssetFixtures(marker: string) {
 async function restoreMultiAssetFixtures() {
   for (const fixture of MULTI_ASSET_FIXTURES) {
     const relativePath = fixtureImagePath(fixture.relativePath);
+    if (!(relativePath in fixtureSession.multiAssetBackupPaths)) continue;
     await restoreFile(
       fixtureSession.multiAssetBackupPaths[relativePath] ?? null,
       path.join(EXAMPLE_DIR, relativePath),

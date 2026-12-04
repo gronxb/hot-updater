@@ -109,6 +109,9 @@ describe("control-server target ownership", () => {
       const files = () => fs.readdir(directory);
       const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
+      await prepareDeployFixtureAssets("default", "first-deploy");
+      expect(await files()).toEqual([imported]);
+
       const hashes = await prepareDeployFixtureAssets(
         "multiAssetReplacement",
         "multi",
