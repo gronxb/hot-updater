@@ -60,6 +60,22 @@ describe("native iOS alert reader", () => {
     },
   );
 
+  it("handles the pinned client's absent-alert status", async () => {
+    const f = fixture();
+    f.transport.mockResolvedValue({
+      ok: true,
+      data: {
+        kind: "alertStatus",
+        platform: "ios",
+        action: "get",
+        alert: null,
+        status: "none",
+        message: "No alert visible",
+      },
+    });
+    await expect(f.reader.get()).resolves.toBeNull();
+  });
+
   it("treats only an absent alert as empty and propagates device errors", async () => {
     const f = fixture();
     f.transport
