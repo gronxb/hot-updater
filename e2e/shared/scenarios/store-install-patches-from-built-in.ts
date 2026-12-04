@@ -121,52 +121,34 @@ export const storeInstallPatchesFromBuiltInScenario: ScenarioDefinition = {
   run: async (app) => {
     const marker = "store-install-patch-detox";
     await installFirstOtaOfNativeBuild(app, { marker });
-    // Nitro UI's store build embeds app-only bytecode, so a patch from it costs
-    // as much as the update's standalone bundle and the server offers none,
-    // until Nitro UI lets an update compile against the store build.
-    const patchesBuiltIn = app.runtime !== "nitro-ui";
-    if (patchesBuiltIn) {
-      // The patch applied to the installed app's own built-in bundle, so the
-      // bytes the build registered are the bytes the device has.
-      await app.control(
-        "assert the built-in bundle was patched",
-        "/e2e/assert-bsdiff-patch-applied",
-        {
-          assetPath: "$diffPatchAssetPath",
-          baseBundleId: "$nativeBuildMinBundleId",
-        },
-      );
-      await app.control(
-        "assert only the patch was downloaded",
-        "/e2e/assert-bundle-artifact-transfers",
-        {
-          archiveRequests: 0,
-          currentBundleId: "$nativeBuildMinBundleId",
-          // Besides the patch, only what the built-in bundle can't give.
-          fileRequests:
-            app.platform === "android" ? ANDROID_COMPILED_BUILT_IN_FILES : 0,
-          patchRequests: 1,
-          targetBundleId: "$firstOtaBundleId",
-        },
-      );
-      await app.assertText(
-        "read the persisted install report for the applied patch",
-        "runtime-release-state",
-        '"appliedPatchReleaseId":"$firstOtaReleaseId"',
-      );
-    } else {
-      await app.control(
-        "assert the first update downloaded whole",
-        "/e2e/assert-bundle-artifact-transfers",
-        {
-          archiveRequests: 1,
-          currentBundleId: "$nativeBuildMinBundleId",
-          fileRequests: 0,
-          patchRequests: 0,
-          targetBundleId: "$firstOtaBundleId",
-        },
-      );
-    }
+    // The patch applied to the installed app's own built-in bundle, so the
+    // bytes the build registered are the bytes the device has.
+    await app.control(
+      "assert the built-in bundle was patched",
+      "/e2e/assert-bsdiff-patch-applied",
+      {
+        assetPath: "$diffPatchAssetPath",
+        baseBundleId: "$nativeBuildMinBundleId",
+      },
+    );
+    await app.control(
+      "assert only the patch was downloaded",
+      "/e2e/assert-bundle-artifact-transfers",
+      {
+        archiveRequests: 0,
+        currentBundleId: "$nativeBuildMinBundleId",
+        // Besides the patch, only what the built-in bundle can't give.
+        fileRequests:
+          app.platform === "android" ? ANDROID_COMPILED_BUILT_IN_FILES : 0,
+        patchRequests: 1,
+        targetBundleId: "$firstOtaBundleId",
+      },
+    );
+    await app.assertText(
+      "read the persisted install report for the applied patch",
+      "runtime-release-state",
+      '"appliedPatchReleaseId":"$firstOtaReleaseId"',
+    );
     // A cold launch can still have a receipt-only transition to acknowledge.
     await app.tap(
       "check the running release",
@@ -190,13 +172,11 @@ export const storeInstallPatchesFromBuiltInScenario: ScenarioDefinition = {
       "current-channel -> no-update",
       { exactText: true },
     );
-    if (patchesBuiltIn) {
-      await app.assertText(
-        "keep the install report after the no-update check",
-        "runtime-release-state",
-        '"appliedPatchReleaseId":"$firstOtaReleaseId"',
-      );
-    }
+    await app.assertText(
+      "keep the install report after the no-update check",
+      "runtime-release-state",
+      '"appliedPatchReleaseId":"$firstOtaReleaseId"',
+    );
     await assertFirstOtaRuns(app, marker);
   },
 };

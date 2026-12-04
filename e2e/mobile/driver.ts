@@ -81,7 +81,6 @@ type DriverOptions = {
   readonly appId: string;
   readonly launchArguments?: string[];
   readonly platform: "ios" | "android";
-  readonly runtime: "react-native" | "nitro-ui";
   readonly signal: AbortSignal;
   readonly initialValues?: JsonObject;
 };
@@ -106,10 +105,6 @@ export class MobileAppDriver implements ScenarioAppDriver {
 
   get platform() {
     return this.options.platform;
-  }
-
-  get runtime() {
-    return this.options.runtime;
   }
 
   constructor(options: DriverOptions) {

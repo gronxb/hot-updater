@@ -43,9 +43,3 @@ the Static Hermes framework ID proposed in
 store build stays Nitro UI's default Release output, and an update carries
 standalone bytecode, so the first update after a store build downloads close to
 its full size, images included.
-
-The E2E scenario `store-install-patches-from-built-in` expects that for Nitro UI:
-no patch from the built-in bundle, and the first update downloads whole
-(`patchesBuiltIn` in `e2e/shared/scenarios/store-install-patches-from-built-in.ts`).
-Once an update compiles against the store build, remove that branch so Nitro UI
-passes the patch path React Native does.

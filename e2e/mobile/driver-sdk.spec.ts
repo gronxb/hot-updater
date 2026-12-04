@@ -49,7 +49,7 @@ const test = base.extend<{ device: any }>();
 const client = {postJson:async()=>({}),runJob:async()=>({}),readScreenStateField:async()=>"idle",waitForScreenStateField:async()=>({})};
 const iosAlert = {get:async()=>null};
 const driver = (device, screen, overrides = {}) => new MobileAppDriver({
-  appId:"org.example", platform:"ios", runtime:"react-native", device, screen, client, iosAlert, signal:new AbortController().signal, ...overrides,
+  appId:"org.example", platform:"ios", device, screen, client, iosAlert, signal:new AbortController().signal, ...overrides,
 });
 `;
 
