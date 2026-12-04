@@ -120,7 +120,23 @@ export const storeInstallPatchesFromBuiltInScenario: ScenarioDefinition = {
   name: "store-install-patches-from-built-in",
   run: async (app) => {
     const marker = "store-install-patch-detox";
-    await installFirstOtaOfNativeBuild(app, { marker });
+    // Nitro UI's built-in bundle has no file an update lists, so its archive
+    // costs less than the patch and every file; offer only the patch.
+    await installFirstOtaOfNativeBuild(app, {
+      marker,
+      beforeInstall: async () => {
+        await app.control(
+          "make optional archive unavailable for the patch",
+          "/e2e/proxy-control",
+          { archiveAvailable: false },
+        );
+      },
+    });
+    await app.control(
+      "restore optional archive availability",
+      "/e2e/proxy-control",
+      { archiveAvailable: true },
+    );
     // The patch applied to the installed app's own built-in bundle, so the
     // bytes the build registered are the bytes the device has.
     await app.control(
