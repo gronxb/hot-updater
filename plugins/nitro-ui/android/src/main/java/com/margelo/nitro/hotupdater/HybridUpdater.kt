@@ -29,8 +29,7 @@ object HotUpdater {
     // draws there. They name the start in the log lines below, which the E2E
     // harness also reads.
     private var runtimeStarts = 0
-    private var retrying = false
-    private var recovering = false
+    private var fallback: Fallback? = null
 
     private val rejectedBundles = mutableSetOf<String>()
 
@@ -44,7 +43,7 @@ object HotUpdater {
                 HotUpdaterBridge.processClient(activity).rejectFailedLaunch(bundle) &&
                 rejectedBundles.add(bundle.absolutePath)
             ) {
-                retrying = true
+                fallback = Fallback.REQUESTED
                 activity.reloadRuntime()
             }
         }
@@ -59,18 +58,22 @@ object HotUpdater {
     fun bundle(activity: Activity): File? {
         val client = HotUpdaterBridge.processClient(activity)
         if (startErrors !in NitroActivity.startErrorListeners) NitroActivity.startErrorListeners += startErrors
-        // A retry draws with the start it replaces, whose listener is already waiting.
-        val isRetry = retrying
-        retrying = false
-        if (isRetry) {
-            recovering = true
-        } else {
-            runtimeStarts += 1
-            recovering = false
+        // A fallback draws with the start it replaces, whose listener is already waiting.
+        if (fallback == Fallback.REQUESTED) {
+            fallback = Fallback.STARTED
+            return client.beginRuntime()
         }
+        fallback = null
+        runtimeStarts += 1
         val file = client.beginRuntime()
-        if (!isRetry) confirmOnFirstDraw(activity, client)
+        confirmOnFirstDraw(activity, client)
         return file
+    }
+
+    /** The previous bundle's start after a rejected one. */
+    private enum class Fallback {
+        REQUESTED,
+        STARTED,
     }
 
     /** The process's client: one registered with HotUpdaterBridge.configure, or the default one. */
@@ -88,7 +91,7 @@ object HotUpdater {
                     if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnPreDrawListener(this)
                     client.markLaunchCompleted()
                     when {
-                        recovering -> Log.i(TAG, "Started fallback Nitro UI runtime after failed bundle")
+                        fallback == Fallback.STARTED -> Log.i(TAG, "Started fallback Nitro UI runtime after failed bundle")
                         runtimeStarts > 1 -> Log.i(TAG, "Reloaded Nitro UI release runtime")
                     }
                     return true
