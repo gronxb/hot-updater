@@ -111,7 +111,7 @@ class MainActivity : NitroActivity() {
 
 ### A host that runs its own runtime
 
-A host that creates `JSRuntime` itself, instead of subclassing `NitroUIAppDelegate` or `NitroActivity`, selects with the same call. When a bundle throws while it starts, reject it and select again. A refused rejection means the SDK can't roll that bundle back, so stop. On iOS, the SDK confirms the launch when a scene shows its main window; a host that shows its first screen another way calls `markLaunchCompleted()`. On Android, `HotUpdater.bundle(this)` confirms it when the Activity next draws.
+A host that creates `JSRuntime` itself, instead of subclassing `NitroUIAppDelegate` or `NitroActivity`, selects with the same call. When a bundle throws while it starts, reject it and select again. A refused rejection means the SDK can't roll that bundle back, so stop. On iOS, the SDK confirms the launch when a window becomes visible and is its scene delegate's `window`. A host whose first screen appears another way, such as in a window that was already visible, calls `markLaunchCompleted()`. On Android, `HotUpdater.bundle(this)` confirms it when the Activity next draws.
 
 ```swift
 // In the host, on the main actor.
@@ -132,7 +132,7 @@ private var runtime: JSRuntime?
   }
 }
 
-// Only if no scene's main window shows the first screen, once it is visible:
+// Only if the first screen doesn't appear in a newly visible main window, once it is visible:
 HotUpdater.client?.markLaunchCompleted()
 ```
 

@@ -14,6 +14,7 @@ public enum HotUpdater {
         embedded: URL = Bundle.main.bundleURL.appendingPathComponent("main.hbc")
     ) -> URL {
         guard let client = HotUpdaterBridge.processClient() else { return embedded }
+        HotUpdaterBridge.launches += 1
         return client.beginRuntime(embedded: embedded)
     }
 
@@ -27,6 +28,9 @@ public enum HotUpdaterBridge {
     private static let lock = NSLock()
     private static var client: HotUpdaterClient?
     private static var observers: [NSObjectProtocol] = []
+    /// Counts `HotUpdater.bundle()` calls, so a window shown for one launch
+    /// doesn't confirm the next.
+    @MainActor fileprivate static var launches = 0
 
     fileprivate static func configuredClient() throws -> HotUpdaterClient {
         guard let client = processClient() else {
@@ -80,10 +84,12 @@ public enum HotUpdaterBridge {
                 forName: UIWindow.didBecomeVisibleNotification, object: nil, queue: nil
             ) { notification in
                 guard let window = notification.object as? UIWindow else { return }
+                let launch = MainActor.assumeIsolated { launches }
                 // The scene delegate takes the window after it becomes visible.
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
-                        guard let delegate = window.windowScene?.delegate as? UIWindowSceneDelegate,
+                        guard launch == launches,
+                              let delegate = window.windowScene?.delegate as? UIWindowSceneDelegate,
                               let main = delegate.window ?? nil, main === window else { return }
                         client.markLaunchCompleted()
                     }
