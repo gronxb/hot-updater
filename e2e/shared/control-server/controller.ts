@@ -38,6 +38,7 @@ import {
 } from "../pax-long-path-fixture.ts";
 import { importPublished, publishedBin } from "../published.ts";
 import { runtimeLaunchArguments } from "../scripts/runtime-launch-arguments.ts";
+import { e2eTargetFixture } from "../target-fixtures.ts";
 import {
   currentE2eTarget,
   nativeAppPath,
@@ -289,7 +290,8 @@ const HOT_UPDATER_CLI_PATH = publishedBin("hot-updater");
 const COMMAND_STDIO_DRAIN_GRACE_MS = 500;
 // Prepared runs can install a standalone example in their own writable checkout.
 const targetApp = currentE2eTarget();
-const nitro = targetApp.runtime === "nitro-ui";
+// What the shared fixtures ask the target's app about.
+const appFixture = e2eTargetFixture(targetApp);
 const EXAMPLE_DIR =
   process.env.HOT_UPDATER_E2E_EXAMPLE_DIR ??
   path.join(REPO_DIR, targetApp.appDir);
@@ -355,9 +357,11 @@ const DEPLOY_PROCESS_LOCK_DIR_ENV_KEY = "HOT_UPDATER_E2E_DEPLOY_LOCK_DIR";
 const DEFAULT_DEPLOY_MAX_OLD_SPACE_SIZE_MB = 8192;
 const NODE_MAX_OLD_SPACE_SIZE_PATTERN = /^--max-old-space-size(?:=|$)/;
 const NIL_UUID = "00000000-0000-0000-0000-000000000000";
-// Nitro UI's bundler packages PNG, JPEG and WebP images, and no BMP.
+// The fixture images are named as BMP files, in the target's image format.
 const fixtureImagePath = (bmpPath: string) =>
-  nitro ? bmpPath.replace(/\.bmp$/u, ".png") : bmpPath;
+  appFixture.imageFormat === "png"
+    ? bmpPath.replace(/\.bmp$/u, ".png")
+    : bmpPath;
 const SIZE_AWARE_LARGE_ASSET_RELATIVE_PATH = fixtureImagePath(
   "src/test/_fixture-size-aware-large-compressible.bmp",
 );
@@ -1261,7 +1265,7 @@ function createRandomPngBuffer(size: number, seedInput: string) {
 }
 
 function createMultiAssetImageBuffer(seedInput: string) {
-  return nitro
+  return appFixture.imageFormat === "png"
     ? createRandomPngBuffer(MULTI_ASSET_BMP_WIDTH, seedInput)
     : createMultiAssetBmpBuffer(seedInput);
 }
@@ -1332,7 +1336,10 @@ function createRandomBmpBuffer(size: number, seedInput: string) {
 async function ensureAssetHeavyFixtures(marker: string) {
   const directory = path.join(EXAMPLE_DIR, ASSET_HEAVY_RELATIVE_DIR);
   await fsPromises.mkdir(directory, { recursive: true });
-  const createImage = nitro ? createRandomPngBuffer : createRandomBmpBuffer;
+  const createImage =
+    appFixture.imageFormat === "png"
+      ? createRandomPngBuffer
+      : createRandomBmpBuffer;
   for (const [index, fileName] of ASSET_HEAVY_FILE_NAMES.entries()) {
     await fsPromises.writeFile(
       path.join(directory, fileName),
@@ -1388,7 +1395,7 @@ async function ensureSizeAwareLargeAsset(marker: string) {
   await fsPromises.mkdir(path.dirname(fixtureSession.sizeAwareLargeAssetPath), {
     recursive: true,
   });
-  if (nitro) {
+  if (appFixture.imageFormat === "png") {
     const pixels = Buffer.alloc(
       SIZE_AWARE_LARGE_BMP_ROW_SIZE * SIZE_AWARE_LARGE_BMP_HEIGHT,
     );
@@ -1506,15 +1513,27 @@ async function renderAppScenario({
     );
   }
 
+  // The images a bundle ships, as the patch surface imports them.
+  const deployImages =
+    bundleProfile === "multiAssetReplacement"
+      ? MULTI_ASSET_FIXTURES.map((fixture) =>
+          fixtureImagePath(fixture.requirePath),
+        )
+      : bundleProfile === "assetHeavy"
+        ? ASSET_HEAVY_FILE_NAMES.map(
+            (fileName) => `${ASSET_HEAVY_REQUIRE_DIR}/${fileName}`,
+          )
+        : bundleProfile === "sizeAwareLargeDiff"
+          ? [SIZE_AWARE_LARGE_ASSET_REQUIRE_PATH]
+          : [];
+
   const crashGuardSource =
     mode !== "reset"
       ? [
           CRASH_GUARD_START,
           `  const E2E_SAFE_BUNDLE_IDS = new Set(${JSON.stringify(safeBundleIds, null, 2)});`,
           `  const E2E_BUILT_IN_MIN_BUNDLE_ID_SUFFIX = ${JSON.stringify(BUILT_IN_MIN_BUNDLE_ID_SUFFIX)};`,
-          nitro
-            ? "  const E2E_CURRENT_BUNDLE_ID = runningBundleId;"
-            : "  const E2E_CURRENT_BUNDLE_ID = hotUpdater.getManifest().bundleId;",
+          `  const E2E_CURRENT_BUNDLE_ID = ${appFixture.patchSurface.runningBundleIdExpression};`,
           "  const E2E_IS_BUILT_IN_BUNDLE =",
           '    typeof E2E_CURRENT_BUNDLE_ID === "string" &&',
           "    E2E_CURRENT_BUNDLE_ID.endsWith(E2E_BUILT_IN_MIN_BUNDLE_ID_SUFFIX);",
@@ -1526,110 +1545,21 @@ async function renderAppScenario({
                 `    const hangUntil = Date.now() + ${mode === "hang" ? 600_000 : SLOW_START_HOLD_MS};`,
                 "    while (Date.now() < hangUntil) {}",
               ]
-            : mode === "crash-after-content" && nitro
-              ? [
-                  `    crashAfterContent(E2E_CURRENT_BUNDLE_ID, ${POST_CONTENT_CRASH_DELAY_MS});`,
-                ]
-              : mode === "crash-after-content"
-                ? [
-                    // Its own update check fails, as a bundle whose update flow
-                    // is broken: a fix reaches it only through a native check.
-                    // The SDK sends it with `fetch`, or on Android with
-                    // XMLHttpRequest, so both refuse the catalog request.
-                    "    const E2E_FETCH = globalThis.fetch;",
-                    "    globalThis.fetch = (input, init) => {",
-                    '      const url = typeof input === "string" ? input : String(input && input.url ? input.url : input);',
-                    '      if (url.includes("/release-catalogs/")) {',
-                    '        return Promise.reject(new Error("hot-updater e2e broken update check"));',
-                    "      }",
-                    "      return E2E_FETCH(input, init);",
-                    "    };",
-                    '    if (typeof globalThis.XMLHttpRequest === "function") {',
-                    "      const E2E_XHR_OPEN = globalThis.XMLHttpRequest.prototype.open;",
-                    "      globalThis.XMLHttpRequest.prototype.open = function (method, url, ...rest) {",
-                    '        if (String(url).includes("/release-catalogs/")) {',
-                    '          throw new Error("hot-updater e2e broken update check");',
-                    "        }",
-                    "        return E2E_XHR_OPEN.call(this, method, url, ...rest);",
-                    "      };",
-                    "    }",
-                    // A timer's fatal leaves React and promises; the log line
-                    // goes out first, so the exit wait can tell it apart.
-                    "    setTimeout(() => {",
-                    `      console.log(${JSON.stringify(POST_CONTENT_CRASH_LOG_PREFIX)} + E2E_CURRENT_BUNDLE_ID);`,
-                    "      setTimeout(() => {",
-                    '        throw new Error("hot-updater e2e post-content crash bundle");',
-                    "      }, 500);",
-                    `    }, ${POST_CONTENT_CRASH_DELAY_MS});`,
-                  ]
-                : ['    throw new Error("hot-updater e2e crash bundle");']),
+            : mode === "crash-after-content"
+              ? appFixture.patchSurface.postContentCrash({
+                  bundleIdExpression: "E2E_CURRENT_BUNDLE_ID",
+                  delayMs: POST_CONTENT_CRASH_DELAY_MS,
+                  logPrefix: POST_CONTENT_CRASH_LOG_PREFIX,
+                })
+              : ['    throw new Error("hot-updater e2e crash bundle");']),
           "  }",
           `  ${CRASH_GUARD_END}`,
         ].join("\n")
       : `${CRASH_GUARD_START}\n  ${CRASH_GUARD_END}`;
-  const deployAssetSource = (() => {
-    // Nitro UI ships the images a bundle imports and uses, from the patch
-    // surface's top level. Metro discovers them through `require`.
-    if (nitro) {
-      const images =
-        bundleProfile === "multiAssetReplacement"
-          ? MULTI_ASSET_FIXTURES.map((fixture) =>
-              fixtureImagePath(fixture.requirePath),
-            )
-          : bundleProfile === "assetHeavy"
-            ? ASSET_HEAVY_FILE_NAMES.map(
-                (fileName) => `${ASSET_HEAVY_REQUIRE_DIR}/${fileName}`,
-              )
-            : bundleProfile === "sizeAwareLargeDiff"
-              ? [SIZE_AWARE_LARGE_ASSET_REQUIRE_PATH]
-              : [];
-      const names = images.map((_, index) => `e2eDeployImage${index}`);
-      return [
-        DEPLOY_ASSET_GUARD_START,
-        ...images.map(
-          (image, index) =>
-            `import ${names[index]} from ${JSON.stringify(image)};`,
-        ),
-        ...(images.length > 0
-          ? [
-              `Object.assign(globalThis, { e2eDeployImages: [${names.join(", ")}] });`,
-            ]
-          : []),
-        DEPLOY_ASSET_GUARD_END,
-      ].join("\n");
-    }
-    if (bundleProfile === "multiAssetReplacement") {
-      return [
-        DEPLOY_ASSET_GUARD_START,
-        ...MULTI_ASSET_FIXTURES.map(
-          (fixture) =>
-            `  void Image.resolveAssetSource(require(${JSON.stringify(fixture.requirePath)}));`,
-        ),
-        `  ${DEPLOY_ASSET_GUARD_END}`,
-      ].join("\n");
-    }
-
-    if (bundleProfile === "assetHeavy") {
-      return [
-        DEPLOY_ASSET_GUARD_START,
-        ...ASSET_HEAVY_FILE_NAMES.map(
-          (fileName) =>
-            `  void Image.resolveAssetSource(require(${JSON.stringify(`${ASSET_HEAVY_REQUIRE_DIR}/${fileName}`)}));`,
-        ),
-        `  ${DEPLOY_ASSET_GUARD_END}`,
-      ].join("\n");
-    }
-
-    if (bundleProfile === "sizeAwareLargeDiff") {
-      return [
-        DEPLOY_ASSET_GUARD_START,
-        `  void Image.resolveAssetSource(require(${JSON.stringify(SIZE_AWARE_LARGE_ASSET_REQUIRE_PATH)}));`,
-        `  ${DEPLOY_ASSET_GUARD_END}`,
-      ].join("\n");
-    }
-
-    return `${DEPLOY_ASSET_GUARD_START}\n  ${DEPLOY_ASSET_GUARD_END}`;
-  })();
+  const deployAssetSource = appFixture.patchSurface.deployAssetGuard(
+    deployImages,
+    { start: DEPLOY_ASSET_GUARD_START, end: DEPLOY_ASSET_GUARD_END },
+  );
 
   const nextSource = source
     .replace(
@@ -3145,15 +3075,15 @@ function getManifestAssetFileHash(manifest: JsonSnapshot, assetPath: string) {
 
 /**
  * The manifest path of an asset a scenario names by its path in a React
- * Native bundle. Nitro UI names an image after its contents, so the image
- * there is the one whose hash matches the fixture the bundle's deploy wrote.
+ * Native bundle. Where the manifest names an image after its contents, the
+ * image is the one whose hash matches the fixture the bundle's deploy wrote.
  */
 function resolveManifestAssetPath(
   assetPath: string,
   bundleId: string,
   manifest: JsonSnapshot,
 ) {
-  if (nitro) {
+  if (appFixture.imageManifestPaths === "content") {
     const fileHash = fixtureSession.deployedBundles.findLast(
       (record) => record.bundleId === bundleId,
     )?.fixtureImageHashes[assetPath];
@@ -3344,7 +3274,8 @@ function readMultipleAssetsReplacementEvidence(args: {
   const previousManifest = readBundleManifestSnapshot(args.previousBundleId);
   const currentManifest = readBundleManifestSnapshot(args.bundleId);
   const assets = args.assetPaths.map((assetPath) => {
-    // Nitro UI names a changed image anew, so each Bundle has its own path.
+    // A manifest that names an image after its contents names a changed
+    // image anew, so each Bundle has its own path.
     const previousAssetPath = resolveManifestAssetPath(
       assetPath,
       args.previousBundleId,
@@ -3495,8 +3426,7 @@ function getAppReachableControlBaseUrl() {
     fixtureSession.platform === "android"
       ? getAndroidControlDevicePort()
       : getControlServerHostPort();
-  const hostname = nitro ? "127.0.0.1" : "localhost";
-  return `http://${hostname}:${port}`;
+  return `http://${appFixture.controlHost}:${port}`;
 }
 
 function getRuntimeConfigUrl() {
@@ -4686,10 +4616,11 @@ export function handleAssertBundleArtifactTransfers(input: {
           input.targetBundleId,
         )
       : null;
-  // Nitro UI's Release build packages no file an update lists, so from the
-  // built-in bundle a store install downloads every file but a patched entry.
-  const fromNitroBuiltIn =
-    nitro &&
+  // From a built-in bundle that carries none of an update's files, a store
+  // install downloads every file the target manifest lists but a patched
+  // entry. One that carries them reuses all but the files the scenario names.
+  const fromBuiltInWithoutUpdateFiles =
+    appFixture.builtInBundleCarries === "none" &&
     input.archiveRequests === 0 &&
     input.fileRequests !== "changed-assets" &&
     input.currentBundleId?.endsWith(BUILT_IN_MIN_BUNDLE_ID_SUFFIX) === true;
@@ -4697,7 +4628,7 @@ export function handleAssertBundleArtifactTransfers(input: {
     fixtureSession.platform === "ios"
       ? "index.ios.bundle"
       : "index.android.bundle";
-  const expectedFilePaths = fromNitroBuiltIn
+  const expectedFilePaths = fromBuiltInWithoutUpdateFiles
     ? readManifestAssetPaths(input.targetBundleId).filter(
         (assetPath) => input.patchRequests === 0 || assetPath !== entryPath,
       )
@@ -6035,7 +5966,9 @@ function launchAndroidApp({ forceStop = true }: { forceStop?: boolean } = {}) {
 
   const launchOutput = startAndroidLauncher(
     fixtureSession.appId,
-    nitro ? runtimeLaunchArguments("android") : [],
+    appFixture.nativeLaunchCarriesArguments
+      ? runtimeLaunchArguments("android")
+      : [],
     (args) =>
       captureCommand("adb", ["-s", deviceId as string, "shell", ...args], {
         cwd: REPO_DIR,
@@ -6069,7 +6002,9 @@ function launchIosApp() {
       "launch",
       deviceId as string,
       fixtureSession.appId,
-      ...(nitro ? runtimeLaunchArguments("ios") : []),
+      ...(appFixture.nativeLaunchCarriesArguments
+        ? runtimeLaunchArguments("ios")
+        : []),
     ],
     {
       allowFailure: true,
@@ -6131,7 +6066,7 @@ function readAndroidAutomaticRestartLogs() {
       "HotUpdaterE2E:I",
       "HotUpdaterImpl:I",
       "HotUpdaterRecovery:I",
-      ...(nitro ? ["NitroUI:I", "HotUpdaterNitro:I"] : []),
+      ...appFixture.android.restartLogFilters,
       "*:S",
     ],
     { allowFailure: true, maxBuffer: 1024 * 1024 },
@@ -6180,7 +6115,7 @@ async function waitForAndroidRestart(
     lastHasNativeRestartEvidence = hasNativeRestartEvidenceAfterMarker(
       lastNativeLogs,
       launchLogMarker,
-      nitro ? "reloaded" : undefined,
+      appFixture.android.restartEvidence.reloaded,
     );
     waitState = advanceAndroidRestartWait(waitState, {
       hasNativeRestartEvidence: lastHasNativeRestartEvidence,
@@ -6694,7 +6629,7 @@ async function waitForAppExit(
             "-v",
             "brief",
             "HotUpdaterE2E:I",
-            nitro ? "NitroUI:I" : "ReactNativeJS:I",
+            `${appFixture.android.appLogTag}:I`,
             "*:S",
           ],
           { allowFailure: true, maxBuffer: 1024 * 1024 },
@@ -6718,7 +6653,7 @@ async function waitForAppExit(
         running: isFixtureAppRunning(),
       });
       if (isAppExitProved(state, E2E_STOPPED_OBSERVATIONS_BEFORE_RELAUNCH)) {
-        if (nitro) {
+        if (appFixture.postContentFatalPersistsCrashMarker) {
           const { crashMarker } = readCrashRecoveryDiagnostics(
             "main",
             createCrashRecoveryArtifactNames({
@@ -6846,7 +6781,7 @@ async function waitForCrashRecovery(
           hasNativeRestartEvidenceAfterMarker(
             readAndroidAutomaticRestartLogs(),
             launchLogMarker as string,
-            nitro ? "recovered" : undefined,
+            appFixture.android.restartEvidence.recovered,
           ),
         processId: getAndroidProcessId(),
       });
@@ -7276,7 +7211,8 @@ async function deployFixtureBundle(
     multiAssetPaths:
       bundleProfile === "multiAssetReplacement"
         ? MULTI_ASSET_FIXTURES.map((fixture) =>
-            nitro || fixtureSession.platform === "ios"
+            appFixture.imageManifestPaths === "content" ||
+            fixtureSession.platform === "ios"
               ? fixture.manifestPath
               : fixture.androidManifestPath,
           )
@@ -7653,7 +7589,7 @@ function readHotUpdaterNativeLogs() {
       "SignatureVerifier:D",
       "HotUpdaterRecovery:D",
       "DecompressService:D",
-      nitro ? "NitroUI:E" : "ReactNativeJS:E",
+      `${appFixture.android.appLogTag}:E`,
       "*:S",
     ],
     { allowFailure: true, maxBuffer: 8 * 1024 * 1024 },
@@ -8001,10 +7937,10 @@ function readFirstOtaReuseEvidence(bundleId: string) {
           : asset.requests > 0 && asset.bytes > 0),
     );
 
-  if (nitro) {
-    // Nitro UI's Release build packages its images where only the image
-    // module finds them, so the first OTA downloads every file it lists,
-    // the images the binary also has included.
+  if (appFixture.builtInBundleCarries === "none") {
+    // A built-in bundle that carries none of an update's files leaves the
+    // first OTA to download every file it lists, the images the binary also
+    // packages included.
     const manifest = readBundleManifestSnapshot(bundleId);
     const imageHashes = [
       "builtin_reuse.png",
@@ -8099,7 +8035,7 @@ async function assertFirstOtaUsesBuiltInManifest(args: { bundleId: string }) {
       const reuse = readFirstOtaReuseEvidence(args.bundleId);
       if (!reuse.ok) {
         throw createEndpointError(
-          nitro
+          appFixture.builtInBundleCarries === "none"
             ? "First OTA did not download every file it lists, including the images the binary also packages"
             : "First OTA did not reuse the built-in image and font files without downloads, or reused a compiled XML drawable instead of downloading its source",
           reuse,
@@ -8244,8 +8180,7 @@ async function registerNativeBuildFixture(input: {
   channel?: string;
 }) {
   // Metro derives asset names from its modules' real paths in the checkout.
-  // Nitro generates its native resources in the prepared Bun example.
-  if (!nitro) {
+  if (appFixture.assetPathsFollowCheckout) {
     await assertDependenciesInCheckout({
       checkoutDir: REPO_DIR,
       projectDir: EXAMPLE_DIR,
@@ -8262,7 +8197,7 @@ async function registerNativeBuildFixture(input: {
   const minBundleId = await readArtifactMinBundleId(
     artifactPath,
     platform,
-    targetApp.runtime,
+    appFixture.iosMinBundleIdIn,
   );
   const channel = input.channel ?? nativeBuildChannel(minBundleId);
   const logPath = path.join(
@@ -8965,12 +8900,12 @@ async function readNativeBuilds() {
   const run = await readArtifactMinBundleId(
     paths.run,
     platform,
-    target.runtime,
+    e2eTargetFixture(target).iosMinBundleIdIn,
   );
   const other = await readArtifactMinBundleId(
     paths.other,
     platform,
-    target.runtime,
+    e2eTargetFixture(target).iosMinBundleIdIn,
   );
   if (run === other) {
     throw new Error(`Both native builds have MIN_BUNDLE_ID ${run}`);
@@ -9350,7 +9285,9 @@ export async function handleLaunchUninstrumentedApp() {
       "launch",
       deviceId as string,
       fixtureSession.appId,
-      ...(nitro ? runtimeLaunchArguments("ios") : []),
+      ...(appFixture.nativeLaunchCarriesArguments
+        ? runtimeLaunchArguments("ios")
+        : []),
     ]);
   } else {
     launchAndroidApp();
@@ -9383,7 +9320,7 @@ export async function handleLaunchStartupHang(bundleId: string) {
           "logcat",
           "-v",
           "brief",
-          nitro ? "NitroUI:I" : "ReactNativeJS:I",
+          `${appFixture.android.appLogTag}:I`,
           "*:S",
         ],
     { stdio: ["ignore", "pipe", "pipe"] },
@@ -9481,7 +9418,7 @@ export async function handleLaunchHeadlessTask(bundleId: string) {
           "-v",
           "brief",
           "HotUpdaterE2E:I",
-          nitro ? "NitroUI:I" : "ReactNativeJS:I",
+          `${appFixture.android.appLogTag}:I`,
           "*:S",
         ],
     { stdio: ["ignore", "pipe", "pipe"] },
@@ -9580,10 +9517,20 @@ export async function handleLaunchHeadlessTask(bundleId: string) {
     if (transfer) {
       await waitForOutput(
         () =>
-          transfer.completedInBackground(currentRun(), nitro) ? "verified" : "",
+          transfer.completedInBackground(
+            currentRun(),
+            appFixture.headlessLaunchShowsNoUi,
+          )
+            ? "verified"
+            : "",
         Date.now() + 30_000,
       );
-      if (!transfer.completedInBackground(currentRun(), nitro))
+      if (
+        !transfer.completedInBackground(
+          currentRun(),
+          appFixture.headlessLaunchShowsNoUi,
+        )
+      )
         throw new FixtureAssertionError(
           "No cold iOS background URLSession launch verified the held payload",
         );

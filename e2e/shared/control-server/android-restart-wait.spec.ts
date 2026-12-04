@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 
+import { nitroUiFixture, reactNativeFixture } from "../target-fixtures.ts";
 import {
   advanceAndroidRestartWait,
   hasNativeRestartEvidenceAfterMarker,
   isAndroidRecoveryProcessReady,
 } from "./android-restart-wait.ts";
+
+const nitroUi = nitroUiFixture.android.restartEvidence;
+const reactNative = reactNativeFixture.android.restartEvidence;
 
 describe("Android automatic restart wait", () => {
   it.each([
@@ -32,18 +36,22 @@ describe("Android automatic restart wait", () => {
       hasNativeRestartEvidenceAfterMarker(
         logs,
         "current-launch-marker",
-        "recovered",
+        nitroUi.recovered,
       ),
     ).toBe(true);
     expect(
       hasNativeRestartEvidenceAfterMarker(
         logs,
         "current-launch-marker",
-        "reloaded",
+        nitroUi.reloaded,
       ),
     ).toBe(false);
     expect(
-      hasNativeRestartEvidenceAfterMarker(logs, "current-launch-marker"),
+      hasNativeRestartEvidenceAfterMarker(
+        logs,
+        "current-launch-marker",
+        reactNative.reloaded,
+      ),
     ).toBe(false);
   });
 
@@ -53,12 +61,14 @@ describe("Android automatic restart wait", () => {
       hasNativeRestartEvidenceAfterMarker(
         `${message}\ncurrent-launch-marker`,
         "current-launch-marker",
+        reactNative.recovered,
       ),
     ).toBe(false);
     expect(
       hasNativeRestartEvidenceAfterMarker(
         `current-launch-marker\n${message}`,
         "current-launch-marker",
+        reactNative.recovered,
       ),
     ).toBe(true);
   });
@@ -70,7 +80,11 @@ describe("Android automatic restart wait", () => {
     ].join("\n");
 
     expect(
-      hasNativeRestartEvidenceAfterMarker(logs, "current-launch-marker"),
+      hasNativeRestartEvidenceAfterMarker(
+        logs,
+        "current-launch-marker",
+        reactNative.reloaded,
+      ),
     ).toBe(false);
   });
 
@@ -100,6 +114,7 @@ describe("Android automatic restart wait", () => {
         hasNativeRestartEvidence: hasNativeRestartEvidenceAfterMarker(
           currentLogs,
           "current-launch-marker",
+          reactNative.reloaded,
         ),
         hasTargetStaging: true,
         processReady: true,

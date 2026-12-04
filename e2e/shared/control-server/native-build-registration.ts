@@ -40,14 +40,15 @@ const isMachO = async (file: string): Promise<boolean> => {
 /**
  * The MIN_BUNDLE_ID an E2E build compiled in, read from its code: the
  * dex files of an `.apk` or an `.aab`, or the `.app`'s Mach-O files. A
- * cached binary carries no other record of it.
+ * cached binary carries no other record of it, but an `.app` whose target
+ * keeps it in its Info.plist (`E2eTargetFixture.iosMinBundleIdIn`).
  */
 export async function readArtifactMinBundleId(
   artifactPath: string,
   platform: Platform,
-  runtime: "react-native" | "nitro-ui" = "react-native",
+  iosMinBundleIdIn: "executable" | "info-plist" = "executable",
 ): Promise<string> {
-  if (platform === "ios" && runtime === "nitro-ui") {
+  if (platform === "ios" && iosMinBundleIdIn === "info-plist") {
     const { stdout } = await execFileAsync("plutil", [
       "-extract",
       "HOT_UPDATER_MIN_BUNDLE_ID",

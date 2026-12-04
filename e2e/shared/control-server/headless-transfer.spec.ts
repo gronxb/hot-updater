@@ -1,7 +1,11 @@
 import { serve } from "@hono/node-server";
 import { expect, it } from "vitest";
 
+import { nitroUiFixture, reactNativeFixture } from "../target-fixtures.ts";
 import { HeadlessTransfer } from "./headless-transfer.ts";
+
+const nitroUi = nitroUiFixture.headlessLaunchShowsNoUi;
+const reactNative = reactNativeFixture.headlessLaunchShowsNoUi;
 
 it("serves the nonce prefix to its own app and holds the remainder until termination", async () => {
   const transfer = new HeadlessTransfer("staged", "123");
@@ -32,29 +36,36 @@ it("serves the nonce prefix to its own app and holds the remainder until termina
 it("requires a different process, exact transfer nonce and a verified cold background launch", async () => {
   const transfer = new HeadlessTransfer("staged", "123");
   const line = `HotUpdaterE2EBackgroundTransfer:${transfer.nonce} from=123 pid=456 state=background foregroundScenes=0 windows=0 bytes=65536`;
-  expect(transfer.completedInBackground(line, true)).toBe(false);
+  expect(transfer.completedInBackground(line, nitroUi)).toBe(false);
   void transfer.download(transfer.nonce, "123").body!.cancel();
   transfer.release();
-  expect(transfer.completedInBackground(line, true)).toBe(true);
+  expect(transfer.completedInBackground(line, nitroUi)).toBe(true);
   expect(
-    transfer.completedInBackground(line.replace("pid=456", "pid=123"), true),
+    transfer.completedInBackground(line.replace("pid=456", "pid=123"), nitroUi),
   ).toBe(false);
   expect(
     transfer.completedInBackground(
       line.replace("windows=0", "windows=1"),
-      true,
+      nitroUi,
     ),
   ).toBe(false);
+  // The React Native examples' evidence is no foreground scene alone.
+  expect(
+    transfer.completedInBackground(
+      line.replace("windows=0", "windows=1"),
+      reactNative,
+    ),
+  ).toBe(true);
   expect(
     transfer.completedInBackground(
       line.replace("foregroundScenes=0", "foregroundScenes=1"),
-      false,
+      reactNative,
     ),
   ).toBe(false);
   expect(
     transfer.completedInBackground(
       line.replace(transfer.nonce, "previous"),
-      true,
+      nitroUi,
     ),
   ).toBe(false);
 });

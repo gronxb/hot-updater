@@ -185,6 +185,13 @@ directory:
 - `brownfield`: the host apps' Xcode project and scheme, the framework scheme,
   and the Gradle task that publishes the library. The installed binary is then
   the host's.
+- `runtime`: `react-native` by default, or `nitro-ui`. It selects the target's
+  fixture in [`shared/target-fixtures.ts`](shared/target-fixtures.ts): what the
+  control server, the driver and the scenario runner ask about the app, such
+  as its fixture image format, how it shows a test ID, its log tags and restart
+  evidence, which of an update's files its built-in bundle carries, and the
+  checks of its own that run after a scenario. Shared code asks the fixture,
+  never the target's name.
 
 Every target runs the same app, [`@examples/e2e-app`](../examples/e2e-app):
 a target app adds `@examples/e2e-app` as a dependency, registers it in

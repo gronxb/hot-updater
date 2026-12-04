@@ -13,6 +13,7 @@ import {
   E2E_SCREEN_URLS,
   TEST_ID_SCREEN_PATHS,
 } from "../shared/screen-routes/index.js";
+import type { E2eTargetFixture } from "../shared/target-fixtures.ts";
 import type { IosAlert } from "./ios-alert.ts";
 import { isIosLinkMaybeSent, isIosLinkNotSent } from "./ios-link-timeout.ts";
 
@@ -75,8 +76,9 @@ type DriverOptions = {
     "postJson" | "readScreenStateField" | "runJob" | "waitForScreenStateField"
   >;
   readonly device: Pick<Device, "home" | "openApp" | "openLink">;
-  readonly screen: Pick<Screen, "getByTestId" | "getByRole">;
-  readonly nitroScreen?: Pick<Screen, "getByText" | "getByRole">;
+  readonly screen: Pick<Screen, "getByTestId" | "getByRole" | "getByText">;
+  /** How the target's app shows a test ID; `screen-routes` by default. */
+  readonly ui?: E2eTargetFixture["ui"];
   readonly iosAlert: { get(): Promise<IosAlert | null> };
   readonly appId: string;
   readonly launchArguments?: string[];
@@ -89,7 +91,7 @@ export class MobileAppDriver implements ScenarioAppDriver {
   private readonly options: DriverOptions;
   private readonly values: JsonObject;
   private activeScreenPath?: string;
-  private nitroNeedsForeground = false;
+  private backgrounded = false;
   private pendingRecovery?: "crash" | "reload";
   private pendingLaunchFailure = false;
   private verifiedLaunchFailures = 0;
@@ -110,6 +112,10 @@ export class MobileAppDriver implements ScenarioAppDriver {
   constructor(options: DriverOptions) {
     this.options = options;
     this.values = { ...options.initialValues };
+  }
+
+  private get usesControlSelector() {
+    return this.options.ui === "control-selector";
   }
 
   async assertText(
@@ -141,7 +147,7 @@ export class MobileAppDriver implements ScenarioAppDriver {
       // with the text, so no separate visibility check runs first.
       await (options.exactText
         ? expect(target).toHaveText(
-            this.options.nitroScreen
+            this.usesControlSelector
               ? `${testID}: ${expected[0]}`
               : expected[0]!,
           )
@@ -153,7 +159,7 @@ export class MobileAppDriver implements ScenarioAppDriver {
     await this.runStage(stage, async () => {
       this.options.signal.throwIfAborted();
       await this.options.device.home();
-      this.nitroNeedsForeground = true;
+      this.backgrounded = true;
       // The next screen opens its route again, which brings the app forward.
       this.activeScreenPath = undefined;
     });
@@ -282,7 +288,7 @@ export class MobileAppDriver implements ScenarioAppDriver {
           { [field]: "idle" },
         );
         const action = await this.openScreen(testID, true, true);
-        if (this.options.nitroScreen) await action.tap();
+        if (this.usesControlSelector) await action.tap();
         else if (this.options.platform === "ios") {
           await this.acceptAppLinkUntil(async () => {
             const value = await this.options.client.readScreenStateField(field);
@@ -317,7 +323,7 @@ export class MobileAppDriver implements ScenarioAppDriver {
       this.options.signal.throwIfAborted();
       await target.fill(resolved);
       const field = inputFields[testID];
-      if (field && this.options.nitroScreen) {
+      if (field && this.usesControlSelector) {
         await this.options.client.waitForScreenStateField(
           `${stage}: wait for app input`,
           field,
@@ -346,16 +352,16 @@ export class MobileAppDriver implements ScenarioAppDriver {
     return evidence;
   }
 
-  /** Nitro UI exposes native text and textbox roles, and has no RN testID routes. */
-  private async openNitroControl(
-    nitro: Pick<Screen, "getByText" | "getByRole">,
-    testID: string,
-    ensureForeground: boolean,
-  ) {
+  /**
+   * A `control-selector` app shows one control at a time, named by its test
+   * ID, with native text and textbox roles and no testID routes.
+   */
+  private async openSelectedControl(testID: string, ensureForeground: boolean) {
+    const screen = this.options.screen;
     if (ensureForeground && this.activeScreenPath !== testID) {
-      if (this.nitroNeedsForeground) await this.openApp({ relaunch: false });
-      const diagnostics = nitro.getByText("Diagnostics", { exact: true });
-      const select = nitro.getByText("Open control", { exact: true });
+      if (this.backgrounded) await this.openApp({ relaunch: false });
+      const diagnostics = screen.getByText("Diagnostics", { exact: true });
+      const select = screen.getByText("Open control", { exact: true });
       await diagnostics.tap();
       // Opening the selector is idempotent. A focus change can consume the
       // first tap while Android dismisses the previous field's keyboard.
@@ -370,14 +376,14 @@ export class MobileAppDriver implements ScenarioAppDriver {
           { timeout: 30_000 },
         )
         .toBe(true);
-      await nitro.getByRole("textbox").fill(testID);
-      await nitro.getByText("Open control", { exact: true }).tap();
+      await screen.getByRole("textbox").fill(testID);
+      await screen.getByText("Open control", { exact: true }).tap();
       this.activeScreenPath = testID;
     }
-    if (Object.hasOwn(inputFields, testID)) return nitro.getByRole("textbox");
+    if (Object.hasOwn(inputFields, testID)) return screen.getByRole("textbox");
     if (testID.startsWith("action-"))
-      return nitro.getByText(testID, { exact: true });
-    return nitro.getByText(`${testID}: `, { exact: false });
+      return screen.getByText(testID, { exact: true });
+    return screen.getByText(`${testID}: `, { exact: false });
   }
 
   private async findVisible(testID: string): Promise<Locator> {
@@ -397,13 +403,8 @@ export class MobileAppDriver implements ScenarioAppDriver {
     this.options.signal.throwIfAborted();
     if (this.pendingRecovery)
       throw new Error("Native recovery must be verified before UI interaction");
-    if (this.options.nitroScreen) {
-      return this.openNitroControl(
-        this.options.nitroScreen,
-        testID,
-        ensureForeground,
-      );
-    }
+    if (this.usesControlSelector)
+      return this.openSelectedControl(testID, ensureForeground);
     const screenPath =
       (TEST_ID_SCREEN_PATHS as Record<string, string>)[testID] ?? "ready";
     let openedLink = false;
@@ -548,7 +549,7 @@ export class MobileAppDriver implements ScenarioAppDriver {
         ? { launchArguments: this.options.launchArguments }
         : {}),
     });
-    this.nitroNeedsForeground = false;
+    this.backgrounded = false;
   }
 
   private resolve(value: unknown): unknown {

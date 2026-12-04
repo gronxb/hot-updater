@@ -14,6 +14,7 @@ import {
   resolveSuiteScenarioNames,
 } from "./scenarios.ts";
 import type { ControlOptions, ScenarioAppDriver } from "./scenarios.ts";
+import { reactNativeFixture } from "./target-fixtures.ts";
 import { listE2eTargets, loadE2eTarget } from "./targets.ts";
 
 const repoDir = path.resolve(import.meta.dirname, "../..");
@@ -1450,7 +1451,7 @@ describe("E2E scenario contract", () => {
       const guardSource = new Script(
         `${guardFactory}\ncrashGuardSource;`,
       ).runInNewContext({
-        nitro: false,
+        appFixture: reactNativeFixture,
         mode: "crash",
         safeBundleIds: ["safe-file"],
         BUILT_IN_MIN_BUNDLE_ID_SUFFIX: "7000-8000-000000000000",
@@ -1497,7 +1498,7 @@ describe("E2E scenario contract", () => {
       const guardSource = new Script(
         `${guardFactory}\ncrashGuardSource;`,
       ).runInNewContext({
-        nitro: false,
+        appFixture: reactNativeFixture,
         mode: "crash-after-content",
         safeBundleIds: ["safe-file"],
         BUILT_IN_MIN_BUNDLE_ID_SUFFIX: "7000-8000-000000000000",

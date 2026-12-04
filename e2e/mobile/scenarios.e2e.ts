@@ -11,6 +11,8 @@ import {
   getScenarioDefinition,
   listScenarioNames,
 } from "../shared/scenarios.ts";
+import { e2eTargetFixture } from "../shared/target-fixtures.ts";
+import { loadE2eTarget } from "../shared/targets.ts";
 import { recordAttempt, recordQuarantine } from "./attempt.ts";
 import { type MobileContext, readMobileContext } from "./context.ts";
 import { MobileAppDriver } from "./driver.ts";
@@ -165,6 +167,7 @@ for (const scenarioName of names) {
       );
       hotUpdater.name = scenarioName;
       await resetAttempt(context, hotUpdater);
+      const fixture = e2eTargetFixture(loadE2eTarget(context.target));
       const app = new MobileAppDriver({
         appId: context.appId,
         client: hotUpdater.client,
@@ -178,33 +181,12 @@ for (const scenarioName of names) {
         initialValues: hotUpdater.bootstrap,
         platform: context.platform,
         screen,
-        nitroScreen: context.target === "nitro-ui" ? screen : undefined,
+        ui: fixture.ui,
         signal: hotUpdater.signal,
       });
       const insightsStartedAtMs = Date.now() - 5_000;
       await scenario.run(app);
-      if (
-        context.target === "nitro-ui" &&
-        scenario.name === "multi-asset-replacement"
-      ) {
-        await app.assertText(
-          "decode the replaced OTA image in Nitro UI",
-          "runtime-ota-image",
-          "64x64",
-          { exactText: true },
-        );
-      }
-      if (
-        context.target === "nitro-ui" &&
-        scenario.name === "store-install-patches-from-built-in"
-      ) {
-        await app.assertText(
-          "decode an OTA image the binary also packages in Nitro UI",
-          "runtime-ota-image",
-          "64x64",
-          { exactText: true },
-        );
-      }
+      await fixture.afterScenario[scenario.name]?.(app);
       hotUpdater.consoleInsights =
         await app.verifyConsoleInsights(insightsStartedAtMs);
       hotUpdater.expectedLaunchFailures = app.expectedLaunchFailures;

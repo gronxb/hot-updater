@@ -1,6 +1,7 @@
 import type { Locator, Screen } from "e2e";
 import { describe, expect, it, vi } from "vitest";
 
+import { nitroUiFixture } from "../shared/target-fixtures.ts";
 import { MobileAppDriver } from "./driver.ts";
 import type { IosAlert } from "./ios-alert.ts";
 
@@ -122,7 +123,14 @@ function fixture(platform: "ios" | "android" = "ios", nitro = false) {
   );
   const screen = {
     getByTestId: vi.fn(() => locator as unknown as Locator),
-    getByRole: getByRole as Screen["getByRole"],
+    // A control-selector app's textbox; otherwise iOS's app-link alert.
+    getByRole: (nitro
+      ? vi.fn(() => locator as unknown as Locator)
+      : getByRole) as Screen["getByRole"],
+    getByText: vi.fn((text: unknown) => {
+      calls.push(`node ${String(text)}`);
+      return locator as unknown as Locator;
+    }) as Screen["getByText"],
   };
   const iosAlert = { get: vi.fn(async (): Promise<IosAlert | null> => null) };
   const app = new MobileAppDriver({
@@ -133,15 +141,7 @@ function fixture(platform: "ios" | "android" = "ios", nitro = false) {
     initialValues: { builtInBundleId: "builtin" },
     platform,
     screen,
-    nitroScreen: nitro
-      ? {
-          getByText: vi.fn((text: unknown) => {
-            calls.push(`node ${String(text)}`);
-            return locator as unknown as Locator;
-          }),
-          getByRole: vi.fn(() => locator as unknown as Locator),
-        }
-      : undefined,
+    ...(nitro ? { ui: nitroUiFixture.ui } : {}),
     signal: controller.signal,
   });
   return {
