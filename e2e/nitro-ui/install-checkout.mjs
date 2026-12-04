@@ -50,6 +50,7 @@ for (const directory of libraries) {
 for (const patch of [
   "nitro-ui-bundler-0.3.0.patch",
   "nitro-ui-cli-0.3.0.patch",
+  "nitro-ui-core-0.3.0.patch",
   "nitro-ui-runtime-0.3.0.patch",
 ]) {
   await copyFile(

@@ -112,7 +112,7 @@ index 048ee91..31238b8 100644
          }
          return
 diff --git a/src/release.ts b/src/release.ts
-index 84977aa..c0f0a8e 100644
+index 84977aa..5e375ff 100644
 --- a/src/release.ts
 +++ b/src/release.ts
 @@ -1,5 +1,6 @@
@@ -123,7 +123,7 @@ index 84977aa..c0f0a8e 100644
  import { basename, dirname, join } from 'node:path'
  import { spawn } from 'bun'
  import { bundle, type BundleOptions } from './bundle'
-@@ -9,14 +10,42 @@ import { splitStaticFramework } from './staticFramework'
+@@ -9,14 +10,39 @@ import { splitStaticFramework } from './staticFramework'
  const compilerFlags = ['-O', '-g0', '-Xes6-block-scoping', '-Xasync-generators']
  
  /** Build a single optimized Hermes bytecode bundle with the matching compiler. */
@@ -134,14 +134,11 @@ index 84977aa..c0f0a8e 100644
  }
  
 -/** Emit application bytecode and its matching native framework for a Release build. */
-+/** Names the static framework a Release build compiled, next to its application bytecode. */
-+export const staticFrameworkIdFile = 'NitroUIFramework.id'
-+
 +type StaticFramework = { source: string } | { installedId: string }
 +
 +/**
 + * Emit application bytecode and its matching native framework for a Release build.
-+ * Writes the framework's ID to {@linkcode staticFrameworkIdFile} next to the bytecode and returns it.
++ * Returns the framework's ID, which {@linkcode staticFrameworkId} also computes.
 + */
  export function bundleStaticFramework(entry: string, file: string, frameworkSource: string, assetsDirectory: string, platform: BundlePlatform = 'ios', reactCompiler?: boolean) {
    const assets = platform === 'ios' ? { assetCatalog: assetsDirectory } : { androidAssetsDirectory: assetsDirectory }
@@ -170,7 +167,7 @@ index 84977aa..c0f0a8e 100644
  }
  
  async function compile(compiler: string, flags: string[], directory: string) {
-@@ -29,7 +58,7 @@ async function compile(compiler: string, flags: string[], directory: string) {
+@@ -29,7 +55,7 @@ async function compile(compiler: string, flags: string[], directory: string) {
    }
  }
  
@@ -179,7 +176,7 @@ index 84977aa..c0f0a8e 100644
    const { hermescPath, shermesPath } = await import('nitro-hermes')
    const parent = dirname(file)
    await mkdir(parent, { recursive: true })
-@@ -39,28 +68,50 @@ async function buildRelease(entry: string, file: string, options: BundleOptions,
+@@ -39,28 +65,44 @@ async function buildRelease(entry: string, file: string, options: BundleOptions,
      const source = join(directory, 'main.js')
      const bytecode = join(directory, 'main.hbc')
      const unit = join(directory, 'framework.c')
@@ -223,13 +220,7 @@ index 84977aa..c0f0a8e 100644
  
      await compile(hermescPath, ['-emit-binary', '-out', 'main.hbc', 'main.js'], directory)
 -    if (frameworkSource !== undefined) await publishFrameworkSource(unit, frameworkSource)
-+    const frameworkIdFile = join(parent, staticFrameworkIdFile)
-+    if (framework !== undefined && 'source' in framework && frameworkId !== undefined) {
-+      await publishFrameworkSource(unit, framework.source)
-+      await writeFile(frameworkIdFile, frameworkId)
-+    } else {
-+      await rm(frameworkIdFile, { force: true })
-+    }
++    if (framework !== undefined && 'source' in framework) await publishFrameworkSource(unit, framework.source)
 +    if (assets !== undefined && stagedAssets !== undefined) {
 +      await rm(assets, { recursive: true, force: true })
 +      await cp(stagedAssets, assets, { recursive: true })
