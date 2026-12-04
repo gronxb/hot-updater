@@ -1,6 +1,6 @@
 # Nitro UI mobile tests
 
-The [Nitro UI example](../../examples/nitro-ui) runs the same [greenfield scenarios](../scenario-names.json) as the React Native example on iOS simulators and Android emulators. The target selects the app. The profile selects its infrastructure.
+The [Nitro UI example](../../examples/nitro-ui) runs the `native-target` suite on iOS simulators and Android emulators: the same [greenfield scenarios](../scenario-names.json) as the React Native example, then the [native target scenarios](../native-target-scenario-names.json). A Release build of Nitro UI compiles the framework code its app uses into native code, so each update names the static framework it runs on, and a device skips one its build doesn't have. The target selects the app. The profile selects its infrastructure.
 
 ## Run the shared suite locally
 

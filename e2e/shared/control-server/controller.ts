@@ -162,6 +162,7 @@ type BundleProfile =
   | "assetHeavy"
   | "default"
   | "multiAssetReplacement"
+  | "otherNativeTarget"
   | "sizeAwareLargeDiff";
 
 type JobResult = Record<string, unknown>;
@@ -1527,6 +1528,13 @@ async function renderAppScenario({
           ? [SIZE_AWARE_LARGE_ASSET_REQUIRE_PATH]
           : [];
 
+  const nativeTargetLines =
+    bundleProfile === "otherNativeTarget"
+      ? appFixture.patchSurface.otherNativeTarget
+      : [];
+  if (nativeTargetLines === null) {
+    throw new Error("This target's updates carry no native target");
+  }
   const crashGuardSource =
     mode !== "reset"
       ? [
@@ -1559,6 +1567,7 @@ async function renderAppScenario({
   const deployAssetSource = appFixture.patchSurface.deployAssetGuard(
     deployImages,
     { start: DEPLOY_ASSET_GUARD_START, end: DEPLOY_ASSET_GUARD_END },
+    nativeTargetLines,
   );
 
   const nextSource = source

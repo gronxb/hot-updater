@@ -107,9 +107,17 @@ describe("shared contributor and bot entry", () => {
     const output = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
       await runE2e(["--list", "--target", "v0.85.0"], {});
-      const expected = output.mock.calls[0]![0];
-      expect(expected.split("\n")).toContain("release-ota-recovery");
-      expect(expected.split("\n")).not.toContain("nitro-ui-next-launch");
+      const greenfield = output.mock.calls[0]![0];
+      expect(greenfield.split("\n")).toContain("release-ota-recovery");
+      expect(greenfield.split("\n")).not.toContain("nitro-ui-next-launch");
+      // Nitro UI's updates name the static framework they run on.
+      const expectedByTarget = {
+        "v0.85.0": greenfield,
+        "nitro-ui": [
+          greenfield,
+          "other-native-target-release-skipped",
+        ].join("\n"),
+      };
       for (const profile of [
         "standalone-kysely",
         "standalone-drizzle",
@@ -125,7 +133,7 @@ describe("shared contributor and bot entry", () => {
         // A user may give an infrastructure profile the same name as an app.
         "nitro-ui",
       ]) {
-        for (const target of ["v0.85.0", "nitro-ui"]) {
+        for (const [target, expected] of Object.entries(expectedByTarget)) {
           await runE2e(
             ["--list", "--profile", profile, "--target", target],
             {},

@@ -46,7 +46,12 @@ function targetScenarios(
       ),
     );
   }
-  if (target.runtime === "nitro-ui" && suite && suite !== "default")
+  if (
+    target.runtime === "nitro-ui" &&
+    suite &&
+    suite !== "default" &&
+    suite !== target.suite
+  )
     throw new Error(`Unknown E2E suite for ${target.name}: ${suite}`);
   return listScenarioNames(suite ?? target.suite);
 }
@@ -270,7 +275,7 @@ export async function runMobile(
   const options = parseMobileOptions(argv, env);
   if (options.flags.has("--help")) {
     console.log(
-      "pnpm -w e2e -- --prepared --platform ios|android --device <UDID|serial> [--target <example>] [--scenario <name>] [--suite default|brownfield] [--dry-run] [--list]",
+      "pnpm -w e2e -- --prepared --platform ios|android --device <UDID|serial> [--target <example>] [--scenario <name>] [--suite default|brownfield|native-target] [--dry-run] [--list]",
     );
     return 0;
   }

@@ -20,24 +20,25 @@ describe("E2E target fixtures", () => {
   });
 
   it("requires React Native's images inside the patch surface's function", () => {
-    expect(reactNativeFixture.patchSurface.deployAssetGuard([], guard)).toBe(
+    expect(reactNativeFixture.patchSurface.deployAssetGuard([], guard, [])).toBe(
       "/* START */\n  /* END */",
     );
     expect(
-      reactNativeFixture.patchSurface.deployAssetGuard(["../a.bmp"], guard),
+      reactNativeFixture.patchSurface.deployAssetGuard(["../a.bmp"], guard, []),
     ).toBe(
       '/* START */\n  void Image.resolveAssetSource(require("../a.bmp"));\n  /* END */',
     );
   });
 
   it("imports Nitro UI's images at the patch surface's top level", () => {
-    expect(nitroUiFixture.patchSurface.deployAssetGuard([], guard)).toBe(
+    expect(nitroUiFixture.patchSurface.deployAssetGuard([], guard, [])).toBe(
       "/* START */\n/* END */",
     );
     expect(
       nitroUiFixture.patchSurface.deployAssetGuard(
         ["../a.png", "../b.png"],
         guard,
+        [],
       ),
     ).toBe(
       [
@@ -48,6 +49,22 @@ describe("E2E target fixtures", () => {
         "/* END */",
       ].join("\n"),
     );
+  });
+
+  it("makes a Nitro UI update keep framework code the example's build leaves out", () => {
+    const lines = nitroUiFixture.patchSurface.otherNativeTarget;
+    expect(lines).not.toBeNull();
+    expect(
+      nitroUiFixture.patchSurface.deployAssetGuard([], guard, lines ?? []),
+    ).toBe(
+      [
+        "/* START */",
+        'import { useColorScheme as e2eOtherNativeTarget } from "nitro-ui-renderer";',
+        "Object.assign(globalThis, { e2eOtherNativeTarget });",
+        "/* END */",
+      ].join("\n"),
+    );
+    expect(reactNativeFixture.patchSurface.otherNativeTarget).toBeNull();
   });
 
   it("crashes Nitro UI after content through the example's native fatal", () => {

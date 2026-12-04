@@ -8,7 +8,7 @@ or model credentials: the scenarios are deterministic `e2e` tests, described in
 
 ## Nitro UI
 
-The app in [examples/nitro-ui](../examples/nitro-ui) runs the same greenfield provider suite on iOS and Android. The explicit `--scenario nitro-ui-next-launch` test starts a fresh Release install, checks for an update in JavaScript, stages the preview release, loads it on the next process launch and returns to the embedded app after resetting its channel.
+The app in [examples/nitro-ui](../examples/nitro-ui) runs the same greenfield provider suite on iOS and Android, then the scenarios of an app whose updates name the native build they run on (`e2e/native-target-scenario-names.json`). The explicit `--scenario nitro-ui-next-launch` test starts a fresh Release install, checks for an update in JavaScript, stages the preview release, loads it on the next process launch and returns to the embedded app after resetting its channel.
 
 ```sh
 pnpm -w e2e -- --target nitro-ui --platform ios --device <simulator-UDID>
@@ -168,7 +168,7 @@ Android package `com.hotupdaterexample`, iOS bundle ID
 projects for it. `e2e.json` holds what differs, with paths relative to its
 directory:
 
-- `suite`: the scenario suite, `default` unless the target is brownfield.
+- `suite`: the scenario suite, `default` unless the target is brownfield. `native-target` runs `default`, then the scenarios of an app whose updates name the native build they run on.
 - `app`: the React Native app whose JavaScript ships, when it is another
   directory. Its `hot-updater.config.ts`, `keys/`, `.env.hotupdater` and
   `Gemfile` are the run's.

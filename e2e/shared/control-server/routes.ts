@@ -501,6 +501,7 @@ app.post("/e2e/jobs/deploy-bundle", async (c) => {
       | "assetHeavy"
       | "default"
       | "multiAssetReplacement"
+      | "otherNativeTarget"
       | "sizeAwareLargeDiff";
     channel?: string;
     signingKey?: unknown;
@@ -549,12 +550,13 @@ app.post("/e2e/jobs/deploy-bundle", async (c) => {
     payload.bundleProfile !== "default" &&
     payload.bundleProfile !== "assetHeavy" &&
     payload.bundleProfile !== "multiAssetReplacement" &&
+    payload.bundleProfile !== "otherNativeTarget" &&
     payload.bundleProfile !== "sizeAwareLargeDiff"
   ) {
     return c.json(
       {
         error:
-          "bundleProfile must be default, assetHeavy, multiAssetReplacement, or sizeAwareLargeDiff",
+          "bundleProfile must be default, assetHeavy, multiAssetReplacement, otherNativeTarget, or sizeAwareLargeDiff",
       },
       400,
     );

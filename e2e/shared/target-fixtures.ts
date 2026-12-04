@@ -37,11 +37,21 @@ export type E2eTargetFixture = {
       delayMs: number;
       logPrefix: string;
     }): string[];
-    /** The deploy asset guard that makes the bundler ship `images`. */
+    /**
+     * The deploy asset guard that makes the bundler ship `images`, followed by
+     * `lines`.
+     */
     deployAssetGuard(
       images: readonly string[],
       guard: { start: string; end: string },
+      lines: readonly string[],
     ): string;
+    /**
+     * Lines of the deploy asset guard that make an update need native code
+     * the app's build doesn't have, so its release targets another native
+     * build. Null when the target's updates carry no native target.
+     */
+    readonly otherNativeTarget: readonly string[] | null;
   };
   /**
    * The post-content fatal writes a crash marker that charges the running
@@ -153,15 +163,17 @@ export const reactNativeFixture: E2eTargetFixture = {
     ],
     // Metro discovers an image through `require` inside the patch surface's
     // function.
-    deployAssetGuard: (images, guard) =>
+    deployAssetGuard: (images, guard, lines) =>
       [
         guard.start,
         ...images.map(
           (image) =>
             `  void Image.resolveAssetSource(require(${JSON.stringify(image)}));`,
         ),
+        ...lines,
         `  ${guard.end}`,
       ].join("\n"),
+    otherNativeTarget: null,
   },
   postContentFatalPersistsCrashMarker: false,
   controlHost: "localhost",
@@ -213,7 +225,7 @@ export const nitroUiFixture: E2eTargetFixture = {
     ],
     // Nitro UI ships the images a bundle imports and uses, from the patch
     // surface's top level.
-    deployAssetGuard: (images, guard) => {
+    deployAssetGuard: (images, guard, lines) => {
       const names = images.map((_, index) => `e2eDeployImage${index}`);
       return [
         guard.start,
@@ -226,9 +238,17 @@ export const nitroUiFixture: E2eTargetFixture = {
               `Object.assign(globalThis, { e2eDeployImages: [${names.join(", ")}] });`,
             ]
           : []),
+        ...lines,
         guard.end,
       ].join("\n");
     },
+    // A Release build compiles the framework code its app uses into native
+    // code. The example doesn't use `useColorScheme`, so an update that keeps
+    // it needs another static framework.
+    otherNativeTarget: [
+      'import { useColorScheme as e2eOtherNativeTarget } from "nitro-ui-renderer";',
+      "Object.assign(globalThis, { e2eOtherNativeTarget });",
+    ],
   },
   postContentFatalPersistsCrashMarker: true,
   controlHost: "127.0.0.1",
