@@ -181,8 +181,7 @@ object HotUpdaterBridge {
     fun configure(client: HotUpdaterClient) {
         this.client = client
     }
-
-    // A Debug build loads JavaScript from the dev server without asking for a release bundle.}
+}
 
 /** Nitro UI runs it for each NitroActivity, including a Debug one that starts from the dev server without [HotUpdater.bundle]. */
 object HotUpdaterActivityInitializer : NitroActivityInitializer {
