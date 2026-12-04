@@ -114,6 +114,7 @@ describe("Nitro UI app SDK", () => {
     checkForUpdate.mockResolvedValue({
       id: "release",
       status: "UPDATE",
+      transitionKind: "INSTALL",
       updateBundle: async () => true,
     });
     const update = await HotUpdater.checkForUpdate({
@@ -126,6 +127,20 @@ describe("Nitro UI app SDK", () => {
     expect(reload).toHaveBeenCalledOnce();
     resetChannel.mockResolvedValue(true);
     await HotUpdater.resetChannel();
+    expect(HotUpdater.isUpdateDownloaded()).toBe(false);
+  });
+
+  it("doesn't mark a release adopted by the running bundle as downloaded", async () => {
+    checkForUpdate.mockResolvedValue({
+      id: "release",
+      status: "UPDATE",
+      transitionKind: "ADOPT_RELEASE",
+      updateBundle: async () => true,
+    });
+    const update = await HotUpdater.checkForUpdate({
+      updateStrategy: "appVersion",
+    });
+    expect(await update!.updateBundle()).toBe(true);
     expect(HotUpdater.isUpdateDownloaded()).toBe(false);
   });
 

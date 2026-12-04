@@ -3,7 +3,9 @@
 package com.margelo.nitro.hotupdater
 
 import android.app.Activity
+import android.app.Application
 import android.content.Context
+import android.os.Bundle
 import android.util.Log
 import android.view.ViewTreeObserver
 import com.hotupdater.HotUpdaterCheckOptions
@@ -35,7 +37,29 @@ object HotUpdater {
 
     private val rejectedBundles = mutableSetOf<String>()
 
+    // Nitro UI keeps its runtime when a configuration change recreates the
+    // Activity, and the new one selects no bundle, so this follows every
+    // NitroActivity the app creates.
     private var reloadingActivity = WeakReference<NitroActivity>(null)
+    private val hostingActivities =
+        object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                (activity as? NitroActivity)?.let { reloadingActivity = WeakReference(it) }
+            }
+
+            override fun onActivityStarted(activity: Activity) = Unit
+
+            override fun onActivityResumed(activity: Activity) = Unit
+
+            override fun onActivityPaused(activity: Activity) = Unit
+
+            override fun onActivityStopped(activity: Activity) = Unit
+
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        }
+    private var followsActivities = false
 
     // A bundle that throws while it starts is rejected, which selects the
     // previous one. A reload requested during the report runs it in the same
@@ -62,6 +86,10 @@ object HotUpdater {
     fun bundle(activity: Activity): File? {
         val client = HotUpdaterBridge.processClient(activity)
         (activity as? NitroActivity)?.let { reloadingActivity = WeakReference(it) }
+        if (!followsActivities) {
+            followsActivities = true
+            activity.application.registerActivityLifecycleCallbacks(hostingActivities)
+        }
         if (startErrors !in NitroActivity.startErrorListeners) NitroActivity.startErrorListeners += startErrors
         // A fallback draws with the start it replaces, whose listener is already waiting.
         if (fallbackStart == FallbackStart.RELOAD_REQUESTED) {
@@ -80,7 +108,7 @@ object HotUpdater {
         RUNNING,
     }
 
-    /** Asks the Activity that last selected a bundle for a new runtime, which selects its bundle again. */
+    /** Asks the NitroActivity created last for a new runtime, which selects its bundle again. */
     internal fun reload() {
         val activity = checkNotNull(reloadingActivity.get()) { "Return HotUpdater.bundle(this) from releaseBundleFile()." }
         activity.runOnUiThread { activity.reloadRuntime() }

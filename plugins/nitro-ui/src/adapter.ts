@@ -12,8 +12,8 @@ import type {
 import { uuidv7 } from "uuidv7";
 
 import manifest from "../package.json" with { type: "json" };
-import { nitroUIHost } from "./host";
 import { nitroUIFingerprint, resolveNitroSwiftPackages } from "./fingerprint";
+import { nitroUIHost } from "./host";
 
 export { nitroUIFingerprint };
 

@@ -298,7 +298,8 @@ const sdk = {
       updateBundle: () =>
         observeUpdate(async () => {
           const installed = await update.updateBundle();
-          if (installed) isDownloaded = true;
+          // As in React Native, only an install downloads an update.
+          if (installed && kind === "INSTALL") isDownloaded = true;
           return installed;
         }),
     };
