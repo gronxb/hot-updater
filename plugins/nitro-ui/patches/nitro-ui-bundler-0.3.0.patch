@@ -244,10 +244,10 @@ index 315ba78..88e672f 100644
 +  export default assetFile
 +}
 diff --git a/src/runtime/imageAsset.ts b/src/runtime/imageAsset.ts
-index 430d530..964357c 100644
+index 430d530..a46e1a3 100644
 --- a/src/runtime/imageAsset.ts
 +++ b/src/runtime/imageAsset.ts
-@@ -1,7 +1,21 @@
+@@ -1,7 +1,28 @@
 -import { ImageLoader } from 'nitro-ui-renderer/hybrids'
 +import { ImageFactory, ImageLoader } from 'nitro-ui-renderer/hybrids'
 +import assetFile from 'nitro:asset-file'
@@ -259,14 +259,21 @@ index 430d530..964357c 100644
 +// Read while the bundle that carries this image is evaluating, before a later file can replace the global.
 +const bundlePath = typeof __nitroUIBundlePath === 'string' ? __nitroUIBundlePath : undefined
 +
++/** The directory of a bundle file, if its path names one. iOS and Android paths separate directories with `/`. */
++function directoryOf(path: string | undefined): string | undefined {
++  const end = path?.lastIndexOf('/') ?? -1
++  return end === -1 ? undefined : path?.slice(0, end)
++}
++
++const bundleDirectory = directoryOf(bundlePath)
++
 +const load = async () => {
-+  // SVGs, and JavaScript that didn't start from a file, load from native resources only.
-+  if (assetFile === '' || bundlePath === undefined) return { resourceName: assetName }
++  // SVGs, and JavaScript that didn't start from a file in a directory, load from native resources only.
++  if (assetFile === '' || bundleDirectory === undefined) return { resourceName: assetName }
 +  // Names hash the image's contents, so a copy in the app build is never stale.
 +  if (ImageFactory.hasResource(assetName)) return { resourceName: assetName }
 +  // A downloaded bundle carries the images the app build didn't package in `assets` next to itself.
-+  const directory = bundlePath.slice(0, bundlePath.lastIndexOf('/'))
-+  return ImageFactory.loadFromFileAsync(`${directory}/assets/${assetFile}`)
++  return ImageFactory.loadFromFileAsync(`${bundleDirectory}/assets/${assetFile}`)
 +}
  const image = new ImageLoader(load)
  
