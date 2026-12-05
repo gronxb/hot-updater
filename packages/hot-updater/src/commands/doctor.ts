@@ -753,7 +753,7 @@ async function checkServer(
   );
 }
 
-/** The resource a database reaches, as its factory marks it (CLAUDE.md). */
+/** The resource a database reaches, as its provider's factory marks it. */
 const DATABASE_TARGET = Symbol.for("@hot-updater/database-target");
 
 /**

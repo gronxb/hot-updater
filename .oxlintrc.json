@@ -75,9 +75,240 @@
   },
   "overrides": [
     {
+      "files": ["plugins/plugin-core/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "typescript",
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
+              },
+              {
+                "name": "@typescript/native",
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
+              },
+              {
+                "name": "@typescript/typescript6",
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "typescript/*",
+                  "@typescript/native/*",
+                  "@typescript/typescript6/*"
+                ],
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
+              },
+              {
+                "group": [
+                  "node:*",
+                  "assert",
+                  "async_hooks",
+                  "buffer",
+                  "child_process",
+                  "crypto",
+                  "dns",
+                  "events",
+                  "fs",
+                  "fs/*",
+                  "http",
+                  "http2",
+                  "https",
+                  "module",
+                  "net",
+                  "os",
+                  "path",
+                  "path/*",
+                  "perf_hooks",
+                  "process",
+                  "readline",
+                  "stream",
+                  "stream/*",
+                  "timers",
+                  "tls",
+                  "tty",
+                  "url",
+                  "util",
+                  "v8",
+                  "vm",
+                  "worker_threads",
+                  "zlib"
+                ],
+                "message": "@hot-updater/plugin-core runs on Node, Bun, Deno, and Cloudflare Workers: use Web APIs (fetch, crypto.subtle, TextEncoder) instead of Node built-ins."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["plugins/plugin-core/src/engine/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "typescript",
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
+              },
+              {
+                "name": "@typescript/native",
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
+              },
+              {
+                "name": "@typescript/typescript6",
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "typescript/*",
+                  "@typescript/native/*",
+                  "@typescript/typescript6/*"
+                ],
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
+              },
+              {
+                "group": [
+                  "**/plugins",
+                  "**/plugins/**",
+                  "@hot-updater/server/plugins",
+                  "@hot-updater/server/plugins/**"
+                ],
+                "message": "Core and the engine never import plugins; plugins depend on them, not the reverse."
+              },
+              {
+                "group": [
+                  "node:*",
+                  "assert",
+                  "async_hooks",
+                  "buffer",
+                  "child_process",
+                  "crypto",
+                  "dns",
+                  "events",
+                  "fs",
+                  "fs/*",
+                  "http",
+                  "http2",
+                  "https",
+                  "module",
+                  "net",
+                  "os",
+                  "path",
+                  "path/*",
+                  "perf_hooks",
+                  "process",
+                  "readline",
+                  "stream",
+                  "stream/*",
+                  "timers",
+                  "tls",
+                  "tty",
+                  "url",
+                  "util",
+                  "v8",
+                  "vm",
+                  "worker_threads",
+                  "zlib"
+                ],
+                "message": "@hot-updater/plugin-core runs on Node, Bun, Deno, and Cloudflare Workers: use Web APIs (fetch, crypto.subtle, TextEncoder) instead of Node built-ins."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/server/src/core/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "typescript",
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
+              },
+              {
+                "name": "@typescript/native",
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
+              },
+              {
+                "name": "@typescript/typescript6",
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "typescript/*",
+                  "@typescript/native/*",
+                  "@typescript/typescript6/*"
+                ],
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
+              },
+              {
+                "group": [
+                  "**/plugins",
+                  "**/plugins/**",
+                  "@hot-updater/server/plugins",
+                  "@hot-updater/server/plugins/**"
+                ],
+                "message": "Core and the engine never import plugins; plugins depend on them, not the reverse."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": [
-        "plugins/plugin-core/src/engine/**",
-        "packages/server/src/core/**"
+        "plugins/plugin-core/src/**/*.spec.ts",
+        "plugins/plugin-core/src/**/*.bench.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "typescript",
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
+              },
+              {
+                "name": "@typescript/native",
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
+              },
+              {
+                "name": "@typescript/typescript6",
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "typescript/*",
+                  "@typescript/native/*",
+                  "@typescript/typescript6/*"
+                ],
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "plugins/plugin-core/src/engine/**/*.spec.ts",
+        "plugins/plugin-core/src/engine/**/*.bench.ts"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -114,6 +345,90 @@
                   "@hot-updater/server/plugins/**"
                 ],
                 "message": "Core and the engine never import plugins; plugins depend on them, not the reverse."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/hot-updater/src/commands/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "typescript",
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
+              },
+              {
+                "name": "@typescript/native",
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
+              },
+              {
+                "name": "@typescript/typescript6",
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
+              },
+              {
+                "name": "picocolors",
+                "message": "Format command output through ui (src/utils/cli-ui.ts), which gives each kind of value its color; don't color text in a command file."
+              },
+              {
+                "name": "chalk",
+                "message": "Format command output through ui (src/utils/cli-ui.ts), which gives each kind of value its color; don't color text in a command file."
+              },
+              {
+                "name": "@hot-updater/cli-tools",
+                "importNames": ["colors"],
+                "message": "Format command output through ui (src/utils/cli-ui.ts), which gives each kind of value its color; don't color text in a command file."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "typescript/*",
+                  "@typescript/native/*",
+                  "@typescript/typescript6/*"
+                ],
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/hot-updater/src/commands/**/*.spec.ts",
+        "packages/hot-updater/src/commands/**/*.bench.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "typescript",
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
+              },
+              {
+                "name": "@typescript/native",
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
+              },
+              {
+                "name": "@typescript/typescript6",
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "typescript/*",
+                  "@typescript/native/*",
+                  "@typescript/typescript6/*"
+                ],
+                "message": "Use OXC for source analysis; TypeScript is compiler-only."
               }
             ]
           }

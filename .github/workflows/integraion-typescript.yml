@@ -6,11 +6,11 @@ on:
 
 name: Integration
 
-# The build, the unit tests (two shards), and the integration tests run as
-# parallel jobs. The integration files run in the groups of
-# scripts/ci/integration-groups.mjs, one job each; only the firebase group
-# installs Java 21 for the Firebase emulators. `integration` passes when every
-# other job does.
+# The build, the unit tests (two shards), the integration tests, and the
+# changeset check run as parallel jobs. The integration files run in the
+# groups of scripts/ci/integration-groups.mjs, one job each; only the firebase
+# group installs Java 21 for the Firebase emulators. `integration` passes
+# when every other job does.
 jobs:
   build:
     name: Build, type check, and lint
@@ -122,9 +122,23 @@ jobs:
         if: ${{ matrix.java }}
         run: mise exec java@temurin-21 -- pnpm test:integration
 
+  # A pull request that changes a published package's code names it in a
+  # changeset. The checkout is a merge commit whose first parent is the base.
+  changeset:
+    name: Changeset
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@f43a0e5ff2bd294095638e18286ca9a3d1956744
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+      - name: Check changesets
+        if: github.event_name == 'pull_request'
+        run: node scripts/ci/check-changeset.mjs HEAD^1
+
   integration:
     if: ${{ always() }}
-    needs: [build, unit, plan, group]
+    needs: [build, unit, plan, group, changeset]
     runs-on: ubuntu-latest
     steps:
       - name: Require every job to pass

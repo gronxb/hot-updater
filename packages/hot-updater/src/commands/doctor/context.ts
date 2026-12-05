@@ -14,7 +14,7 @@ import {
 
 type Fingerprints = Awaited<ReturnType<typeof generateFingerprints>>;
 
-/** The resource a database reaches, as its factory marks it (CLAUDE.md). */
+/** The resource a database reaches, as its provider's factory marks it. */
 const DATABASE_TARGET = Symbol.for("@hot-updater/database-target");
 
 /** The brand Hot Updater's own plugin factories set, read as the server reads it. */
