@@ -1,6 +1,6 @@
 {
   "name": "@hot-updater/server",
-  "version": "1.2.0-rc.65",
+  "version": "1.2.0-rc.66",
   "type": "module",
   "description": "Server for self-hosted Hot Updater deployments",
   "sideEffects": false,

@@ -1,5 +1,22 @@
 # @hot-updater/rnef
 
+## 1.2.0-rc.66
+
+### Minor Changes
+
+- 819ef19: Let mobile framework SDKs and build adapters describe how to configure the app, check its native loader, compute fingerprints and prepare native builds. The CLI uses these capabilities for custom adapters and keeps compatibility with previously published adapters and recorded fingerprints.
+
+  New adapters can declare the executable entry in their OTA manifest and native artifact. Patch generation, server delivery and native loading use that entry. Older manifests retain their original file-selection behavior.
+
+  Insights names its framework-independent client entry. Existing SDK imports continue to work. Client plugin authors can import their test harness from `@hot-updater/test-utils/client`; the existing `/react-native` entry remains available.
+
+### Patch Changes
+
+- Updated dependencies [819ef19]
+- Updated dependencies [ba720fd]
+  - @hot-updater/cli-tools@1.2.0-rc.66
+  - @hot-updater/plugin-core@1.2.0-rc.66
+
 ## 1.2.0-rc.65
 
 ### Patch Changes
