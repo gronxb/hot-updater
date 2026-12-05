@@ -3987,7 +3987,8 @@ class BundleFileStorageServiceTest {
                         .toString()
                 val downloads =
                     BinaryMappingDownloadService(mapOf(MANIFEST_URL to manifest.toByteArray(), BUNDLE_URL to BUNDLE_CONTENT.toByteArray()))
-                val service = createService(root, downloadService = downloads, builtInAssetResolver = MappingBuiltInAssetResolver(emptyMap()))
+                val service =
+                    createService(root, downloadService = downloads, builtInAssetResolver = MappingBuiltInAssetResolver(emptyMap()))
 
                 val error =
                     runCatching {

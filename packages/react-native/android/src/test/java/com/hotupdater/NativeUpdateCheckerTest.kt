@@ -1328,7 +1328,10 @@ class NativeUpdateCheckerTest {
         assertNull(ownTimeout.nativeTarget)
         assertEquals(
             "framework-a",
-            NativeCheckRequest(instance, HotUpdaterCheckOptions(HotUpdaterUpdateStrategy.APP_VERSION, nativeTarget = "framework-a")).nativeTarget,
+            NativeCheckRequest(
+                instance,
+                HotUpdaterCheckOptions(HotUpdaterUpdateStrategy.APP_VERSION, nativeTarget = "framework-a"),
+            ).nativeTarget,
         )
     }
 
@@ -1337,9 +1340,10 @@ class NativeUpdateCheckerTest {
         runBlocking {
             val body = catalog(listOf(release(RELEASE_B, BUNDLE_B).put("nativeTarget", "framework-a"), release(RELEASE_A, BUNDLE_A)))
             for (nativeTarget in listOf(null, "framework-b")) {
-                val update = NativeUpdateChecker(FakeState(), FakeTransport(routes(body))).checkForUpdate(
-                    NativeCheckRequest(OPTIONS.baseURL, OPTIONS.updateStrategy, OPTIONS.requestHeaders, nativeTarget = nativeTarget),
-                )
+                val update =
+                    NativeUpdateChecker(FakeState(), FakeTransport(routes(body))).checkForUpdate(
+                        NativeCheckRequest(OPTIONS.baseURL, OPTIONS.updateStrategy, OPTIONS.requestHeaders, nativeTarget = nativeTarget),
+                    )
                 assertEquals("nativeTarget $nativeTarget", RELEASE_A, update?.releaseId)
             }
 
@@ -1358,9 +1362,10 @@ class NativeUpdateCheckerTest {
         runBlocking {
             val body = catalog(listOf(release(RELEASE_B, BUNDLE_B).put("nativeTarget", "framework-a")))
             for (nativeTarget in listOf(null, "framework-b")) {
-                val update = NativeUpdateChecker(FakeState(), FakeTransport(routes(body))).checkForUpdate(
-                    NativeCheckRequest(OPTIONS.baseURL, OPTIONS.updateStrategy, OPTIONS.requestHeaders, nativeTarget = nativeTarget),
-                )
+                val update =
+                    NativeUpdateChecker(FakeState(), FakeTransport(routes(body))).checkForUpdate(
+                        NativeCheckRequest(OPTIONS.baseURL, OPTIONS.updateStrategy, OPTIONS.requestHeaders, nativeTarget = nativeTarget),
+                    )
                 assertNull("nativeTarget $nativeTarget", update)
             }
         }

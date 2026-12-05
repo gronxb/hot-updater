@@ -44,7 +44,10 @@ object HotUpdater {
     private var reloadingActivity = WeakReference<NitroActivity>(null)
     private val hostingActivities =
         object : Application.ActivityLifecycleCallbacks {
-            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+            override fun onActivityCreated(
+                activity: Activity,
+                savedInstanceState: Bundle?,
+            ) {
                 (activity as? NitroActivity)?.let { reloadingActivity = WeakReference(it) }
             }
 
@@ -56,7 +59,10 @@ object HotUpdater {
 
             override fun onActivityStopped(activity: Activity) = Unit
 
-            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivitySaveInstanceState(
+                activity: Activity,
+                outState: Bundle,
+            ) = Unit
 
             override fun onActivityDestroyed(activity: Activity) = Unit
         }
