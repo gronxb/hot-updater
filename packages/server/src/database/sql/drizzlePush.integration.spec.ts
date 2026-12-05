@@ -191,14 +191,20 @@ describe.each(["postgresql", "sqlite"] as const)(
       const upgrade = await db.push();
       expect(upgrade.exitCode).toBe(0);
       expect(upgrade.output).toContain("Changes applied");
-      // The one change to an existing table: the column 1.2 adds.
+      // The only changes to an existing table: the columns 1.2 adds.
       expect(
-        upgrade.output.replaceAll(
-          /ALTER TABLE ["`]releases["`] ADD (?:COLUMN )?["`]label["`] (?:bigint|integer);/giu,
-          "",
-        ),
+        upgrade.output
+          .replaceAll(
+            /ALTER TABLE ["`]releases["`] ADD (?:COLUMN )?["`]label["`] (?:bigint|integer);/giu,
+            "",
+          )
+          .replaceAll(
+            /ALTER TABLE ["`]releases["`] ADD (?:COLUMN )?["`]native_target["`] (?:varchar\(128\)|text);/giu,
+            "",
+          ),
       ).not.toMatch(/ALTER|DROP|__new_|data loss/iu);
       expect(upgrade.output).toMatch(/ADD (?:COLUMN )?["`]label["`]/u);
+      expect(upgrade.output).toMatch(/ADD (?:COLUMN )?["`]native_target["`]/u);
       expect(
         [...upgrade.output.matchAll(/CREATE TABLE "?`?(\w+)/gu)]
           .map(([, table]) => table)
