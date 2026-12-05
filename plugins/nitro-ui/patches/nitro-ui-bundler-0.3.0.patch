@@ -112,7 +112,7 @@ index 048ee91..31238b8 100644
          }
          return
 diff --git a/src/release.ts b/src/release.ts
-index 84977aa..5e375ff 100644
+index 84977aa..57320be 100644
 --- a/src/release.ts
 +++ b/src/release.ts
 @@ -1,5 +1,6 @@
@@ -148,7 +148,7 @@ index 84977aa..5e375ff 100644
 +
 +/**
 + * Emit application bytecode that runs on an installed Release build whose static framework has `frameworkId`.
-+ * Throws when this entry needs a different framework, such as one with components the installed build left out.
++ * Throws when these sources compile a different framework, such as after a framework package update.
 + */
 +export function bundleForStaticFramework(entry: string, file: string, frameworkId: string, options: BundleOptions = {}) {
 +  return buildRelease(entry, file, { ...options, mode: 'production' }, { installedId: frameworkId })
@@ -272,26 +272,257 @@ index 430d530..964357c 100644
  
  export default image
 diff --git a/src/staticFramework.ts b/src/staticFramework.ts
-index b668b55..6348b96 100644
+index b668b55..3aff6b0 100644
 --- a/src/staticFramework.ts
 +++ b/src/staticFramework.ts
-@@ -1,5 +1,6 @@
+@@ -1,47 +1,100 @@
  import { createHash } from 'node:crypto'
++import { existsSync } from 'node:fs'
  import { readFile } from 'node:fs/promises'
-+import { dirname } from 'node:path'
++import { createRequire } from 'node:module'
++import { dirname, join } from 'node:path'
  import { URL } from 'node:url'
- import { build, type OutputChunk, type Plugin } from 'rolldown'
+-import { build, type OutputChunk, type Plugin } from 'rolldown'
++import { build, type OutputChunk, type Plugin, type RolldownOutput } from 'rolldown'
  import { buildOptions } from './buildOptions'
-@@ -56,6 +57,8 @@ export async function splitStaticFramework(entry: string, options: BundleOptions
-   const collectRoots = collectFrameworkRoots(roots)
+ import type { BundleOptions } from './bundle'
+ 
+-const frameworkPackages = /^(?:react|nitro-ui-(?:core|navigation|renderer|runtime))(?:\/|$)/
++const frameworkPackages = ['react', 'nitro-ui-core', 'nitro-ui-navigation', 'nitro-ui-renderer', 'nitro-ui-runtime']
+ 
+-/** Resolve package imports through the app's dependency graph, including symlinked workspaces. */
+-function collectFrameworkRoots(roots: Set<string>): Plugin {
++/** The dependencies of the app that owns the entry. */
++async function appDependencies(entry: string): Promise<Set<string>> {
++  let directory = dirname(entry)
++  for (;;) {
++    const file = join(directory, 'package.json')
++    if (existsSync(file)) {
++      const manifest: { dependencies?: Record<string, string> } = JSON.parse(await readFile(file, 'utf8'))
++      return new Set(Object.keys(manifest.dependencies ?? {}))
++    }
++    const parent = dirname(directory)
++    if (parent === directory) return new Set()
++    directory = parent
++  }
++}
++
++/** The public entry points of the framework packages the app depends on. */
++async function frameworkEntryPoints(entry: string): Promise<string[]> {
++  const require = createRequire(entry)
++  const dependencies = await appDependencies(entry)
++  const specifiers: string[] = []
++  for (const name of frameworkPackages) {
++    if (!dependencies.has(name)) continue
++    let manifest: { exports?: Record<string, unknown> }
++    try {
++      manifest = require(`${name}/package.json`)
++    } catch {
++      continue
++    }
++    const subpaths = manifest.exports === undefined ? ['.'] : Object.keys(manifest.exports)
++    for (const subpath of subpaths) {
++      if (subpath === './package.json' || subpath.includes('*')) continue
++      specifiers.push(subpath === '.' ? name : `${name}${subpath.slice(1)}`)
++    }
++  }
++  return specifiers
++}
++
++const sharedPrefix = '\0nitro-ui-shared:'
++
++function entryName(specifier: string): string {
++  return `shared_${specifier.replaceAll('/', '_')}`
++}
++
++function isPackageSpecifier(source: string): boolean {
++  return /^(?:@[^/]+\/)?[a-z0-9][^:]*$/i.test(source) && !source.startsWith('#')
++}
++
++/**
++ * Shares each framework entry point, and each package framework code imports by name, as its ES module namespace.
++ * A facade module per specifier exports that namespace, so the app gets the framework's own module instance.
++ */
++function shareModules(entry: string, shared: Map<string, string>): Plugin {
++  const targets = new Map<string, string>()
+   return {
+-    name: 'nitro-ui-static-framework',
++    name: 'nitro-ui-static-framework-shared',
+     resolveId: {
+-      filter: { id: frameworkPackages },
++      order: 'post',
+       async handler(source, importer, options) {
++        if (source.startsWith(sharedPrefix)) return source
++        if (importer === undefined || importer.startsWith(sharedPrefix) || !isPackageSpecifier(source) || shared.has(source)) return null
+         const resolved = await this.resolve(source, importer, { ...options, skipSelf: true })
+-        if (resolved !== null) roots.add(resolved.id)
++        if (resolved === null || resolved.external) return resolved
++        const name = entryName(source)
++        shared.set(source, name)
++        targets.set(source, resolved.id)
++        this.emitFile({ type: 'chunk', id: `${sharedPrefix}${source}`, name: name, preserveSignature: 'strict' })
+         return resolved
+       },
+     },
++    load: {
++      filter: { id: /^\0nitro-ui-shared:/ },
++      async handler(id) {
++        const specifier = id.slice(sharedPrefix.length)
++        let target = targets.get(specifier)
++        if (target === undefined) {
++          const resolved = await this.resolve(specifier, entry)
++          if (resolved === null || resolved.external) throw new Error(`The native framework could not resolve ${specifier}.`)
++          target = resolved.id
++        }
++        return `export * as namespace from ${JSON.stringify(target)}`
++      },
++    },
+   }
+ }
+ 
+-function collectNativeChunks(chunks: Map<string, OutputChunk>, roots: Set<string>): Set<OutputChunk> {
+-  const native = new Set<OutputChunk>()
+-  function visit(chunk: OutputChunk): void {
+-    if (native.has(chunk)) return
+-    if (chunk.isEntry) throw new Error('The native framework imports the application entry.')
+-    native.add(chunk)
+-    for (const id of [...chunk.imports, ...chunk.dynamicImports]) {
+-      const dependency = chunks.get(id)
+-      if (dependency === undefined) throw new Error(`The native framework could not resolve chunk ${id}.`)
+-      visit(dependency)
+-    }
+-  }
+-  for (const chunk of chunks.values()) {
+-    if (chunk.isEntry) continue
+-    const hasFrameworkRoot = chunk.moduleIds.some((id) => roots.has(id))
+-    if (hasFrameworkRoot) visit(chunk)
+-  }
+-  return native
+-}
+-
+ function chunkFactories(chunks: OutputChunk[]): string {
+   const factories = chunks.map((chunk) => {
+     const name = JSON.stringify(`./${chunk.fileName}`)
+@@ -50,60 +103,109 @@ function chunkFactories(chunks: OutputChunk[]): string {
+   return factories.join(',\n')
+ }
+ 
+-export async function splitStaticFramework(entry: string, options: BundleOptions) {
+-  const roots = new Set<string>()
++function chunksOf(output: RolldownOutput['output']): OutputChunk[] {
++  const chunks: OutputChunk[] = []
++  for (const item of output) if (item.type === 'chunk') chunks.push(item)
++  return chunks.sort((a, b) => a.fileName.localeCompare(b.fileName))
++}
++
++/**
++ * Builds the framework apart from the app, like shared modules in Module Federation. Each framework package, and
++ * each package it imports, is an entry that keeps its exports and initializes when the app first requires it. The
++ * app leaves those specifiers external, so its code never changes the framework or its ID.
++ */
++async function buildFramework(entry: string, options: BundleOptions) {
+   const input = buildOptions(entry, options)
+-  const collectRoots = collectFrameworkRoots(roots)
++  const shared = new Map<string, string>()
++  const entries: Record<string, string> = {}
++  for (const specifier of await frameworkEntryPoints(entry)) {
++    const name = entryName(specifier)
++    shared.set(specifier, name)
++    entries[name] = `${sharedPrefix}${specifier}`
++  }
    const result = await build({
      ...input,
+-    plugins: [input.plugins, collectRoots],
++    input: entries,
 +    // Module paths in the output are relative to it, so the framework ID doesn't depend on where the build runs.
 +    cwd: dirname(entry),
-     plugins: [input.plugins, collectRoots],
++    plugins: [input.plugins, shareModules(entry, shared)],
++    preserveEntrySignatures: 'strict',
      write: false,
      output: {
-@@ -99,6 +102,7 @@ function start(factories, entry) {
+       format: 'cjs',
+-      entryFileNames: 'app.js',
++      entryFileNames: '[name].js',
+       chunkFileNames: '[name]-[hash].js',
+       strictExecutionOrder: true,
+       dynamicImportInCjs: false,
+-      codeSplitting: { groups: [{ name: 'framework', test: (id) => roots.has(id), includeDependenciesRecursively: true }] },
+     },
+   })
+-
+-  const chunks = new Map<string, OutputChunk>()
+-  let entryChunk: OutputChunk | undefined
+-  for (const output of result.output) {
+-    if (output.type !== 'chunk') continue
+-    chunks.set(output.fileName, output)
+-    if (output.isEntry) entryChunk = output
++  const chunks = chunksOf(result.output)
++  const files = new Map<string, string>()
++  for (const chunk of chunks) {
++    if (chunk.facadeModuleId?.startsWith(sharedPrefix)) files.set(chunk.facadeModuleId.slice(sharedPrefix.length), `./${chunk.fileName}`)
++  }
++  const modules: Record<string, string> = {}
++  for (const specifier of [...shared.keys()].sort()) {
++    const file = files.get(specifier)
++    if (file === undefined) throw new Error(`The native framework is missing its entry for ${specifier}.`)
++    modules[specifier] = file
+   }
++  return { chunks: chunks, modules: modules }
++}
++
++async function buildApp(entry: string, options: BundleOptions, shared: Set<string>) {
++  const input = buildOptions(entry, options)
++  const result = await build({
++    ...input,
++    external: (id) => shared.has(id),
++    cwd: dirname(entry),
++    write: false,
++    output: {
++      format: 'cjs',
++      entryFileNames: 'app.js',
++      chunkFileNames: '[name]-[hash].js',
++      strictExecutionOrder: true,
++      dynamicImportInCjs: false,
++    },
++  })
++  const chunks = chunksOf(result.output)
++  const entryChunk = chunks.find((chunk) => chunk.isEntry)
+   if (entryChunk === undefined) throw new Error('The release bundle is missing its entry chunk.')
++  return { chunks: chunks, entry: entryChunk }
++}
+ 
+-  const native = collectNativeChunks(chunks, roots)
+-  const allChunks = Array.from(chunks.values())
+-  const app = allChunks.filter((chunk) => !native.has(chunk))
+-  const frameworkFactories = chunkFactories([...native])
+-  const appFactories = chunkFactories(app)
++export async function splitStaticFramework(entry: string, options: BundleOptions) {
++  const framework = await buildFramework(entry, options)
++  const app = await buildApp(entry, options, new Set(Object.keys(framework.modules)))
+   const loaderURL = new URL('./runtime/staticFramework.js', import.meta.url)
+   const loader = await readFile(loaderURL, 'utf8')
+   const frameworkCode = `${loader}
+-const requireFramework = createChunkLoader({${frameworkFactories}})
++const requireFramework = createChunkLoader({${chunkFactories(framework.chunks)}})
++const sharedModules = ${JSON.stringify(framework.modules)}
++function requireShared(specifier) {
++  const file = sharedModules[specifier]
++  if (file === undefined) throw new Error('The native framework has no module ' + specifier)
++  return requireFramework(file).namespace
++}
+ function start(factories, entry) {
+-  const requireApp = createChunkLoader(factories, requireFramework)
++  const requireApp = createChunkLoader(factories, requireShared)
+   return requireApp(entry)
+ }`
+   const hash = createHash('sha256')
+   hash.update(frameworkCode)
+   const fingerprint = hash.digest('hex')
+   const id = JSON.stringify(fingerprint)
+-  const entryId = JSON.stringify(`./${entryChunk.fileName}`)
+-  const hasExports = entryChunk.exports.length > 0
++  const entryId = JSON.stringify(`./${app.entry.fileName}`)
++  const hasExports = app.entry.exports.length > 0
    const assignExports = hasExports ? 'var NitroExample = ' : ''
    const returnExports = hasExports ? 'return ' : ''
    return {
@@ -299,6 +530,12 @@ index b668b55..6348b96 100644
      framework: `(function () {\n${frameworkCode}\nglobalThis.__nitroUIFramework = { id: ${id}, start: start }\n})()\n`,
      app: `${assignExports}(function () {
    const framework = globalThis.__nitroUIFramework
+   if (framework?.id !== ${id}) throw new Error('Rebuild the app and its bytecode with the same native framework.')
+-  ${returnExports}framework.start({${appFactories}}, ${entryId})
++  ${returnExports}framework.start({${chunkFactories(app.chunks)}}, ${entryId})
+ })()\n`,
+   }
+ }
 diff --git a/src/writeAssets.ts b/src/writeAssets.ts
 index ef8df20..ad63c86 100644
 --- a/src/writeAssets.ts
