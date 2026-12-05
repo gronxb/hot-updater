@@ -8,7 +8,7 @@ or model credentials: the scenarios are deterministic `e2e` tests, described in
 
 ## Nitro UI
 
-The app in [examples/nitro-ui](../examples/nitro-ui) runs the same greenfield provider suite on iOS and Android. The explicit `--scenario nitro-ui-next-launch` test starts a fresh Release install, checks for an update in JavaScript, stages the preview release, loads it on the next process launch and returns to the embedded app after resetting its channel.
+The app in [examples/nitro-ui](../examples/nitro-ui) runs the same greenfield provider suite on iOS and Android, then the scenarios of an app whose updates name the native build they run on (`e2e/native-target-scenario-names.json`). The explicit `--scenario nitro-ui-next-launch` test starts a fresh Release install, checks for an update in JavaScript, stages the preview release, loads it on the next process launch and returns to the embedded app after resetting its channel.
 
 ```sh
 pnpm -w e2e -- --target nitro-ui --platform ios --device <simulator-UDID>
@@ -168,7 +168,7 @@ Android package `com.hotupdaterexample`, iOS bundle ID
 projects for it. `e2e.json` holds what differs, with paths relative to its
 directory:
 
-- `suite`: the scenario suite, `default` unless the target is brownfield.
+- `suite`: the scenario suite, `default` unless the target is brownfield. `native-target` runs `default`, then the scenarios of an app whose updates name the native build they run on.
 - `app`: the React Native app whose JavaScript ships, when it is another
   directory. Its `hot-updater.config.ts`, `keys/`, `.env.hotupdater` and
   `Gemfile` are the run's.
@@ -185,6 +185,13 @@ directory:
 - `brownfield`: the host apps' Xcode project and scheme, the framework scheme,
   and the Gradle task that publishes the library. The installed binary is then
   the host's.
+- `runtime`: `react-native` by default, or `nitro-ui`. It selects the target's
+  fixture in [`shared/target-fixtures.ts`](shared/target-fixtures.ts): what the
+  control server, the driver and the scenario runner ask about the app, such
+  as its fixture image format, how it shows a test ID, its log tags and restart
+  evidence, which of an update's files its built-in bundle carries, and the
+  checks of its own that run after a scenario. Shared code asks the fixture,
+  never the target's name.
 
 Every target runs the same app, [`@examples/e2e-app`](../examples/e2e-app):
 a target app adds `@examples/e2e-app` as a dependency, registers it in

@@ -58,6 +58,7 @@ export const releases = sqliteTable("releases", {
   "created_at_ms": column("integer")("created_at_ms").notNull(),
   "updated_at_ms": column("integer")("updated_at_ms").notNull(),
   "label": column("integer")("label"),
+  "native_target": column("text")("native_target"),
   "_v": column("integer")("_v").notNull().default(0),
 }, (table) => [
   index("releases_byScope").on(table["scope_key"], table["id"]),

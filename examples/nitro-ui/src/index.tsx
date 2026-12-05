@@ -7,9 +7,7 @@ import { QAHost } from "../Modules/QAHost/src";
 declare const require: (path: "./foreground") => unknown;
 
 if (QAHost.isHeadless()) {
-  const runningBundleId = HotUpdater.getRunningBundleId();
-  if (!runningBundleId) throw new Error("No native runtime bundle ID");
-  QAHost.reportHeadlessTask(runningBundleId);
+  QAHost.reportHeadlessTask(HotUpdater.getRuntimeState().bundleId);
 } else {
   require("./foreground");
 }

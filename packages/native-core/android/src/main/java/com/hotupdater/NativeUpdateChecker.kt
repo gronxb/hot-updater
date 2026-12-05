@@ -101,6 +101,8 @@ internal data class StageBundleRequest(
     val requestTimeoutMillis: Long = HttpArtifactFileResolver.DEFAULT_TIMEOUT_MS,
     /** Reports each files response as `onHttpResponse`, as the other artifact requests are. */
     val onFilesResponse: ((status: Int, body: String?) -> Unit)? = null,
+    /** The binary's native target, which a manifest that requires one must equal. */
+    val nativeTarget: String? = null,
 )
 
 /** The native state the check reads and writes, the same the host exposes. */
@@ -712,6 +714,7 @@ internal class NativeUpdateChecker(
                     minBundleId = input.minBundleId,
                     cohort = input.cohort,
                     crashedBundleIds = crashedBundleIds,
+                    nativeTarget = options.nativeTarget,
                 ),
             ) ?: return null
 
@@ -1022,6 +1025,7 @@ internal class NativeUpdateChecker(
                                     )
                                 }
                             },
+                        nativeTarget = options.nativeTarget,
                     ),
                     progress::report,
                 )

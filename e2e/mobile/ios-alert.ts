@@ -28,6 +28,8 @@ export function createIosAlertReader(
           udid: target.deviceId,
         });
         signal.throwIfAborted();
+        // 0.21.44 answers a read with no alert as a status, not an error.
+        if (value.status === "none") return null;
         if (
           typeof value.message !== "string" ||
           !Array.isArray(value.items) ||

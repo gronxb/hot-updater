@@ -4,6 +4,8 @@ import {
   assessCatalogAcceptance,
   authorizeReleaseTransition,
   createReleaseSelectionContextHash,
+  isNativeTarget,
+  isNativeTargetRunnable,
   selectDesiredRelease,
   type PersistedSelectionReceipt,
   type ReleaseCatalog,
@@ -470,6 +472,169 @@ describe("selectDesiredRelease force update", () => {
       status: "UPDATE",
     });
   });
+});
+
+describe("selectDesiredRelease native target", () => {
+  const framework = "sha256-framework-a";
+  const other = "sha256-framework-b";
+  const builtIn = {
+    builtInBundleId: bundleId(0),
+    cohort: "1",
+    crashedBundleIds: [] as string[],
+    currentBundleId: bundleId(0),
+    minBundleId: bundleId(0),
+  };
+  const fromRelease = (sequence: number) => ({
+    ...builtIn,
+    activeReleaseId: releaseId(sequence),
+    currentBundleId: bundleId(sequence),
+  });
+  const targeted = (
+    sequence: number,
+    overrides: Partial<ReleaseCatalogDescriptor> = {},
+  ) => descriptor(sequence, { nativeTarget: framework, ...overrides });
+  /** The catalog with every release `nativeTarget` can't run left out. */
+  const without = (
+    releases: readonly ReleaseCatalogDescriptor[],
+    nativeTarget: string | null,
+  ) =>
+    catalog(
+      releases.filter((release) =>
+        isNativeTargetRunnable(release.nativeTarget, nativeTarget),
+      ),
+    );
+
+  const cases: readonly {
+    readonly name: string;
+    readonly releases: readonly ReleaseCatalogDescriptor[];
+    readonly input: Parameters<typeof selectDesiredRelease>[1];
+  }[] = [
+    {
+      name: "keeps the built-in bundle when every release is targeted",
+      releases: [targeted(2), targeted(1)],
+      input: builtIn,
+    },
+    {
+      name: "updates to the newest untargeted release past a targeted one",
+      releases: [targeted(3), descriptor(2), descriptor(1)],
+      input: fromRelease(1),
+    },
+    {
+      name: "keeps its active release under a newer targeted one",
+      releases: [targeted(3), descriptor(2)],
+      input: fromRelease(2),
+    },
+    {
+      name: "rolls an active targeted release back to an untargeted one",
+      releases: [targeted(3), descriptor(2)],
+      input: fromRelease(3),
+    },
+    {
+      name: "falls back to the built-in bundle from an active targeted release",
+      releases: [targeted(3), targeted(2)],
+      input: fromRelease(3),
+    },
+    {
+      name: "isn't forced by a targeted forced release it skips",
+      releases: [
+        descriptor(4),
+        targeted(3, { shouldForceUpdate: true }),
+        descriptor(2),
+      ],
+      input: fromRelease(2),
+    },
+  ];
+
+  it.each(cases)(
+    "without a native target, $name, as if the targeted releases were absent",
+    ({ releases, input }) => {
+      const desired = selectDesiredRelease(catalog(releases), input);
+      expect(desired).toEqual(
+        selectDesiredRelease(without(releases, null), input),
+      );
+      expect(
+        selectDesiredRelease(catalog(releases), {
+          ...input,
+          nativeTarget: null,
+        }),
+      ).toEqual(desired);
+    },
+  );
+
+  it.each(cases)(
+    "with another native target, $name, as if the targeted releases were absent",
+    ({ releases, input }) => {
+      expect(
+        selectDesiredRelease(catalog(releases), {
+          ...input,
+          nativeTarget: other,
+        }),
+      ).toEqual(selectDesiredRelease(without(releases, other), input));
+    },
+  );
+
+  it("keeps the built-in bundle when the only release is targeted", () => {
+    expect(selectDesiredRelease(catalog([targeted(1)]), builtIn)).toMatchObject(
+      { kind: "BUILTIN", bundleId: builtIn.builtInBundleId },
+    );
+  });
+
+  it("selects a targeted release on a device with the same native target", () => {
+    expect(
+      selectDesiredRelease(catalog([targeted(2), descriptor(1)]), {
+        ...builtIn,
+        nativeTarget: framework,
+      }),
+    ).toMatchObject({ releaseId: releaseId(2), status: "UPDATE" });
+  });
+
+  it("keeps an active targeted release on a device with the same native target", () => {
+    expect(
+      selectDesiredRelease(catalog([targeted(2), descriptor(1)]), {
+        ...fromRelease(2),
+        nativeTarget: framework,
+      }),
+    ).toMatchObject({ releaseId: releaseId(2), status: "UPDATE" });
+  });
+
+  it("rolls back past a targeted release it can't run to one it can", () => {
+    const releases = [targeted(3, { nativeTarget: other }), targeted(2)];
+    expect(
+      selectDesiredRelease(catalog([], { rollbackReleases: releases }), {
+        ...fromRelease(4),
+        nativeTarget: framework,
+      }),
+    ).toMatchObject({ releaseId: releaseId(2), status: "ROLLBACK" });
+  });
+
+  it("counts a targeted forced release it passes on a device that runs it", () => {
+    expect(
+      selectDesiredRelease(
+        catalog([
+          descriptor(4),
+          targeted(3, { shouldForceUpdate: true }),
+          descriptor(2),
+        ]),
+        { ...fromRelease(2), nativeTarget: framework },
+      ),
+    ).toMatchObject({ releaseId: releaseId(4), shouldForceUpdate: true });
+  });
+});
+
+describe("isNativeTarget", () => {
+  it.each(["a", "sha256:0f", "Framework_1.2-x", "x".repeat(128)])(
+    "accepts %s",
+    (value) => {
+      expect(isNativeTarget(value)).toBe(true);
+    },
+  );
+
+  it.each<unknown>(["", "x".repeat(129), "a b", "a/b", "한", null, 1])(
+    "refuses %s",
+    (value) => {
+      expect(isNativeTarget(value)).toBe(false);
+    },
+  );
 });
 
 describe("createReleaseSelectionContextHash", () => {

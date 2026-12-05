@@ -126,6 +126,9 @@ const releaseSummary = (release: ReleaseRow, channelName: string): string =>
         ? ui.muted("(none)")
         : release.target_cohorts.join(", "),
     ),
+    typeof release.native_target === "string"
+      ? ui.kv("Native target", release.native_target)
+      : "",
     release.message === null ? "" : ui.kv("Message", release.message),
     ui.kv("Created", new Date(release.created_at_ms).toISOString()),
     ui.kv("Updated", new Date(release.updated_at_ms).toISOString()),

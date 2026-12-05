@@ -1,0 +1,89 @@
+diff --git a/src/bundleApp.ts b/src/bundleApp.ts
+index 52ec5dd..94420fb 100644
+--- a/src/bundleApp.ts
++++ b/src/bundleApp.ts
+@@ -1,4 +1,4 @@
+-import { join, resolve } from 'node:path'
++import { dirname, join, resolve } from 'node:path'
+ import { bundle } from 'nitro-ui-bundler'
+ import { bundleRelease, bundleStaticFramework } from 'nitro-ui-bundler/release'
+ import { readAppConfig } from './appConfig'
+@@ -12,11 +12,12 @@ export async function bundleApp(options: {
+   entry: string | undefined
+   assetCatalog: string | undefined
+   androidAssetsDirectory: string | undefined
++  bundleAssetsDirectory?: string
+   staticFrameworkOutput?: string
+   platform: string | undefined
+   xcode: boolean
+ }): Promise<void> {
+-  const { root, release, output, entry, assetCatalog, androidAssetsDirectory, staticFrameworkOutput, xcode } = options
++  const { root, release, output, entry, assetCatalog, androidAssetsDirectory, bundleAssetsDirectory, staticFrameworkOutput, xcode } = options
+   const platform = platformSchema.optional().parse(options.platform)
+   const config = await readAppConfig(root)
+   const entryPath = resolve(root, entry ?? config.entry)
+@@ -27,6 +28,7 @@ export async function bundleApp(options: {
+     const derivedFiles = process.env.DERIVED_FILE_DIR
+     if (directory === undefined || resources === undefined || derivedFiles === undefined) throw new Error('The --xcode option requires an Xcode build environment.')
+     if (staticFrameworkOutput !== undefined) throw new Error('Xcode sets the native framework output in DERIVED_FILE_DIR.')
++    if (bundleAssetsDirectory !== undefined) throw new Error('An Xcode build packages images in its asset catalog, so it takes no --bundle-assets-dir.')
+     if (androidAssetsDirectory !== undefined) throw new Error('Select one native asset output: --asset-catalog or --android-assets-dir.')
+     const frameworkSource = join(derivedFiles, 'NitroUIFramework.c')
+     const assetCatalogPath = join(derivedFiles, 'NitroUIImages.xcassets')
+@@ -47,15 +49,22 @@ export async function bundleApp(options: {
+   if (assetCatalog !== undefined) assetCatalogPath = resolve(root, assetCatalog)
+   let androidAssetsPath: string | undefined
+   if (androidAssetsDirectory !== undefined) androidAssetsPath = resolve(root, androidAssetsDirectory)
++  let bundleAssetsPath: string | undefined
++  if (bundleAssetsDirectory !== undefined) bundleAssetsPath = resolve(root, bundleAssetsDirectory)
++  if (bundleAssetsPath !== undefined && bundleAssetsPath !== join(dirname(destination), 'assets')) {
++    throw new Error('--bundle-assets-dir must be the assets directory next to --output, where the bundle loads its images.')
++  }
+   if (staticFrameworkOutput !== undefined) {
+-    if (release === false || platform !== 'android' || androidAssetsPath === undefined || assetCatalogPath !== undefined) {
+-      throw new Error('--static-framework-output requires an Android Release bundle with --android-assets-dir.')
++    const nativeAssetsPath = platform === 'ios' ? assetCatalogPath : androidAssetsPath
++    const otherAssetsPath = platform === 'ios' ? androidAssetsPath : assetCatalogPath
++    if (release === false || platform === undefined || nativeAssetsPath === undefined || otherAssetsPath !== undefined) {
++      throw new Error('--static-framework-output requires a Release bundle with --platform, and --asset-catalog on iOS or --android-assets-dir on Android.')
+     }
+     const frameworkSource = resolve(root, staticFrameworkOutput)
+-    await bundleStaticFramework(entryPath, destination, frameworkSource, androidAssetsPath, 'android', reactCompiler)
++    await bundleStaticFramework(entryPath, destination, frameworkSource, nativeAssetsPath, platform, reactCompiler, bundleAssetsPath)
+   } else if (release) {
+-    await bundleRelease(entryPath, destination, assetCatalogPath, androidAssetsPath, platform, reactCompiler)
++    await bundleRelease(entryPath, destination, assetCatalogPath, androidAssetsPath, platform, reactCompiler, bundleAssetsPath)
+   } else {
+-    await bundle(entryPath, destination, { assetCatalog: assetCatalogPath, androidAssetsDirectory: androidAssetsPath, platform: platform, reactCompiler: reactCompiler })
++    await bundle(entryPath, destination, { assetCatalog: assetCatalogPath, androidAssetsDirectory: androidAssetsPath, bundleAssetsDirectory: bundleAssetsPath, platform: platform, reactCompiler: reactCompiler })
+   }
+ }
+diff --git a/src/cli.ts b/src/cli.ts
+index 908392a..ebc6b9c 100755
+--- a/src/cli.ts
++++ b/src/cli.ts
+@@ -12,6 +12,7 @@ try {
+       entry: { type: 'string' },
+       'asset-catalog': { type: 'string' },
+       'android-assets-dir': { type: 'string' },
++      'bundle-assets-dir': { type: 'string' },
+       'static-framework-output': { type: 'string' },
+       device: { type: 'string' },
+       abi: { type: 'string' },
+@@ -36,7 +37,7 @@ try {
+   const root = resolve(values.root ?? workingDirectory)
+   const [command, name] = positionals
+   if (values.help || command === undefined) {
+-    console.log('nitro-ui start\nnitro-ui prepare [--clean]\nnitro-ui ios --device <UDID> [--release]\nnitro-ui ios --build-only [--release]\nnitro-ui android --device <adb-serial> [--release] [--launch-only]\nnitro-ui android --build-only [--abi arm64-v8a|x86_64]\nnitro-ui test --platform ios|android [--device <id>] [--skip-build] [-t <name pattern>] [--test-timeout <ms>] [file patterns...]\nnitro-ui module <Name> [--no-install]\nnitro-ui upgrade [--json] [--complete] [--platform ios|android]\nnitro-ui bundle --output <file> [--release] [--platform ios|android] [--asset-catalog <directory> | --android-assets-dir <directory>] [--static-framework-output <file.c>]')
++    console.log('nitro-ui start\nnitro-ui prepare [--clean]\nnitro-ui ios --device <UDID> [--release]\nnitro-ui ios --build-only [--release]\nnitro-ui android --device <adb-serial> [--release] [--launch-only]\nnitro-ui android --build-only [--abi arm64-v8a|x86_64]\nnitro-ui test --platform ios|android [--device <id>] [--skip-build] [-t <name pattern>] [--test-timeout <ms>] [file patterns...]\nnitro-ui module <Name> [--no-install]\nnitro-ui upgrade [--json] [--complete] [--platform ios|android]\nnitro-ui bundle --output <file> [--release] [--platform ios|android] [--asset-catalog <directory> | --android-assets-dir <directory>] [--bundle-assets-dir <directory>] [--static-framework-output <file.c>]')
+   } else {
+     switch (command) {
+       case 'start':
+@@ -64,6 +65,7 @@ try {
+           entry: values.entry,
+           assetCatalog: values['asset-catalog'],
+           androidAssetsDirectory: values['android-assets-dir'],
++          bundleAssetsDirectory: values['bundle-assets-dir'],
+           staticFrameworkOutput: values['static-framework-output'],
+           platform: values.platform,
+           xcode: values.xcode,

@@ -14,30 +14,40 @@ Complete [Install Nitro UI packages](/docs/get-started/nitro/installation) befor
 
 ### Enable release bundle selection
 
-The host needs to select a release bundle before JavaScript starts and confirm the first mounted window after launch or reload. This integration requires the loader patch shipped with the SDK for the tested runtime. On Android it also keeps the classes the loader uses through JNI in minified Release builds.
+The integration uses Nitro UI’s Release bundle loader, bitmap delivery, and static framework ID. For Nitro UI 0.3.0, install the SDK’s four backport patches below. When your Nitro UI release includes those APIs and the Android bitmap density fix, skip the backports and [connect the native host](#connect-the-native-host).
 
 Run this from the app directory. Set `BUN_WORKSPACE_ROOT` to the directory containing `bun.lock` if the app is part of a workspace.
 
 ```sh
-root="${BUN_WORKSPACE_ROOT:-$PWD}"
-runtime_version="$(bun -p 'require("nitro-ui-runtime/package.json").version')"
-sdk_dir="$(bun -p 'require("node:path").dirname(require.resolve("@hot-updater/nitro-ui/package.json"))')"
-patch="nitro-ui-runtime-$runtime_version.patch"
-
-if [ -f "$sdk_dir/patches/$patch" ]; then
-  mkdir -p "$root/patches" && cp "$sdk_dir/patches/$patch" "$root/patches/$patch" &&
-    printf '"nitro-ui-runtime@%s": "patches/%s"\n' "$runtime_version" "$patch"
-else
-  printf 'The SDK has no loader patch for runtime %s. Use the toolchain in the tested app manifest.\n' "$runtime_version" >&2
-  false
-fi
+(
+  set -eu
+  root="${BUN_WORKSPACE_ROOT:-$PWD}"
+  sdk_dir="$(bun -p 'require("node:path").dirname(require.resolve("@hot-updater/nitro-ui/package.json"))')"
+  cli_dir="$(bun -p 'require("node:path").dirname(require.resolve("nitro-ui-cli/package.json"))')"
+  set --
+  for package in nitro-ui-runtime nitro-ui-bundler nitro-ui-cli nitro-ui-renderer; do
+    version="$(cd "$cli_dir" && bun -p "require('$package/package.json').version")"
+    patch="$package-$version.patch"
+    if [ ! -f "$sdk_dir/patches/$patch" ]; then
+      printf 'The SDK has no patch for %s %s. Use the toolchain in the tested app manifest.\n' "$package" "$version" >&2
+      exit 1
+    fi
+    set -- "$@" "$package@$version" "$patch"
+  done
+  mkdir -p "$root/patches"
+  while [ "$#" -gt 0 ]; do
+    cp "$sdk_dir/patches/$2" "$root/patches/$2"
+    printf '"%s": "patches/%s",\n' "$1" "$2"
+    shift 2
+  done
+)
 ```
 
-Add the printed entry to `patchedDependencies` in the workspace root’s `package.json`, then run `bun install`. Commit the patch and lockfile. Run `bun run nitro-ui prepare` from the app directory to generate its native bindings.
+Add the printed entries to `patchedDependencies` in the workspace root’s `package.json`, then run `bun install`. Commit the patch and lockfile. Run `bun run nitro-ui prepare` from the app directory to generate its native bindings.
 
 ## Connect the native host
 
-Each platform returns the SDK's bundle from one release loader method, as a React Native app returns `HotUpdater.bundleURL()`. The SDK creates the process's client from the native build settings, confirms each launch once Nitro UI shows its root window, and retries once with the previous bundle when a new one fails to start. JavaScript passes the update server to `HotUpdater.init`.
+Each platform returns `HotUpdater.bundle` from one release loader method. The SDK creates the process's client from the native build settings, confirms each launch once Nitro UI shows its root window, and when a new bundle throws while it starts, rejects it and reloads Nitro UI with the previous one in the same process. JavaScript passes the update server to `HotUpdater.init`.
 
 Set the build-time channel in the native project so a preview build can embed its own channel:
 
@@ -67,24 +77,15 @@ With fingerprint targeting, also add the Info.plist string `HOT_UPDATER_FINGERPR
 
 Pass the same settings to archive jobs. Generating the UUID when the app launches would put the floor ahead of previously deployed updates.
 
-To use the store build as an efficient patch base, replace the generated target’s **Bundle JavaScript** script with the SDK script below. It preserves Nitro’s native framework and packs standalone bytecode in `main.hbc`, matching OTA builds. Android’s SDK Gradle integration applies the same release mode.
-
-```sh
-set -e
-cd "$NITRO_PROJECT_ROOT"
-sdk_dir=$("$NITRO_BUN_BINARY" -p "require('node:path').dirname(require.resolve('@hot-updater/nitro-ui/package.json'))")
-/bin/sh "$sdk_dir/scripts/bundle-ios.sh"
-```
+Keep the template's **Bundle JavaScript** script: Hot Updater ships updates for Nitro UI's default Release build. Register the exact store build to use its embedded bundle as the [patch base for the first update](/docs/build-adapters/nitro-ui#the-first-update-after-a-store-build).
 
 In the template's `AppDelegate.swift`, add `import HotUpdaterNitro` and return the SDK's bundle:
 
 ```swift
-override func releaseBundleURL() -> URL { HotUpdater.bundleURL() }
+override func releaseBundleURL() -> URL { HotUpdater.bundle() }
 ```
 
-An app that also runs JavaScript for silent pushes can defer its first UI runtime. Override `startsRuntimeAtLaunch` to return `false` in `NitroUIAppDelegate`. Start the UI runtime with `startRuntime()` when its scene enters the foreground, before mounting its root. This method starts the runtime once. UIKit can report `.background` in `didFinishLaunchingWithOptions` while a normal foreground scene is still connecting.
-
-Handle the silent push in the app delegate's `didReceiveRemoteNotification` callback. For a separate background runtime, select its bundle with `HotUpdater.client?.beginRuntime(embedded: url, verifiesContent: false)` and complete the notification handler after the background work finishes. Only the visible scene confirms first content. The Nitro UI example implements both callbacks. [Example iOS host](https://github.com/gronxb/hot-updater/tree/next/examples/nitro-ui/ios/NitroUI)
+iOS can launch the app in the background, for a silent push, a background fetch or a background URL session. The SDK counts that launch once the app comes to the foreground, as React Native does, so a background launch that ends without showing the app doesn't roll back the installed bundle. Keep calling `super` in `didFinishLaunchingWithOptions`.
 
 ### Android
 
@@ -99,13 +100,13 @@ val coreManifest = providers.exec {
 project(":hot-updater-core").projectDir = File(coreManifest).parentFile.resolve("android")
 ```
 
-Add `implementation(project(":hot-updater-core"))` to the app module's dependencies. The library generates the built-in bundle ID during the native build. In `MainActivity.kt`, return the SDK's bundle, or the embedded one when no update is installed:
+Add `implementation(project(":hot-updater-core"))` to the app module's dependencies. The library generates the built-in bundle ID during the native build. In `MainActivity.kt`, return the SDK's bundle. It returns null when no update is installed, and Nitro UI then runs the embedded one:
 
 ```kotlin
 import com.margelo.nitro.hotupdater.HotUpdater
 
 class MainActivity : NitroActivity() {
-    override fun releaseBundleFile() = HotUpdater.getJSBundleFile(this) ?: super.releaseBundleFile()
+    override fun releaseBundleFile() = HotUpdater.bundle(this)
 }
 ```
 
@@ -131,20 +132,26 @@ export function App() {
     const tap = new TapGestureRecognizer();
     tap.onTap = () => {
       async function checkForUpdates() {
-        const update = await HotUpdater.checkForUpdate({ updateStrategy: "appVersion" });
+        const update = await HotUpdater.checkForUpdate({
+          updateStrategy: "appVersion",
+        });
         if (!update) return "Up to date";
         if (!(await update.updateBundle())) return "Update selection changed";
         return "Update ready for the next launch";
       }
       setStatus("Checking");
-      void checkForUpdates().then(setStatus).catch((error) => setStatus(String(error)));
+      void checkForUpdates()
+        .then(setStatus)
+        .catch((error) => setStatus(String(error)));
     };
     return [tap];
   }, []);
   return (
     <View layout={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
       <Text>OTA baseline</Text>
-      <Text gestureRecognizers={check} layout={{ marginVertical: 12 }}>Check for updates</Text>
+      <Text gestureRecognizers={check} layout={{ marginVertical: 12 }}>
+        Check for updates
+      </Text>
       <Text>{status}</Text>
     </View>
   );

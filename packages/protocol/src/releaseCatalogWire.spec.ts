@@ -68,6 +68,34 @@ describe("parseReleaseCatalog", () => {
     expect(parse(labeled)?.releases).toEqual([{ ...descriptor, label: 12 }]);
   });
 
+  it("keeps a release's native target", () => {
+    const targeted = {
+      ...catalog,
+      releases: [{ ...descriptor, nativeTarget: "sha256:framework-a" }],
+    };
+    expect(parse(targeted)?.releases).toEqual([
+      { ...descriptor, nativeTarget: "sha256:framework-a" },
+    ]);
+  });
+
+  it.each<[string, unknown]>([
+    ["empty", ""],
+    ["null", null],
+    ["a number", 12],
+    ["longer than 128 characters", "a".repeat(129)],
+    ["outside its characters", "framework a"],
+  ])("rejects a catalog whose native target is %s", (_, nativeTarget) => {
+    expect(
+      parse({ ...catalog, releases: [{ ...descriptor, nativeTarget }] }),
+    ).toBeNull();
+    expect(
+      parse({
+        ...catalog,
+        rollbackReleases: [{ ...catalog.rollbackReleases[0]!, nativeTarget }],
+      }),
+    ).toBeNull();
+  });
+
   it.each<[string, unknown]>([
     ["a string", "12"],
     ["zero", 0],

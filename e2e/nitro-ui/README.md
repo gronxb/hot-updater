@@ -1,6 +1,6 @@
 # Nitro UI mobile tests
 
-The [Nitro UI example](../../examples/nitro-ui) runs the same [greenfield scenarios](../scenario-names.json) as the React Native example on iOS simulators and Android emulators. The target selects the app. The profile selects its infrastructure.
+The [Nitro UI example](../../examples/nitro-ui) runs the `native-target` suite on iOS simulators and Android emulators: the same [greenfield scenarios](../scenario-names.json) as the React Native example, then the [native target scenarios](../native-target-scenario-names.json). A Release build of Nitro UI compiles React and the Nitro UI packages its app depends on into native code, so each update names the static framework it runs on, and a device skips one its build doesn't have. The target selects the app. The profile selects its infrastructure.
 
 ## Run the shared suite locally
 
@@ -13,6 +13,29 @@ pnpm -w e2e -- --target nitro-ui --platform android --device <emulator-serial>
 ```
 
 Local runs prepare the signed Release app, PGlite database and S3 storage. Use `--list` to see the scenario names or `--scenario <name>` to select one.
+
+## Verify a Nitro UI release without patches
+
+Use `HOT_UPDATER_E2E_NITRO_UI_RELEASE` to test an exact Nitro UI version from npm
+or an absolute directory of archives produced by Nitro UI's release script.
+The disposable app resolves that toolchain and installs it without the Nitro
+UI patches. It keeps the Hot Updater packages from this checkout. An unset
+variable uses the pinned fixture and its frozen lockfile.
+
+Run the full suite on iOS and Android with the same release value. For a
+focused check of the upstream API changes, select these scenarios on both
+platforms.
+
+| Scenario | What it verifies |
+| --- | --- |
+| `release-ota-recovery` | A failing OTA selects the previous bundle and relaunches it in the same process. |
+| `multi-asset-replacement` | The app loads a replaced bitmap from the OTA. |
+| `store-install-patches-from-built-in` | Bytecode targets the installed framework and BSDiff uses its embedded bundle. |
+| `other-native-target-release-skipped` | The app ignores bytecode built for a different framework. |
+
+After a published version passes, pin it in the example, remove the Nitro UI
+patch entries and refresh its lockfile. The default installation then uses
+the official packages without setting the environment variable.
 
 ## Use a prepared provider
 

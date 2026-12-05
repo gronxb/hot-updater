@@ -59,6 +59,12 @@ class HotUpdaterClient
 
         fun runtimeState() = host.runtimeState()
 
+        /** The running bundle's manifest.json, empty before the runtime launches. */
+        fun manifest(): Map<String, Any?> = host.manifest()
+
+        /** The next launch's selection, the last stable one, and whether the next launch awaits verification. */
+        fun activeUpdateState(): Map<String, Any?> = host.selections()
+
         fun getInstallProgress(): String? = host.getInstallProgress()
 
         fun getLastInstallReport(): String? = host.getLastInstallReport()
@@ -78,6 +84,9 @@ class HotUpdaterClient
         fun launchReport() = host.launchReport()
 
         fun setCohort(value: String) = host.setCohort(NativeUpdateChecker.normalizeAndValidateCohort(value))
+
+        /** Lets the bundles in the crash history install again. */
+        fun clearCrashHistory(): Boolean = host.clearCrashHistory()
 
         suspend fun checkForUpdate(check: HotUpdaterCheckOptions): HotUpdaterUpdate? =
             checker.checkForUpdate(NativeCheckRequest(options, check))
@@ -150,6 +159,9 @@ private class RuntimeUpdateHost(
     private companion object {
         const val RECOVERY_STRATEGY_KEY = "hot-updater/runtime-recovery-strategy"
         const val RECOVERY_SERVER_KEY = "hot-updater/runtime-recovery-server"
+
+        /** The native target of the last check, with the build it ran on: only that build checks after a crash with it. */
+        const val RECOVERY_NATIVE_TARGET_KEY = "hot-updater/runtime-recovery-native-target"
     }
 
     fun configureRecovery(
@@ -167,6 +179,7 @@ private class RuntimeUpdateHost(
                 readRequest = {
                     val value = getStorageItem(RECOVERY_STRATEGY_KEY)
                     HotUpdaterUpdateStrategy.values().find { it.value == value }?.let { strategy ->
+                        val nativeTarget = recoveryNativeTarget()
                         // The server a JavaScript check named, such as HotUpdater.init's, is kept
                         // with its headers and wins; a host without a server has only that one.
                         recoveryServer()?.let { (baseURL, headers, timeout) ->
@@ -175,9 +188,10 @@ private class RuntimeUpdateHost(
                                 strategy,
                                 headers,
                                 requestTimeoutMillis = timeout ?: options.requestTimeoutMillis,
+                                nativeTarget = nativeTarget,
                             )
                         } ?: options.baseURL.takeIf { it.isNotEmpty() }?.let {
-                            NativeCheckRequest(options, HotUpdaterCheckOptions(strategy))
+                            NativeCheckRequest(options, HotUpdaterCheckOptions(strategy, nativeTarget = nativeTarget))
                         }
                     }
                 },
@@ -186,6 +200,16 @@ private class RuntimeUpdateHost(
 
     override fun recordRecoveryRequest(request: NativeCheckRequest) {
         setStorageItem(RECOVERY_STRATEGY_KEY, request.updateStrategy.value)
+        setStorageItem(
+            RECOVERY_NATIVE_TARGET_KEY,
+            request.nativeTarget?.let {
+                org.json
+                    .JSONObject()
+                    .put("build", floor)
+                    .put("nativeTarget", it)
+                    .toString()
+            },
+        )
         if (request.baseURL == options.baseURL) {
             setStorageItem(RECOVERY_SERVER_KEY, null)
             return
@@ -200,6 +224,12 @@ private class RuntimeUpdateHost(
                 .toString(),
         )
     }
+
+    private fun recoveryNativeTarget(): String? =
+        runCatching {
+            val recorded = org.json.JSONObject(getStorageItem(RECOVERY_NATIVE_TARGET_KEY) ?: return null)
+            recorded.getString("nativeTarget").takeIf { recorded.optString("build") == floor }
+        }.getOrNull()
 
     private fun recoveryServer(): Triple<String, Map<String, String>, Long?>? =
         runCatching {
@@ -280,7 +310,14 @@ private class RuntimeUpdateHost(
     fun readAsset(path: String): ByteArray =
         storage.readAsset(checkNotNull(launch) { "The runtime has not launched." }.launchedBundleId, path)
 
+    @Synchronized
+    fun manifest(): Map<String, Any?> = launch?.let { storage.getManifestForBundle(it.launchedBundleId) } ?: emptyMap()
+
+    fun selections(): Map<String, Any?> = storage.getActiveUpdateState()
+
     fun setCohort(cohort: String) = cohorts.setCohort(cohort)
+
+    fun clearCrashHistory() = storage.clearCrashHistory()
 
     fun runtimeState(): HotUpdaterRuntimeState {
         val bundle = getBundleId()
@@ -360,6 +397,7 @@ private class RuntimeUpdateHost(
             archiveUrl,
             filesUrl?.let { HttpArtifactFileResolver(it, requestHeaders, requestTimeoutMillis, onFilesResponse) },
             selection,
+            nativeTarget,
         ) { onProgress(it.progress) }
     }
 

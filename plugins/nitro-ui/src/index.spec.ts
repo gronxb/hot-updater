@@ -21,26 +21,184 @@ describe("Nitro UI app SDK", () => {
     getHybridClass.mockReturnValue({ checkForUpdate, resetChannel });
   });
 
-  it("reads the running receipt even while a different release is staged", async () => {
-    const state = {
-      bundleId: "running-artifact",
-      releaseId: "running-release",
-      releaseLabel: 2,
-      activeReleaseId: "staged-release",
-    };
-    const setCohort = vi.fn().mockResolvedValue(undefined);
+  const runtimeState = {
+    bundleId: "running-artifact",
+    minBundleId: "built-in",
+    releaseId: "running-release",
+    releaseLabel: 2,
+    activeReleaseId: "staged-release",
+    channel: "beta",
+    defaultChannel: "production",
+    cohort: "7",
+    installId: "install",
+    appVersion: "1.0.0",
+    launchStatus: "UNCHANGED",
+    crashHistory: ["crashed"],
+  };
+
+  it("answers React Native's getters from one native state until an operation changes it", async () => {
+    const getRuntimeState = vi.fn(() => ({ ...runtimeState }));
+    const setCohort = vi.fn();
+    const clearCrashHistory = vi.fn(() => true);
     getHybridClass.mockReturnValue({
-      getRuntimeState: () => Promise.resolve(state),
+      getRuntimeState,
       setCohort,
+      clearCrashHistory,
     });
-    expect(await HotUpdater.getRuntimeState()).toEqual(state);
-    expect(await HotUpdater.setCohort("qa")).toBe(true);
+    expect(HotUpdater.getRuntimeState()).toEqual(runtimeState);
+    expect(HotUpdater.getBundleId()).toBe("staged-release");
+    expect(HotUpdater.getMinBundleId()).toBe("built-in");
+    expect(HotUpdater.getReleaseLabel()).toBe(2);
+    expect(HotUpdater.getChannel()).toBe("beta");
+    expect(HotUpdater.getDefaultChannel()).toBe("production");
+    expect(HotUpdater.isChannelSwitched()).toBe(true);
+    expect(HotUpdater.getInstallId()).toBe("install");
+    expect(HotUpdater.getFingerprintHash()).toBeNull();
+    HotUpdater.getCrashHistory().push("changed");
+    expect(HotUpdater.getCrashHistory()).toEqual(["crashed"]);
+    expect(getRuntimeState).toHaveBeenCalledOnce();
+
+    HotUpdater.setCohort("qa");
     expect(setCohort).toHaveBeenCalledWith("qa");
+    getRuntimeState.mockReturnValue({ ...runtimeState, cohort: "qa" });
+    expect(HotUpdater.getCohort()).toBe("qa");
+    expect(HotUpdater.clearCrashHistory()).toBe(true);
+    getRuntimeState.mockReturnValue({ ...runtimeState, crashHistory: [] });
+    expect(HotUpdater.getCrashHistory()).toEqual([]);
+    expect(getRuntimeState).toHaveBeenCalledTimes(3);
   });
 
-  it("detects state and cohort methods when OTA JavaScript runs on an older binary", async () => {
-    expect(await HotUpdater.getRuntimeState()).toBeNull();
-    expect(await HotUpdater.setCohort("qa")).toBe(false);
+  it("reads the running manifest and the selections as React Native reports them", async () => {
+    const receipt = {
+      kind: "BUNDLE",
+      releaseId: "staged-release",
+      bundleId: "staged-artifact",
+      channel: "beta",
+      catalogId: "catalog",
+      generation: 3,
+    };
+    const getManifest = vi.fn(() =>
+      JSON.stringify({
+        bundleId: "running-artifact",
+        assets: {
+          "index.ios.bundle": { fileHash: "hash", signature: "sig" },
+          "assets/logo.png": { fileHash: "logo" },
+          "": { fileHash: "blank-path" },
+          "broken.png": { signature: "no-hash" },
+        },
+      }),
+    );
+    getHybridClass.mockReturnValue({
+      getRuntimeState: () => runtimeState,
+      getManifest,
+      getActiveUpdateState: () =>
+        JSON.stringify({
+          activeSelection: receipt,
+          stableSelection: null,
+          runningSelection: receipt,
+          verificationPending: true,
+          highestSeenCatalogs: {},
+        }),
+    });
+    expect(HotUpdater.getManifest()).toEqual({
+      bundleId: "running-artifact",
+      assets: {
+        "index.ios.bundle": { fileHash: "hash", signature: "sig" },
+        "assets/logo.png": { fileHash: "logo" },
+      },
+    });
+    await expect(HotUpdater.getActiveUpdateState()).resolves.toEqual({
+      activeSelection: {
+        kind: "BUNDLE",
+        releaseId: "staged-release",
+        bundleId: "staged-artifact",
+        channel: "beta",
+      },
+      stableSelection: null,
+      verificationPending: true,
+    });
+
+    getManifest.mockReturnValue("{}");
+    expect(HotUpdater.getManifest()).toEqual({
+      bundleId: "running-artifact",
+      assets: {},
+    });
+  });
+
+  it("reports the native reason for a rejected cohort and reads the state again", () => {
+    const reason = "Invalid cohort";
+    const nativeError = new Error(
+      `p.a: ${reason}\n\tat p.b.setCohort(Unknown Source:5)\n`,
+    );
+    const getRuntimeState = vi.fn(() => runtimeState);
+    getHybridClass.mockReturnValue({
+      getRuntimeState,
+      setCohort: () => {
+        throw nativeError;
+      },
+    });
+    HotUpdater.getRuntimeState();
+    expect(() => HotUpdater.setCohort("??")).toThrow(reason);
+    HotUpdater.getCohort();
+    expect(getRuntimeState).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports this launch's transition as React Native's notifyAppReady does", () => {
+    const launch = (value: object) =>
+      getHybridClass.mockReturnValue({
+        getPluginContext: () =>
+          JSON.stringify({ minBundleId: "built-in", launch: value }),
+      });
+    launch({ status: "PENDING" });
+    expect(HotUpdater.notifyAppReady()).toEqual({ status: "UNCHANGED" });
+    launch({
+      status: "RECOVERED",
+      fromBundleId: "crashed",
+      fromReleaseId: "release",
+      toBundleId: "00000000-0000-0000-0000-000000000000",
+    });
+    expect(HotUpdater.notifyAppReady()).toEqual({
+      status: "RECOVERED",
+      fromBundleId: "crashed",
+      fromReleaseId: "release",
+      toBundleId: "built-in",
+    });
+  });
+
+  it("marks an installed update until the channel resets, and reloads natively", async () => {
+    const reload = vi.fn();
+    getHybridClass.mockReturnValue({ checkForUpdate, resetChannel, reload });
+    checkForUpdate.mockResolvedValue({
+      id: "release",
+      status: "UPDATE",
+      transitionKind: "INSTALL",
+      updateBundle: async () => true,
+    });
+    const update = await HotUpdater.checkForUpdate({
+      updateStrategy: "appVersion",
+    });
+    expect(HotUpdater.isUpdateDownloaded()).toBe(false);
+    await update!.updateBundle();
+    expect(HotUpdater.isUpdateDownloaded()).toBe(true);
+    await HotUpdater.reload();
+    expect(reload).toHaveBeenCalledOnce();
+    resetChannel.mockResolvedValue(true);
+    await HotUpdater.resetChannel();
+    expect(HotUpdater.isUpdateDownloaded()).toBe(false);
+  });
+
+  it("doesn't mark a release adopted by the running bundle as downloaded", async () => {
+    checkForUpdate.mockResolvedValue({
+      id: "release",
+      status: "UPDATE",
+      transitionKind: "ADOPT_RELEASE",
+      updateBundle: async () => true,
+    });
+    const update = await HotUpdater.checkForUpdate({
+      updateStrategy: "appVersion",
+    });
+    expect(await update!.updateBundle()).toBe(true);
+    expect(HotUpdater.isUpdateDownloaded()).toBe(false);
   });
 
   it("keeps diagnostics optional on an older binary and preserves the last report when the catalog has no update", async () => {
@@ -74,7 +232,6 @@ describe("Nitro UI app SDK", () => {
   });
 
   it("keeps the update API on binaries built before client plugins", async () => {
-    expect(HotUpdater.supportsClientPlugins()).toBe(false);
     const updater = HotUpdater.init({ plugins: [] });
     checkForUpdate.mockResolvedValue(null);
     await expect(
@@ -110,7 +267,14 @@ describe("Nitro UI app SDK", () => {
       message: "First",
       transitionKind: "ADOPT_RELEASE",
     });
-    expect(checkForUpdate).toHaveBeenCalledWith("appVersion", "beta");
+    expect(checkForUpdate).toHaveBeenCalledWith(
+      "appVersion",
+      undefined,
+      "beta",
+      undefined,
+      undefined,
+      undefined,
+    );
 
     await HotUpdater.checkForUpdate({ updateStrategy: "fingerprint" });
     const { updateBundle } = update!;
@@ -210,12 +374,39 @@ describe("Nitro UI app SDK", () => {
     await expect(update!.updateBundle()).rejects.toThrow("verification failed");
   });
 
-  it("reports native reset success and gracefully declines an older binding without reset", async () => {
+  it("reports native reset success", async () => {
     resetChannel.mockResolvedValue(true);
     expect(await HotUpdater.resetChannel()).toBe(true);
     expect(resetChannel).toHaveBeenCalledOnce();
-    getHybridClass.mockReturnValue({ checkForUpdate });
-    expect(await HotUpdater.resetChannel()).toBe(false);
+  });
+
+  it("checks with the binary's native target, the server the native client holds without init", async () => {
+    checkForUpdate.mockResolvedValue(undefined);
+    globalThis.__nitroUIFramework = { id: "framework-a" };
+    await HotUpdater.checkForUpdate({
+      updateStrategy: "fingerprint",
+      channel: "beta",
+    });
+    expect(checkForUpdate).toHaveBeenCalledWith(
+      "fingerprint",
+      "framework-a",
+      "beta",
+      undefined,
+      undefined,
+      undefined,
+    );
+
+    // A Debug build has no static framework, so it runs only releases without a native target.
+    globalThis.__nitroUIFramework = undefined;
+    await HotUpdater.checkForUpdate({ updateStrategy: "appVersion" });
+    expect(checkForUpdate).toHaveBeenLastCalledWith(
+      "appVersion",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    );
   });
 
   it("explains the required native integration when the app binary lacks it", async () => {
@@ -226,12 +417,12 @@ describe("Nitro UI app SDK", () => {
     expect(getHybridClass).not.toHaveBeenCalled();
   });
   // Runs last: init keeps the server for the rest of the module's life, as in an app.
-  it("sends the server from init with every check, and keeps older binaries on their native server", async () => {
+  it("sends the server from init with every check", async () => {
     expect(() => HotUpdater.init({ baseURL: "updates.example.com" })).toThrow(
       "http(s) baseURL",
     );
-    const checkForUpdateFrom = vi.fn().mockResolvedValue(undefined);
-    getHybridClass.mockReturnValue({ checkForUpdate, checkForUpdateFrom });
+    checkForUpdate.mockResolvedValue(undefined);
+    globalThis.__nitroUIFramework = { id: "framework-a" };
     const updater = HotUpdater.init({
       baseURL: "https://updates.example.com/hot-updater",
       requestHeaders: { "x-api-key": "client-key" },
@@ -241,19 +432,13 @@ describe("Nitro UI app SDK", () => {
       updateStrategy: "appVersion",
       channel: "beta",
     });
-    expect(checkForUpdateFrom).toHaveBeenCalledWith(
+    expect(checkForUpdate).toHaveBeenCalledWith(
+      "appVersion",
+      "framework-a",
+      "beta",
       "https://updates.example.com/hot-updater",
       JSON.stringify({ "x-api-key": "client-key" }),
       5000,
-      "appVersion",
-      "beta",
     );
-    expect(checkForUpdate).not.toHaveBeenCalled();
-
-    // Legacy: a binary built before checkForUpdateFrom checks its native client's server.
-    getHybridClass.mockReturnValue({ checkForUpdate });
-    checkForUpdate.mockResolvedValue(undefined);
-    await HotUpdater.checkForUpdate({ updateStrategy: "fingerprint" });
-    expect(checkForUpdate).toHaveBeenCalledWith("fingerprint", undefined);
   });
 });

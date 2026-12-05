@@ -1,5 +1,5 @@
 import HotUpdaterCore
-import HotUpdaterNitro
+@_spi(Testing) import HotUpdaterNitro
 import NitroUIApp
 import NitroUIDev
 import NitroUIRuntime
@@ -8,11 +8,12 @@ import UIKit
 
 @main
 final class AppDelegate: NitroUIAppDelegate {
-  override var startsRuntimeAtLaunch: Bool { false }
   private var hasForegroundRuntime = false
+  /// True once the deferred runtime has run its JavaScript and mounted the connected scenes.
+  private(set) var hasMountedRuntime = false
 
   // QA only: the controller picks each launch's channel and signing key. An app
-  // leaves the client to HotUpdater.bundleURL(), which reads Info.plist.
+  // leaves the client to HotUpdater.bundle(), which reads Info.plist.
   lazy var updater: HotUpdaterClient = {
     let arguments = UserDefaults.standard
     let suppliedChannel = arguments.string(forKey: "NITRO_QA_DEFAULT_CHANNEL")
@@ -38,7 +39,17 @@ final class AppDelegate: NitroUIAppDelegate {
   ) -> Bool {
     nitroUIRegisterAppModules()
     registerDevLoader()
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    // A Debug build runs the dev server's JavaScript at launch.
+    guard Self.devLoader == nil else {
+      hasForegroundRuntime = true
+      hasMountedRuntime = true
+      HotUpdaterBridge.configure(updater)
+      return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    }
+    // QA only: a background launch runs runHeadlessBundle()'s separate runtime,
+    // so the UI runtime waits for startForegroundRuntime(). An app calls super;
+    // HotUpdater.bundle() counts a background launch once the app comes to the foreground.
+    return true
   }
 
   // A scene-based app can report .background in didFinishLaunching even when
@@ -47,7 +58,10 @@ final class AppDelegate: NitroUIAppDelegate {
     guard !hasForegroundRuntime else { return }
     hasForegroundRuntime = true
     HotUpdaterBridge.configure(updater)
-    startRuntime()
+    // Runs the JavaScript in a new runtime, then mounts every connected scene.
+    // Both run in one main-queue block, which this one follows.
+    reloadRuntime()
+    DispatchQueue.main.async { self.hasMountedRuntime = true }
   }
 
   func application(
@@ -86,5 +100,5 @@ final class AppDelegate: NitroUIAppDelegate {
     }
   }
 
-  override func releaseBundleURL() -> URL { HotUpdater.bundleURL() }
+  override func releaseBundleURL() -> URL { HotUpdater.bundle() }
 }

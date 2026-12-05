@@ -64,6 +64,17 @@ catalog stay. The refusal names the channel and platform: disable or delete
 old bundles on that channel to make room. `hot-updater doctor` warns
 `RELEASE_CATALOG_NEAR_LIMIT` once a scope's catalog reaches 80% of the limit.
 
+A Release can name a native target: an opaque ID of what its Bundle's code
+requires in the binary, which a build adapter returns and the deploy records
+in `releases.native_target`, in its catalog descriptor as `nativeTarget`, and
+in the Bundle's `manifest.json`. A device selects such a Release only when its
+own native target is the same; for any other device, including one without a
+native target, update, rollback, and forced-update selection go on as if the
+Release weren't in the catalog. A descriptor whose `nativeTarget` is present
+but isn't 1 to 128 ASCII letters, digits, `.`, `_`, `:` or `-` makes the
+catalog invalid. A promotion keeps its source's native target, and the
+frontier keeps the newest artifacts each native target can run.
+
 Rebuilding a catalog recompiles it from the scope's enabled Releases and writes
 it only when the result changed. Back up catalog rows together with Releases: a
 scope that has Releases but no catalog row refuses deploys and rebuilds until

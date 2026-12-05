@@ -308,14 +308,14 @@ function buildNextPatchState({
 }
 
 /**
- * The base's Hermes bundle is the target's: there is nothing to patch, and
- * an install of the base downloads only the files that changed.
+ * The base's entry file is the target's: there is nothing to patch, and an
+ * install of the base downloads only the files that changed.
  */
-export class UnchangedHermesBundleError extends Error {
-  override readonly name = "UnchangedHermesBundleError";
+export class UnchangedEntryError extends Error {
+  override readonly name = "UnchangedEntryError";
 
   constructor() {
-    super("Hermes bundle is unchanged; no diff patch is required");
+    super("The entry file is unchanged; no diff patch is required");
   }
 }
 
@@ -384,18 +384,18 @@ export async function createBundleDiff(
   }
 
   if (baseAssetPath !== targetAssetPath) {
-    throw new Error("Base and target Hermes asset paths do not match");
+    throw new Error("Base and target entry file paths do not match");
   }
 
   const baseAssetHash = baseManifest.assets[baseAssetPath]?.fileHash;
   const targetAssetHash = targetManifest.assets[targetAssetPath]?.fileHash;
 
   if (!baseAssetHash || !targetAssetHash) {
-    throw new Error("Hermes asset hash is missing from manifest");
+    throw new Error("The entry file hash is missing from the manifest");
   }
 
   if (baseAssetHash === targetAssetHash) {
-    throw new UnchangedHermesBundleError();
+    throw new UnchangedEntryError();
   }
 
   const [baseBytes, targetBytes] = await Promise.all([

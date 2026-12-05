@@ -95,12 +95,17 @@ const pickReleaseRow = pick<ReleaseRow>([
   "updated_at_ms",
 ]);
 
-/** A release row; `label` null where the store holds none, as before the column. */
+/**
+ * A release row; `label` and `native_target` null where the store holds
+ * none, as before their columns.
+ */
 export const toReleaseRow = (row: Readonly<Record<string, unknown>>) => {
   const release = pickReleaseRow(row);
   return {
     ...release,
     label: typeof row.label === "number" ? row.label : null,
+    native_target:
+      typeof row.native_target === "string" ? row.native_target : null,
   } satisfies ReleaseRow;
 };
 

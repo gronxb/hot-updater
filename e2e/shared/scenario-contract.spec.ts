@@ -14,6 +14,7 @@ import {
   resolveSuiteScenarioNames,
 } from "./scenarios.ts";
 import type { ControlOptions, ScenarioAppDriver } from "./scenarios.ts";
+import { reactNativeFixture } from "./target-fixtures.ts";
 import { listE2eTargets, loadE2eTarget } from "./targets.ts";
 
 const repoDir = path.resolve(import.meta.dirname, "../..");
@@ -609,6 +610,13 @@ describe("E2E scenario contract", () => {
     expect(new Set(listScenarioNames()).size).toBe(44);
   });
 
+  it("runs the default suite and the native target scenarios in the native-target suite", () => {
+    expect(resolveSuiteScenarioNames("native-target")).toEqual([
+      ...defaultScenarioNames,
+      "other-native-target-release-skipped",
+    ]);
+  });
+
   it("runs every default scenario a native app shell can host in the brownfield suite", () => {
     // A brownfield host shows React Native on every launch, has no headless
     // entry, and never reloads from JavaScript.
@@ -630,7 +638,7 @@ describe("E2E scenario contract", () => {
       "same-version-native-upgrade",
     ]);
 
-    expect(listSuiteNames()).toEqual(["default", "brownfield"]);
+    expect(listSuiteNames()).toEqual(["default", "brownfield", "native-target"]);
     expect(resolveSuiteScenarioNames("brownfield")).toEqual([
       ...defaultScenarioNames.filter((name) => !needsGreenfieldApp.has(name)),
       // Only a native app shell checks for updates natively before React Native.
@@ -1450,7 +1458,7 @@ describe("E2E scenario contract", () => {
       const guardSource = new Script(
         `${guardFactory}\ncrashGuardSource;`,
       ).runInNewContext({
-        nitro: false,
+        appFixture: reactNativeFixture,
         mode: "crash",
         safeBundleIds: ["safe-file"],
         BUILT_IN_MIN_BUNDLE_ID_SUFFIX: "7000-8000-000000000000",
@@ -1497,7 +1505,7 @@ describe("E2E scenario contract", () => {
       const guardSource = new Script(
         `${guardFactory}\ncrashGuardSource;`,
       ).runInNewContext({
-        nitro: false,
+        appFixture: reactNativeFixture,
         mode: "crash-after-content",
         safeBundleIds: ["safe-file"],
         BUILT_IN_MIN_BUNDLE_ID_SUFFIX: "7000-8000-000000000000",

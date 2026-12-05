@@ -6,7 +6,7 @@ import os from "os";
 import path from "path";
 import { setTimeout as sleep } from "timers/promises";
 import { fileURLToPath } from "url";
-import { brotliCompressSync } from "zlib";
+import { brotliCompressSync, crc32, deflateSync } from "zlib";
 
 import type {
   AnyHotUpdaterPlugin,
@@ -38,6 +38,7 @@ import {
 } from "../pax-long-path-fixture.ts";
 import { importPublished, publishedBin } from "../published.ts";
 import { runtimeLaunchArguments } from "../scripts/runtime-launch-arguments.ts";
+import { e2eTargetFixture } from "../target-fixtures.ts";
 import {
   currentE2eTarget,
   nativeAppPath,
@@ -161,6 +162,7 @@ type BundleProfile =
   | "assetHeavy"
   | "default"
   | "multiAssetReplacement"
+  | "otherNativeTarget"
   | "sizeAwareLargeDiff";
 
 type JobResult = Record<string, unknown>;
@@ -188,6 +190,8 @@ const POST_CONTENT_CRASH_EXIT_WAIT_MS = 60_000;
 type DeployedBundleRecord = {
   bundleId: string;
   bundleProfile: BundleProfile;
+  /** The SHA-256 of each fixture image the deploy wrote, by its manifest path in a React Native bundle. */
+  fixtureImageHashes: Record<string, string>;
   channel: string;
   instance: AppInstance;
   diffBaseBundleId: string | null;
@@ -217,6 +221,8 @@ type SessionState = {
   envSourceFile: string;
   exampleDir: string;
   initialMarker: string;
+  manifestBackupPath: string | null;
+  manifestFile: string;
   multiAssetBackupPaths: Record<string, string | null>;
   observedInsightsEvents: ObservedInsightsEvent[];
   platform: Platform;
@@ -287,7 +293,8 @@ const HOT_UPDATER_CLI_PATH = publishedBin("hot-updater");
 const COMMAND_STDIO_DRAIN_GRACE_MS = 500;
 // Prepared runs can install a standalone example in their own writable checkout.
 const targetApp = currentE2eTarget();
-const nitro = targetApp.runtime === "nitro-ui";
+// What the shared fixtures ask the target's app about.
+const appFixture = e2eTargetFixture(targetApp);
 const EXAMPLE_DIR =
   process.env.HOT_UPDATER_E2E_EXAMPLE_DIR ??
   path.join(REPO_DIR, targetApp.appDir);
@@ -353,10 +360,17 @@ const DEPLOY_PROCESS_LOCK_DIR_ENV_KEY = "HOT_UPDATER_E2E_DEPLOY_LOCK_DIR";
 const DEFAULT_DEPLOY_MAX_OLD_SPACE_SIZE_MB = 8192;
 const NODE_MAX_OLD_SPACE_SIZE_PATTERN = /^--max-old-space-size(?:=|$)/;
 const NIL_UUID = "00000000-0000-0000-0000-000000000000";
-const SIZE_AWARE_LARGE_ASSET_RELATIVE_PATH =
-  "src/test/_fixture-size-aware-large-compressible.bmp";
-const SIZE_AWARE_LARGE_ASSET_REQUIRE_PATH =
-  "../test/_fixture-size-aware-large-compressible.bmp";
+// The fixture images are named as BMP files, in the target's image format.
+const fixtureImagePath = (bmpPath: string) =>
+  appFixture.imageFormat === "png"
+    ? bmpPath.replace(/\.bmp$/u, ".png")
+    : bmpPath;
+const SIZE_AWARE_LARGE_ASSET_RELATIVE_PATH = fixtureImagePath(
+  "src/test/_fixture-size-aware-large-compressible.bmp",
+);
+const SIZE_AWARE_LARGE_ASSET_REQUIRE_PATH = fixtureImagePath(
+  "../test/_fixture-size-aware-large-compressible.bmp",
+);
 const SIZE_AWARE_LARGE_BMP_WIDTH = 4096;
 const SIZE_AWARE_LARGE_BMP_HEIGHT = 4096;
 const SIZE_AWARE_LARGE_BMP_HEADER_SIZE = 54;
@@ -403,7 +417,7 @@ const ASSET_HEAVY_FILE_NAMES = [
     { length: ASSET_HEAVY_SMALL_COUNT },
     (_, index) => `small-${String(index).padStart(2, "0")}.bmp`,
   ),
-];
+].map(fixtureImagePath);
 const MULTI_ASSET_BMP_WIDTH = 64;
 const MULTI_ASSET_BMP_HEIGHT = 64;
 const MULTI_ASSET_BMP_HEADER_SIZE = 54;
@@ -567,6 +581,8 @@ const fixtureSession: SessionState = {
   envSourceFile: HOT_UPDATER_ENV_FILE,
   exampleDir: EXAMPLE_DIR,
   initialMarker: BUILT_IN_APP_MARKER,
+  manifestBackupPath: null,
+  manifestFile: path.join(EXAMPLE_DIR, "package.json"),
   multiAssetBackupPaths: {},
   observedInsightsEvents: [],
   platform,
@@ -1203,34 +1219,99 @@ function createMultiAssetBmpBuffer(seedInput: string) {
   return Buffer.concat([createMultiAssetBmpHeader(), pixelData]);
 }
 
-async function ensureMultiAssetFixtures(marker: string) {
-  for (const fixture of MULTI_ASSET_FIXTURES) {
-    const assetPath = path.join(EXAMPLE_DIR, fixture.relativePath);
+const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
-    if (!(fixture.relativePath in fixtureSession.multiAssetBackupPaths)) {
-      fixtureSession.multiAssetBackupPaths[fixture.relativePath] =
+function pngChunk(type: string, data: Buffer) {
+  const header = Buffer.alloc(8);
+  header.writeUInt32BE(data.length, 0);
+  header.write(type, 4, "ascii");
+  const checksum = Buffer.alloc(4);
+  checksum.writeUInt32BE(crc32(data, crc32(header.subarray(4))));
+  return Buffer.concat([header, data, checksum]);
+}
+
+/** An 8-bit RGB PNG of `rgb`'s rows. Level 0 stores them, so the file is as large as its pixels. */
+function encodeRgbPng(
+  width: number,
+  height: number,
+  rgb: Buffer,
+  level: number,
+) {
+  const rowSize = width * 3;
+  const scanlines = Buffer.alloc((rowSize + 1) * height);
+  for (let row = 0; row < height; row += 1) {
+    rgb.copy(
+      scanlines,
+      row * (rowSize + 1) + 1,
+      row * rowSize,
+      (row + 1) * rowSize,
+    );
+  }
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 2;
+  return Buffer.concat([
+    PNG_SIGNATURE,
+    pngChunk("IHDR", header),
+    pngChunk("IDAT", deflateSync(scanlines, { level })),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+function createRandomPngBuffer(size: number, seedInput: string) {
+  const pixels = Buffer.alloc(size * size * 3);
+  fillDeterministicPseudoRandomChunk(
+    pixels,
+    createHash("sha256").update(seedInput).digest().readUInt32LE(0),
+  );
+  return encodeRgbPng(size, size, pixels, 0);
+}
+
+function createMultiAssetImageBuffer(seedInput: string) {
+  return appFixture.imageFormat === "png"
+    ? createRandomPngBuffer(MULTI_ASSET_BMP_WIDTH, seedInput)
+    : createMultiAssetBmpBuffer(seedInput);
+}
+
+async function ensureMultiAssetFixtures(marker: string) {
+  const fileHashes: Record<string, string> = {};
+  for (const fixture of MULTI_ASSET_FIXTURES) {
+    const relativePath = fixtureImagePath(fixture.relativePath);
+    const assetPath = path.join(EXAMPLE_DIR, relativePath);
+
+    if (!(relativePath in fixtureSession.multiAssetBackupPaths)) {
+      fixtureSession.multiAssetBackupPaths[relativePath] =
         await backupFile(assetPath);
     }
 
     await fsPromises.mkdir(path.dirname(assetPath), { recursive: true });
-    await fsPromises.writeFile(
-      assetPath,
-      createMultiAssetBmpBuffer(`${marker}:${fixture.relativePath}`),
+    const image = createMultiAssetImageBuffer(
+      `${marker}:${fixture.relativePath}`,
     );
+    await fsPromises.writeFile(assetPath, image);
+    fileHashes[fixture.manifestPath] = createHash("sha256")
+      .update(image)
+      .digest("hex");
   }
 
   logE2eFixture("multi asset fixtures ready", {
     marker,
-    paths: MULTI_ASSET_FIXTURES.map((fixture) => fixture.relativePath),
-    sizeBytes: MULTI_ASSET_BMP_SIZE_BYTES,
+    paths: MULTI_ASSET_FIXTURES.map((fixture) =>
+      fixtureImagePath(fixture.relativePath),
+    ),
   });
+  return fileHashes;
 }
 
 async function restoreMultiAssetFixtures() {
   for (const fixture of MULTI_ASSET_FIXTURES) {
+    const relativePath = fixtureImagePath(fixture.relativePath);
+    if (!(relativePath in fixtureSession.multiAssetBackupPaths)) continue;
     await restoreFile(
-      fixtureSession.multiAssetBackupPaths[fixture.relativePath] ?? null,
-      path.join(EXAMPLE_DIR, fixture.relativePath),
+      fixtureSession.multiAssetBackupPaths[relativePath] ?? null,
+      path.join(EXAMPLE_DIR, relativePath),
     );
   }
 }
@@ -1260,15 +1341,16 @@ function createRandomBmpBuffer(size: number, seedInput: string) {
 async function ensureAssetHeavyFixtures(marker: string) {
   const directory = path.join(EXAMPLE_DIR, ASSET_HEAVY_RELATIVE_DIR);
   await fsPromises.mkdir(directory, { recursive: true });
-  for (const fileName of ASSET_HEAVY_FILE_NAMES) {
+  const createImage =
+    appFixture.imageFormat === "png"
+      ? createRandomPngBuffer
+      : createRandomBmpBuffer;
+  for (const [index, fileName] of ASSET_HEAVY_FILE_NAMES.entries()) {
     await fsPromises.writeFile(
       path.join(directory, fileName),
-      fileName === "large.bmp"
-        ? createRandomBmpBuffer(ASSET_HEAVY_LARGE_SIZE, "asset-heavy-large")
-        : createRandomBmpBuffer(
-            ASSET_HEAVY_SMALL_SIZE,
-            `${marker}:${fileName}`,
-          ),
+      index === 0
+        ? createImage(ASSET_HEAVY_LARGE_SIZE, "asset-heavy-large")
+        : createImage(ASSET_HEAVY_SMALL_SIZE, `${marker}:${fileName}`),
     );
   }
 
@@ -1318,6 +1400,25 @@ async function ensureSizeAwareLargeAsset(marker: string) {
   await fsPromises.mkdir(path.dirname(fixtureSession.sizeAwareLargeAssetPath), {
     recursive: true,
   });
+  if (appFixture.imageFormat === "png") {
+    const pixels = Buffer.alloc(
+      SIZE_AWARE_LARGE_BMP_ROW_SIZE * SIZE_AWARE_LARGE_BMP_HEIGHT,
+    );
+    createHash("sha256").update(marker).digest().copy(pixels);
+    const image = encodeRgbPng(
+      SIZE_AWARE_LARGE_BMP_WIDTH,
+      SIZE_AWARE_LARGE_BMP_HEIGHT,
+      pixels,
+      0,
+    );
+    await fsPromises.writeFile(fixtureSession.sizeAwareLargeAssetPath, image);
+    logE2eFixture("size-aware compressible asset ready", {
+      marker,
+      path: path.relative(REPO_DIR, fixtureSession.sizeAwareLargeAssetPath),
+      sizeBytes: image.length,
+    });
+    return;
+  }
   const handle = await fsPromises.open(
     fixtureSession.sizeAwareLargeAssetPath,
     "w",
@@ -1344,15 +1445,17 @@ async function ensureSizeAwareLargeAsset(marker: string) {
   });
 }
 
-// Nitro packages matching files on disk even when the entry point doesn't
-// import them. Reconcile the inputs under the same lock as the build so that
-// a prior deployment (successful or interrupted) cannot add files to this one.
+// Reconcile the inputs under the same lock as the build so that a prior
+// deployment (successful or interrupted) cannot add files to this one.
+// Returns the SHA-256 of each fixture image written, by its manifest path in
+// a React Native bundle.
 export async function prepareDeployFixtureAssets(
   profile: BundleProfile,
   marker: string,
-) {
+): Promise<Record<string, string>> {
+  let fixtureImageHashes: Record<string, string> = {};
   if (profile === "multiAssetReplacement") {
-    await ensureMultiAssetFixtures(marker);
+    fixtureImageHashes = await ensureMultiAssetFixtures(marker);
   } else {
     await restoreMultiAssetFixtures();
   }
@@ -1369,6 +1472,38 @@ export async function prepareDeployFixtureAssets(
   } else {
     await removeAssetHeavyFixtures();
   }
+  await applyAppDependencies(profile);
+  return fixtureImageHashes;
+}
+
+// An update for another native build depends on the packages the target
+// names, and every other update on the example's own.
+async function applyAppDependencies(profile: BundleProfile) {
+  if (profile !== "otherNativeTarget") {
+    if (fixtureSession.manifestBackupPath)
+      await restoreFile(
+        fixtureSession.manifestBackupPath,
+        fixtureSession.manifestFile,
+      );
+    return;
+  }
+  const dependencies = appFixture.otherNativeTargetDependencies;
+  if (dependencies === null)
+    throw new Error("This target's updates carry no native target");
+  fixtureSession.manifestBackupPath ??= await backupFile(
+    fixtureSession.manifestFile,
+  );
+  const manifest: { dependencies?: Record<string, string> } = JSON.parse(
+    await fsPromises.readFile(
+      fixtureSession.manifestBackupPath ?? fixtureSession.manifestFile,
+      "utf8",
+    ),
+  );
+  manifest.dependencies = { ...manifest.dependencies, ...dependencies };
+  await fsPromises.writeFile(
+    fixtureSession.manifestFile,
+    `${JSON.stringify(manifest, null, 2)}\n`,
+  );
 }
 
 function resolveBundleProfile(value: BundleProfile | undefined): BundleProfile {
@@ -1414,15 +1549,27 @@ async function renderAppScenario({
     );
   }
 
+  // The images a bundle ships, as the patch surface imports them.
+  const deployImages =
+    bundleProfile === "multiAssetReplacement"
+      ? MULTI_ASSET_FIXTURES.map((fixture) =>
+          fixtureImagePath(fixture.requirePath),
+        )
+      : bundleProfile === "assetHeavy"
+        ? ASSET_HEAVY_FILE_NAMES.map(
+            (fileName) => `${ASSET_HEAVY_REQUIRE_DIR}/${fileName}`,
+          )
+        : bundleProfile === "sizeAwareLargeDiff"
+          ? [SIZE_AWARE_LARGE_ASSET_REQUIRE_PATH]
+          : [];
+
   const crashGuardSource =
     mode !== "reset"
       ? [
           CRASH_GUARD_START,
           `  const E2E_SAFE_BUNDLE_IDS = new Set(${JSON.stringify(safeBundleIds, null, 2)});`,
           `  const E2E_BUILT_IN_MIN_BUNDLE_ID_SUFFIX = ${JSON.stringify(BUILT_IN_MIN_BUNDLE_ID_SUFFIX)};`,
-          nitro
-            ? "  const E2E_CURRENT_BUNDLE_ID = runningBundleId;"
-            : "  const E2E_CURRENT_BUNDLE_ID = hotUpdater.getManifest().bundleId;",
+          `  const E2E_CURRENT_BUNDLE_ID = ${appFixture.patchSurface.runningBundleIdExpression};`,
           "  const E2E_IS_BUILT_IN_BUNDLE =",
           '    typeof E2E_CURRENT_BUNDLE_ID === "string" &&',
           "    E2E_CURRENT_BUNDLE_ID.endsWith(E2E_BUILT_IN_MIN_BUNDLE_ID_SUFFIX);",
@@ -1434,84 +1581,21 @@ async function renderAppScenario({
                 `    const hangUntil = Date.now() + ${mode === "hang" ? 600_000 : SLOW_START_HOLD_MS};`,
                 "    while (Date.now() < hangUntil) {}",
               ]
-            : mode === "crash-after-content" && nitro
-              ? [
-                  `    crashAfterContent(E2E_CURRENT_BUNDLE_ID, ${POST_CONTENT_CRASH_DELAY_MS});`,
-                ]
-              : mode === "crash-after-content"
-                ? [
-                    // Its own update check fails, as a bundle whose update flow
-                    // is broken: a fix reaches it only through a native check.
-                    // The SDK sends it with `fetch`, or on Android with
-                    // XMLHttpRequest, so both refuse the catalog request.
-                    "    const E2E_FETCH = globalThis.fetch;",
-                    "    globalThis.fetch = (input, init) => {",
-                    '      const url = typeof input === "string" ? input : String(input && input.url ? input.url : input);',
-                    '      if (url.includes("/release-catalogs/")) {',
-                    '        return Promise.reject(new Error("hot-updater e2e broken update check"));',
-                    "      }",
-                    "      return E2E_FETCH(input, init);",
-                    "    };",
-                    '    if (typeof globalThis.XMLHttpRequest === "function") {',
-                    "      const E2E_XHR_OPEN = globalThis.XMLHttpRequest.prototype.open;",
-                    "      globalThis.XMLHttpRequest.prototype.open = function (method, url, ...rest) {",
-                    '        if (String(url).includes("/release-catalogs/")) {',
-                    '          throw new Error("hot-updater e2e broken update check");',
-                    "        }",
-                    "        return E2E_XHR_OPEN.call(this, method, url, ...rest);",
-                    "      };",
-                    "    }",
-                    // A timer's fatal leaves React and promises; the log line
-                    // goes out first, so the exit wait can tell it apart.
-                    "    setTimeout(() => {",
-                    `      console.log(${JSON.stringify(POST_CONTENT_CRASH_LOG_PREFIX)} + E2E_CURRENT_BUNDLE_ID);`,
-                    "      setTimeout(() => {",
-                    '        throw new Error("hot-updater e2e post-content crash bundle");',
-                    "      }, 500);",
-                    `    }, ${POST_CONTENT_CRASH_DELAY_MS});`,
-                  ]
-                : ['    throw new Error("hot-updater e2e crash bundle");']),
+            : mode === "crash-after-content"
+              ? appFixture.patchSurface.postContentCrash({
+                  bundleIdExpression: "E2E_CURRENT_BUNDLE_ID",
+                  delayMs: POST_CONTENT_CRASH_DELAY_MS,
+                  logPrefix: POST_CONTENT_CRASH_LOG_PREFIX,
+                })
+              : ['    throw new Error("hot-updater e2e crash bundle");']),
           "  }",
           `  ${CRASH_GUARD_END}`,
         ].join("\n")
       : `${CRASH_GUARD_START}\n  ${CRASH_GUARD_END}`;
-  const deployAssetSource = (() => {
-    // Nitro UI's configured asset globs ship the files at their project paths.
-    // Metro discovers them through JS imports and rewrites their native names.
-    if (nitro)
-      return `${DEPLOY_ASSET_GUARD_START}\n  ${DEPLOY_ASSET_GUARD_END}`;
-    if (bundleProfile === "multiAssetReplacement") {
-      return [
-        DEPLOY_ASSET_GUARD_START,
-        ...MULTI_ASSET_FIXTURES.map(
-          (fixture) =>
-            `  void Image.resolveAssetSource(require(${JSON.stringify(fixture.requirePath)}));`,
-        ),
-        `  ${DEPLOY_ASSET_GUARD_END}`,
-      ].join("\n");
-    }
-
-    if (bundleProfile === "assetHeavy") {
-      return [
-        DEPLOY_ASSET_GUARD_START,
-        ...ASSET_HEAVY_FILE_NAMES.map(
-          (fileName) =>
-            `  void Image.resolveAssetSource(require(${JSON.stringify(`${ASSET_HEAVY_REQUIRE_DIR}/${fileName}`)}));`,
-        ),
-        `  ${DEPLOY_ASSET_GUARD_END}`,
-      ].join("\n");
-    }
-
-    if (bundleProfile === "sizeAwareLargeDiff") {
-      return [
-        DEPLOY_ASSET_GUARD_START,
-        `  void Image.resolveAssetSource(require(${JSON.stringify(SIZE_AWARE_LARGE_ASSET_REQUIRE_PATH)}));`,
-        `  ${DEPLOY_ASSET_GUARD_END}`,
-      ].join("\n");
-    }
-
-    return `${DEPLOY_ASSET_GUARD_START}\n  ${DEPLOY_ASSET_GUARD_END}`;
-  })();
+  const deployAssetSource = appFixture.patchSurface.deployAssetGuard(
+    deployImages,
+    { start: DEPLOY_ASSET_GUARD_START, end: DEPLOY_ASSET_GUARD_END },
+  );
 
   const nextSource = source
     .replace(
@@ -3025,8 +3109,37 @@ function getManifestAssetFileHash(manifest: JsonSnapshot, assetPath: string) {
   return typeof fileHash === "string" && fileHash.length > 0 ? fileHash : null;
 }
 
-function resolveManifestAssetPath(assetPath: string) {
-  if (nitro || fixtureSession.platform === "ios") {
+/**
+ * The manifest path of an asset a scenario names by its path in a React
+ * Native bundle. Where the manifest names an image after its contents, the
+ * image is the one whose hash matches the fixture the bundle's deploy wrote.
+ */
+function resolveManifestAssetPath(
+  assetPath: string,
+  bundleId: string,
+  manifest: JsonSnapshot,
+) {
+  if (appFixture.imageManifestPaths === "content") {
+    const fileHash = fixtureSession.deployedBundles.findLast(
+      (record) => record.bundleId === bundleId,
+    )?.fixtureImageHashes[assetPath];
+    const assets = manifest.value?.assets;
+    if (
+      fileHash === undefined ||
+      !assets ||
+      typeof assets !== "object" ||
+      Array.isArray(assets)
+    ) {
+      return assetPath;
+    }
+    return (
+      Object.keys(assets).find(
+        (manifestPath) =>
+          getManifestAssetFileHash(manifest, manifestPath) === fileHash,
+      ) ?? assetPath
+    );
+  }
+  if (fixtureSession.platform === "ios") {
     return assetPath;
   }
 
@@ -3149,7 +3262,11 @@ function readBundleAssetsStoredEvidence(args: {
   const manifest = readBundleManifestSnapshot(args.bundleId);
   const builtInLocators = readBuiltInLocators();
   const assets = args.assetPaths.map((assetPath) => {
-    const manifestAssetPath = resolveManifestAssetPath(assetPath);
+    const manifestAssetPath = resolveManifestAssetPath(
+      assetPath,
+      args.bundleId,
+      manifest,
+    );
     const expectedHash = getManifestAssetFileHash(manifest, manifestAssetPath);
     const assetFile = readBundleAssetFileHash(args.bundleId, manifestAssetPath);
     // Re-encoded by the release build: packaged bytes, from the APK.
@@ -3193,10 +3310,21 @@ function readMultipleAssetsReplacementEvidence(args: {
   const previousManifest = readBundleManifestSnapshot(args.previousBundleId);
   const currentManifest = readBundleManifestSnapshot(args.bundleId);
   const assets = args.assetPaths.map((assetPath) => {
-    const manifestAssetPath = resolveManifestAssetPath(assetPath);
+    // A manifest that names an image after its contents names a changed
+    // image anew, so each Bundle has its own path.
+    const previousAssetPath = resolveManifestAssetPath(
+      assetPath,
+      args.previousBundleId,
+      previousManifest,
+    );
+    const manifestAssetPath = resolveManifestAssetPath(
+      assetPath,
+      args.bundleId,
+      currentManifest,
+    );
     const previousHash = getManifestAssetFileHash(
       previousManifest,
-      manifestAssetPath,
+      previousAssetPath,
     );
     const currentHash = getManifestAssetFileHash(
       currentManifest,
@@ -3207,6 +3335,7 @@ function readMultipleAssetsReplacementEvidence(args: {
     return {
       assetFile,
       assetPath: manifestAssetPath,
+      previousAssetPath,
       currentHash,
       ok:
         previousHash !== null &&
@@ -3333,8 +3462,7 @@ function getAppReachableControlBaseUrl() {
     fixtureSession.platform === "android"
       ? getAndroidControlDevicePort()
       : getControlServerHostPort();
-  const hostname = nitro ? "127.0.0.1" : "localhost";
-  return `http://${hostname}:${port}`;
+  return `http://${appFixture.controlHost}:${port}`;
 }
 
 function getRuntimeConfigUrl() {
@@ -4524,13 +4652,30 @@ export function handleAssertBundleArtifactTransfers(input: {
           input.targetBundleId,
         )
       : null;
-  const expectedFilePaths =
-    typeof input.fileRequests === "object" ? input.fileRequests : null;
-  const expectedFileRequests =
-    typeof input.fileRequests === "number"
+  // From a built-in bundle that carries none of an update's files, a store
+  // install downloads every file the target manifest lists but a patched
+  // entry. One that carries them reuses all but the files the scenario names.
+  const fromBuiltInWithoutUpdateFiles =
+    appFixture.builtInBundleCarries === "none" &&
+    input.archiveRequests === 0 &&
+    input.fileRequests !== "changed-assets" &&
+    input.currentBundleId?.endsWith(BUILT_IN_MIN_BUNDLE_ID_SUFFIX) === true;
+  const entryPath =
+    fixtureSession.platform === "ios"
+      ? "index.ios.bundle"
+      : "index.android.bundle";
+  const expectedFilePaths = fromBuiltInWithoutUpdateFiles
+    ? readManifestAssetPaths(input.targetBundleId).filter(
+        (assetPath) => input.patchRequests === 0 || assetPath !== entryPath,
+      )
+    : typeof input.fileRequests === "object"
       ? input.fileRequests
-      : expectedFilePaths !== null
-        ? expectedFilePaths.length
+      : null;
+  const expectedFileRequests =
+    expectedFilePaths !== null
+      ? expectedFilePaths.length
+      : typeof input.fileRequests === "number"
+        ? input.fileRequests
         : changedAssetPaths!.length - input.patchRequests;
   const downloadsNamedFiles =
     expectedFilePaths === null ||
@@ -4595,10 +4740,18 @@ export function handleAssertBundleArtifactTransfers(input: {
         (asset.file.requests === 0 || asset.file.bytes > 0) &&
         (asset.patch.requests === 0 || asset.patch.bytes > 0),
     );
+  // Without a patch, such an install needs every file, and the archive holds
+  // them all in one download.
+  const archiveReplacesFiles =
+    fromBuiltInWithoutUpdateFiles &&
+    input.patchRequests === 0 &&
+    archive.requests === 1 &&
+    fileRequests === 0;
   const matches =
-    archive.requests === input.archiveRequests &&
-    fileRequests === expectedFileRequests &&
-    downloadsNamedFiles &&
+    (archiveReplacesFiles ||
+      (archive.requests === input.archiveRequests &&
+        fileRequests === expectedFileRequests &&
+        downloadsNamedFiles)) &&
     selectsChangedAssets &&
     patchRequests === input.patchRequests &&
     (input.filesRequests === undefined ||
@@ -5857,7 +6010,9 @@ function launchAndroidApp({ forceStop = true }: { forceStop?: boolean } = {}) {
 
   const launchOutput = startAndroidLauncher(
     fixtureSession.appId,
-    nitro ? runtimeLaunchArguments("android") : [],
+    appFixture.nativeLaunchCarriesArguments
+      ? runtimeLaunchArguments("android")
+      : [],
     (args) =>
       captureCommand("adb", ["-s", deviceId as string, "shell", ...args], {
         cwd: REPO_DIR,
@@ -5891,7 +6046,9 @@ function launchIosApp() {
       "launch",
       deviceId as string,
       fixtureSession.appId,
-      ...(nitro ? runtimeLaunchArguments("ios") : []),
+      ...(appFixture.nativeLaunchCarriesArguments
+        ? runtimeLaunchArguments("ios")
+        : []),
     ],
     {
       allowFailure: true,
@@ -5953,7 +6110,7 @@ function readAndroidAutomaticRestartLogs() {
       "HotUpdaterE2E:I",
       "HotUpdaterImpl:I",
       "HotUpdaterRecovery:I",
-      ...(nitro ? ["NitroUI:I"] : []),
+      ...appFixture.android.restartLogFilters,
       "*:S",
     ],
     { allowFailure: true, maxBuffer: 1024 * 1024 },
@@ -6002,7 +6159,7 @@ async function waitForAndroidRestart(
     lastHasNativeRestartEvidence = hasNativeRestartEvidenceAfterMarker(
       lastNativeLogs,
       launchLogMarker,
-      nitro ? "reloaded" : undefined,
+      appFixture.android.restartEvidence.reloaded,
     );
     waitState = advanceAndroidRestartWait(waitState, {
       hasNativeRestartEvidence: lastHasNativeRestartEvidence,
@@ -6516,7 +6673,7 @@ async function waitForAppExit(
             "-v",
             "brief",
             "HotUpdaterE2E:I",
-            nitro ? "NitroUI:I" : "ReactNativeJS:I",
+            `${appFixture.android.appLogTag}:I`,
             "*:S",
           ],
           { allowFailure: true, maxBuffer: 1024 * 1024 },
@@ -6540,7 +6697,7 @@ async function waitForAppExit(
         running: isFixtureAppRunning(),
       });
       if (isAppExitProved(state, E2E_STOPPED_OBSERVATIONS_BEFORE_RELAUNCH)) {
-        if (nitro) {
+        if (appFixture.postContentFatalPersistsCrashMarker) {
           const { crashMarker } = readCrashRecoveryDiagnostics(
             "main",
             createCrashRecoveryArtifactNames({
@@ -6668,7 +6825,7 @@ async function waitForCrashRecovery(
           hasNativeRestartEvidenceAfterMarker(
             readAndroidAutomaticRestartLogs(),
             launchLogMarker as string,
-            nitro ? "recovered" : undefined,
+            appFixture.android.restartEvidence.recovered,
           ),
         processId: getAndroidProcessId(),
       });
@@ -6752,7 +6909,7 @@ async function prepareAppLaunch() {
 /**
  * Backs up the inputs deploys write in the shared checkout and resets them to
  * the example's: the config, the env file, both patch surfaces, the fixture
- * assets, and the native public key.
+ * assets, the app's dependencies, and the native public key.
  */
 async function resetCheckoutInputs() {
   if (!fixtureSession.appBackupPath) {
@@ -6792,6 +6949,7 @@ async function resetCheckoutInputs() {
   );
   await restoreMultiAssetFixtures();
   await removeAssetHeavyFixtures();
+  await applyAppDependencies("default");
   await restoreFile(
     fixtureSession.configBackupPath,
     fixtureSession.configSourceFile,
@@ -6953,12 +7111,16 @@ async function deployFixtureBundle(
   // Deploy jobs of this checkout write its inputs (config, patch surface,
   // fixture assets) before their builds read them, so one deploy writes and
   // builds at a time: no build reads inputs another deploy is rewriting.
+  let fixtureImageHashes: Record<string, string> = {};
   const deployOutput = await withCheckoutInputsLock(
     "deploy",
     signal,
     async () => {
       throwIfAborted(signal);
-      await prepareDeployFixtureAssets(bundleProfile, request.marker);
+      fixtureImageHashes = await prepareDeployFixtureAssets(
+        bundleProfile,
+        request.marker,
+      );
       throwIfAborted(signal);
       await applyDeployConfig(deployConfig);
       await applyAppScenario(appScenario);
@@ -7064,6 +7226,7 @@ async function deployFixtureBundle(
   fixtureSession.deployedBundles.push({
     bundleId,
     bundleProfile,
+    fixtureImageHashes,
     channel: remoteChannel,
     instance,
     diffBaseBundleId: diff?.baseBundleId ?? null,
@@ -7093,6 +7256,7 @@ async function deployFixtureBundle(
     multiAssetPaths:
       bundleProfile === "multiAssetReplacement"
         ? MULTI_ASSET_FIXTURES.map((fixture) =>
+            appFixture.imageManifestPaths === "content" ||
             fixtureSession.platform === "ios"
               ? fixture.manifestPath
               : fixture.androidManifestPath,
@@ -7470,7 +7634,7 @@ function readHotUpdaterNativeLogs() {
       "SignatureVerifier:D",
       "HotUpdaterRecovery:D",
       "DecompressService:D",
-      nitro ? "NitroUI:E" : "ReactNativeJS:E",
+      `${appFixture.android.appLogTag}:E`,
       "*:S",
     ],
     { allowFailure: true, maxBuffer: 8 * 1024 * 1024 },
@@ -7782,20 +7946,10 @@ function readFirstOtaReuseEvidence(bundleId: string) {
     path,
   }));
   const archive = getRemoteTransfer(artifact?.archiveUrl ?? null);
-  // App-local paths stay identical when E2E shards share a symlinked node_modules.
-  const imageSuffix = "builtin_reuse.png";
-  // Android release builds re-encode this PNG, so only its source matches.
-  const crunchedImageSuffix = "builtin_reuse_uncrunched.png";
-  // Android release builds compile this XML drawable to binary XML, so only a
-  // download has its source.
-  const compiledXmlSuffix = "builtin_reuse_vector.xml";
-  // A font fixture is required too, so an empty resolver cannot satisfy this assertion.
-  const required = assets.filter(
-    ({ path }) =>
-      path.endsWith(imageSuffix) ||
-      path.endsWith(crunchedImageSuffix) ||
-      path.endsWith("builtin_reuse.ttf"),
-  );
+  const finalFiles = readBundleAssetsStoredEvidence({
+    bundleId,
+    assetPaths: assets.map(({ path }) => path),
+  });
   const reused = assets.filter(
     ({ path }) => typeof locators?.[path] === "string",
   );
@@ -7813,10 +7967,76 @@ function readFirstOtaReuseEvidence(bundleId: string) {
       ...transfer,
     };
   });
-  const finalFiles = readBundleAssetsStoredEvidence({
-    bundleId,
-    assetPaths: assets.map(({ path }) => path),
-  });
+  const reusesEveryBuiltInFile = (required: typeof assets) =>
+    index.exists &&
+    index.readError === null &&
+    archive.requests === 0 &&
+    archive.bytes === 0 &&
+    finalFiles.ok &&
+    required.every(({ path }) => reused.some((asset) => asset.path === path)) &&
+    evidence.every(
+      (asset) =>
+        asset.observed &&
+        (asset.reused
+          ? asset.requests === 0 && asset.bytes === 0
+          : asset.requests > 0 && asset.bytes > 0),
+    );
+
+  if (appFixture.builtInBundleCarries === "none") {
+    // A built-in bundle that carries none of an update's files leaves the
+    // first OTA to download every file it lists, the images the binary also
+    // packages included.
+    const manifest = readBundleManifestSnapshot(bundleId);
+    const imageHashes = [
+      "builtin_reuse.png",
+      "builtin_reuse_uncrunched.png",
+    ].map((fileName) =>
+      createHash("sha256")
+        .update(fs.readFileSync(path.join(EXAMPLE_DIR, "src/test", fileName)))
+        .digest("hex"),
+    );
+    const required = assets.filter(({ path }) =>
+      imageHashes.includes(getManifestAssetFileHash(manifest, path) ?? ""),
+    );
+    return {
+      archive,
+      bundleId,
+      platform: fixtureSession.platform,
+      required: required.map(({ path }) => path),
+      evidence,
+      finalFiles,
+      ok:
+        imageHashes.every((hash) =>
+          required.some(
+            ({ path }) => getManifestAssetFileHash(manifest, path) === hash,
+          ),
+        ) &&
+        archive.requests === 0 &&
+        finalFiles.ok &&
+        evidence.every(
+          (asset) =>
+            asset.observed &&
+            !asset.reused &&
+            asset.requests > 0 &&
+            asset.bytes > 0,
+        ),
+    };
+  }
+
+  // App-local paths stay identical when E2E shards share a symlinked node_modules.
+  const imageSuffix = "builtin_reuse.png";
+  // Android release builds re-encode this PNG, so only its source matches.
+  const crunchedImageSuffix = "builtin_reuse_uncrunched.png";
+  // Android release builds compile this XML drawable to binary XML, so only a
+  // download has its source.
+  const compiledXmlSuffix = "builtin_reuse_vector.xml";
+  // A font fixture is required too, so an empty resolver cannot satisfy this assertion.
+  const required = assets.filter(
+    ({ path }) =>
+      path.endsWith(imageSuffix) ||
+      path.endsWith(crunchedImageSuffix) ||
+      path.endsWith("builtin_reuse.ttf"),
+  );
   return {
     archive,
     bundleId,
@@ -7825,11 +8045,7 @@ function readFirstOtaReuseEvidence(bundleId: string) {
     evidence,
     finalFiles,
     ok:
-      index.exists &&
-      index.readError === null &&
-      archive.requests === 0 &&
-      archive.bytes === 0 &&
-      finalFiles.ok &&
+      reusesEveryBuiltInFile(required) &&
       required.some(({ path }) => path.endsWith(imageSuffix)) &&
       required.some(({ path }) => path.endsWith(crunchedImageSuffix)) &&
       // Android's release build re-encodes it: only its recorded source matches.
@@ -7849,17 +8065,7 @@ function readFirstOtaReuseEvidence(bundleId: string) {
             (asset) =>
               asset.assetPath.endsWith(compiledXmlSuffix) &&
               asset.assetFile.fileHash === asset.expectedHash,
-          ))) &&
-      required.every(({ path }) =>
-        reused.some((asset) => asset.path === path),
-      ) &&
-      evidence.every(
-        (asset) =>
-          asset.observed &&
-          (asset.reused
-            ? asset.requests === 0 && asset.bytes === 0
-            : asset.requests > 0 && asset.bytes > 0),
-      ),
+          ))),
   };
 }
 
@@ -7874,7 +8080,9 @@ async function assertFirstOtaUsesBuiltInManifest(args: { bundleId: string }) {
       const reuse = readFirstOtaReuseEvidence(args.bundleId);
       if (!reuse.ok) {
         throw createEndpointError(
-          "First OTA did not reuse the built-in image and font files without downloads, or reused a compiled XML drawable instead of downloading its source",
+          appFixture.builtInBundleCarries === "none"
+            ? "First OTA did not download every file it lists, including the images the binary also packages"
+            : "First OTA did not reuse the built-in image and font files without downloads, or reused a compiled XML drawable instead of downloading its source",
           reuse,
         );
       }
@@ -8017,8 +8225,7 @@ async function registerNativeBuildFixture(input: {
   channel?: string;
 }) {
   // Metro derives asset names from its modules' real paths in the checkout.
-  // Nitro generates its native resources in the prepared Bun example.
-  if (!nitro) {
+  if (appFixture.assetPathsFollowCheckout) {
     await assertDependenciesInCheckout({
       checkoutDir: REPO_DIR,
       projectDir: EXAMPLE_DIR,
@@ -8035,7 +8242,7 @@ async function registerNativeBuildFixture(input: {
   const minBundleId = await readArtifactMinBundleId(
     artifactPath,
     platform,
-    targetApp.runtime,
+    appFixture.iosMinBundleIdIn,
   );
   const channel = input.channel ?? nativeBuildChannel(minBundleId);
   const logPath = path.join(
@@ -8655,6 +8862,12 @@ async function cleanup() {
         fixtureSession.envSourceFile,
       );
     }
+    if (fixtureSession.manifestBackupPath) {
+      await restoreFile(
+        fixtureSession.manifestBackupPath,
+        fixtureSession.manifestFile,
+      );
+    }
     await restoreFile(
       fixtureSession.sizeAwareLargeAssetBackupPath,
       fixtureSession.sizeAwareLargeAssetPath,
@@ -8738,12 +8951,12 @@ async function readNativeBuilds() {
   const run = await readArtifactMinBundleId(
     paths.run,
     platform,
-    target.runtime,
+    e2eTargetFixture(target).iosMinBundleIdIn,
   );
   const other = await readArtifactMinBundleId(
     paths.other,
     platform,
-    target.runtime,
+    e2eTargetFixture(target).iosMinBundleIdIn,
   );
   if (run === other) {
     throw new Error(`Both native builds have MIN_BUNDLE_ID ${run}`);
@@ -9123,7 +9336,9 @@ export async function handleLaunchUninstrumentedApp() {
       "launch",
       deviceId as string,
       fixtureSession.appId,
-      ...(nitro ? runtimeLaunchArguments("ios") : []),
+      ...(appFixture.nativeLaunchCarriesArguments
+        ? runtimeLaunchArguments("ios")
+        : []),
     ]);
   } else {
     launchAndroidApp();
@@ -9156,7 +9371,7 @@ export async function handleLaunchStartupHang(bundleId: string) {
           "logcat",
           "-v",
           "brief",
-          nitro ? "NitroUI:I" : "ReactNativeJS:I",
+          `${appFixture.android.appLogTag}:I`,
           "*:S",
         ],
     { stdio: ["ignore", "pipe", "pipe"] },
@@ -9254,7 +9469,7 @@ export async function handleLaunchHeadlessTask(bundleId: string) {
           "-v",
           "brief",
           "HotUpdaterE2E:I",
-          nitro ? "NitroUI:I" : "ReactNativeJS:I",
+          `${appFixture.android.appLogTag}:I`,
           "*:S",
         ],
     { stdio: ["ignore", "pipe", "pipe"] },
@@ -9353,10 +9568,20 @@ export async function handleLaunchHeadlessTask(bundleId: string) {
     if (transfer) {
       await waitForOutput(
         () =>
-          transfer.completedInBackground(currentRun(), nitro) ? "verified" : "",
+          transfer.completedInBackground(
+            currentRun(),
+            appFixture.headlessLaunchShowsNoUi,
+          )
+            ? "verified"
+            : "",
         Date.now() + 30_000,
       );
-      if (!transfer.completedInBackground(currentRun(), nitro))
+      if (
+        !transfer.completedInBackground(
+          currentRun(),
+          appFixture.headlessLaunchShowsNoUi,
+        )
+      )
         throw new FixtureAssertionError(
           "No cold iOS background URLSession launch verified the held payload",
         );

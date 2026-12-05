@@ -163,7 +163,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\ncd \"$NITRO_PROJECT_ROOT\"\nsdk_dir=$(\"$NITRO_BUN_BINARY\" -p \"require('node:path').dirname(require.resolve('@hot-updater/nitro-ui/package.json'))\")\n/bin/sh \"$sdk_dir/scripts/bundle-ios.sh\"\n\"$NITRO_BUN_BINARY\" \"$NITRO_PROJECT_ROOT/ota-assets.mjs\" ios\n/usr/bin/rsync -a --delete \"$NITRO_PROJECT_ROOT/.nitro/hot-updater/ios/resources/assets/\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/assets/\"\n";
+			shellScript = "\"$NITRO_BUN_BINARY\" \"$NITRO_CLI_PATH\" bundle --root \"$NITRO_PROJECT_ROOT\" --xcode\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

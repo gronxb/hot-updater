@@ -1,25 +1,16 @@
-const ANDROID_NATIVE_RESTART_MESSAGE =
-  "Started restart trampoline to apply update bundle";
-const ANDROID_WATCHDOG_RESTART_MESSAGE =
-  "Recovery watchdog detected crash marker, relaunching app";
-
+/**
+ * Whether the logs show, after the current launch's marker, any of the
+ * target's native restart messages (`E2eTargetFixture.android.restartEvidence`).
+ */
 export function hasNativeRestartEvidenceAfterMarker(
   logs: string,
   marker: string,
-  nitroEvent?: "reloaded" | "recovered",
+  messages: readonly string[],
 ) {
   const markerIndex = logs.lastIndexOf(marker);
-  if (nitroEvent) {
-    const message =
-      nitroEvent === "recovered"
-        ? "Started fallback Nitro UI runtime after failed bundle"
-        : "Reloaded Nitro UI release runtime";
-    return markerIndex >= 0 && logs.indexOf(message, markerIndex) > markerIndex;
-  }
   return (
     markerIndex >= 0 &&
-    (logs.indexOf(ANDROID_NATIVE_RESTART_MESSAGE, markerIndex) > markerIndex ||
-      logs.indexOf(ANDROID_WATCHDOG_RESTART_MESSAGE, markerIndex) > markerIndex)
+    messages.some((message) => logs.indexOf(message, markerIndex) > markerIndex)
   );
 }
 

@@ -4152,6 +4152,51 @@ struct BundleFileStorageServiceTests {
         }
     }
 
+    @Test(arguments: [
+        ("framework-a" as Any?, "framework-a" as String?, true),
+        (nil, nil, true),
+        (nil, "framework-a", true),
+        ("framework-a", "framework-b", false),
+        ("framework-a", nil, false),
+        (42, "42", false),
+    ])
+    func aManifestThatRequiresAnotherNativeTargetIsRefusedBeforeItsFiles(
+        required: Any?, device: String?, installs: Bool
+    ) throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let bytes = Data("target hermes".utf8)
+        let hash = try #require(sha256(bytes, in: root))
+        var object: [String: Any] = ["bundleId": "target", "assets": ["index.ios.bundle": ["fileHash": hash]]]
+        if let required { object["nativeTarget"] = required }
+        let manifest = try JSONSerialization.data(withJSONObject: object)
+        let manifestURL = URL(string: "https://example.com/manifest.json")!
+        let fileURL = URL(string: "https://example.com/index.ios.bundle")!
+        let downloads = MappingDownloadService(contents: [manifestURL: manifest, fileURL: bytes])
+        let service = makeStorageService(documentsDirectory: root, downloadService: downloads,
+            builtInAssetResolver: MappingBuiltInAssetResolver(contents: [:]))
+
+        let result = updateBundle(service, bundleId: "target", manifestURL: manifestURL,
+            manifestHash: try #require(sha256(manifest, in: root)),
+            assets: ["index.ios.bundle": ChangedAssetDescriptor(fileUrl: fileURL, fileHash: hash)],
+            nativeTarget: device)
+
+        if installs {
+            #expect(result.failureError == nil)
+            #expect(downloads.requestedURLs.contains(fileURL))
+            return
+        }
+        #expect(downloads.requestedURLs == [manifestURL])
+        #expect(baseErrorCode(of: result) == "INVALID_BUNDLE")
+        #expect(updateFailure(of: result) == UpdateFailure.invalidResponse.with(resource: .manifest))
+        #expect(result.failureError?.localizedDescription.contains("native target") == true)
+        // The bundle runs on its own target, so it is neither rejected nor
+        // remembered, and nothing is staged.
+        #expect(!service.getCrashHistory().contains("target"))
+        #expect(loadCrashedHistory(documentsDirectory: root).rejectedBundles.isEmpty)
+        #expect(service.getCachedBundleURL() == nil)
+    }
+
     @Test
     func clearingCrashHistoryAllowsARejectedBundleAgain() throws {
         let root = try makeWorkingDirectory()
@@ -6263,7 +6308,8 @@ private func updateBundle(
     archiveURL: URL? = nil,
     assets: [String: ChangedAssetDescriptor],
     fileResolver: ArtifactFileResolver? = nil,
-    selection: PersistedSelection? = nil
+    selection: PersistedSelection? = nil,
+    nativeTarget: String? = nil
 ) -> Result<UpdateDelivery, Error> {
     let completed = DispatchSemaphore(value: 0)
     var result: Result<UpdateDelivery, Error> = .failure(BundleStorageError.unknown(nil))
@@ -6275,6 +6321,7 @@ private func updateBundle(
         assets: assets,
         fileResolver: fileResolver,
         selection: selection,
+        nativeTarget: nativeTarget,
         progressHandler: { _ in }
     ) {
         result = $0

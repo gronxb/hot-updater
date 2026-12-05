@@ -14,6 +14,9 @@ struct NativeCheckRequest {
     /// built-in one is eligible. Only the sandbox's explicit channel open sets
     /// it; the built-in bundle's ID stays what it is, and nothing persists it.
     let allowsOlderThanBuiltIn: Bool
+    /// The binary's native target, which selection and staging require of a
+    /// Release that names one.
+    let nativeTarget: String?
 
     init(
         baseURL: String,
@@ -21,7 +24,8 @@ struct NativeCheckRequest {
         requestHeaders: [String: String] = [:],
         channel: String? = nil,
         requestTimeout: TimeInterval = 5,
-        allowsOlderThanBuiltIn: Bool = false
+        allowsOlderThanBuiltIn: Bool = false,
+        nativeTarget: String? = nil
     ) {
         self.baseURL = baseURL
         self.updateStrategy = updateStrategy
@@ -29,6 +33,7 @@ struct NativeCheckRequest {
         self.channel = channel
         self.requestTimeout = requestTimeout
         self.allowsOlderThanBuiltIn = allowsOlderThanBuiltIn
+        self.nativeTarget = nativeTarget
     }
 
     init(_ instance: RuntimeClientOptions, _ check: RuntimeCheckOptions, allowsOlderThanBuiltIn: Bool = false) {
@@ -47,7 +52,8 @@ struct NativeCheckRequest {
             requestHeaders: headers,
             channel: check.channel,
             requestTimeout: check.requestTimeout ?? instance.requestTimeout,
-            allowsOlderThanBuiltIn: allowsOlderThanBuiltIn
+            allowsOlderThanBuiltIn: allowsOlderThanBuiltIn,
+            nativeTarget: check.nativeTarget
         )
     }
 }
@@ -1085,7 +1091,8 @@ final class NativeUpdateChecker {
             runningReleaseId: .some(runningReleaseId),
             minBundleId: minBundleId,
             cohort: cohort,
-            crashedBundleIds: crashedBundleIds
+            crashedBundleIds: crashedBundleIds,
+            nativeTarget: options.nativeTarget
         )) else {
             return nil
         }
@@ -1197,6 +1204,9 @@ final class NativeUpdateChecker {
             ]
             if let archiveUrl = artifact.archiveUrl {
                 params["archiveUrl"] = archiveUrl
+            }
+            if let nativeTarget = options.nativeTarget {
+                params["nativeTarget"] = nativeTarget
             }
             if let filesUrl = artifact.filesUrl {
                 // installArtifact's parameters, as checkForUpdate.ts sends them:

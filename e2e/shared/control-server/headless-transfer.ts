@@ -58,7 +58,13 @@ export class HeadlessTransfer {
   }
 
   // Logged by the shared app helper only after it verifies the full payload.
-  completedInBackground(logs: string, requireNoWindows: boolean) {
+  // A process other than the app's, in the background with no foreground
+  // scene, ran it, and the target's own evidence shows no UI
+  // (`E2eTargetFixture.headlessLaunchShowsNoUi`).
+  completedInBackground(
+    logs: string,
+    showsNoUi: (observation: { windows: number }) => boolean,
+  ) {
     const match = new RegExp(
       `HotUpdaterE2EBackgroundTransfer:${this.nonce} from=(\\d+) pid=(\\d+) state=background foregroundScenes=0 windows=(\\d+) bytes=65536`,
     ).exec(logs);
@@ -66,7 +72,7 @@ export class HeadlessTransfer {
       this.released &&
       match?.[1] === this.originalPid &&
       match[2] !== this.originalPid &&
-      (!requireNoWindows || match[3] === "0")
+      showsNoUi({ windows: Number(match[3]) })
     );
   }
 }

@@ -1,3 +1,5 @@
+@file:OptIn(HotUpdaterTestingApi::class)
+
 package com.example.nitrohotupdateqa
 
 import android.content.BroadcastReceiver
@@ -5,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import com.margelo.nitro.app.qahost.QALaunch
 import com.margelo.nitro.hotupdater.HotUpdaterBridge
+import com.margelo.nitro.hotupdater.HotUpdaterTestingApi
 import com.margelo.nitroui.runtime.JSRuntime
 
 /** Evaluate the staged application bundle for a background broadcast without creating an Activity or window. */

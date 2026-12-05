@@ -4,13 +4,7 @@ import {
   type HotUpdaterRuntimeState,
   type HotUpdaterUpdate,
 } from "@hot-updater/nitro-ui";
-import {
-  Application,
-  Keyboard,
-  Text,
-  TextInput,
-  View,
-} from "nitro-ui-renderer";
+import { Keyboard, Text, TextInput, View } from "nitro-ui-renderer";
 import { useEffect, useRef, useState } from "react";
 
 import { Action } from "../Action";
@@ -75,13 +69,8 @@ export function Diagnostics({
   }
 
   async function refresh() {
-    const [current, lastReport] = await Promise.all([
-      HotUpdater.getRuntimeState(),
-      HotUpdater.getLastInstallReport(),
-    ]);
-    setReport(lastReport);
-    if (!current)
-      throw new Error("Rebuild the example with the current Nitro UI SDK.");
+    const current = HotUpdater.getRuntimeState();
+    setReport(await HotUpdater.getLastInstallReport());
     initialCohort.current ??= current.cohort;
     setSnapshot(current);
     return current;
@@ -105,8 +94,8 @@ export function Diagnostics({
           update?.shouldForceUpdate &&
           (await update.updateBundle())
         ) {
-          Application.reloadRuntime();
           reloading = true;
+          await HotUpdater.reload();
         }
       } finally {
         if (mounted && !reloading && saved.startupCheckEpoch) {
@@ -186,8 +175,7 @@ export function Diagnostics({
 
   async function applyCohort(value: string, verb = "set") {
     try {
-      if (!(await HotUpdater.setCohort(value)))
-        throw new Error("Cohort selection unavailable");
+      HotUpdater.setCohort(value);
       const current = await refresh();
       await write({
         cohortInput: current.cohort,
@@ -233,7 +221,7 @@ export function Diagnostics({
     "action-reinitialize-hot-updater": () => {
       initialize();
     },
-    "action-reload-app": () => Application.reloadRuntime(),
+    "action-reload-app": () => HotUpdater.reload(),
     "action-refresh-runtime-snapshot": async () => {
       await refresh();
     },

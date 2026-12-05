@@ -4,6 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { e2eTargetFixture } from "../target-fixtures.ts";
+import { currentE2eTarget } from "../targets.ts";
+
 export type E2ePlatform = "ios" | "android";
 
 const repoDir = path.resolve(
@@ -113,11 +116,9 @@ function resolveRuntimeConfigUrl(
 ): string {
   const port =
     platform === "android" ? androidRuntimeConfigDevicePort : controlPort;
-  const hostname =
-    env.HOT_UPDATER_E2E_TARGET === "nitro-ui" ? "127.0.0.1" : "localhost";
   return (
     env.HOT_UPDATER_E2E_RUNTIME_CONFIG_URL ??
-    `http://${hostname}:${port}/e2e/runtime-config`
+    `http://${e2eTargetFixture(currentE2eTarget(env)).controlHost}:${port}/e2e/runtime-config`
   );
 }
 

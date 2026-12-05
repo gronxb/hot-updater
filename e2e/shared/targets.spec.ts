@@ -37,10 +37,10 @@ describe("E2E targets", () => {
     expect(targets).toContain("brownfield-host");
   });
 
-  it("resolves the Nitro UI Release app and the shared greenfield suite", () => {
+  it("resolves the Nitro UI Release app and the greenfield suite with native targets", () => {
     const target = loadE2eTarget("nitro-ui");
     expect(target.runtime).toBe("nitro-ui");
-    expect(target.suite).toBe("default");
+    expect(target.suite).toBe("native-target");
     expect(nativeAppPath(target, "ios", "/checkout", {})).toBe(
       "/checkout/examples/nitro-ui/ios/build/Build/Products/Release-iphonesimulator/NitroUI.app",
     );

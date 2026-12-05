@@ -76,6 +76,7 @@ export const createReleaseRowFixture = (
   created_at_ms: Number(suffix),
   updated_at_ms: Number(suffix),
   label: null,
+  native_target: null,
 });
 
 export const createBundleFixture = (

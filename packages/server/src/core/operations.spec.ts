@@ -140,6 +140,57 @@ describe("core operations", () => {
     ).rejects.toBeInstanceOf(DatabaseBundleNotFoundError);
   });
 
+  it("records a deploy's native target with its release and catalog, and carries it to a republish and a promote", async () => {
+    const { core } = setup();
+    const bundle = createBundleFixture("641");
+    const [deployed] = await core.deploy([
+      deployment(bundle, { nativeTarget: "sha256:framework-a" }),
+    ]);
+    expect(deployed!.release).toMatchObject({
+      native_target: "sha256:framework-a",
+    });
+    expect(
+      JSON.parse(deployed!.catalog.payload).releaseDescriptors,
+    ).toMatchObject([{ nativeTarget: "sha256:framework-a" }]);
+
+    const [republished] = await core.deploy([
+      { bundleId: bundle.id, release: deployment(bundle).release },
+    ]);
+    expect(republished!.release).toMatchObject({
+      native_target: "sha256:framework-a",
+    });
+
+    const promoted = await core.promoteRelease({
+      releaseId: deployed!.release!.id,
+      targetChannel: "beta",
+    });
+    expect(promoted.target.release).toMatchObject({
+      native_target: "sha256:framework-a",
+    });
+    await expect(
+      core.getRelease(promoted.target.release!.id),
+    ).resolves.toMatchObject({ native_target: "sha256:framework-a" });
+
+    const [untargeted] = await core.deploy([
+      deployment(createBundleFixture("642")),
+    ]);
+    expect(untargeted!.release).toMatchObject({ native_target: null });
+    expect(
+      JSON.parse(untargeted!.catalog.payload).releaseDescriptors[0],
+    ).not.toHaveProperty("nativeTarget");
+  });
+
+  it.each(["", "framework a", "x".repeat(129)])(
+    "refuses a deploy whose native target is %j",
+    async (nativeTarget) => {
+      const { core } = setup();
+      await expect(
+        core.deploy([deployment(createBundleFixture("643"), { nativeTarget })]),
+      ).rejects.toMatchObject({ code: "TARGET_RELEASE_INVALID" });
+      expect(await core.countBundles()).toBe(0);
+    },
+  );
+
   it("updates a release policy under its revision, and previews it without writing", async () => {
     const { core } = setup();
     const [deployed] = await core.deploy([

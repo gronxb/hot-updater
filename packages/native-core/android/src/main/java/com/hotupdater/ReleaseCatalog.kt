@@ -29,6 +29,11 @@ internal data class ReleaseCatalogDescriptor(
     val message: String?,
     /** The release's label, shown `v<label>`; null when the catalog carries none, or one [releaseLabel] reads as none. */
     val label: Long? = null,
+    /**
+     * The native target the release's code requires, an opaque ID the runtime
+     * SDK gives its binary; null when the release runs on any binary.
+     */
+    val nativeTarget: String? = null,
 )
 
 /**
@@ -99,6 +104,7 @@ internal object ReleaseCatalogs {
     private val CATALOG_HASH_PATTERN = Regex("sha256:[0-9a-f]{64}")
     private val CATALOG_SEGMENT_PATTERN = Regex("[A-Za-z0-9._~-]+")
     private val BASE64URL_PATTERN = Regex("[A-Za-z0-9_-]*")
+    private val NATIVE_TARGET_PATTERN = Regex("[0-9A-Za-z._:-]{1,128}")
 
     // verkit's coerce pattern. JavaScript `\d` is ASCII and `$` is the end of input.
     private val APP_VERSION_COERCE_PATTERN =
@@ -309,7 +315,9 @@ internal object ReleaseCatalogs {
         val targetCohorts = (value.opt("targetCohorts") as? JSONArray)?.let(::parseStrings)
         val shouldForceUpdate = value.opt("shouldForceUpdate") as? Boolean
         val message = value.opt("message")
+        val nativeTarget = value.opt("nativeTarget")
         if (
+            (value.has("nativeTarget") && !isNativeTarget(nativeTarget)) ||
             !isUuidV7(releaseId) ||
             value.opt("kind") != KIND_BUNDLE ||
             bundleId == null ||
@@ -332,8 +340,12 @@ internal object ReleaseCatalogs {
             shouldForceUpdate = shouldForceUpdate,
             message = message as? String,
             label = releaseLabel(value.opt("label")),
+            nativeTarget = nativeTarget as? String,
         )
     }
+
+    /** Whether [value] can name a native target: 1-128 ASCII letters, digits, `.`, `_`, `:`, or `-`. */
+    fun isNativeTarget(value: Any?): Boolean = value is String && NATIVE_TARGET_PATTERN.matches(value)
 
     private fun parseStrings(array: JSONArray): List<String>? {
         val strings = ArrayList<String>(array.length())

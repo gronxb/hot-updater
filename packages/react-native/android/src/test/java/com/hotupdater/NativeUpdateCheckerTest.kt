@@ -1325,7 +1325,50 @@ class NativeUpdateCheckerTest {
         val ownTimeout =
             NativeCheckRequest(instance, HotUpdaterCheckOptions(HotUpdaterUpdateStrategy.APP_VERSION, requestTimeoutMillis = 2_000))
         assertEquals(2_000L, ownTimeout.requestTimeoutMillis)
+        assertNull(ownTimeout.nativeTarget)
+        assertEquals(
+            "framework-a",
+            NativeCheckRequest(
+                instance,
+                HotUpdaterCheckOptions(HotUpdaterUpdateStrategy.APP_VERSION, nativeTarget = "framework-a"),
+            ).nativeTarget,
+        )
     }
+
+    @Test
+    fun `a check selects only releases its native target runs and stages with it`() =
+        runBlocking {
+            val body = catalog(listOf(release(RELEASE_B, BUNDLE_B).put("nativeTarget", "framework-a"), release(RELEASE_A, BUNDLE_A)))
+            for (nativeTarget in listOf(null, "framework-b")) {
+                val update =
+                    NativeUpdateChecker(FakeState(), FakeTransport(routes(body))).checkForUpdate(
+                        NativeCheckRequest(OPTIONS.baseURL, OPTIONS.updateStrategy, OPTIONS.requestHeaders, nativeTarget = nativeTarget),
+                    )
+                assertEquals("nativeTarget $nativeTarget", RELEASE_A, update?.releaseId)
+            }
+
+            val state = FakeState()
+            val update =
+                NativeUpdateChecker(state, FakeTransport(routes(body))).checkForUpdate(
+                    NativeCheckRequest(OPTIONS.baseURL, OPTIONS.updateStrategy, OPTIONS.requestHeaders, nativeTarget = "framework-a"),
+                )!!
+            assertEquals(RELEASE_B, update.releaseId)
+            assertTrue(update.updateBundle())
+            assertEquals("framework-a", state.staged.await().nativeTarget)
+        }
+
+    @Test
+    fun `a catalog of only another native target's releases has no update`() =
+        runBlocking {
+            val body = catalog(listOf(release(RELEASE_B, BUNDLE_B).put("nativeTarget", "framework-a")))
+            for (nativeTarget in listOf(null, "framework-b")) {
+                val update =
+                    NativeUpdateChecker(FakeState(), FakeTransport(routes(body))).checkForUpdate(
+                        NativeCheckRequest(OPTIONS.baseURL, OPTIONS.updateStrategy, OPTIONS.requestHeaders, nativeTarget = nativeTarget),
+                    )
+                assertNull("nativeTarget $nativeTarget", update)
+            }
+        }
 
     @Test
     fun `a check that names another server sends none of the instance's headers`() {

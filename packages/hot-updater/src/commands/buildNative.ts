@@ -529,6 +529,7 @@ const buildNativeInternal = async ({
                 linkedNativeInputs:
                   buildAdapter.nativeBuild?.linkedNativeInputs,
                 linkedNativeHash: buildAdapter.nativeBuild?.linkedNativeHash,
+                buildKeyRules: buildAdapter.nativeBuild?.buildKeyRules,
               });
         // A store refuses a version it closed since this build was cached.
         const closedVersion = await closedVersionOfCachedBuild(

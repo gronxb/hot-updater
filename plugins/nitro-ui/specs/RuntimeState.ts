@@ -7,6 +7,7 @@ export interface RuntimeState {
   channel: string;
   defaultChannel: string;
   cohort: string;
+  installId: string;
   appVersion?: string;
   fingerprintHash?: string;
   launchStatus: string;

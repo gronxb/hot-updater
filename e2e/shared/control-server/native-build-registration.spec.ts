@@ -70,7 +70,7 @@ describe("the installed E2E app's native build", () => {
         plist,
       ]);
       await expect(
-        readArtifactMinBundleId(app, "ios", "nitro-ui"),
+        readArtifactMinBundleId(app, "ios", "info-plist"),
       ).resolves.toBe(MIN_BUNDLE_ID);
     },
   );

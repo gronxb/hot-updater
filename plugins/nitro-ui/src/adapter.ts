@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import type {
@@ -10,13 +11,12 @@ import type {
   BuildRuntime,
   BuildAdapterConfig,
 } from "@hot-updater/plugin-core";
+import { isNativeTarget } from "@hot-updater/protocol";
 import { uuidv7 } from "uuidv7";
 
 import manifest from "../package.json" with { type: "json" };
-import { copyNitroUIAssets, type NitroUIAssets } from "./assets";
-import { nitroUIHost } from "./host";
-export { prepareNitroUIAssets, type NitroUIAssets } from "./assets";
 import { nitroUIFingerprint, resolveNitroSwiftPackages } from "./fingerprint";
+import { nitroUIHost } from "./host";
 
 export { nitroUIFingerprint };
 
@@ -34,11 +34,47 @@ const artifactEntry = {
   android: "index.android.bundle",
 } as const;
 
+const RELEASE_TOOLCHAIN_HINT =
+  "Use a Nitro UI toolchain with the Release bundle APIs. For Nitro UI 0.3.0, apply the SDK's Nitro UI patches from https://hot-updater.dev/docs/get-started/nitro-ui.";
+
+const frameworkIdScript = fileURLToPath(
+  new URL("../scripts/framework-id.mjs", import.meta.url),
+);
+
+/**
+ * The ID a static framework Release build gives these sources' native
+ * framework, from the bundler's `staticFrameworkId`. App code doesn't change
+ * it, so it is the ID of every binary built from the same framework packages
+ * and bundler.
+ */
+const frameworkId = async (
+  cwd: string,
+  platform: "ios" | "android",
+): Promise<string> => {
+  const { stdout } = await run("bun", [frameworkIdScript, platform], {
+    cwd,
+  }).catch((error: unknown) => {
+    throw new Error(
+      `The Nitro UI bundler couldn't compute the static framework ID. ${RELEASE_TOOLCHAIN_HINT}`,
+      { cause: error },
+    );
+  });
+  const id = stdout.trim().split("\n").at(-1)?.trim();
+  if (!isNativeTarget(id)) {
+    throw new Error(
+      `The Nitro UI bundler returned no static framework ID: ${JSON.stringify(stdout.trim().slice(0, 200))}. ${RELEASE_TOOLCHAIN_HINT}`,
+    );
+  }
+  return id;
+};
+
+/**
+ * Builds each update as the app bytecode a Release build of these sources runs
+ * on its static framework, and returns that framework's ID as the release's
+ * native target, so only a binary with the same framework selects it.
+ */
 export const nitroUI =
-  ({
-    outDir = ".hot-updater/nitro-ui",
-    assets = [],
-  }: BuildAdapterConfig & { assets?: NitroUIAssets } = {}) =>
+  ({ outDir = ".hot-updater/nitro-ui" }: BuildAdapterConfig = {}) =>
   ({ cwd }: BuildAdapterArgs): BuildAdapter => ({
     name: "nitro-ui",
     runtime: nitroUIRuntime,
@@ -47,6 +83,7 @@ export const nitroUI =
       fingerprint: (options) => nitroUIFingerprint(cwd, options),
       linkedNativeHash: async (platform) =>
         (await nitroUIFingerprint(cwd, { platform })).hash,
+      buildKeyRules: {},
       artifactEntry,
       embeddedBundle: { ios: "main.hbc", android: "main.js" },
       iosInfoPlistIdentity: true,
@@ -56,11 +93,13 @@ export const nitroUI =
       },
     },
     async build({ platform }) {
-      const scratch = await mkdtemp(path.join(tmpdir(), "nitro-ui-"));
-      const bytecode = path.join(scratch, "main.hbc");
+      const bundleId = uuidv7();
+      const buildPath = path.resolve(cwd, outDir, platform, bundleId);
+      const bytecode = path.join(buildPath, artifactEntry[platform]);
+      const nativeOutput = await mkdtemp(
+        path.join(tmpdir(), "hot-updater-nitro-ui-"),
+      );
       try {
-        // Standalone HBC runs on the app's Hermes without depending on
-        // chunk IDs from the machine that compiled its static framework.
         const { stdout } = await run(
           "bun",
           [
@@ -73,19 +112,26 @@ export const nitroUI =
             "--output",
             bytecode,
             ...(platform === "ios"
-              ? ["--asset-catalog", path.join(scratch, "Images.xcassets")]
-              : ["--android-assets-dir", path.join(scratch, "res")]),
+              ? ["--asset-catalog", path.join(nativeOutput, "Images.xcassets")]
+              : ["--android-assets-dir", path.join(nativeOutput, "res")]),
+            "--static-framework-output",
+            path.join(nativeOutput, "framework.c"),
+            "--bundle-assets-dir",
+            path.join(buildPath, "assets"),
           ],
           { cwd },
         );
-        const bundleId = uuidv7();
-        const buildPath = path.resolve(cwd, outDir, platform, bundleId);
-        await mkdir(buildPath, { recursive: true });
-        await copyFile(bytecode, path.join(buildPath, artifactEntry[platform]));
-        await copyNitroUIAssets(cwd, platform, assets, buildPath);
-        return { buildPath, bundleId, stdout };
+        return {
+          buildPath,
+          bundleId,
+          stdout,
+          nativeTarget: await frameworkId(cwd, platform),
+        };
+      } catch (error) {
+        await rm(buildPath, { recursive: true, force: true });
+        throw error;
       } finally {
-        await rm(scratch, { recursive: true, force: true });
+        await rm(nativeOutput, { recursive: true, force: true });
       }
     },
   });

@@ -1,5 +1,6 @@
 import {
   createInstallReporting,
+  NIL_UUID,
   type ClientPluginApis,
   type HotUpdaterInstallProgress,
   type HotUpdaterClientPlugin,
@@ -13,6 +14,14 @@ import {
   type PluginOptions,
   supportsClientPlugins,
 } from "./pluginHost";
+import { installedFrameworkId } from "./staticFramework";
+import {
+  type ActiveUpdateState,
+  type Manifest,
+  readActiveUpdateState,
+  readManifest,
+} from "./updateState";
+import { createWrap } from "./wrap";
 
 export {
   insights,
@@ -35,8 +44,30 @@ export type {
 } from "@hot-updater/protocol";
 
 export type { RuntimeState as HotUpdaterRuntimeState } from "../specs/RuntimeState";
+export type {
+  ActiveUpdateSelection,
+  ActiveUpdateState,
+  Manifest,
+  ManifestAsset,
+} from "./updateState";
+export type {
+  HotUpdaterFallbackComponentProps,
+  HotUpdaterWrapOptions,
+  RunUpdateProcessResponse,
+} from "./wrap";
 
 /** Where checks go, as React Native's `HotUpdater.init` takes it. */
+/** What `notifyAppReady()` reports about this launch, as in React Native. */
+export type NotifyAppReadyResult =
+  | { status: "UNCHANGED" }
+  | {
+      status: "UPDATE_APPLIED" | "RECOVERED";
+      fromBundleId: string;
+      toBundleId: string;
+      fromReleaseId?: string;
+      toReleaseId?: string;
+    };
+
 export interface UpdateServer {
   baseURL: string;
   requestHeaders?: Record<string, string>;
@@ -81,6 +112,27 @@ let pluginHost: ReturnType<typeof createNitroPluginHost> | undefined;
 /** The server `HotUpdater.init` received, which every check uses. */
 let server: UpdateServer | undefined;
 
+/** The native state the getters read, until an operation can change it. */
+let snapshot: RuntimeState | undefined;
+
+/** Whether this runtime installed an update that a reload runs. */
+let isDownloaded = false;
+
+/** The `onError` `HotUpdater.init` received, which `wrap` reports to. */
+let reportError: ((error: unknown) => void) | undefined;
+
+// fbjni puts Throwable.printStackTrace() in the JS Error's message.
+// Keep that stack as the cause and expose the reason the native client gave.
+function nativeError(error: unknown): Error {
+  const message =
+    error instanceof Error &&
+    /^[\w.$]+: ([^\r\n]+)\r?\n\tat /u.exec(error.message)?.[1];
+  if (message) return new Error(message, { cause: error });
+  return error instanceof Error
+    ? error
+    : new Error(String(error), { cause: error });
+}
+
 async function observeUpdate<T>(
   operation: () => Promise<T>,
   handleFailure?: (error: Error) => T,
@@ -88,28 +140,30 @@ async function observeUpdate<T>(
   try {
     return await operation();
   } catch (error) {
-    // fbjni puts Throwable.printStackTrace() in the JS Error's message.
-    // Keep that stack as the cause and expose the reason the native client gave.
-    const message =
-      error instanceof Error &&
-      /^[\w.$]+: ([^\r\n]+)\r?\n\tat /u.exec(error.message)?.[1];
-    const reason = message ? new Error(message, { cause: error }) : error;
-    if (handleFailure) {
-      return handleFailure(
-        reason instanceof Error
-          ? reason
-          : new Error(String(reason), { cause: reason }),
-      );
-    }
-    throw reason;
+    if (handleFailure) return handleFailure(nativeError(error));
+    throw nativeError(error);
   } finally {
+    snapshot = undefined;
     pluginHost?.afterNativeOperation();
   }
 }
 
+function state(): RuntimeState {
+  snapshot ??= getUpdater().getRuntimeState();
+  return snapshot;
+}
+
+interface LaunchReport {
+  status: string;
+  fromBundleId?: string;
+  fromReleaseId?: string;
+  toBundleId?: string;
+  toReleaseId?: string;
+}
+
 const installReporting = createInstallReporting(getUpdater);
 
-const sdk = {
+const core = {
   getLastInstallReport: installReporting.getLastInstallReport,
   addListener(
     eventName: "onInstallProgress",
@@ -119,41 +173,120 @@ const sdk = {
       throw new Error(`Unknown event: ${eventName}`);
     return installReporting.subscribe(listener);
   },
-  async readAsset(path: string): Promise<ArrayBuffer> {
-    const updater = getUpdater();
-    if (typeof updater.readAsset !== "function")
-      throw new Error(
-        "The installed native SDK cannot read OTA assets. Rebuild the app to use readAsset().",
-      );
-    return updater.readAsset(path);
-  },
-  getRunningBundleId(): string | null {
-    const updater = getUpdater();
-    if (typeof updater.getPluginContext !== "function") return null;
-    const { bundleId } = JSON.parse(updater.getPluginContext()) as {
-      bundleId: string;
-    };
-    return bundleId;
+  /** Reads the native state the getters below return, in one snapshot. */
+  getRuntimeState(): RuntimeState {
+    snapshot = getUpdater().getRuntimeState();
+    return { ...snapshot, crashHistory: [...snapshot.crashHistory] };
   },
 
-  async getRuntimeState(): Promise<RuntimeState | null> {
-    const updater = getUpdater();
-    return typeof updater.getRuntimeState === "function"
-      ? updater.getRuntimeState()
-      : null;
+  /**
+   * The selected update's ID, as the Console shows it. A staged update
+   * changes it before the app reloads.
+   */
+  getBundleId: (): string => state().activeReleaseId ?? state().bundleId,
+
+  /** The built-in bundle's ID, from the native build. */
+  getMinBundleId: (): string => state().minBundleId,
+
+  /** The running release's label, shown `v<label>`. Null for the built-in bundle. */
+  getReleaseLabel: (): number | null => state().releaseLabel ?? null,
+
+  getAppVersion: (): string | null => state().appVersion ?? null,
+
+  getFingerprintHash: (): string | null => state().fingerprintHash ?? null,
+
+  /** The channel checks use: a switched channel, or the build's default. */
+  getChannel: (): string => state().channel,
+
+  /** The channel the native build embeds. */
+  getDefaultChannel: (): string => state().defaultChannel,
+
+  /** Whether a runtime channel replaces the build's default. */
+  isChannelSwitched: (): boolean => state().channel !== state().defaultChannel,
+
+  getCohort: (): string => state().cohort,
+
+  /** The bundles this device refuses to install. */
+  getCrashHistory: (): string[] => [...state().crashHistory],
+
+  getInstallId: (): string => state().installId,
+
+  /** Whether an update installed in this runtime waits for a reload. */
+  isUpdateDownloaded: (): boolean => isDownloaded,
+
+  /**
+   * The running bundle's manifest: its artifact ID and each file's hash. A
+   * bundle without a manifest has no assets.
+   */
+  getManifest: (): Manifest =>
+    readManifest(getUpdater().getManifest(), state().bundleId),
+
+  /** Reads the active and stable Release/Bundle state. */
+  getActiveUpdateState: async (): Promise<ActiveUpdateState> =>
+    readActiveUpdateState(getUpdater().getActiveUpdateState()),
+
+  /**
+   * Persists the cohort for later checks. Read `getCohort()` first to restore
+   * the device's original cohort later.
+   */
+  setCohort(value: string): void {
+    try {
+      getUpdater().setCohort(value);
+    } catch (error) {
+      throw nativeError(error);
+    } finally {
+      snapshot = undefined;
+    }
   },
 
-  async setCohort(value: string): Promise<boolean> {
-    const updater = getUpdater();
-    if (typeof updater.setCohort !== "function") return false;
-    await updater.setCohort(value);
-    return true;
+  /** Clears the crash history, so those bundles can install again. */
+  clearCrashHistory(): boolean {
+    try {
+      return getUpdater().clearCrashHistory();
+    } finally {
+      snapshot = undefined;
+    }
   },
 
+  /** Restores the build's channel and the bundle it selects. */
   async resetChannel(): Promise<boolean> {
-    const updater = getUpdater();
-    if (typeof updater.resetChannel !== "function") return false;
-    return updater.resetChannel();
+    try {
+      const ok = await getUpdater().resetChannel();
+      if (ok) isDownloaded = false;
+      return ok;
+    } finally {
+      snapshot = undefined;
+    }
+  },
+
+  /** What this launch applied or recovered, once its window showed. */
+  notifyAppReady(): NotifyAppReadyResult {
+    const { launch, minBundleId } = JSON.parse(
+      getUpdater().getPluginContext(),
+    ) as { launch: LaunchReport; minBundleId: string };
+    const { status, fromBundleId, toBundleId } = launch;
+    if (
+      (status !== "UPDATE_APPLIED" && status !== "RECOVERED") ||
+      !fromBundleId ||
+      !toBundleId
+    )
+      return { status: "UNCHANGED" };
+    const artifact = (id: string) => (id === NIL_UUID ? minBundleId : id);
+    return {
+      status,
+      fromBundleId: artifact(fromBundleId),
+      toBundleId: artifact(toBundleId),
+      ...(launch.fromReleaseId ? { fromReleaseId: launch.fromReleaseId } : {}),
+      ...(launch.toReleaseId ? { toReleaseId: launch.toReleaseId } : {}),
+    };
+  },
+
+  /**
+   * Starts a new JavaScript runtime in this process, which runs the installed
+   * update.
+   */
+  async reload(): Promise<void> {
+    getUpdater().reload();
   },
 
   async checkForUpdate({
@@ -162,18 +295,14 @@ const sdk = {
     onError,
   }: CheckForUpdateOptions): Promise<HotUpdaterUpdate | null> {
     // A missing native binding or invalid call fails before a check starts.
-    const updater = getUpdater();
-    const request =
-      server && typeof updater.checkForUpdateFrom === "function"
-        ? updater.checkForUpdateFrom(
-            server.baseURL,
-            JSON.stringify(server.requestHeaders ?? {}),
-            server.requestTimeout ?? 5000,
-            updateStrategy,
-            channel,
-          )
-        : // Legacy: a binary whose native client holds the server.
-          updater.checkForUpdate(updateStrategy, channel);
+    const request = getUpdater().checkForUpdate(
+      updateStrategy,
+      installedFrameworkId(),
+      channel,
+      server?.baseURL,
+      server && JSON.stringify(server.requestHeaders ?? {}),
+      server && (server.requestTimeout ?? 5000),
+    );
     const update = await observeUpdate(
       () => request,
       onError
@@ -195,14 +324,44 @@ const sdk = {
         kind === "INSTALL" || kind === "ADOPT_RELEASE" || kind === "USE_BUILTIN"
           ? kind
           : undefined,
-      updateBundle: () => observeUpdate(() => update.updateBundle()),
+      updateBundle: () =>
+        observeUpdate(async () => {
+          const installed = await update.updateBundle();
+          // As in React Native, only an install downloads an update.
+          if (installed && kind === "INSTALL") isDownloaded = true;
+          return installed;
+        }),
     };
   },
 };
 
+const sdk = {
+  ...core,
+  /**
+   * Wraps the app's root: when it mounts, it checks for an update with the
+   * configuration of `HotUpdater.init`, downloads one, and reloads for a
+   * forced update. A `fallbackComponent` replaces the root until the check
+   * and a forced update finish.
+   *
+   * @example
+   * ```tsx
+   * export default HotUpdater.wrap({
+   *   updateStrategy: "appVersion",
+   *   fallbackComponent: ({ progress }) => <Splash progress={progress} />,
+   * })(App);
+   * ```
+   */
+  wrap: createWrap({
+    checkForUpdate: (options) => core.checkForUpdate(options),
+    reload: () => core.reload(),
+    getBundleId: () => core.getBundleId(),
+    subscribe: installReporting.subscribe,
+    onError: (error) => reportError?.(error),
+  }),
+};
+
 export const HotUpdater = {
   ...sdk,
-  supportsClientPlugins: () => supportsClientPlugins(getUpdater()),
   /**
    * Sets the update server and the client plugins. Call it once, before the
    * first check, as in React Native.
@@ -211,6 +370,7 @@ export const HotUpdater = {
     options: HotUpdaterInitOptions<TPlugins>,
   ): typeof sdk & ClientPluginApis<TPlugins> {
     const { baseURL, requestHeaders, requestTimeout, onError } = options;
+    reportError = onError;
     const plugins = options.plugins ?? ([] as unknown as TPlugins);
     if (baseURL !== undefined) {
       if (!/^https?:\/\//iu.test(baseURL))

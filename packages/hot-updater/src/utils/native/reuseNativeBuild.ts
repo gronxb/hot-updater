@@ -10,6 +10,7 @@ import {
   startStep,
 } from "@hot-updater/cli-tools";
 import type {
+  NativeBuildKeyRules,
   NativeBuildLinkedInputsProvider,
   NativeBuildScope,
   Platform,
@@ -183,6 +184,7 @@ export const reuseNativeBuild = async ({
   buildAdapter,
   linkedNativeHash,
   linkedNativeInputs,
+  buildKeyRules,
   runtime,
   channel: channelOption,
 }: {
@@ -203,6 +205,8 @@ export const reuseNativeBuild = async ({
   linkedNativeInputs?: NativeBuildLinkedInputsProvider;
   runtime?: string;
   linkedNativeHash?: (platform: Platform) => Promise<string>;
+  /** The build adapter's `nativeBuild.buildKeyRules`. */
+  buildKeyRules?: NativeBuildKeyRules;
 }): Promise<NativeBuildCache> => {
   const cwd = getCwd();
   const resolvedCacheDir =
@@ -235,6 +239,7 @@ export const reuseNativeBuild = async ({
     buildAdapter,
     linkedNativeHash,
     linkedNativeInputs,
+    buildKeyRules,
     runtime,
   }).catch((error: unknown) => ({
     key: null,

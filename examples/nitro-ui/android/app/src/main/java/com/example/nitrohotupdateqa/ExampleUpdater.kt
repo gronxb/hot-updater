@@ -1,15 +1,18 @@
+@file:OptIn(HotUpdaterTestingApi::class)
+
 package com.example.nitrohotupdateqa
 
 import android.content.Context
 import android.content.Intent
 import com.hotupdater.HotUpdaterClient
 import com.margelo.nitro.hotupdater.HotUpdaterBridge
+import com.margelo.nitro.hotupdater.HotUpdaterTestingApi
 import com.hotupdater.HotUpdaterOptions
 import com.margelo.nitro.app.qahost.QALaunch
 
 /**
  * QA only: the controller picks each launch's channel and signing key. An app
- * leaves the client to HotUpdater.getJSBundleFile(), which reads the manifest.
+ * leaves the client to HotUpdater.bundle(this), which reads the manifest.
  * The Activity and the background entry point use the same bundle store.
  */
 object ExampleUpdater {

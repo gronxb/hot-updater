@@ -1,0 +1,215 @@
+diff --git a/Sources/NitroUIRuntime/NitroUIAppDelegate.swift b/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
+index 93dd014..909fa64 100644
+--- a/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
++++ b/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
+@@ -4,7 +4,27 @@ public import UIKit
+ /// Runs the app's JavaScript and reloads it in a new runtime.
+ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor RuntimeReloadableAppDelegate {
+   public static var devLoader: (any DevLoader)?
++
++  nonisolated public static let runtimeDidFailToStartNotification = Notification.Name("NitroUIRuntimeDidFailToStart")
++  nonisolated public static let reloadRuntimeNotification = Notification.Name("NitroUIReloadRuntime")
+   private lazy var runtime = JSRuntime()
++  private var reloadObserver: (any NSObjectProtocol)?
++  private var isReloadPending = false
++
++  public override init() {
++    super.init()
++    reloadObserver = NotificationCenter.default.addObserver(
++      forName: Self.reloadRuntimeNotification,
++      object: nil,
++      queue: nil
++    ) { [weak self] _ in
++      guard Thread.isMainThread else {
++        DispatchQueue.main.async { self?.reloadRuntime() }
++        return
++      }
++      MainActor.assumeIsolated { self?.reloadRuntime() }
++    }
++  }
+ 
+   open func application(
+     _ application: UIApplication,
+@@ -35,8 +55,11 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+   }
+ 
+   public func reloadRuntime() {
++    isReloadPending = true
+     // JavaScript calls this, so the old runtime is replaced after the call returns.
+     DispatchQueue.main.async {
++      guard self.isReloadPending else { return }
++      self.isReloadPending = false
+       if let devLoader = Self.devLoader {
+         devLoader.showLauncher { [weak self] in self?.mountRoots() }
+         return
+@@ -47,6 +70,10 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+     }
+   }
+ 
++  open func releaseBundleURL() -> URL {
++    Bundle.main.bundleURL.appendingPathComponent("main.hbc")
++  }
++
+   private func mountRoots() {
+     for scene in UIApplication.shared.connectedScenes {
+       guard let windowScene = scene as? UIWindowScene, let delegate = scene.delegate as? NitroUISceneDelegate else {
+@@ -58,11 +85,27 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+ 
+   private func runJavaScript() {
+     #if DEBUG
+-    let file = "main.js"
++    run(Bundle.main.bundleURL.appendingPathComponent("main.js"))
+     #else
+-    let file = "main.hbc"
++    let url = releaseBundleURL()
++    do {
++      _ = try runtime.runJavaScript(fromFileURL: url, sourceURL: url)
++    } catch {
++      runtime = JSRuntime()
++      isReloadPending = false
++      NotificationCenter.default.post(
++        name: Self.runtimeDidFailToStartNotification,
++        object: self,
++        userInfo: [NSURLErrorKey: url, NSUnderlyingErrorKey: error as NSError]
++      )
++      guard isReloadPending else { fatalError("Could not start NitroUI: \(error)") }
++      isReloadPending = false
++      runJavaScript()
++    }
+     #endif
+-    let url = Bundle.main.bundleURL.appendingPathComponent(file)
++  }
++
++  private func run(_ url: URL) {
+     do {
+       _ = try runtime.runJavaScript(fromFileURL: url, sourceURL: url)
+     } catch {
+diff --git a/Sources/NitroUIRuntimeCxx/JSRuntime.cpp b/Sources/NitroUIRuntimeCxx/JSRuntime.cpp
+index d48300e..febb8b7 100644
+--- a/Sources/NitroUIRuntimeCxx/JSRuntime.cpp
++++ b/Sources/NitroUIRuntimeCxx/JSRuntime.cpp
+@@ -127,6 +127,8 @@ nitro::Result<std::string> JSRuntime::runJavaScriptFromFile(const std::string& f
+     auto buffer = loadFile(filePath);
+     return _dispatcher->withJSEntry(*_runtime, [&] {
+       installStaticFramework();
++      // Lets the bundle find files next to itself, such as images the app build didn't package.
++      _runtime->global().setProperty(*_runtime, "__nitroUIBundlePath", jsi::String::createFromUtf8(*_runtime, filePath));
+       auto result = _runtime->evaluateJavaScript(buffer, sourceURL);
+       return nitro::Result<std::string>::withValue(result.toString(*_runtime).utf8(*_runtime));
+     });
+diff --git a/android/src/main/cpp/AndroidRuntime.cpp b/android/src/main/cpp/AndroidRuntime.cpp
+index b948c18..4263856 100644
+--- a/android/src/main/cpp/AndroidRuntime.cpp
++++ b/android/src/main/cpp/AndroidRuntime.cpp
+@@ -46,6 +46,8 @@ local_ref<AndroidRuntime::jhybriddata> AndroidRuntime::initHybrid(alias_ref<jhyb
+ std::string AndroidRuntime::evaluateFileNative(const std::string& path, const std::string& sourceURL) {
+   auto source = std::make_shared<MappedFileBuffer>(path);
+   return _dispatcher->withJSEntry(*_runtime, [&] {
++    // Lets the bundle find files next to itself, such as images the app build didn't package.
++    _runtime->global().setProperty(*_runtime, "__nitroUIBundlePath", jsi::String::createFromUtf8(*_runtime, path));
+     auto result = _runtime->evaluateJavaScript(source, sourceURL);
+     return result.toString(*_runtime).utf8(*_runtime);
+   });
+diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
+index 33461cb..76d4a27 100644
+--- a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
++++ b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
+@@ -2,9 +2,11 @@ package com.margelo.nitroui.runtime
+ 
+ import android.content.ComponentCallbacks2
+ import android.os.Bundle
++import android.os.Looper
+ import android.view.View
+ import androidx.activity.enableEdgeToEdge
+ import androidx.appcompat.app.AppCompatActivity
++import androidx.core.os.HandlerCompat
+ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+ import androidx.core.view.doOnLayout
+ import androidx.fragment.app.FragmentContainerView
+@@ -13,6 +15,7 @@ import androidx.lifecycle.LifecycleEventObserver
+ import androidx.lifecycle.ViewModelProvider
+ import com.margelo.nitro.renderer.AndroidHost
+ import com.margelo.nitro.renderer.HybridApplication
++import java.io.File
+ 
+ /** Hosts a JS application whose runtime survives Activity recreation. */
+ open class NitroActivity : AppCompatActivity() {
+@@ -21,6 +24,8 @@ open class NitroActivity : AppCompatActivity() {
+   private val reloadOnStart = LifecycleEventObserver { _, event ->
+     if (event == Lifecycle.Event.ON_START) reload()
+   }
++  private var reloadPending = false
++  private val reloads = HandlerCompat.createAsync(Looper.getMainLooper())
+ 
+   override fun onCreate(savedInstanceState: Bundle?) {
+     val splashScreen = installSplashScreen()
+@@ -56,20 +61,51 @@ open class NitroActivity : AppCompatActivity() {
+     if (BuildConfig.DEBUG) DevServerStart.start(this) else startBundled()
+   }
+ 
++  protected open fun releaseBundleFile(): File? = null
++
+   private fun startBundled() {
+     session.close()
+-    val source = filesDir.resolve(bundleAsset)
+-    assets.open(bundleAsset).use { input ->
+-      source.outputStream().use { output -> input.copyTo(output) }
+-    }
++    val bundle = releaseBundleFile()
+     val runtime = JSRuntime(this)
+     session.runtime = runtime
+-    runtime.evaluateFile(source.absolutePath)
++    try {
++      evaluate(runtime, bundle)
++    } catch (error: Exception) {
++      session.close()
++      reloadPending = false
++      for (listener in startErrorListeners.toList()) listener.onStartError(this, bundle, error)
++      if (!reloadPending) throw error
++      reloadPending = false
++      startBundled()
++      return
++    }
+     val window = HybridApplication.createWindow()
+     session.window = window
+     window.makeKeyAndVisible()
+   }
+ 
++  private fun evaluate(runtime: JSRuntime, bundle: File?) {
++    runtime.evaluateFile((bundle ?: copyBundleAsset()).absolutePath)
++  }
++
++  private fun copyBundleAsset(): File {
++    val source = filesDir.resolve(bundleAsset)
++    assets.open(bundleAsset).use { input ->
++      source.outputStream().use { output -> input.copyTo(output) }
++    }
++    return source
++  }
++
++  fun reloadRuntime() {
++    reloadPending = true
++    reloads.post {
++      if (reloadPending) {
++        reloadPending = false
++        reload()
++      }
++    }
++  }
++
+   private fun reload() {
+     // Fragments can't change once the Activity has saved its state, so a reload in the background waits for its next start.
+     if (supportFragmentManager.isStateSaved) {
+@@ -103,4 +139,12 @@ open class NitroActivity : AppCompatActivity() {
+     super.onLowMemory()
+     session.runtime?.handleMemoryPressure()
+   }
++
++  companion object {
++    val startErrorListeners: MutableList<NitroStartErrorListener> = mutableListOf()
++  }
++}
++
++fun interface NitroStartErrorListener {
++  fun onStartError(activity: NitroActivity, bundle: File?, error: Throwable)
+ }

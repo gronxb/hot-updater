@@ -30,7 +30,7 @@ body:
     attributes:
       label: Mobile framework and version
       description: For app issues, which framework and version does the app use?
-      placeholder: e.g. React Native 0.85 or Nitro UI 0.2.1
+      placeholder: e.g. React Native 0.85 or Nitro UI 0.3.0
     validations:
       required: false
   - type: dropdown

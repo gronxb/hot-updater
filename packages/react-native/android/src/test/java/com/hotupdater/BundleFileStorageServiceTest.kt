@@ -3968,6 +3968,60 @@ class BundleFileStorageServiceTest {
         }
 
     @Test
+    fun `a manifest that requires another native target is refused before its files`() =
+        runBlocking {
+            for ((index, case) in listOf<Triple<Any?, String?, Boolean>>(
+                Triple("framework-a", "framework-a", true),
+                Triple(null, null, true),
+                Triple(null, "framework-a", true),
+                Triple("framework-a", "framework-b", false),
+                Triple("framework-a", null, false),
+                Triple(42, "42", false),
+            ).withIndex()) {
+                val (required, device, installs) = case
+                val root = temporaryFolder.newFolder("native-target-$index")
+                val bundleHash = sha256(root, BUNDLE_CONTENT)
+                val manifest =
+                    JSONObject(manifestJson("target", mapOf("index.android.bundle" to bundleHash)))
+                        .apply { if (required != null) put("nativeTarget", required) }
+                        .toString()
+                val downloads =
+                    BinaryMappingDownloadService(mapOf(MANIFEST_URL to manifest.toByteArray(), BUNDLE_URL to BUNDLE_CONTENT.toByteArray()))
+                val service =
+                    createService(root, downloadService = downloads, builtInAssetResolver = MappingBuiltInAssetResolver(emptyMap()))
+
+                val error =
+                    runCatching {
+                        service.updateBundle(
+                            "target",
+                            MANIFEST_URL,
+                            sha256(root, manifest),
+                            mapOf("index.android.bundle" to ChangedAssetDescriptor(BUNDLE_URL, bundleHash)),
+                            nativeTarget = device,
+                        ) {}
+                    }.exceptionOrNull()
+
+                val label = "required=$required device=$device"
+                if (installs) {
+                    assertNull(label, error)
+                    assertTrue(label, downloads.calls.contains(BUNDLE_URL))
+                    continue
+                }
+                assertEquals(label, listOf(MANIFEST_URL), downloads.calls.toList())
+                assertUpdateFailure(
+                    error,
+                    "INVALID_BUNDLE",
+                    UpdateFailure.download(UpdateFailureReason.INVALID_RESPONSE).copy(resource = UpdateFailureResource.MANIFEST),
+                )
+                assertTrue(label, error?.message.orEmpty().contains("native target"))
+                // The bundle runs on its own target, so it is neither rejected nor remembered.
+                assertFalse(label, service.getCrashHistory().contains("target"))
+                assertTrue(label, loadCrashedHistory(root).rejectedBundles.isEmpty())
+                assertNull(label, service.getCachedBundleURL())
+            }
+        }
+
+    @Test
     fun `clearing crash history allows a rejected bundle again`() =
         runBlocking {
             val root = temporaryFolder.newFolder()

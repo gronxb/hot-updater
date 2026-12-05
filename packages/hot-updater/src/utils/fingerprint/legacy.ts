@@ -59,27 +59,46 @@ export function canComputeLegacyRecord(cwd: string) {
   return runtime === undefined || runtime === "react-native";
 }
 
-/**
- * Legacy: fingerprint.json through rc.65 recorded only the adapter name.
- */
-const legacyFingerprintModules: Readonly<
-  Record<string, { readonly packageName: string; readonly exportName: string }>
-> = {
-  "nitro-ui": {
-    packageName: "@hot-updater/nitro-ui/adapter",
-    exportName: "nitroUIFingerprint",
-  },
-  "react-native-cli": {
-    packageName: "@hot-updater/react-native/adapter",
-    exportName: "reactNativeCliFingerprint",
-  },
-  bare: { packageName: "@hot-updater/bare", exportName: "bareFingerprint" },
-  rock: { packageName: "@hot-updater/rock", exportName: "rockFingerprint" },
-  one: { packageName: "@hot-updater/one", exportName: "oneFingerprint" },
-  expo: { packageName: "@hot-updater/expo", exportName: "expoFingerprint" },
+interface LegacyFingerprintModule {
+  readonly packageName: string;
+  readonly exportName: string;
+}
+
+const reactNativeCliModule: LegacyFingerprintModule = {
+  packageName: "@hot-updater/react-native/adapter",
+  exportName: "reactNativeCliFingerprint",
 };
 
-export const legacyFingerprintModule = (adapter: string) =>
-  Object.hasOwn(legacyFingerprintModules, adapter)
-    ? legacyFingerprintModules[adapter]
-    : undefined;
+/**
+ * Legacy: fingerprint.json through rc.65 recorded only the adapter's name,
+ * without the `fingerprintPackage` an adapter now declares. Each recorded
+ * name maps to the entries that computed its fingerprint, tried in order: a
+ * `bare` project that moved to the React Native SDK's adapter no longer
+ * installs `@hot-updater/bare`.
+ */
+const legacyFingerprintModuleTable: Readonly<
+  Record<string, readonly LegacyFingerprintModule[]>
+> = {
+  "nitro-ui": [
+    {
+      packageName: "@hot-updater/nitro-ui/adapter",
+      exportName: "nitroUIFingerprint",
+    },
+  ],
+  "react-native-cli": [reactNativeCliModule],
+  bare: [
+    { packageName: "@hot-updater/bare", exportName: "bareFingerprint" },
+    reactNativeCliModule,
+  ],
+  rock: [{ packageName: "@hot-updater/rock", exportName: "rockFingerprint" }],
+  one: [{ packageName: "@hot-updater/one", exportName: "oneFingerprint" }],
+  expo: [{ packageName: "@hot-updater/expo", exportName: "expoFingerprint" }],
+};
+
+/** Legacy: the entries that computed a recorded adapter name's fingerprint. */
+export const legacyFingerprintModules = (
+  adapter: string,
+): readonly LegacyFingerprintModule[] =>
+  Object.hasOwn(legacyFingerprintModuleTable, adapter)
+    ? legacyFingerprintModuleTable[adapter]!
+    : [];

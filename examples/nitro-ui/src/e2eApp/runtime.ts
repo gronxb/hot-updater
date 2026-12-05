@@ -18,13 +18,9 @@ export function initialize() {
   const requestHeaders: Record<string, string> = clientKey
     ? { "x-api-key": clientKey }
     : {};
-  const server = { baseURL, requestHeaders };
-  if (!HotUpdater.supportsClientPlugins()) {
-    HotUpdater.init(server);
-    return null;
-  }
   const sdk = HotUpdater.init({
-    ...server,
+    baseURL,
+    requestHeaders,
     plugins: [analytics, configuration],
   });
   sdk.insights.setUser({ userId: "detox-e2e" });

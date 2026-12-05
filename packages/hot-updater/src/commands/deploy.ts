@@ -37,6 +37,7 @@ import {
   semverSatisfies,
   targetBaseCandidateKey,
 } from "@hot-updater/plugin-core";
+import { isNativeTarget } from "@hot-updater/protocol";
 import isPortReachable from "is-port-reachable";
 import open from "open";
 import { normalizeRange } from "verkit";
@@ -49,7 +50,7 @@ import {
 } from "@/utils/bundleManifest";
 import {
   createBundleDiff,
-  UnchangedHermesBundleError,
+  UnchangedEntryError,
 } from "@/utils/createBundleDiff";
 import {
   appendFingerprintExtraSources,
@@ -352,6 +353,24 @@ const getBuiltInBase = async ({
   }
 };
 
+/**
+ * The native target a build adapter's `build` returned, checked before
+ * anything uploads: a release with one in another form would be refused,
+ * and a device would read the catalog that carries it as invalid.
+ */
+const readNativeTarget = (
+  nativeTarget: unknown,
+  buildAdapterName: string,
+): string | undefined => {
+  if (nativeTarget === undefined) return undefined;
+  if (!isNativeTarget(nativeTarget)) {
+    throw new Error(
+      `${buildAdapterName} returned the native target ${JSON.stringify(nativeTarget)}; a native target is 1 to 128 ASCII letters, digits, '.', '_', ':', or '-'.`,
+    );
+  }
+  return nativeTarget;
+};
+
 const createAutoPatches = async ({
   bundleId,
   channel,
@@ -431,7 +450,7 @@ const createAutoPatches = async ({
       if (baseBundleId === builtInBaseBundleId) builtInPatched = true;
     } catch (error) {
       // Same JS as the base: no patch is needed, so nothing is wrong.
-      if (error instanceof UnchangedHermesBundleError) {
+      if (error instanceof UnchangedEntryError) {
         unchangedCount += 1;
         continue;
       }
@@ -918,6 +937,7 @@ const deployPlatform = async ({
         buildPath: string;
         bundleId: string;
         stdout: string | null;
+        nativeTarget?: string;
       } | null;
       assetUploadTargets: PreparedAssetUploadTarget[];
       manifestPath: string | null;
@@ -951,6 +971,10 @@ const deployPlatform = async ({
             recursive: true,
           });
 
+          const nativeTarget = readNativeTarget(
+            taskRef.buildResult.nativeTarget,
+            buildAdapter.name,
+          );
           const entryFile = buildAdapter.nativeBuild?.artifactEntry?.[platform];
           const targetFiles = await getBundleZipTargets(
             buildPath,
@@ -968,6 +992,7 @@ const deployPlatform = async ({
           const manifest = await createBundleManifest({
             bundleId: currentBundleId,
             ...(entryFile !== undefined && { entryFile }),
+            ...(nativeTarget !== undefined && { nativeTarget }),
             signFileHash: signingSession?.signFileHash,
             targetFiles,
           });
@@ -1122,6 +1147,9 @@ const deployPlatform = async ({
                 rolloutCohortCount,
                 shouldForceUpdate: options.forceUpdate,
                 targetAppVersion: target.appVersion,
+                ...(taskRef.buildResult?.nativeTarget !== undefined && {
+                  nativeTarget: taskRef.buildResult.nativeTarget,
+                }),
               },
             });
           } catch (e) {

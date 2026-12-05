@@ -90,12 +90,7 @@ export function App() {
             label="Check preview"
             run={() =>
               run(async () => {
-                const state = await HotUpdater.getRuntimeState();
-                if (!state)
-                  throw new Error(
-                    "Rebuild the example with the current Nitro UI SDK.",
-                  );
-                await check(`${state.defaultChannel}-preview`);
+                await check(`${HotUpdater.getDefaultChannel()}-preview`);
               })
             }
           />

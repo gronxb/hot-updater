@@ -1514,6 +1514,78 @@ describe("deploy rollout wiring", () => {
     expect(uploadMessages).toContain("Uploading 100% (4/4)");
   });
 
+  it("records the build adapter's native target in manifest.json and with the release", async () => {
+    mockBuildAdapter.build.mockResolvedValue({
+      buildPath: "/mock/build",
+      bundleId: "bundle-123",
+      stdout: null,
+      nativeTarget: "sha256:framework-a",
+    });
+
+    await deploy({
+      channel: "production",
+      forceUpdate: false,
+      interactive: false,
+      platform: "ios",
+      targetAppVersion: "1.0.x",
+    });
+
+    expect(createBundleManifest).toHaveBeenCalledWith(
+      expect.objectContaining({ nativeTarget: "sha256:framework-a" }),
+    );
+    expect((await databaseHarness.releases())[0]).toMatchObject({
+      native_target: "sha256:framework-a",
+    });
+  });
+
+  it("records no native target for a build adapter that returns none", async () => {
+    await deploy({
+      channel: "production",
+      forceUpdate: false,
+      interactive: false,
+      platform: "ios",
+      targetAppVersion: "1.0.x",
+    });
+
+    expect(createBundleManifest).toHaveBeenCalledWith(
+      expect.not.objectContaining({ nativeTarget: expect.anything() }),
+    );
+    expect((await databaseHarness.releases())[0]).toMatchObject({
+      native_target: null,
+    });
+  });
+
+  it("refuses a native target in another form before uploading anything", async () => {
+    mockBuildAdapter.build.mockResolvedValue({
+      buildPath: "/mock/build",
+      bundleId: "bundle-123",
+      stdout: null,
+      nativeTarget: "framework a",
+    });
+
+    const exit = vi.spyOn(process, "exit").mockImplementationOnce(() => {
+      throw new Error("process.exit");
+    });
+
+    try {
+      await expect(
+        deploy({
+          channel: "production",
+          forceUpdate: false,
+          interactive: false,
+          platform: "ios",
+          targetAppVersion: "1.0.x",
+        }),
+      ).rejects.toThrow("process.exit");
+
+      expect(exit).toHaveBeenCalledWith(1);
+      expect(mockStorageAdapter.put).not.toHaveBeenCalled();
+      expect(await databaseHarness.releases()).toEqual([]);
+    } finally {
+      exit.mockRestore();
+    }
+  });
+
   it("uploads hermes bundle artifacts using the manifest filename", async () => {
     vi.mocked(getBundleZipTargets).mockResolvedValue([
       {
@@ -2739,7 +2811,7 @@ describe("deploy rollout wiring", () => {
   });
 
   it("doesn't warn when a base's Hermes bundle is the same as the new one", async () => {
-    const { UnchangedHermesBundleError } = await vi.importActual<
+    const { UnchangedEntryError } = await vi.importActual<
       typeof import("../utils/createBundleDiff")
     >("../utils/createBundleDiff");
     mockCli.loadConfig.mockResolvedValue({
@@ -2761,9 +2833,7 @@ describe("deploy rollout wiring", () => {
         release: { targetAppVersion: "1.0.x" },
       },
     ]);
-    mockServer.createBundleDiff.mockRejectedValue(
-      new UnchangedHermesBundleError(),
-    );
+    mockServer.createBundleDiff.mockRejectedValue(new UnchangedEntryError());
     const taskResults: unknown[] = [];
     mockCli.p.tasks.mockImplementation(async (tasks) => {
       for (const task of tasks) taskResults.push(await task.task(() => {}));

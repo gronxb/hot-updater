@@ -83,6 +83,8 @@ export function isOne(projectPath: string): boolean {
 const PREBUILD_MESSAGES = {
   expo: {
     command: "npx expo prebuild",
+    exportComplianceSetting:
+      "ios.config.usesNonExemptEncryption in the app config",
     regenerates: [
       "Expo CNG project: npx expo prebuild regenerates the native files.",
       "Configure the @hot-updater/expo plugin in app.json or app.config.*:",
@@ -126,6 +128,7 @@ export function expoGeneratedProject(
     configureLoader: [m.regenerates.join("\n"), m.entry],
     configurePublicKey: [m.removesKey, m.keyEntry.join("\n")],
     overwritesChannel: "expo prebuild replaces what was written here.",
+    exportComplianceSetting: m.exportComplianceSetting,
     channelInstructions: (channel) =>
       (file === "app.json"
         ? [
@@ -141,6 +144,18 @@ export function expoGeneratedProject(
           ]
       ).join("\n"),
   };
+}
+
+/**
+ * Legacy: an Expo adapter whose generated project names no
+ * `exportComplianceSetting` answers export compliance in the app config.
+ */
+export function legacyExportComplianceSetting(
+  adapter: string | undefined,
+): string | undefined {
+  return adapter === "expo"
+    ? PREBUILD_MESSAGES.expo.exportComplianceSetting
+    : undefined;
 }
 
 /** Legacy: older adapters do not report their generated native project. */

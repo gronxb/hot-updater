@@ -26,6 +26,7 @@ enum ReleaseCatalogLimits {
     static let maxChannelCodePoints = 255
     static let maxCatalogSegmentLength = 255
     static let maxSafeInteger: Int64 = 9_007_199_254_740_991
+    static let maxNativeTargetLength = 128
 }
 
 // MARK: - Types
@@ -61,6 +62,9 @@ struct ReleaseCatalogDescriptor {
     /// The release's label, shown `v<label>`; nil when the catalog carries
     /// none, or one `releaseLabel` reads as none.
     var label: Int64? = nil
+    /// The native target the release's code requires, an opaque ID the
+    /// runtime SDK gives its binary; nil when the release runs on any binary.
+    var nativeTarget: String? = nil
 }
 
 struct ReleaseCatalog {
@@ -520,6 +524,13 @@ private func parseReleaseDescriptor(_ value: Any) -> ReleaseCatalogDescriptor? {
             matchableTargetCohorts.append(cohort)
         }
     }
+    var nativeTarget: String?
+    if let value = descriptor["nativeTarget"] {
+        guard let text = jsonString(value), isNativeTarget(text) else {
+            return nil
+        }
+        nativeTarget = text
+    }
     let message: String?
     switch descriptor["message"] {
     case is NSNull:
@@ -540,8 +551,23 @@ private func parseReleaseDescriptor(_ value: Any) -> ReleaseCatalogDescriptor? {
         shouldForceUpdate: shouldForceUpdate,
         message: message,
         matchableTargetCohorts: matchableTargetCohorts.count == targetCohorts.count ? nil : matchableTargetCohorts,
-        label: releaseLabel(descriptor["label"])
+        label: releaseLabel(descriptor["label"]),
+        nativeTarget: nativeTarget
     )
+}
+
+/// Whether `value` can name a native target: 1-128 ASCII letters, digits,
+/// `.`, `_`, `:`, or `-`.
+func isNativeTarget(_ value: String) -> Bool {
+    let units = value.utf16
+    return !units.isEmpty && units.count <= ReleaseCatalogLimits.maxNativeTargetLength && units.allSatisfy { unit in
+        switch unit {
+        case 0x30...0x39, 0x41...0x5A, 0x61...0x7A, 0x2E, 0x5F, 0x3A, 0x2D:
+            return true
+        default:
+            return false
+        }
+    }
 }
 
 /// Whether `value` is a canonical UUIDv7 in lowercase hex.

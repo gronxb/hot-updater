@@ -1,14 +1,10 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { reactNativeRuntimeCapabilities } from "@hot-updater-internal/react-native-tools/runtime";
-import { legacyReactNativeSandbox } from "@hot-updater-internal/react-native-tools/sandbox";
-import {
-  packagedRuntimeGuides,
-  runtimeGuideForBuild,
-} from "@hot-updater/cli-tools";
-import { nitroUIRuntime } from "@hot-updater/nitro-ui/adapter";
+import { packagedRuntimeGuides } from "@hot-updater/cli-tools";
 import type { BuildAdapter, BuildRuntime } from "@hot-updater/plugin-core";
+
+import { withLegacyRuntimeTooling } from "./legacyAppRuntimes";
 
 type Adapter = string | Pick<BuildAdapter, "name" | "runtime">;
 type Dependencies = Readonly<Record<string, string>>;
@@ -52,16 +48,7 @@ export function resolveAppRuntime(
   );
   const candidates = legacy ? [legacy] : declaredAppRuntimes(dependencies);
   if (candidates.length !== 1) return undefined;
-  const guide = candidates[0]!;
-  // The CLI bundles only the oldest adapters' missing Node tooling, never the device runtimes.
-  if (guide.id === runtimeGuideForBuild("bare").id)
-    return {
-      ...guide,
-      ...reactNativeRuntimeCapabilities,
-      sandbox: legacyReactNativeSandbox(name),
-    };
-  if (guide.id === nitroUIRuntime.id) return nitroUIRuntime;
-  return guide;
+  return withLegacyRuntimeTooling(candidates[0]!, name);
 }
 
 export const appRuntime = (adapter: Adapter, dependencies: Dependencies) =>

@@ -2,32 +2,32 @@ import NitroUIRuntime
 import UIKit
 
 final class SceneDelegate: NitroUISceneDelegate {
-  private var connection: (UISceneSession, UIScene.ConnectionOptions)?
-
   override func scene(
     _ scene: UIScene,
     willConnectTo session: UISceneSession,
     options connectionOptions: UIScene.ConnectionOptions
   ) {
-    connection = (session, connectionOptions)
-    if scene.activationState == .foregroundActive || scene.activationState == .foregroundInactive {
-      connectForegroundScene(scene)
+    // Until the deferred runtime has started there is no root to mount;
+    // starting it mounts every connected scene.
+    guard (UIApplication.shared.delegate as? AppDelegate)?.hasMountedRuntime == true else {
+      if scene.activationState == .foregroundActive || scene.activationState == .foregroundInactive {
+        startForegroundRuntime()
+      }
+      return
     }
+    super.scene(scene, willConnectTo: session, options: connectionOptions)
   }
 
   func sceneWillEnterForeground(_ scene: UIScene) {
-    connectForegroundScene(scene)
+    startForegroundRuntime()
   }
 
   override func sceneDidBecomeActive(_ scene: UIScene) {
-    connectForegroundScene(scene)
+    startForegroundRuntime()
     super.sceneDidBecomeActive(scene)
   }
 
-  private func connectForegroundScene(_ scene: UIScene) {
-    guard let (session, options) = connection else { return }
-    connection = nil
+  private func startForegroundRuntime() {
     (UIApplication.shared.delegate as? AppDelegate)?.startForegroundRuntime()
-    super.scene(scene, willConnectTo: session, options: options)
   }
 }

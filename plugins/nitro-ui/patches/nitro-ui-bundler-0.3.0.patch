@@ -1,0 +1,511 @@
+diff --git a/src/buildOptions.ts b/src/buildOptions.ts
+index bf08049..481a67a 100644
+--- a/src/buildOptions.ts
++++ b/src/buildOptions.ts
+@@ -8,7 +8,7 @@ import { removeRuntimeImports } from './removeRuntimeImports'
+ 
+ export function buildOptions(entry: string, options: BundleOptions): InputOptions {
+   const mode = options.mode ?? 'development'
+-  const assets = nativeAssets(entry, { assetCatalog: options.assetCatalog, androidAssetsDirectory: options.androidAssetsDirectory })
++  const assets = nativeAssets(entry, { assetCatalog: options.assetCatalog, androidAssetsDirectory: options.androidAssetsDirectory, bundleAssetsDirectory: options.bundleAssetsDirectory })
+   const plugins = options.platform === undefined ? [assets, optimizeNitroReexports()] : [inlinePlatform(options.platform), assets, optimizeNitroReexports()]
+   const compiler = options.reactCompiler === false ? [] : [reactCompiler()]
+   return {
+diff --git a/src/bundle.ts b/src/bundle.ts
+index 1851caa..075d670 100644
+--- a/src/bundle.ts
++++ b/src/bundle.ts
+@@ -13,6 +13,11 @@ export interface BundleOptions {
+   assetCatalog?: string
+   /** Generated Android inputs for native resource packaging. Replaced on each build. */
+   androidAssetsDirectory?: string
++  /**
++   * Output directory for the images a downloaded bundle loads from `assets` next to itself
++   * when the app build didn't package them. Replaced on each build.
++   */
++  bundleAssetsDirectory?: string
+   /** Keeps only this platform's values from `Platform.select` calls. */
+   platform?: BundlePlatform
+   /** Runs the React Compiler on the app's own code. Defaults to true. */
+diff --git a/src/nativeAssets.ts b/src/nativeAssets.ts
+index 048ee91..2dd27cf 100644
+--- a/src/nativeAssets.ts
++++ b/src/nativeAssets.ts
+@@ -6,7 +6,7 @@ import type { Plugin } from 'rolldown'
+ import type { ImageAsset } from './ImageAsset'
+ import type { NativeAsset } from './NativeAsset'
+ import { isImageAsset, readImageAsset } from './readImageAsset'
+-import { writeAndroidAssets, writeAssetCatalog } from './writeAssets'
++import { bundleAssetFile, writeAndroidAssets, writeAssetCatalog, writeBundleAssets } from './writeAssets'
+ 
+ /** Assets the dev server sends to the app instead of packaging them. */
+ export interface DevServerAssets {
+@@ -17,9 +17,9 @@ export interface DevServerAssets {
+ /** Packages the images and fonts retained in the JavaScript bundle, or sends them from a dev server. */
+ export function nativeAssets(
+   entry: string,
+-  options: { assetCatalog?: string; androidAssetsDirectory?: string; devServer?: DevServerAssets },
++  options: { assetCatalog?: string; androidAssetsDirectory?: string; bundleAssetsDirectory?: string; devServer?: DevServerAssets },
+ ): Plugin {
+-  const { assetCatalog, androidAssetsDirectory, devServer } = options
++  const { assetCatalog, androidAssetsDirectory, bundleAssetsDirectory, devServer } = options
+   if (assetCatalog !== undefined && androidAssetsDirectory !== undefined) {
+     throw new Error('Select one native asset output: --asset-catalog or --android-assets-dir.')
+   }
+@@ -27,6 +27,8 @@ export function nativeAssets(
+   const prefix = '\0nitro-asset:'
+   const namePrefix = '\0nitro-image-name:'
+   const nameModule = 'nitro:asset-name'
++  const filePrefix = '\0nitro-image-file:'
++  const fileModule = 'nitro:asset-file'
+   const templateUrl = new URL('./runtime/imageAsset.ts', import.meta.url)
+   const templatePath = fileURLToPath(templateUrl)
+   const devTemplateUrl = new URL('./runtime/devImageAsset.ts', import.meta.url)
+@@ -38,12 +40,16 @@ export function nativeAssets(
+   return {
+     name: 'native-assets',
+     resolveId(source, importer) {
+-      if (source.startsWith(prefix) || source.startsWith(namePrefix)) return source
++      if (source.startsWith(prefix) || source.startsWith(namePrefix) || source.startsWith(filePrefix)) return source
+       if (importer !== undefined && assets.has(importer)) {
+         if (source === nameModule) {
+           const name = importer.slice(prefix.length)
+           return `${namePrefix}${name}`
+         }
++        if (source === fileModule) {
++          const name = importer.slice(prefix.length)
++          return `${filePrefix}${name}`
++        }
+         // Apps depend on the renderer, but only the bundler depends on nitro-ui-dev.
+         const importerPath = source.startsWith('.') || source === 'nitro-ui-dev' ? templatePath : entryPath
+         return this.resolve(source, importerPath)
+@@ -55,6 +61,12 @@ export function nativeAssets(
+         const name = id.slice(namePrefix.length)
+         return assetNameModule(name)
+       }
++      if (id.startsWith(filePrefix)) {
++        const asset = assets.get(`${prefix}${id.slice(filePrefix.length)}`)
++        // SVGs need native resources, so their bundles carry no file.
++        if (asset === undefined || asset.kind !== 'bitmap') return assetNameModule('')
++        return assetNameModule(bundleAssetFile(asset))
++      }
+       const importedAsset = assets.get(id)
+       if (importedAsset !== undefined) {
+         if (importedAsset.kind === 'font') {
+@@ -116,15 +128,22 @@ export { default } from ${serializedModuleId};
+         }
+       }
+ 
++      if (bundleAssetsDirectory !== undefined) {
++        await writeBundleAssets(bundleAssetsDirectory, includedAssets)
++      }
++
+       if (androidAssetsDirectory !== undefined) {
+         await writeAndroidAssets(androidAssetsDirectory, includedAssets)
+         return
+       }
+ 
+       if (assetCatalog === undefined) {
+-        if (includedAssets.size > 0) {
++        if (includedAssets.size > 0 && bundleAssetsDirectory === undefined) {
+           this.error('Image and font imports require --asset-catalog or --android-assets-dir. Rebuild the app to package its native assets.')
+         }
++        if (Array.from(includedAssets).some((asset) => asset.kind !== 'bitmap')) {
++          this.error('Font and SVG imports require --asset-catalog or --android-assets-dir, as a bundle carries only bitmap images. Rebuild the app to package its native assets.')
++        }
+         return
+       }
+ 
+diff --git a/src/release.ts b/src/release.ts
+index 84977aa..7f22a25 100644
+--- a/src/release.ts
++++ b/src/release.ts
+@@ -1,22 +1,30 @@
+ import { existsSync } from 'node:fs'
+-import { appendFile, copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
++import { appendFile, copyFile, cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+ import { basename, dirname, join } from 'node:path'
+ import { spawn } from 'bun'
+ import { bundle, type BundleOptions } from './bundle'
+ import type { BundlePlatform } from './inlinePlatform'
+-import { splitStaticFramework } from './staticFramework'
++import { splitStaticFramework, staticFrameworkId as frameworkId } from './staticFramework'
+ 
+ const compilerFlags = ['-O', '-g0', '-Xes6-block-scoping', '-Xasync-generators']
+ 
+ /** Build a single optimized Hermes bytecode bundle with the matching compiler. */
+-export function bundleRelease(entry: string, file: string, assetCatalog?: string, androidAssetsDirectory?: string, platform?: BundlePlatform, reactCompiler?: boolean) {
+-  return buildRelease(entry, file, { mode: 'production', assetCatalog: assetCatalog, androidAssetsDirectory: androidAssetsDirectory, platform: platform, reactCompiler: reactCompiler })
++export function bundleRelease(entry: string, file: string, assetCatalog?: string, androidAssetsDirectory?: string, platform?: BundlePlatform, reactCompiler?: boolean, bundleAssetsDirectory?: string) {
++  return buildRelease(entry, file, { mode: 'production', assetCatalog: assetCatalog, androidAssetsDirectory: androidAssetsDirectory, bundleAssetsDirectory: bundleAssetsDirectory, platform: platform, reactCompiler: reactCompiler })
+ }
+ 
+ /** Emit application bytecode and its matching native framework for a Release build. */
+-export function bundleStaticFramework(entry: string, file: string, frameworkSource: string, assetsDirectory: string, platform: BundlePlatform = 'ios', reactCompiler?: boolean) {
++export function bundleStaticFramework(entry: string, file: string, frameworkSource: string, assetsDirectory: string, platform: BundlePlatform = 'ios', reactCompiler?: boolean, bundleAssetsDirectory?: string) {
+   const assets = platform === 'ios' ? { assetCatalog: assetsDirectory } : { androidAssetsDirectory: assetsDirectory }
+-  return buildRelease(entry, file, { ...assets, mode: 'production', platform: platform, reactCompiler: reactCompiler }, frameworkSource)
++  return buildRelease(entry, file, { ...assets, bundleAssetsDirectory: bundleAssetsDirectory, mode: 'production', platform: platform, reactCompiler: reactCompiler }, frameworkSource)
++}
++
++/**
++ * The ID {@linkcode bundleStaticFramework} gives the native framework of an app with this entry, which the app's bytecode
++ * checks before it starts. App code doesn't change it, so this doesn't build the app.
++ */
++export function staticFrameworkId(entry: string, platform: BundlePlatform = 'ios', reactCompiler?: boolean) {
++  return frameworkId(entry, { mode: 'production', platform: platform, reactCompiler: reactCompiler })
+ }
+ 
+ async function compile(compiler: string, flags: string[], directory: string) {
+@@ -39,10 +47,14 @@ async function buildRelease(entry: string, file: string, options: BundleOptions,
+     const source = join(directory, 'main.js')
+     const bytecode = join(directory, 'main.hbc')
+     const unit = join(directory, 'framework.c')
++    // Images replace the published ones only with the bytecode that loads them.
++    const assets = options.bundleAssetsDirectory
++    const stagedAssets = assets === undefined ? undefined : join(directory, 'assets')
++    const stagedOptions = { ...options, bundleAssetsDirectory: stagedAssets }
+     if (frameworkSource === undefined) {
+-      await bundle(entry, source, options)
++      await bundle(entry, source, stagedOptions)
+     } else {
+-      const split = await splitStaticFramework(entry, options)
++      const split = await splitStaticFramework(entry, stagedOptions)
+       const framework = join(directory, 'framework.js')
+       await writeFile(framework, split.framework)
+       await writeFile(source, split.app)
+@@ -60,6 +72,10 @@ __attribute__((constructor)) static void registerNitroUIFramework(void) {
+ 
+     await compile(hermescPath, ['-emit-binary', '-out', 'main.hbc', 'main.js'], directory)
+     if (frameworkSource !== undefined) await publishFrameworkSource(unit, frameworkSource)
++    if (assets !== undefined && stagedAssets !== undefined) {
++      await rm(assets, { recursive: true, force: true })
++      await cp(stagedAssets, assets, { recursive: true })
++    }
+     await rename(bytecode, file)
+   } finally {
+     await rm(directory, { recursive: true, force: true })
+diff --git a/src/runtime/assetName.d.ts b/src/runtime/assetName.d.ts
+index 315ba78..88e672f 100644
+--- a/src/runtime/assetName.d.ts
++++ b/src/runtime/assetName.d.ts
+@@ -2,3 +2,8 @@ declare module 'nitro:asset-name' {
+   const assetName: string
+   export default assetName
+ }
++
++declare module 'nitro:asset-file' {
++  const assetFile: string
++  export default assetFile
++}
+diff --git a/src/runtime/imageAsset.ts b/src/runtime/imageAsset.ts
+index 430d530..a46e1a3 100644
+--- a/src/runtime/imageAsset.ts
++++ b/src/runtime/imageAsset.ts
+@@ -1,7 +1,28 @@
+-import { ImageLoader } from 'nitro-ui-renderer/hybrids'
++import { ImageFactory, ImageLoader } from 'nitro-ui-renderer/hybrids'
++import assetFile from 'nitro:asset-file'
+ import assetName from 'nitro:asset-name'
+ 
+-const load = async () => ({ resourceName: assetName })
++declare const __nitroUIBundlePath: string | undefined
++
++// Read while the bundle that carries this image is evaluating, before a later file can replace the global.
++const bundlePath = typeof __nitroUIBundlePath === 'string' ? __nitroUIBundlePath : undefined
++
++/** The directory of a bundle file, if its path names one. iOS and Android paths separate directories with `/`. */
++function directoryOf(path: string | undefined): string | undefined {
++  const end = path?.lastIndexOf('/') ?? -1
++  return end === -1 ? undefined : path?.slice(0, end)
++}
++
++const bundleDirectory = directoryOf(bundlePath)
++
++const load = async () => {
++  // SVGs, and JavaScript that didn't start from a file in a directory, load from native resources only.
++  if (assetFile === '' || bundleDirectory === undefined) return { resourceName: assetName }
++  // Names hash the image's contents, so a copy in the app build is never stale.
++  if (ImageFactory.hasResource(assetName)) return { resourceName: assetName }
++  // A downloaded bundle carries the images the app build didn't package in `assets` next to itself.
++  return ImageFactory.loadFromFileAsync(`${bundleDirectory}/assets/${assetFile}`)
++}
+ const image = new ImageLoader(load)
+ 
+ export default image
+diff --git a/src/staticFramework.ts b/src/staticFramework.ts
+index b668b55..ebf9e57 100644
+--- a/src/staticFramework.ts
++++ b/src/staticFramework.ts
+@@ -1,11 +1,178 @@
+ import { createHash } from 'node:crypto'
++import { existsSync } from 'node:fs'
+ import { readFile } from 'node:fs/promises'
++import { createRequire } from 'node:module'
++import { dirname, join } from 'node:path'
+ import { URL } from 'node:url'
+-import { build, type OutputChunk, type Plugin } from 'rolldown'
++import { build, type OutputChunk, type Plugin, type ResolvedId } from 'rolldown'
+ import { buildOptions } from './buildOptions'
+ import type { BundleOptions } from './bundle'
+ 
++/** The packages a Release build compiles into the static framework. */
++const frameworkPackageNames = ['react', 'nitro-ui-core', 'nitro-ui-navigation', 'nitro-ui-renderer', 'nitro-ui-runtime']
+ const frameworkPackages = /^(?:react|nitro-ui-(?:core|navigation|renderer|runtime))(?:\/|$)/
++const surfaceId = '\0nitro-ui-framework-surface'
++const jsxRuntime = 'react/jsx-runtime'
++
++type Manifest = { dependencies: string[]; devDependencies: string[]; subpaths: string[] }
++
++function isRecord(value: unknown): value is Record<string, unknown> {
++  return typeof value === 'object' && value !== null && !Array.isArray(value)
++}
++
++function keys(value: unknown): string[] {
++  return isRecord(value) ? Object.keys(value) : []
++}
++
++/**
++ * A manifest's dependencies, including optional and peer ones, its dev dependencies, and its exported subpaths. An
++ * exports map whose keys are conditions exports only the root.
++ */
++async function readManifest(file: string): Promise<Manifest> {
++  const manifest: unknown = JSON.parse(await readFile(file, 'utf8'))
++  if (!isRecord(manifest)) throw new Error(`${file} is not a package manifest.`)
++  const dependencies = [...keys(manifest.dependencies), ...keys(manifest.optionalDependencies), ...keys(manifest.peerDependencies)]
++  const { exports } = manifest
++  const subpathKeys = isRecord(exports) && Object.keys(exports).every((key) => key.startsWith('.')) ? Object.keys(exports) : ['.']
++  const subpaths = subpathKeys.filter((key) => key !== './package.json' && !key.includes('*') && (!isRecord(exports) || exports[key] !== null))
++  return { dependencies: dependencies, devDependencies: keys(manifest.devDependencies), subpaths: subpaths }
++}
++
++/** The app: the nearest directory above the entry whose package.json lists a framework package, and every package it lists. */
++async function readProject(entry: string): Promise<{ root: string; dependencies: Set<string> }> {
++  let directory = dirname(entry)
++  for (;;) {
++    const file = join(directory, 'package.json')
++    if (existsSync(file)) {
++      const manifest = await readManifest(file)
++      const dependencies = new Set([...manifest.dependencies, ...manifest.devDependencies])
++      if (frameworkPackageNames.some((name) => dependencies.has(name))) return { root: directory, dependencies: dependencies }
++    }
++    const parent = dirname(directory)
++    if (parent === directory) throw new Error(`No package.json above ${entry} lists react or a nitro-ui package.`)
++    directory = parent
++  }
++}
++
++/** Node's lookup of a package's manifest, without its exports, which may not list it. */
++function findManifest(name: string, from: string): string | undefined {
++  return createRequire(from).resolve.paths(name)?.map((directory) => join(directory, name, 'package.json')).find((file) => existsSync(file))
++}
++
++function compareCodeUnits(a: string, b: string): number {
++  return a < b ? -1 : a > b ? 1 : 0
++}
++
++/**
++ * The public entry points of the packages the app lists that the framework holds: the framework packages and the
++ * packages they depend on, directly or not, such as nitro-core. Each is the copy the app's imports resolve to. React
++ * comes first, as the framework packages import it, and `react/jsx-runtime` before it, as the JSX transform puts its
++ * import ahead of the entry's imports.
++ */
++async function frameworkEntryPoints(root: string, dependencies: Set<string>): Promise<string[]> {
++  const project = join(root, 'package.json')
++  const visited = new Set<string>()
++  const listed: string[] = []
++  const visit = async (name: string, from: string) => {
++    if (visited.has(name)) return
++    visited.add(name)
++    const file = findManifest(name, from)
++    if (file === undefined) return
++    if (dependencies.has(name)) listed.push(name)
++    for (const dependency of (await readManifest(file)).dependencies) await visit(dependency, file)
++  }
++  for (const name of frameworkPackageNames) if (dependencies.has(name)) await visit(name, project)
++  listed.sort((a, b) => (a === 'react' ? -1 : b === 'react' ? 1 : compareCodeUnits(a, b)))
++  const specifiers: string[] = []
++  for (const name of listed) {
++    const file = findManifest(name, project)
++    if (file === undefined) continue
++    for (const subpath of (await readManifest(file)).subpaths.sort(compareCodeUnits)) specifiers.push(subpath === '.' ? name : `${name}${subpath.slice(1)}`)
++  }
++  return specifiers.sort((a, b) => Number(b === jsxRuntime) - Number(a === jsxRuntime))
++}
++
++/** Where an import can go in the entry: after its hashbang and directive prologue, which must come first. */
++function importOffset(code: string, program: { hashbang?: { end: number } | null; body: Array<{ type: string; end: number; directive?: string | null }> }) {
++  let offset = 0
++  if (program.hashbang != null) {
++    const lineEnd = code.indexOf('\n', program.hashbang.end)
++    offset = lineEnd === -1 ? code.length : lineEnd + 1
++  }
++  for (const statement of program.body) {
++    if (statement.type !== 'ExpressionStatement' || statement.directive == null) break
++    offset = statement.end
++  }
++  return offset
++}
++
++function exactly(text: string): RegExp {
++  return new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}$`)
++}
++
++/** Some entry points hold only types or other files that aren't code. */
++function isScript(resolved: ResolvedId | null): resolved is ResolvedId {
++  return resolved !== null && !resolved.external && /\.[cm]?[jt]sx?$/.test(resolved.id)
++}
++
++/**
++ * Keeps every export of the framework's entry points, whatever the app imports, so app code never changes the
++ * framework or its ID. The entry imports this module before its own imports, so the framework's modules come in its
++ * order. For each entry point, one app module re-exports all of it and another its namespace, so the framework exports
++ * each binding and the namespace to the app, and requires it, so the framework also exports it to `require` calls.
++ * The condition is never true, so nothing evaluates because of it, and the modules escape into a global, so the bundler
++ * keeps all of them.
++ *
++ * A `require` of an entry point, such as the code Nitrogen generates calling `require('nitro-core')`, gets its ES module
++ * too, so the framework holds one copy of each package, not a CommonJS copy beside it.
++ *
++ * The entry's import is added after every other plugin's transform, on the entry's first line, so its line numbers stay.
++ */
++function frameworkSurface(entry: string, specifiers: string[]): Plugin {
++  const modules = new Map<string, string>()
++  const scripts = new Set<string>()
++  let entryId: string | undefined
++  return {
++    name: 'nitro-ui-static-framework-surface',
++    async buildStart() {
++      entryId = (await this.resolve(entry, undefined, { isEntry: true }))?.id
++      modules.clear()
++      scripts.clear()
++      for (const [index, specifier] of specifiers.entries()) {
++        if (!isScript(await this.resolve(specifier, entryId))) continue
++        const source = JSON.stringify(specifier)
++        modules.set(`${surfaceId}:${index}`, `export * from ${source}\n`)
++        modules.set(`${surfaceId}:${index}:namespace`, `export * as namespace from ${source}\n`)
++        scripts.add(specifier)
++      }
++      const sources = [...[...modules.keys()].map((id) => JSON.stringify(id)), ...[...scripts].map((specifier) => JSON.stringify(specifier))]
++      const required = sources.map((source) => `require(${source})`).join(', ')
++      modules.set(surfaceId, `if (globalThis.__nitroUIFrameworkExports === true) globalThis.__nitroUIFrameworkExports = [${required}]\nexport {}\n`)
++    },
++    resolveId: {
++      filter: { id: [/^\0nitro-ui-framework-surface/, ...specifiers.map((specifier) => exactly(specifier))] },
++      handler(source, importer, options) {
++        if (source.startsWith(surfaceId)) return source
++        if (options.kind !== 'require-call' || !scripts.has(source)) return null
++        return this.resolve(source, importer, { ...options, kind: 'import-statement', skipSelf: true })
++      },
++    },
++    load: {
++      filter: { id: /^\0nitro-ui-framework-surface/ },
++      handler: (id) => modules.get(id),
++    },
++    transform: {
++      order: 'post',
++      handler(code, id, meta) {
++        if (id !== entryId) return null
++        const lang = meta.moduleType
++        if (lang !== 'js' && lang !== 'jsx' && lang !== 'ts' && lang !== 'tsx') throw new Error(`The entry ${id} is not a script.`)
++        const offset = importOffset(code, this.parse(code, { lang: lang }))
++        return `${code.slice(0, offset)};import ${JSON.stringify(surfaceId)};${code.slice(offset)}`
++      },
++    },
++  }
++}
+ 
+ /** Resolve package imports through the app's dependency graph, including symlinked workspaces. */
+ function collectFrameworkRoots(roots: Set<string>): Plugin {
+@@ -50,13 +217,35 @@ function chunkFactories(chunks: OutputChunk[]): string {
+   return factories.join(',\n')
+ }
+ 
+-export async function splitStaticFramework(entry: string, options: BundleOptions) {
++export function splitStaticFramework(entry: string, options: BundleOptions) {
++  return buildStaticFramework(entry, options, [])
++}
++
++/**
++ * The ID {@linkcode splitStaticFramework} gives the framework of an app with this entry. App code doesn't change the
++ * framework, so this builds it with an empty module in the entry's place.
++ */
++export async function staticFrameworkId(entry: string, options: BundleOptions): Promise<string> {
++  const empty = join(dirname(entry), '\0nitro-ui-framework-id.js')
++  const app: Plugin = {
++    name: 'nitro-ui-static-framework-id',
++    resolveId: (source) => (source === empty ? empty : null),
++    load: (id) => (id === empty ? 'export {}\n' : null),
++  }
++  return (await buildStaticFramework(empty, options, [app])).id
++}
++
++/** Builds from the app's package directory, so module paths and the framework ID don't depend on where the build runs. */
++async function buildStaticFramework(entry: string, options: BundleOptions, entryPlugins: Plugin[]) {
+   const roots = new Set<string>()
+   const input = buildOptions(entry, options)
+   const collectRoots = collectFrameworkRoots(roots)
++  const project = await readProject(entry)
++  const surface = frameworkSurface(entry, await frameworkEntryPoints(project.root, project.dependencies))
+   const result = await build({
+     ...input,
+-    plugins: [input.plugins, collectRoots],
++    cwd: project.root,
++    plugins: [...entryPlugins, surface, input.plugins, collectRoots],
+     write: false,
+     output: {
+       format: 'cjs',
+@@ -99,6 +288,7 @@ function start(factories, entry) {
+   const assignExports = hasExports ? 'var NitroExample = ' : ''
+   const returnExports = hasExports ? 'return ' : ''
+   return {
++    id: fingerprint,
+     framework: `(function () {\n${frameworkCode}\nglobalThis.__nitroUIFramework = { id: ${id}, start: start }\n})()\n`,
+     app: `${assignExports}(function () {
+   const framework = globalThis.__nitroUIFramework
+diff --git a/src/writeAssets.ts b/src/writeAssets.ts
+index ef8df20..8a4febd 100644
+--- a/src/writeAssets.ts
++++ b/src/writeAssets.ts
+@@ -1,6 +1,6 @@
+ import { mkdir, rm, writeFile } from 'node:fs/promises'
+ import { join } from 'node:path'
+-import type { ImageScale } from './ImageAsset'
++import type { ImageAsset, ImageScale } from './ImageAsset'
+ import type { NativeAsset } from './NativeAsset'
+ 
+ const densities: Record<ImageScale, string> = { 1: 'mdpi', 2: 'xhdpi', 3: 'xxhdpi' }
+@@ -90,3 +90,33 @@ async function writeDataAsset(directory: string, name: string, filename: string,
+   const contentsPath = join(dataset, 'Contents.json')
+   await writeFile(contentsPath, contents)
+ }
++
++type BitmapAsset = Extract<ImageAsset, { kind: 'bitmap' }>
++
++/** The file a bundle carries for an image: its largest, so it stays sharp on any screen. */
++function bundleVariant(asset: BitmapAsset) {
++  const variant = asset.variants.at(-1)
++  if (variant === undefined) throw new Error(`Image ${asset.name} has no files.`)
++  return variant
++}
++
++/**
++ * The file name of an image in a bundle's `assets` directory. Its `@2x` or `@3x` suffix gives the scale it loads at,
++ * as with `UIImage(contentsOfFile:)` on iOS.
++ */
++export function bundleAssetFile(asset: BitmapAsset): string {
++  return `${asset.name}@${bundleVariant(asset).scale}x.${asset.format}`
++}
++
++/**
++ * Writes each image as one file that a downloaded bundle can load from `assets` next to itself.
++ * Fonts and SVGs need native resources, so they still come from the app build.
++ */
++export async function writeBundleAssets(directory: string, assets: Iterable<NativeAsset>): Promise<void> {
++  await rm(directory, { recursive: true, force: true })
++  await mkdir(directory, { recursive: true })
++  for (const asset of assets) {
++    if (asset.kind !== 'bitmap') continue
++    await writeFile(join(directory, bundleAssetFile(asset)), bundleVariant(asset).data)
++  }
++}

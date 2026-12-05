@@ -1,5 +1,6 @@
 {
   "runtime": "nitro-ui",
+  "suite": "native-target",
   "providerProfiles": true,
   "ios": {
     "scheme": "NitroUI"

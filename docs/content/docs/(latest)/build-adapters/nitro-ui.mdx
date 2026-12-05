@@ -17,7 +17,7 @@ export default defineConfig({
 });
 ```
 
-The adapter supports both `appVersion` and `fingerprint` targeting. The adapter runs the installed `nitro-ui bundle --release` for the selected platform and packages standalone Hermes bytecode. `outDir` defaults to `.hot-updater/nitro-ui`. Nitro UI compiles imported images and fonts into the native binary. When these inputs change, ship a new binary. Fingerprint targeting accounts for the native host, linked Nitro modules, compiler packages and images and fonts retained by the bundler.
+The adapter supports both `appVersion` and `fingerprint` targeting. The adapter runs the installed `nitro-ui bundle --release` for the selected platform and packages the app's Hermes bytecode with the images it imports. `outDir` defaults to `.hot-updater/nitro-ui`. Nitro UI compiles imported fonts and SVGs into the native binary. When these inputs change, ship a new binary. Fingerprint targeting accounts for the native host, linked Nitro modules, compiler packages and fonts and SVGs retained by the bundler.
 
 When sharing a server across runtimes, give each incompatible binary family its own channel. For a Nitro host configured with `nitro-qa`, deploy with `bunx hot-updater deploy -c nitro-qa -p ios -t 1.0.0`. App-version catalogs use platform, channel and version to select releases.
 
@@ -25,17 +25,18 @@ Use a regular native scheme for Nitro UI, including for TestFlight. The
 `sandbox: true` launcher, QR links and sandbox TestFlight group automation
 require the React Native SDK.
 
-For the app dependency, loader patch and first update, follow [Connect Nitro UI](/docs/get-started/nitro-ui). App JavaScript imports the SDK from [`@hot-updater/nitro-ui`](/docs/nitro-ui-api).
+For app installation, native host configuration and the first update, follow [Connect Nitro UI](/docs/get-started/nitro-ui). App JavaScript imports the SDK from [`@hot-updater/nitro-ui`](/docs/nitro-ui-api).
 
-## Ship files with the update
+## Images in an update
 
-For images, fonts or data that change over the air, configure `assets` in the build adapter and load the bytes using [readAsset](/docs/nitro-ui-api#read-a-bundled-asset). Each project-relative glob contributes its matched files at `assets/<project-relative-path>`. You can also provide separate `ios` and `android` lists or map an individual source to a manifest path using `{ from, to }`.
+Import PNG, JPEG and WebP images as usual. The adapter writes each image the bundle uses to `assets/` beside it, named after its contents, so an update can add or change an image without a new binary. A running bundle loads an image from the app build when the app packaged the same one, and otherwise from its own `assets/`. The downloaded file retains the scale of its highest-resolution variant, including images with only an `@2x` or `@3x` file.
 
-```ts
-const assets = ["media/**/*"];
-const build = nitroUI({ assets });
-```
+Fonts and SVGs come from the app build. To change one, ship a new binary.
 
-To ship the initial bytes in a store build, share that same list with `prepareNitroUIAssets(appDirectory, platform, assets)` from `@hot-updater/nitro-ui/adapter`. Run it before packaging the target. On iOS, copy the contents of `.nitro/hot-updater/ios/resources` into the application resources. On Android, add `.nitro/hot-updater/android/assets` and `.nitro/hot-updater/android/res` to the application’s main asset and resource source sets. The example’s native build phases show both integrations.
+## The first update after a store build
 
-An Android `to` path such as `drawable-mdpi/icon.png` declares an Android resource. The adapter records original PNG hashes so an OTA can reuse the bytes AAPT2 losslessly re-encoded. XML drawables compiled by AAPT2 download in their original form for an OTA. Nitro UI’s standard static asset imports keep using the native resource catalog.
+A Release build of a Nitro UI app compiles the framework, React and the Nitro UI packages the app depends on, into the binary, and embeds only the app's own bytecode. Every update is app bytecode the same way, so it keeps running on the framework the binary has. The patch base for a store build is the bundle embedded in the binary, which [`hot-updater native-build` or `native-build import`](/docs/guides/native-build) reads from the built app and uploads, as for React Native, so the first update after a store build downloads only what changed. Images download with it only when the app build doesn't package them.
+
+A deploy records which framework the update was compiled for, and an app takes the update only when its binary has that framework. The framework holds every public module of React and of those Nitro UI packages, whichever ones the app uses, so editing app code never changes it. It changes when you update React, a Nitro UI package, or add one to the app's dependencies. A build whose framework differs doesn't take that update and keeps running its current bundle. Ship a new binary for that change, then deploy updates for it as usual. Use the same package manager and lockfile for the store build and OTA build. The framework ID can change with a different `node_modules` layout.
+
+This works the same with `updateStrategy: "appVersion"` and `"fingerprint"`. The adapter calls the installed Nitro UI bundler’s Release APIs. With Nitro UI 0.3.0, enable them using the [SDK backports](/docs/get-started/nitro-ui#enable-release-bundle-selection). Keep the app’s bundler configuration and lockfile consistent between the store build and OTA deploy.

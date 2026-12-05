@@ -75,6 +75,13 @@ class HotUpdaterCheckOptions(
      * another server sends only its own headers, never the instance's.
      */
     val baseURL: String? = null,
+    /**
+     * The native target of this binary, an opaque ID its runtime SDK defines.
+     * A Release that requires a native target is selected only when it equals
+     * this one, and a bundle whose manifest requires one is downloaded only
+     * then. Null selects only Releases that require none.
+     */
+    val nativeTarget: String? = null,
 )
 
 /**
@@ -93,6 +100,8 @@ internal class NativeCheckRequest(
      * it; the built-in bundle's ID stays what it is, and nothing persists it.
      */
     val allowsOlderThanBuiltIn: Boolean = false,
+    /** The binary's native target, which selection and staging require of a Release that names one. */
+    val nativeTarget: String? = null,
 ) {
     constructor(instance: RuntimeClientOptions, check: HotUpdaterCheckOptions, allowsOlderThanBuiltIn: Boolean = false) : this(
         baseURL = check.baseURL ?: instance.baseURL,
@@ -112,6 +121,7 @@ internal class NativeCheckRequest(
         channel = check.channel,
         requestTimeoutMillis = check.requestTimeoutMillis ?: instance.requestTimeoutMillis,
         allowsOlderThanBuiltIn = allowsOlderThanBuiltIn,
+        nativeTarget = check.nativeTarget,
     )
 }
 

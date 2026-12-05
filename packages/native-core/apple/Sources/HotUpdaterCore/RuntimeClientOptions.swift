@@ -79,18 +79,25 @@ public struct RuntimeCheckOptions: Sendable {
     /// app passes the server in JavaScript sets it on every check. A check
     /// to another server sends only its own headers, never the instance's.
     public let baseURL: String?
+    /// The native target of this binary, an opaque ID its runtime SDK
+    /// defines. A Release that requires a native target is selected only when
+    /// it equals this one, and a bundle whose manifest requires one is
+    /// downloaded only then. Nil selects only Releases that require none.
+    public let nativeTarget: String?
 
     public init(
         updateStrategy: RuntimeUpdateStrategy,
         channel: String? = nil,
         requestHeaders: [String: String] = [:],
         requestTimeout: TimeInterval? = nil,
-        baseURL: String? = nil
+        baseURL: String? = nil,
+        nativeTarget: String? = nil
     ) {
         self.updateStrategy = updateStrategy
         self.channel = channel
         self.requestHeaders = requestHeaders
         self.requestTimeout = requestTimeout
         self.baseURL = baseURL
+        self.nativeTarget = nativeTarget
     }
 }

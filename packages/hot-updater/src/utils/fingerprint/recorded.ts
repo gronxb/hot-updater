@@ -17,7 +17,7 @@ import {
   canComputeLegacyRecord,
   computeLegacyFingerprint,
   legacyFingerprintAdapter,
-  legacyFingerprintModule,
+  legacyFingerprintModules,
 } from "./legacy";
 
 interface FingerprintEntry {
@@ -164,35 +164,36 @@ export const computeRecordedFingerprintHash = async (
       ? {}
       : { nativeVersion: inputs.nativeVersion }),
   };
-  const adapter =
+  const declared =
     inputs.fingerprintPackage === undefined
-      ? legacyFingerprintModule(inputs.adapter)
+      ? null
       : await declaredFingerprintEntry(cwd, inputs.fingerprintPackage);
-  if (inputs.fingerprintPackage !== undefined && !adapter) {
+  if (inputs.fingerprintPackage !== undefined && !declared) {
     return embedRecorded(
       "The app does not declare a fingerprint package with the recorded provider. Run `npx hot-updater fingerprint create`.",
     );
   }
-  if (adapter) {
-    let fingerprint = await loadAdapterFingerprint(cwd, adapter);
-    if (
-      inputs.fingerprintPackage === undefined &&
-      inputs.adapter === "bare" &&
-      fingerprint === "missing"
-    ) {
-      fingerprint = await loadAdapterFingerprint(
-        cwd,
-        legacyFingerprintModule("react-native-cli")!,
-      );
+  const entries: readonly FingerprintEntry[] = declared
+    ? [declared]
+    : legacyFingerprintModules(inputs.adapter);
+  const [first] = entries;
+  if (first) {
+    let entry = first;
+    let fingerprint: Awaited<ReturnType<typeof loadAdapterFingerprint>> =
+      "missing";
+    for (const candidate of entries) {
+      entry = candidate;
+      fingerprint = await loadAdapterFingerprint(cwd, candidate);
+      if (fingerprint !== "missing") break;
     }
     if (fingerprint === "missing") {
       return embedRecorded(
-        `fingerprint.json records the ${inputs.adapter} build adapter, but ${adapter.packageName} is not installed. Run \`npx hot-updater fingerprint create\`.`,
+        `fingerprint.json records the ${inputs.adapter} build adapter, but ${first.packageName} is not installed. Run \`npx hot-updater fingerprint create\`.`,
       );
     }
     if (!fingerprint) {
       return embedRecorded(
-        `The installed ${adapter.packageName} does not export ${adapter.exportName}; update it to compute the fingerprint at build time.`,
+        `The installed ${entry.packageName} does not export ${entry.exportName}; update it to compute the fingerprint at build time.`,
       );
     }
     return { hash: (await fingerprint(cwd, options)).hash, recorded };

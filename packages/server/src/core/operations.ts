@@ -22,6 +22,7 @@ import {
   createReleaseCatalogScopeKey,
   decodeChannelKey,
   encodeChannelKey,
+  isNativeTarget,
 } from "@hot-updater/protocol";
 
 import {
@@ -268,8 +269,24 @@ export const createCoreOperations = (
         channels.set(release.channel, await ensureChannel(release.channel));
       }
     }
+    for (const { release } of deployments) {
+      if (
+        release.nativeTarget !== undefined &&
+        release.nativeTarget !== null &&
+        !isNativeTarget(release.nativeTarget)
+      ) {
+        throw new ReleaseManagementError(
+          "TARGET_RELEASE_INVALID",
+          "A native target is 1 to 128 ASCII letters, digits, '.', '_', ':', or '-'.",
+        );
+      }
+    }
     // A stored bundle's platform comes from its row: one point read each.
     const platforms = new Map<string, ReleaseRow["platform"]>();
+    // A stored bundle's code requires what its releases' does, so a
+    // release of it that names no native target takes theirs: one release
+    // read each.
+    const bundleNativeTargets = new Map<string, string | null>();
     for (const deployment of deployments) {
       // A new bundle's patches are new, so each base is checked as
       // `updateBundle` checks one: none, and no read, without patches.
@@ -293,6 +310,25 @@ export const createCoreOperations = (
         );
       }
       platforms.set(deployment.bundleId, toBundleRow(row).platform);
+    }
+    for (const deployment of deployments) {
+      if (
+        !("bundleId" in deployment) ||
+        deployment.release.nativeTarget != null ||
+        bundleNativeTargets.has(deployment.bundleId)
+      ) {
+        continue;
+      }
+      const { rows } = await db.findMany("releases", {
+        index: "byBundle",
+        where: { bundle_id: deployment.bundleId },
+        order: "desc",
+        limit: 1,
+      });
+      bundleNativeTargets.set(
+        deployment.bundleId,
+        rows[0] === undefined ? null : toReleaseRow(rows[0]).native_target,
+      );
     }
     const updatedAtMs = now();
     const results = await changeReleases(
@@ -340,6 +376,10 @@ export const createCoreOperations = (
               target_app_version: policy.targetAppVersion,
               target_cohorts: policy.targetCohorts ?? [],
               updated_at_ms: updatedAtMs,
+              native_target:
+                policy.nativeTarget ??
+                (stored ? bundleNativeTargets.get(bundleId) : null) ??
+                null,
             },
           },
           updatedAtMs,

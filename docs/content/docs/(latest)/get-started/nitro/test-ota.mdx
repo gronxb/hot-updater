@@ -28,7 +28,7 @@ Use `-p android` for an Android build and substitute its installed app version. 
 
 1. Tap **Check for updates** in the installed app and wait for **Update ready for the next launch**. The screen still shows **OTA baseline**.
 2. Terminate the process and reopen the same app. The screen should now show **OTA updated**.
-3. To confirm the exact release, compare `(await HotUpdater.getRuntimeState())?.releaseId` with the deploy ID. A check on the first updated launch can adopt the existing artifact's release receipt. After applying that selection, a subsequent unchanged check returns `null`.
+3. To confirm the exact release, compare `HotUpdater.getRuntimeState().releaseId` with the deploy ID. A check on the first updated launch can adopt the existing artifact's release receipt. After applying that selection, a subsequent unchanged check returns `null`.
 
 ## Roll back
 

@@ -196,6 +196,10 @@ public enum BundleStorageError: Error, CustomNSError {
     /// A bundle whose files failed verification on this device. It keeps the
     /// crash-history code: both are bundles the device refuses to install.
     case bundleRejected(String)
+    /// A bundle whose manifest requires a native target this binary lacks,
+    /// nil when the manifest's is malformed. The bundle is not rejected: it
+    /// runs on a binary with that target. It keeps the invalid bundle code.
+    case nativeTargetMismatch(required: String?, device: String?)
     case unknown(Error?)
 
     // CustomNSError protocol implementation
@@ -212,7 +216,7 @@ public enum BundleStorageError: Error, CustomNSError {
         case .directoryCreationFailed: return "DIRECTORY_CREATION_FAILED"
         case .downloadFailed: return "DOWNLOAD_FAILED"
         case .incompleteDownload: return "INCOMPLETE_DOWNLOAD"
-        case .invalidBundle: return "INVALID_BUNDLE"
+        case .invalidBundle, .nativeTargetMismatch: return "INVALID_BUNDLE"
         case .signatureVerificationFailed: return "SIGNATURE_VERIFICATION_FAILED"
         case .moveOperationFailed: return "MOVE_OPERATION_FAILED"
         case .bundleInCrashedHistory, .bundleRejected: return "BUNDLE_IN_CRASHED_HISTORY"
@@ -259,6 +263,11 @@ public enum BundleStorageError: Error, CustomNSError {
             userInfo[NSLocalizedDescriptionKey] = "Bundle '\(bundleId)' failed verification on this device and cannot be applied"
             userInfo[NSLocalizedRecoverySuggestionErrorKey] = "Its files did not match their hash or signature, so it is not downloaded again"
 
+        case .nativeTargetMismatch(let required, let device):
+            userInfo[NSLocalizedDescriptionKey] =
+                "The bundle requires native target '\(required ?? "invalid")', and this binary has \(device.map { "'\($0)'" } ?? "none")"
+            userInfo[NSLocalizedRecoverySuggestionErrorKey] = "Install a binary built with that native target to run this bundle"
+
         case .unknown(let underlyingError):
             userInfo[NSLocalizedDescriptionKey] = "An unknown error occurred during bundle update"
             if let error = underlyingError {
@@ -301,7 +310,9 @@ public protocol BundleStorageService {
     /// Stages a bundle. `selection` is the Release selection the staging
     /// commits; it travels with this staging, and the staging fails as stale
     /// when it is no longer current.
-    func updateBundle(bundleId: String, manifestUrl: URL, manifestFileHash: String, archiveUrl: URL?, assets: [String: ChangedAssetDescriptor], fileResolver: ArtifactFileResolver?, selection: PersistedSelection?, progressHandler: @escaping (UpdateProgressPayload) -> Void, completion: @escaping (Result<UpdateDelivery, Error>) -> Void)
+    /// `nativeTarget` is the binary's: a bundle whose manifest requires
+    /// another, or any when it is nil, is refused before its files download.
+    func updateBundle(bundleId: String, manifestUrl: URL, manifestFileHash: String, archiveUrl: URL?, assets: [String: ChangedAssetDescriptor], fileResolver: ArtifactFileResolver?, selection: PersistedSelection?, nativeTarget: String?, progressHandler: @escaping (UpdateProgressPayload) -> Void, completion: @escaping (Result<UpdateDelivery, Error>) -> Void)
     /// Whether a staging of `selection` would still commit.
     func isSelectionCurrent(_ selection: PersistedSelection) -> Bool
     func acceptReleaseCatalog(catalogId: String, scopeKey: String, generation: Int64, catalogHash: String, channel: String, selectionContextHash: String) -> Bool
@@ -2651,7 +2662,7 @@ class BundleFileStorageService: BundleStorageService {
      * @param progressHandler Callback for download and extraction progress (0.0 to 1.0)
      * @param completion Callback with result of the operation
      */
-    func updateBundle(bundleId: String, manifestUrl: URL, manifestFileHash: String, archiveUrl: URL? = nil, assets: [String: ChangedAssetDescriptor], fileResolver: ArtifactFileResolver? = nil, selection: PersistedSelection? = nil, progressHandler: @escaping (UpdateProgressPayload) -> Void, completion: @escaping (Result<UpdateDelivery, Error>) -> Void) {
+    func updateBundle(bundleId: String, manifestUrl: URL, manifestFileHash: String, archiveUrl: URL? = nil, assets: [String: ChangedAssetDescriptor], fileResolver: ArtifactFileResolver? = nil, selection: PersistedSelection? = nil, nativeTarget: String? = nil, progressHandler: @escaping (UpdateProgressPayload) -> Void, completion: @escaping (Result<UpdateDelivery, Error>) -> Void) {
         // The app keeps running while the update downloads, so its requests go
         // out while the links the server just signed are valid. When the
         // system suspends the app anyway, the update fails now: a request it
@@ -2709,6 +2720,7 @@ class BundleFileStorageService: BundleStorageService {
                 changedAssets: assets,
                 fileResolver: fileResolver,
                 selection: selection,
+                nativeTarget: nativeTarget,
                 storeDir: storeDir,
                 progressHandler: progressHandler,
                 completion: completion
@@ -3232,6 +3244,7 @@ class BundleFileStorageService: BundleStorageService {
         changedAssets: [String: ChangedAssetDescriptor],
         fileResolver: ArtifactFileResolver?,
         selection: PersistedSelection?,
+        nativeTarget: String?,
         storeDir: String,
         progressHandler: @escaping (UpdateProgressPayload) -> Void,
         completion: @escaping (Result<UpdateDelivery, Error>) -> Void
@@ -3329,6 +3342,14 @@ class BundleFileStorageService: BundleStorageService {
                     during: .manifest,
                     resource: .manifest
                 )
+            }
+            if let required = manifestJson["nativeTarget"] {
+                guard let required = required as? String, nativeTarget.jsEquals(required) else {
+                    throw BundleStorageError.nativeTargetMismatch(
+                        required: required as? String,
+                        device: nativeTarget
+                    )
+                }
             }
             if fileResolver == nil {
                 // Legacy: artifact protocol v1, where every file comes with its URL.

@@ -27,6 +27,7 @@ import { launchStatusAfterSessionInstallScenario } from "./scenarios/launch-stat
 import { multiAssetReplacementScenario } from "./scenarios/multi-asset-replacement.ts";
 import { numericCohortRolloutScenario } from "./scenarios/numeric-cohort-rollout.ts";
 import { otaAfterGoingBackToABuildScenario } from "./scenarios/ota-after-going-back-to-a-build.ts";
+import { otherNativeTargetReleaseSkippedScenario } from "./scenarios/other-native-target-release-skipped.ts";
 import { postContentCrashNativeRecoveryScenario } from "./scenarios/post-content-crash-native-recovery.ts";
 import { postContentCrashNativeRollbackScenario } from "./scenarios/post-content-crash-native-rollback.ts";
 import { releaseLabelInAppScenario } from "./scenarios/release-label-in-app.ts";
@@ -102,6 +103,7 @@ const registeredScenarios: readonly ScenarioDefinition[] = [
   remoteConfigFetchActivateScenario,
   foreignSigningKeyRefusedScenario,
   releaseLabelInAppScenario,
+  otherNativeTargetReleaseSkippedScenario,
   brownfieldNativeRequiredUpdateScenario,
   brownfieldNativeMinorUpdateScenario,
   brownfieldInstancesUpdateIndependentlyScenario,
@@ -116,10 +118,18 @@ if (scenarioByName.size !== registeredScenarios.length) {
   throw new Error("E2E scenario registrations contain duplicate names");
 }
 
-/** Each suite's manifest; the bot reads the same files. */
+/**
+ * Each suite's manifests, whose scenarios it runs in order; the bot reads the
+ * same files. The `native-target` suite is for an app whose updates name the
+ * native build they run on.
+ */
 const suiteManifests = {
-  default: "e2e/scenario-names.json",
-  brownfield: "e2e/brownfield-scenario-names.json",
+  default: ["e2e/scenario-names.json"],
+  brownfield: ["e2e/brownfield-scenario-names.json"],
+  "native-target": [
+    "e2e/scenario-names.json",
+    "e2e/native-target-scenario-names.json",
+  ],
 } as const;
 
 function readSuite(manifest: string): readonly string[] {
@@ -143,10 +153,13 @@ function readSuite(manifest: string): readonly string[] {
 }
 
 const suites = new Map<string, readonly string[]>(
-  Object.entries(suiteManifests).map(([suite, manifest]) => [
-    suite,
-    readSuite(manifest),
-  ]),
+  Object.entries(suiteManifests).map(([suite, manifests]) => {
+    const names = manifests.flatMap(readSuite);
+    if (new Set(names).size !== names.length) {
+      throw new Error(`The ${suite} suite lists a scenario twice`);
+    }
+    return [suite, names];
+  }),
 );
 
 const suiteScenarioNames = new Set([...suites.values()].flat());

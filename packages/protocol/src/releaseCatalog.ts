@@ -19,6 +19,31 @@ export type ReleaseStrategy = "APP_VERSION" | "FINGERPRINT";
 export type ReleaseOperation = "DEPLOY" | "PROMOTE" | "ROLLBACK";
 export type SelectionKind = ReleaseKind | "BUILTIN";
 
+/**
+ * The form of a native target: 1 to 128 ASCII letters, digits, `.`, `_`,
+ * `:`, or `-`. A catalog descriptor whose `nativeTarget` has another form
+ * makes the catalog invalid, and a server refuses a release with one.
+ */
+export const NATIVE_TARGET_PATTERN = /^[0-9A-Za-z._:-]{1,128}$/;
+
+/** Whether `value` is a native target in `NATIVE_TARGET_PATTERN`'s form. */
+export const isNativeTarget = (value: unknown): value is string =>
+  typeof value === "string" && NATIVE_TARGET_PATTERN.test(value);
+
+/**
+ * Whether a device whose native target is `deviceNativeTarget` (null when
+ * its binary has none) can run a release that requires `releaseNativeTarget`:
+ * a release without one runs on every device, and one with one only on a
+ * device whose own is the same.
+ */
+export const isNativeTargetRunnable = (
+  releaseNativeTarget: string | null | undefined,
+  deviceNativeTarget: string | null | undefined,
+): boolean =>
+  releaseNativeTarget === undefined ||
+  releaseNativeTarget === null ||
+  releaseNativeTarget === deviceNativeTarget;
+
 export interface Release {
   readonly id: string;
   readonly revision: number;
@@ -44,6 +69,14 @@ export interface Release {
    * until the database assigns one.
    */
   readonly label?: number | null;
+  /**
+   * The native target the release's bundle requires: an opaque ID of what
+   * the bundle's code runs against in the binary, such as a framework the
+   * build adapter compiled it for. A device selects the release only when
+   * its own native target is the same. Null or left out when the bundle
+   * runs on every binary of its scope.
+   */
+  readonly nativeTarget?: string | null;
 }
 
 export interface ReleaseCatalogDescriptor {
@@ -60,6 +93,13 @@ export interface ReleaseCatalogDescriptor {
    * clients read a missing or malformed one as none.
    */
   readonly label?: number;
+  /**
+   * The native target the release requires, in `NATIVE_TARGET_PATTERN`'s
+   * form: present only when the release has one. A device selects the
+   * release only when its own native target is the same, and a device
+   * without one never selects it.
+   */
+  readonly nativeTarget?: string;
 }
 
 export interface ReleaseCatalog {
@@ -119,6 +159,13 @@ export interface ReleaseSelectionInput {
   readonly minBundleId: string;
   readonly cohort: string | null | undefined;
   readonly crashedBundleIds: readonly string[];
+  /**
+   * The native target of the running binary, or null (the default) when it
+   * has none: only releases without a native target, or with this one, are
+   * candidates, for an update, the active release, a rollback, and the
+   * forced releases an update passes.
+   */
+  readonly nativeTarget?: string | null;
 }
 
 export interface ReleaseSelectionContextInput {
@@ -222,13 +269,20 @@ export function selectDesiredRelease(
   const crashedBundleIds = new Set(input.crashedBundleIds);
   const activeReleaseId = input.activeReleaseId ?? null;
   const hasActiveBundle = input.currentBundleId !== input.builtInBundleId;
+  const deviceNativeTarget = input.nativeTarget ?? null;
+
+  // A release this binary can't run is no candidate anywhere: selection
+  // goes on exactly as if the catalog didn't hold it.
+  const isRunnable = (release: ReleaseCatalogDescriptor): boolean =>
+    isNativeTargetRunnable(release.nativeTarget, deviceNativeTarget);
 
   const isSafeBundleRelease = (
     release: ReleaseCatalogDescriptor,
   ): release is ReleaseCatalogDescriptor & { readonly bundleId: string } =>
     release.bundleId !== null &&
     !crashedBundleIds.has(release.bundleId) &&
-    release.bundleId >= input.minBundleId;
+    release.bundleId >= input.minBundleId &&
+    isRunnable(release);
 
   const runningReleaseId =
     input.runningReleaseId === undefined
@@ -246,6 +300,7 @@ export function selectDesiredRelease(
     [selected, ...catalog.rollbackReleases].some(
       (passed) =>
         passed.shouldForceUpdate &&
+        isRunnable(passed) &&
         passed.bundleId !== null &&
         passed.bundleId >= input.minBundleId &&
         passed.bundleId !== input.currentBundleId &&
@@ -290,9 +345,10 @@ export function selectDesiredRelease(
     const { rollbackReleases } = catalog;
     const current = rollbackReleases.find(
       (release) =>
-        release.releaseId === activeReleaseId ||
-        (activeReleaseId === null &&
-          release.bundleId === input.currentBundleId),
+        isRunnable(release) &&
+        (release.releaseId === activeReleaseId ||
+          (activeReleaseId === null &&
+            release.bundleId === input.currentBundleId)),
     );
     if (
       current !== undefined &&

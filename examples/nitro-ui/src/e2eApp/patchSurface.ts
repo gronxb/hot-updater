@@ -4,15 +4,12 @@ import { QAHost } from "../../Modules/QAHost/src";
 
 export const E2E_SCENARIO_MARKER = "targeted-qa-detox";
 
-export function maybeCrashForE2E(runningBundleId: string): void {
-  void runningBundleId;
+/* E2E_DEPLOY_ASSET_GUARD_START */
+/* E2E_DEPLOY_ASSET_GUARD_END */
+
+export function maybeCrashForE2E(): void {
   /* E2E_CRASH_GUARD_START */
   /* E2E_CRASH_GUARD_END */
-}
-
-export function loadE2EDeployBundleAssets(): void {
-  /* E2E_DEPLOY_ASSET_GUARD_START */
-  /* E2E_DEPLOY_ASSET_GUARD_END */
 }
 
 /** Only a deployed post-content crash fixture invokes this. The native launch check remains operational. */
