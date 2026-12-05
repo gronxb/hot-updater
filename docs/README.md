@@ -81,5 +81,3 @@ output. The build also checks current documentation integrity. Inspect the
 rendered entry page, both runtime journeys, mobile navigation and Markdown
 copy behavior after changing navigation. Repository unit tests require built
 packages on a fresh checkout (`pnpm -w build`).
-
-See [CLAUDE.md](CLAUDE.md) for concise writing and example conventions.

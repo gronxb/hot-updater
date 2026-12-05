@@ -100,7 +100,7 @@ export const migrateCosmosDatabase = (
 /**
  * The resource this database reaches, without credentials, under the key
  * `hot-updater doctor` reads to tell the database `hot-updater init` saved
- * from another (a convention CLAUDE.md documents).
+ * from another. Every provider's database factory sets the same key.
  */
 const DATABASE_TARGET = Symbol.for("@hot-updater/database-target");
 
