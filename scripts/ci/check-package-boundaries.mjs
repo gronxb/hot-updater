@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * Checks the package boundaries CLAUDE.md states, from each workspace
+ * Checks the package boundaries, from each workspace
  * package's package.json and sources, and the E2E harness's sources:
  *
  * - @hot-updater/server exports its root, the built-in adapters and the
@@ -797,7 +797,7 @@ for (const [key, users] of importers) {
 if (failures.length > 0) {
   console.error(
     [
-      `Package boundaries broken (${failures.length}). See "Package boundaries" in CLAUDE.md.`,
+      `Package boundaries broken (${failures.length}). Each rule is listed atop scripts/ci/check-package-boundaries.mjs.`,
       ...failures.map((failure) => `  ${failure}`),
     ].join("\n"),
   );

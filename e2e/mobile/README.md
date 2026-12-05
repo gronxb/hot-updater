@@ -51,9 +51,7 @@ Each run writes the SDK's `report.json`, `summary.md`, and one Markdown page
 per failed scenario to `e2e/results/mobile/<id>/runner/`, with each failed
 scenario's screenshots and screen dump under `results/<test>/attempt-<n>/`.
 
-Agents editing this suite should load the [`e2e` skill](../../.agents/skills/e2e/SKILL.md).
-It ships with the pinned e2e release. Use `pnpm exec e2e guide <topic>` to
-read it from the CLI.
+The pinned e2e release prints its guide with `pnpm exec e2e guide <topic>`.
 
 ### Background launches
 

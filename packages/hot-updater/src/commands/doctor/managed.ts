@@ -19,7 +19,7 @@ import {
 
 /**
  * The resource a database reaches, as its factory marks it: the same key in
- * every provider package (a convention CLAUDE.md documents).
+ * every provider package's database factory, such as `d1/<databaseId>`.
  */
 const DATABASE_TARGET = Symbol.for("@hot-updater/database-target");
 
