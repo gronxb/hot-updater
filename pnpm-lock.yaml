@@ -2804,15 +2804,30 @@ importers:
       '@hot-updater/plugin-core':
         specifier: workspace:*
         version: link:../plugin-core
+      '@testing-library/react':
+        specifier: 16.3.2
+        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.1.3))(@types/react@19.1.3)(react-dom@19.1.3(react@19.1.3))(react@19.1.3)
       '@types/node':
         specifier: 'catalog:'
         version: 20.19.43
+      '@types/react':
+        specifier: 19.1.3
+        version: 19.1.3
       fast-glob:
         specifier: 3.3.3
         version: 3.3.3
+      jsdom:
+        specifier: 29.1.1
+        version: 29.1.1(@noble/hashes@2.2.0)
       nitro-ui-core:
         specifier: 0.3.0
         version: 0.3.0(patch_hash=75b88c15f8c6dc9c71c9f6ded3413c8da3c423df88a88bd81f4c5567e8abb605)
+      react:
+        specifier: 19.1.3
+        version: 19.1.3
+      react-dom:
+        specifier: 19.1.3
+        version: 19.1.3(react@19.1.3)
       uuidv7:
         specifier: 'catalog:'
         version: 1.2.1
@@ -30689,7 +30704,9 @@ snapshots:
       metro-runtime: 0.87.1
     transitivePeerDependencies:
       - '@babel/core'
+      - bufferutil
       - supports-color
+      - utf-8-validate
 
   '@react-native/metro-config@0.88.0(@babel/core@7.26.0)':
     dependencies:
@@ -30699,9 +30716,7 @@ snapshots:
       metro-runtime: 0.87.1
     transitivePeerDependencies:
       - '@babel/core'
-      - bufferutil
       - supports-color
-      - utf-8-validate
 
   '@react-native/metro-config@0.88.0(@babel/core@7.29.13)':
     dependencies:
@@ -32503,6 +32518,16 @@ snapshots:
       '@types/react': 19.1.3
       '@types/react-dom': 19.1.3(@types/react@19.1.3)
 
+  '@testing-library/react@16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.1.3))(@types/react@19.1.3)(react-dom@19.1.3(react@19.1.3))(react@19.1.3)':
+    dependencies:
+      '@babel/runtime': 7.29.7
+      '@testing-library/dom': 10.4.1
+      react: 19.1.3
+      react-dom: 19.1.3(react@19.1.3)
+    optionalDependencies:
+      '@types/react': 19.1.3
+      '@types/react-dom': 19.2.3(@types/react@19.1.3)
+
   '@testing-library/react@16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.15))(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)':
     dependencies:
       '@babel/runtime': 7.29.7
@@ -32770,6 +32795,11 @@ snapshots:
   '@types/react-dom@19.1.3(@types/react@19.1.3)':
     dependencies:
       '@types/react': 19.1.3
+
+  '@types/react-dom@19.2.3(@types/react@19.1.3)':
+    dependencies:
+      '@types/react': 19.1.3
+    optional: true
 
   '@types/react-dom@19.2.3(@types/react@19.2.15)':
     dependencies:
@@ -42180,7 +42210,7 @@ snapshots:
       semver: 7.8.4
       tar: 7.5.16
       tinyglobby: 0.2.17
-      undici: 6.26.0
+      undici: 6.29.1
       which: 6.0.1
     optional: true
 

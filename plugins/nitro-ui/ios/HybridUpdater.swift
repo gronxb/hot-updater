@@ -217,6 +217,18 @@ final class HybridUpdater: HybridUpdaterSpec {
         )
     }
 
+    static func getManifest() throws -> String {
+        try json(HotUpdaterBridge.configuredClient().manifest())
+    }
+
+    static func getActiveUpdateState() throws -> String {
+        try json(HotUpdaterBridge.configuredClient().activeUpdateState())
+    }
+
+    private static func json(_ value: [String: Any]) throws -> String {
+        String(decoding: try JSONSerialization.data(withJSONObject: value), as: UTF8.self)
+    }
+
     static func setCohort(value: String) throws {
         do { try HotUpdaterBridge.configuredClient().setCohort(value) } catch { throw RuntimeError(error.localizedDescription) }
     }

@@ -49,6 +49,29 @@ A receipt-only selection can appear on the first check after starting a staged b
 
 A successful install leaves the current JS runtime active, and `HotUpdater.isUpdateDownloaded()` returns `true`. The native loader selects the staged file on the next launch. To apply it now, call `await HotUpdater.reload()`: Nitro UI starts a new JavaScript runtime in the same process, which runs the staged bundle.
 
+## Wrap the app
+
+`HotUpdater.wrap(options)(App)` runs the update flow when the wrapped root mounts, as in React Native. It checks with the server from `HotUpdater.init`, installs an optional update in the background, and for a forced update downloads it and reloads. A failed check or forced download goes to `HotUpdater.init`'s `onError`, and the app renders.
+
+```tsx
+import { HotUpdater } from "@hot-updater/nitro-ui";
+
+export default HotUpdater.wrap({
+  updateStrategy: "appVersion",
+  fallbackComponent: ({ status, progress }) => (
+    <Splash label={status === "UPDATING" ? `${Math.round(progress * 100)}%` : "Checking"} />
+  ),
+})(App);
+```
+
+| Option | Meaning |
+| --- | --- |
+| `updateStrategy` | Required. `"appVersion"` or `"fingerprint"`. |
+| `fallbackComponent` | Optional. Replaces the root until the check and a forced update finish. It receives `status` (`"CHECK_FOR_UPDATE"` or `"UPDATING"`), `progress` from 0 to 1, and the release `message`. |
+| `onProgress` | Optional. Receives the download's progress from 0 to 1. |
+| `reloadOnForceUpdate` | Defaults to `true`. With `false`, a forced update stays staged until the app calls `HotUpdater.reload()`. |
+| `onUpdateProcessCompleted` | Optional. Receives `{ status, shouldForceUpdate, message, id }` once the flow finishes. `status` is `"UP_TO_DATE"` when no update applies. |
+
 ## Inspect an installation
 
 Subscribe before calling `updateBundle()`. The listener receives sampled native install progress. Read the [install report](/docs/guides/install-reports) to get the final outcome and the actual payloads downloaded, including a patch that fell back to a full file.
@@ -137,6 +160,10 @@ The getters match React Native's and return synchronously, including during JS s
 
 `HotUpdater.clearCrashHistory()` lets the bundles in the crash history install again.
 
+`HotUpdater.getManifest()` returns the running bundle's manifest, as in React Native: its artifact ID (`bundleId`) and each file's `fileHash` and optional `signature`. A bundle without a manifest returns no assets.
+
+`await HotUpdater.getActiveUpdateState()` returns the selections, as in React Native: `activeSelection`, the release the next launch runs; `stableSelection`, the last release that launched successfully; and `verificationPending`, whether the active one still awaits its first successful launch. Each selection has `kind`, `releaseId`, `bundleId` and `channel`, or is `null` for none.
+
 ## Set the rollout cohort
 
 `HotUpdater.setCohort("qa")` persists the app-wide cohort used for later checks. Pass a numeric cohort from 1 to 1000 or a valid custom slug. An invalid value throws. To restore the device's previous cohort, save `HotUpdater.getCohort()` before changing it.
@@ -150,3 +177,5 @@ A foreground runtime records fatal process failures against its selected bundle.
 On iOS, a launch in the background, such as for a silent push, counts once the app comes to the foreground, as in React Native. A background launch that ends without showing the app doesn't roll back the installed bundle.
 
 Crash recovery observes native loader failures and fatal process exits. A timer exception handled by the runtime does not trigger a native rollback.
+
+Rolling back a release that throws while React renders is not supported. The SDK confirms a launch when the main window appears, so a release whose bundle starts and then fails to render stays selected. Roll it back or replace it on the server.

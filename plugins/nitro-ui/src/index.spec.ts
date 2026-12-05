@@ -76,6 +76,63 @@ describe("Nitro UI app SDK", () => {
     expect(getRuntimeState).toHaveBeenCalledTimes(3);
   });
 
+  it("reads the running manifest and the selections as React Native reports them", async () => {
+    const receipt = {
+      kind: "BUNDLE",
+      releaseId: "staged-release",
+      bundleId: "staged-artifact",
+      channel: "beta",
+      catalogId: "catalog",
+      generation: 3,
+    };
+    const getManifest = vi.fn(() =>
+      JSON.stringify({
+        bundleId: "running-artifact",
+        assets: {
+          "index.ios.bundle": { fileHash: "hash", signature: "sig" },
+          "assets/logo.png": { fileHash: "logo" },
+          "": { fileHash: "blank-path" },
+          "broken.png": { signature: "no-hash" },
+        },
+      }),
+    );
+    getHybridClass.mockReturnValue({
+      getRuntimeState: () => runtimeState,
+      getManifest,
+      getActiveUpdateState: () =>
+        JSON.stringify({
+          activeSelection: receipt,
+          stableSelection: null,
+          runningSelection: receipt,
+          verificationPending: true,
+          highestSeenCatalogs: {},
+        }),
+    });
+    expect(HotUpdater.getManifest()).toEqual({
+      bundleId: "running-artifact",
+      assets: {
+        "index.ios.bundle": { fileHash: "hash", signature: "sig" },
+        "assets/logo.png": { fileHash: "logo" },
+      },
+    });
+    await expect(HotUpdater.getActiveUpdateState()).resolves.toEqual({
+      activeSelection: {
+        kind: "BUNDLE",
+        releaseId: "staged-release",
+        bundleId: "staged-artifact",
+        channel: "beta",
+      },
+      stableSelection: null,
+      verificationPending: true,
+    });
+
+    getManifest.mockReturnValue("{}");
+    expect(HotUpdater.getManifest()).toEqual({
+      bundleId: "running-artifact",
+      assets: {},
+    });
+  });
+
   it("reports the native reason for a rejected cohort and reads the state again", () => {
     const reason = "Invalid cohort";
     const nativeError = new Error(

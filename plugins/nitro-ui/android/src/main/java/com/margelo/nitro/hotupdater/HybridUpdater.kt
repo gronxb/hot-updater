@@ -251,6 +251,10 @@ class HybridUpdater : HybridUpdaterSpec() {
             )
         }
 
+        override fun getManifest(): String = JSONObject(HotUpdaterBridge.configuredClient().manifest()).toString()
+
+        override fun getActiveUpdateState(): String = JSONObject(HotUpdaterBridge.configuredClient().activeUpdateState()).toString()
+
         override fun setCohort(value: String) = HotUpdaterBridge.configuredClient().setCohort(value)
 
         override fun clearCrashHistory(): Boolean = HotUpdaterBridge.configuredClient().clearCrashHistory()

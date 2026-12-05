@@ -59,6 +59,12 @@ class HotUpdaterClient
 
         fun runtimeState() = host.runtimeState()
 
+        /** The running bundle's manifest.json, empty before the runtime launches. */
+        fun manifest(): Map<String, Any?> = host.manifest()
+
+        /** The next launch's selection, the last stable one, and whether the next launch awaits verification. */
+        fun activeUpdateState(): Map<String, Any?> = host.selections()
+
         fun getInstallProgress(): String? = host.getInstallProgress()
 
         fun getLastInstallReport(): String? = host.getLastInstallReport()
@@ -303,6 +309,11 @@ private class RuntimeUpdateHost(
     @Synchronized
     fun readAsset(path: String): ByteArray =
         storage.readAsset(checkNotNull(launch) { "The runtime has not launched." }.launchedBundleId, path)
+
+    @Synchronized
+    fun manifest(): Map<String, Any?> = launch?.let { storage.getManifestForBundle(it.launchedBundleId) } ?: emptyMap()
+
+    fun selections(): Map<String, Any?> = storage.getActiveUpdateState()
 
     fun setCohort(cohort: String) = cohorts.setCohort(cohort)
 

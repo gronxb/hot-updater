@@ -18,6 +18,10 @@ export declare class Updater extends HybridObject {
   static setPluginStorageItem(key: string, value?: string): void;
   static takePluginEvents(): string | undefined;
   static getRuntimeState(): RuntimeState;
+  /** The running bundle's manifest.json, as JSON. */
+  static getManifest(): string;
+  /** The next launch's selection, the last stable one, and whether it awaits verification, as JSON. */
+  static getActiveUpdateState(): string;
   static setCohort(value: string): void;
   static clearCrashHistory(): boolean;
   static resetChannel(): Promise<boolean>;

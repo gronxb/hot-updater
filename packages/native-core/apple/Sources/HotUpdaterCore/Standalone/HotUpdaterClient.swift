@@ -78,6 +78,12 @@ public final class HotUpdaterClient: @unchecked Sendable {
         host.runtimeState()
     }
 
+    /// The running bundle's manifest.json, empty before the runtime launches.
+    public func manifest() -> [String: Any] { host.manifest() }
+
+    /// The next launch's selection, the last stable one, and whether the next launch awaits verification.
+    public func activeUpdateState() -> [String: Any] { host.activeUpdateState() }
+
     public func setCohort(_ value: String) throws {
         host.setCohort(try NativeUpdateChecker.normalizeAndValidateCohort(value))
     }
@@ -276,6 +282,13 @@ private final class RuntimeUpdateHost: QueuedNativeUpdateHost {
         try lock.withLock {
             guard let launch else { throw CocoaError(.fileNoSuchFile) }
             return try storage.readAsset(path: path, bundleId: launch.launchedBundleId, embedded: environment.bundle)
+        }
+    }
+
+    func manifest() -> [String: Any] {
+        lock.withLock {
+            guard let launch else { return [:] }
+            return storage.getManifest(forBundleId: launch.launchedBundleId)
         }
     }
 

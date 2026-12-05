@@ -15,6 +15,13 @@ import {
   type PluginOptions,
   supportsClientPlugins,
 } from "./pluginHost";
+import {
+  type ActiveUpdateState,
+  type Manifest,
+  readActiveUpdateState,
+  readManifest,
+} from "./updateState";
+import { createWrap } from "./wrap";
 
 export {
   insights,
@@ -37,6 +44,17 @@ export type {
 } from "@hot-updater/protocol";
 
 export type { RuntimeState as HotUpdaterRuntimeState } from "../specs/RuntimeState";
+export type {
+  ActiveUpdateSelection,
+  ActiveUpdateState,
+  Manifest,
+  ManifestAsset,
+} from "./updateState";
+export type {
+  HotUpdaterFallbackComponentProps,
+  HotUpdaterWrapOptions,
+  RunUpdateProcessResponse,
+} from "./wrap";
 
 /** Where checks go, as React Native's `HotUpdater.init` takes it. */
 /** What `notifyAppReady()` reports about this launch, as in React Native. */
@@ -100,6 +118,9 @@ let snapshot: RuntimeState | undefined;
 /** Whether this runtime installed an update that a reload runs. */
 let isDownloaded = false;
 
+/** The `onError` `HotUpdater.init` received, which `wrap` reports to. */
+let reportError: ((error: unknown) => void) | undefined;
+
 // fbjni puts Throwable.printStackTrace() in the JS Error's message.
 // Keep that stack as the cause and expose the reason the native client gave.
 function nativeError(error: unknown): Error {
@@ -142,7 +163,7 @@ interface LaunchReport {
 
 const installReporting = createInstallReporting(getUpdater);
 
-const sdk = {
+const core = {
   getLastInstallReport: installReporting.getLastInstallReport,
   addListener(
     eventName: "onInstallProgress",
@@ -192,6 +213,17 @@ const sdk = {
 
   /** Whether an update installed in this runtime waits for a reload. */
   isUpdateDownloaded: (): boolean => isDownloaded,
+
+  /**
+   * The running bundle's manifest: its artifact ID and each file's hash. A
+   * bundle without a manifest has no assets.
+   */
+  getManifest: (): Manifest =>
+    readManifest(getUpdater().getManifest(), state().bundleId),
+
+  /** Reads the active and stable Release/Bundle state. */
+  getActiveUpdateState: async (): Promise<ActiveUpdateState> =>
+    readActiveUpdateState(getUpdater().getActiveUpdateState()),
 
   /**
    * Persists the cohort for later checks. Read `getCohort()` first to restore
@@ -303,6 +335,31 @@ const sdk = {
   },
 };
 
+const sdk = {
+  ...core,
+  /**
+   * Wraps the app's root: when it mounts, it checks for an update with the
+   * configuration of `HotUpdater.init`, downloads one, and reloads for a
+   * forced update. A `fallbackComponent` replaces the root until the check
+   * and a forced update finish.
+   *
+   * @example
+   * ```tsx
+   * export default HotUpdater.wrap({
+   *   updateStrategy: "appVersion",
+   *   fallbackComponent: ({ progress }) => <Splash progress={progress} />,
+   * })(App);
+   * ```
+   */
+  wrap: createWrap({
+    checkForUpdate: (options) => core.checkForUpdate(options),
+    reload: () => core.reload(),
+    getBundleId: () => core.getBundleId(),
+    subscribe: installReporting.subscribe,
+    onError: (error) => reportError?.(error),
+  }),
+};
+
 export const HotUpdater = {
   ...sdk,
   /**
@@ -313,6 +370,7 @@ export const HotUpdater = {
     options: HotUpdaterInitOptions<TPlugins>,
   ): typeof sdk & ClientPluginApis<TPlugins> {
     const { baseURL, requestHeaders, requestTimeout, onError } = options;
+    reportError = onError;
     const plugins = options.plugins ?? ([] as unknown as TPlugins);
     if (baseURL !== undefined) {
       if (!/^https?:\/\//iu.test(baseURL))
