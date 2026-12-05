@@ -17,5 +17,8 @@ const cli = createRequire(path.join(root, "package.json")).resolve(
 const release = createRequire(cli).resolve("nitro-ui-bundler/release");
 const { staticFrameworkId } = await import(pathToFileURL(release).href);
 console.log(
-  await staticFrameworkId(entry, platform, config.reactCompiler ?? true),
+  await staticFrameworkId(entry, platform, config.reactCompiler ?? true, {
+    root,
+    entries: config.bundler?.plugins ?? [],
+  }),
 );

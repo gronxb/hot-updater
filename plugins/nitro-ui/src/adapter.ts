@@ -34,8 +34,8 @@ const artifactEntry = {
   android: "index.android.bundle",
 } as const;
 
-const PATCHES_REQUIRED =
-  "It needs the Nitro UI patches @hot-updater/nitro-ui ships: add them to `patchedDependencies` as https://hot-updater.dev/docs/get-started/nitro-ui shows, then run `bun install`.";
+const RELEASE_TOOLCHAIN_HINT =
+  "Use a Nitro UI toolchain with the Release bundle APIs. For Nitro UI 0.3.0, apply the SDK's Nitro UI patches from https://hot-updater.dev/docs/get-started/nitro-ui.";
 
 const frameworkIdScript = fileURLToPath(
   new URL("../scripts/framework-id.mjs", import.meta.url),
@@ -55,14 +55,14 @@ const frameworkId = async (
     cwd,
   }).catch((error: unknown) => {
     throw new Error(
-      `The Nitro UI bundler couldn't compute the static framework ID. ${PATCHES_REQUIRED}`,
+      `The Nitro UI bundler couldn't compute the static framework ID. ${RELEASE_TOOLCHAIN_HINT}`,
       { cause: error },
     );
   });
-  const id = stdout.trim();
+  const id = stdout.trim().split("\n").at(-1)?.trim();
   if (!isNativeTarget(id)) {
     throw new Error(
-      `The Nitro UI bundler returned no static framework ID: ${JSON.stringify(stdout.trim().slice(0, 200))}. ${PATCHES_REQUIRED}`,
+      `The Nitro UI bundler returned no static framework ID: ${JSON.stringify(stdout.trim().slice(0, 200))}. ${RELEASE_TOOLCHAIN_HINT}`,
     );
   }
   return id;

@@ -20,6 +20,6 @@ node ../../e2e/nitro-ui/install-checkout.mjs
 bun run typecheck
 ```
 
-The installer packs this checkout's SDK and native core, applies the SDK's Nitro UI 0.3.0 patches, then runs Nitro code generation. For a manual Xcode build, pass a new UUIDv7 as the `HOT_UPDATER_MIN_BUNDLE_ID` build setting. See the [Nitro UI integration guide](<../../docs/content/docs/(latest)/get-started/nitro-ui.mdx>).
+The installer packs this checkout's SDK and native core, installs the pinned Nitro UI packages and runs Nitro code generation. For patch-free validation of another toolchain, use the [release QA mode](../../e2e/nitro-ui/README.md#verify-a-nitro-ui-release-without-patches) in a disposable app copy. For a manual Xcode build, pass a new UUIDv7 as the `HOT_UPDATER_MIN_BUNDLE_ID` build setting. See the [Nitro UI integration guide](<../../docs/content/docs/(latest)/get-started/nitro-ui.mdx>).
 
 The Xcode and Gradle release builds are Nitro UI's defaults. The images the app imports ship in `assets/` beside each OTA bundle, and the first OTA after a store build downloads them with the bundle. The pinned Swift package revisions under the Xcode project are part of the iOS fingerprint.

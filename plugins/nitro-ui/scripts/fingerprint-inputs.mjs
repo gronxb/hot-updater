@@ -96,8 +96,10 @@ try {
   );
   const { bundle } = await import(pathToFileURL(entry).href);
   await bundle(path.resolve(root, config.entry), path.join(scratch, "app.js"), {
+    mode: "production",
     platform: process.argv[2],
     reactCompiler: config.reactCompiler,
+    appPlugins: { root, entries: config.bundler?.plugins ?? [] },
     androidAssetsDirectory: assetRoot,
   });
   const digest = createHash("sha256");

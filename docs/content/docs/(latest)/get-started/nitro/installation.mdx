@@ -6,27 +6,28 @@ icon: Download
 
 ## Prerequisites
 
-This Hot Updater release supports the Nitro UI toolchain pinned in its [tested app manifest](https://github.com/gronxb/hot-updater/blob/6f40610e28ffa96c3b1d329f07db6c722be41a6a/examples/nitro-ui/package.json). When creating an app or connecting an existing one, match those framework package versions and keep the Bun lockfile. This release requires the SDK's matching Nitro UI patches. The Hot Updater CLI requires Node.js 22.23.4+, 24.22.1+ or 26.12.1+.
+This Hot Updater release supports the Nitro UI toolchain pinned in its [tested app manifest](https://github.com/gronxb/hot-updater/blob/5b5403892cb6233b1779a5d202b0a45ecbdb13d7/examples/nitro-ui/package.json). When creating an app or connecting an existing one, match those framework package versions and keep the Bun lockfile. Nitro UI 0.3.0 needs the SDK’s matching backports. The Hot Updater CLI requires Node.js 22.23.4+, 24.22.1+ or 26.12.1+.
 
-This walkthrough uses Hot Updater **1.2.0-rc.64**. Pin the CLI, SDK, native core and official provider packages to the same release. During the 1.2 release candidate, an unqualified CLI or provider install can resolve to an earlier release.
+Use a Hot Updater release whose Nitro UI SDK provides `HotUpdater.bundle()`. Pin the CLI, SDK, native core and official provider packages to that same version.
 
 ## Install in the app workspace
 
 ```sh
-bun add --exact @hot-updater/nitro-ui@1.2.0-rc.64 @hot-updater/native-core@1.2.0-rc.64
-bun add --dev --exact hot-updater@1.2.0-rc.64
+HOT_UPDATER_VERSION='<version with the Release loader API>'
+bun add --exact "@hot-updater/nitro-ui@$HOT_UPDATER_VERSION" "@hot-updater/native-core@$HOT_UPDATER_VERSION"
+bun add --dev --exact "hot-updater@$HOT_UPDATER_VERSION"
 ```
 
 App JavaScript imports `HotUpdater` from `@hot-updater/nitro-ui`. Deployment configuration imports `nitroUI()` from `@hot-updater/nitro-ui/adapter`. They are entry points of the same package. The native core supplies the client that the app's release loader and JS SDK share.
 
-Before provisioning a provider, [check and install the SDK’s Nitro UI patches](/docs/get-started/nitro-ui#enable-release-bundle-selection). If the SDK has no patches for the installed Nitro UI version, use the toolchain from the tested app manifest.
+Before provisioning a provider, [enable Release bundle selection](/docs/get-started/nitro-ui#enable-release-bundle-selection). Use the backports listed there for Nitro UI 0.3.0.
 
 ## Install your provider
 
 [Choose infrastructure](/docs/get-started/choose-provider) if you need a server. Install the provider package before running `init`, which installs missing dependencies by name. For Cloudflare:
 
 ```sh
-bun add --dev --exact @hot-updater/cloudflare@1.2.0-rc.64
+bun add --dev --exact "@hot-updater/cloudflare@$HOT_UPDATER_VERSION"
 ```
 
 For Supabase, AWS, Firebase, Vercel or Azure, replace `cloudflare` with the provider's package name (`supabase`, `aws`, `firebase`, `vercel` or `azure`). For a custom server, install the [repository and storage adapters](/docs/custom/cli-configuration) that connect the CLI to your backend, using the same version for official Hot Updater packages.
@@ -38,4 +39,4 @@ bunx hot-updater --version
 bunx hot-updater init --help
 ```
 
-Expect `1.2.0-rc.64` and the build choice `nitro-ui`. Commit `package.json` and `bun.lock`. Next, [configure hosting and deployment](/docs/get-started/nitro/configure).
+Expect the version you pinned and the build choice `nitro-ui`. Commit `package.json` and `bun.lock`. Next, [configure hosting and deployment](/docs/get-started/nitro/configure).

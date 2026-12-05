@@ -3,8 +3,10 @@
 The SDK needs three pull requests to Nitro UI. They change four Nitro UI 0.3.0
 packages, and Bun's `patchedDependencies` takes one patch per package, so each
 file holds the pull requests' changes to that package, backported to 0.3.0.
-Once a Nitro UI release includes all three, delete the files and bump the
-Nitro UI version.
+To adopt a release that includes all three changes and the Android image
+density fix, verify the [patch-free Release OTA suite](../../../e2e/nitro-ui/README.md#verify-a-nitro-ui-release-without-patches).
+Once both platforms pass on the published packages, update the pinned example
+and setup guide, then remove the backport files.
 
 | Pull request | `runtime` | `bundler` | `cli` | `renderer` |
 | --- | --- | --- | --- | --- |

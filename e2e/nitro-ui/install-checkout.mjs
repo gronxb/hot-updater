@@ -1,15 +1,10 @@
 // Run from examples/nitro-ui or from a copy of it in a job's working directory.
 import { execFileSync } from "node:child_process";
-import {
-  copyFile,
-  mkdir,
-  readFile,
-  realpath,
-  rm,
-  symlink,
-} from "node:fs/promises";
+import { mkdir, readFile, realpath, rm, symlink } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { installFramework } from "./install-framework.mjs";
 
 const repo = fileURLToPath(new URL("../../", import.meta.url));
 // Fingerprints include the Bun version. Direct node invocations and pnpm
@@ -47,19 +42,12 @@ for (const directory of libraries) {
   });
   archives.push({ name, archive });
 }
-for (const patch of [
-  "nitro-ui-bundler-0.3.0.patch",
-  "nitro-ui-cli-0.3.0.patch",
-  "nitro-ui-renderer-0.3.0.patch",
-  "nitro-ui-runtime-0.3.0.patch",
-]) {
-  await copyFile(
-    path.join(repo, "plugins/nitro-ui/patches", patch),
-    path.join(packs, patch),
-  );
-}
-execFileSync(bun, ["install", "--frozen-lockfile", "--ignore-scripts"], {
-  stdio: "inherit",
+await installFramework({
+  manifest,
+  repo,
+  packs,
+  bun,
+  release: process.env.HOT_UPDATER_E2E_NITRO_UI_RELEASE,
 });
 
 // Bun caches a local tarball by its path even if its bytes have changed.

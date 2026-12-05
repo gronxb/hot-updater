@@ -25,7 +25,7 @@ Use a regular native scheme for Nitro UI, including for TestFlight. The
 `sandbox: true` launcher, QR links and sandbox TestFlight group automation
 require the React Native SDK.
 
-For the app dependency, loader patch and first update, follow [Connect Nitro UI](/docs/get-started/nitro-ui). App JavaScript imports the SDK from [`@hot-updater/nitro-ui`](/docs/nitro-ui-api).
+For app installation, native host configuration and the first update, follow [Connect Nitro UI](/docs/get-started/nitro-ui). App JavaScript imports the SDK from [`@hot-updater/nitro-ui`](/docs/nitro-ui-api).
 
 ## Images in an update
 
@@ -39,4 +39,4 @@ A Release build of a Nitro UI app compiles the framework, React and the Nitro UI
 
 A deploy records which framework the update was compiled for, and an app takes the update only when its binary has that framework. The framework holds every public module of React and of those Nitro UI packages, whichever ones the app uses, so editing app code never changes it. It changes when you update React, a Nitro UI package, or add one to the app's dependencies. A build whose framework differs doesn't take that update and keeps running its current bundle. Ship a new binary for that change, then deploy updates for it as usual. Use the same package manager and lockfile for the store build and OTA build. The framework ID can change with a different `node_modules` layout.
 
-This works the same with `updateStrategy: "appVersion"` and `"fingerprint"`. A deploy needs the Nitro UI patches the SDK ships, as [Connect Nitro UI](/docs/get-started/nitro-ui) describes: without them it stops rather than ship an update a binary might not run.
+This works the same with `updateStrategy: "appVersion"` and `"fingerprint"`. The adapter calls the installed Nitro UI bundler’s Release APIs. With Nitro UI 0.3.0, enable them using the [SDK backports](/docs/get-started/nitro-ui#enable-release-bundle-selection). Keep the app’s bundler configuration and lockfile consistent between the store build and OTA deploy.

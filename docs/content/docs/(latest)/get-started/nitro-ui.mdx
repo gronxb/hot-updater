@@ -14,7 +14,7 @@ Complete [Install Nitro UI packages](/docs/get-started/nitro/installation) befor
 
 ### Enable release bundle selection
 
-The host needs to select a release bundle before JavaScript starts and confirm the first mounted window after launch or reload, and an update needs to carry the images its bundle imports. This integration requires the patches shipped with the SDK for the tested Nitro UI runtime, bundler, CLI and renderer. On Android they also keep the classes the loader uses through JNI in minified Release builds.
+The integration uses Nitro UI’s Release bundle loader, bitmap delivery, and static framework ID. For Nitro UI 0.3.0, install the SDK’s four backport patches below. When your Nitro UI release includes those APIs and the Android bitmap density fix, skip the backports and [connect the native host](#connect-the-native-host).
 
 Run this from the app directory. Set `BUN_WORKSPACE_ROOT` to the directory containing `bun.lock` if the app is part of a workspace.
 
@@ -77,7 +77,7 @@ With fingerprint targeting, also add the Info.plist string `HOT_UPDATER_FINGERPR
 
 Pass the same settings to archive jobs. Generating the UUID when the app launches would put the floor ahead of previously deployed updates.
 
-Keep the template's **Bundle JavaScript** script: Hot Updater ships updates for Nitro UI's default Release build. The first update after a store build downloads close to its full size, as [the build adapter](/docs/build-adapters/nitro-ui#the-first-update-after-a-store-build) explains.
+Keep the template's **Bundle JavaScript** script: Hot Updater ships updates for Nitro UI's default Release build. Register the exact store build to use its embedded bundle as the [patch base for the first update](/docs/build-adapters/nitro-ui#the-first-update-after-a-store-build).
 
 In the template's `AppDelegate.swift`, add `import HotUpdaterNitro` and return the SDK's bundle:
 

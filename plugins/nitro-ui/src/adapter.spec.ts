@@ -70,7 +70,7 @@ describe("nitroUI build", () => {
     async (platform, entry, nativeAssets) => {
       answer({
         bundle: { stdout: "bundled\n" },
-        frameworkId: { stdout: `${frameworkId}\n` },
+        frameworkId: { stdout: `Bundler plugin log\n${frameworkId}\n` },
       });
 
       const result = await nitroUI()({ cwd }).build({ platform });
