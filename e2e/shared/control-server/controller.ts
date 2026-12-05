@@ -221,6 +221,8 @@ type SessionState = {
   envSourceFile: string;
   exampleDir: string;
   initialMarker: string;
+  manifestBackupPath: string | null;
+  manifestFile: string;
   multiAssetBackupPaths: Record<string, string | null>;
   observedInsightsEvents: ObservedInsightsEvent[];
   platform: Platform;
@@ -579,6 +581,8 @@ const fixtureSession: SessionState = {
   envSourceFile: HOT_UPDATER_ENV_FILE,
   exampleDir: EXAMPLE_DIR,
   initialMarker: BUILT_IN_APP_MARKER,
+  manifestBackupPath: null,
+  manifestFile: path.join(EXAMPLE_DIR, "package.json"),
   multiAssetBackupPaths: {},
   observedInsightsEvents: [],
   platform,
@@ -1468,7 +1472,38 @@ export async function prepareDeployFixtureAssets(
   } else {
     await removeAssetHeavyFixtures();
   }
+  await applyAppDependencies(profile);
   return fixtureImageHashes;
+}
+
+// An update for another native build depends on the packages the target
+// names, and every other update on the example's own.
+async function applyAppDependencies(profile: BundleProfile) {
+  if (profile !== "otherNativeTarget") {
+    if (fixtureSession.manifestBackupPath)
+      await restoreFile(
+        fixtureSession.manifestBackupPath,
+        fixtureSession.manifestFile,
+      );
+    return;
+  }
+  const dependencies = appFixture.otherNativeTargetDependencies;
+  if (dependencies === null)
+    throw new Error("This target's updates carry no native target");
+  fixtureSession.manifestBackupPath ??= await backupFile(
+    fixtureSession.manifestFile,
+  );
+  const manifest: { dependencies?: Record<string, string> } = JSON.parse(
+    await fsPromises.readFile(
+      fixtureSession.manifestBackupPath ?? fixtureSession.manifestFile,
+      "utf8",
+    ),
+  );
+  manifest.dependencies = { ...manifest.dependencies, ...dependencies };
+  await fsPromises.writeFile(
+    fixtureSession.manifestFile,
+    `${JSON.stringify(manifest, null, 2)}\n`,
+  );
 }
 
 function resolveBundleProfile(value: BundleProfile | undefined): BundleProfile {
@@ -1528,13 +1563,6 @@ async function renderAppScenario({
           ? [SIZE_AWARE_LARGE_ASSET_REQUIRE_PATH]
           : [];
 
-  const nativeTargetLines =
-    bundleProfile === "otherNativeTarget"
-      ? appFixture.patchSurface.otherNativeTarget
-      : [];
-  if (nativeTargetLines === null) {
-    throw new Error("This target's updates carry no native target");
-  }
   const crashGuardSource =
     mode !== "reset"
       ? [
@@ -1567,7 +1595,6 @@ async function renderAppScenario({
   const deployAssetSource = appFixture.patchSurface.deployAssetGuard(
     deployImages,
     { start: DEPLOY_ASSET_GUARD_START, end: DEPLOY_ASSET_GUARD_END },
-    nativeTargetLines,
   );
 
   const nextSource = source
@@ -6882,7 +6909,7 @@ async function prepareAppLaunch() {
 /**
  * Backs up the inputs deploys write in the shared checkout and resets them to
  * the example's: the config, the env file, both patch surfaces, the fixture
- * assets, and the native public key.
+ * assets, the app's dependencies, and the native public key.
  */
 async function resetCheckoutInputs() {
   if (!fixtureSession.appBackupPath) {
@@ -6922,6 +6949,7 @@ async function resetCheckoutInputs() {
   );
   await restoreMultiAssetFixtures();
   await removeAssetHeavyFixtures();
+  await applyAppDependencies("default");
   await restoreFile(
     fixtureSession.configBackupPath,
     fixtureSession.configSourceFile,
@@ -8832,6 +8860,12 @@ async function cleanup() {
       await restoreFile(
         fixtureSession.envBackupPath,
         fixtureSession.envSourceFile,
+      );
+    }
+    if (fixtureSession.manifestBackupPath) {
+      await restoreFile(
+        fixtureSession.manifestBackupPath,
+        fixtureSession.manifestFile,
       );
     }
     await restoreFile(

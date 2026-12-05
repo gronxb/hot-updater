@@ -24,6 +24,14 @@ export type E2eTargetFixture = {
    * update downloads every file its manifest lists but a patched entry.
    */
   readonly builtInBundleCarries: "update-files" | "none";
+  /**
+   * Dependencies an update adds to the app's `package.json`, so that its
+   * release targets another native build. Null when the target's updates
+   * carry no native target.
+   */
+  readonly otherNativeTargetDependencies: Readonly<
+    Record<string, string>
+  > | null;
   /** How the control server rewrites `src/e2eApp/patchSurface.ts`. */
   readonly patchSurface: {
     /** The expression the crash guard reads the running Bundle's ID with. */
@@ -37,21 +45,11 @@ export type E2eTargetFixture = {
       delayMs: number;
       logPrefix: string;
     }): string[];
-    /**
-     * The deploy asset guard that makes the bundler ship `images`, followed by
-     * `lines`.
-     */
+    /** The deploy asset guard that makes the bundler ship `images`. */
     deployAssetGuard(
       images: readonly string[],
       guard: { start: string; end: string },
-      lines: readonly string[],
     ): string;
-    /**
-     * Lines of the deploy asset guard that make an update need native code
-     * the app's build doesn't have, so its release targets another native
-     * build. Null when the target's updates carry no native target.
-     */
-    readonly otherNativeTarget: readonly string[] | null;
   };
   /**
    * The post-content fatal writes a crash marker that charges the running
@@ -128,6 +126,7 @@ export const reactNativeFixture: E2eTargetFixture = {
   imageFormat: "bmp",
   imageManifestPaths: "source-path",
   builtInBundleCarries: "update-files",
+  otherNativeTargetDependencies: null,
   patchSurface: {
     runningBundleIdExpression: "hotUpdater.getManifest().bundleId",
     postContentCrash: ({ bundleIdExpression, delayMs, logPrefix }) => [
@@ -163,17 +162,15 @@ export const reactNativeFixture: E2eTargetFixture = {
     ],
     // Metro discovers an image through `require` inside the patch surface's
     // function.
-    deployAssetGuard: (images, guard, lines) =>
+    deployAssetGuard: (images, guard) =>
       [
         guard.start,
         ...images.map(
           (image) =>
             `  void Image.resolveAssetSource(require(${JSON.stringify(image)}));`,
         ),
-        ...lines,
         `  ${guard.end}`,
       ].join("\n"),
-    otherNativeTarget: null,
   },
   postContentFatalPersistsCrashMarker: false,
   controlHost: "localhost",
@@ -216,6 +213,10 @@ export const nitroUiFixture: E2eTargetFixture = {
   // asset catalog and the Android resources, where only the image module
   // finds them.
   builtInBundleCarries: "none",
+  // A Release build compiles the framework packages its app depends on into
+  // native code. The example doesn't depend on Nitro UI's navigation, so an
+  // update that does needs another static framework.
+  otherNativeTargetDependencies: { "nitro-ui-navigation": "0.3.0" },
   patchSurface: {
     runningBundleIdExpression: "runningBundleId",
     // Nitro UI has no Release JavaScript fatal path, so the example's QAHost
@@ -225,7 +226,7 @@ export const nitroUiFixture: E2eTargetFixture = {
     ],
     // Nitro UI ships the images a bundle imports and uses, from the patch
     // surface's top level.
-    deployAssetGuard: (images, guard, lines) => {
+    deployAssetGuard: (images, guard) => {
       const names = images.map((_, index) => `e2eDeployImage${index}`);
       return [
         guard.start,
@@ -238,17 +239,9 @@ export const nitroUiFixture: E2eTargetFixture = {
               `Object.assign(globalThis, { e2eDeployImages: [${names.join(", ")}] });`,
             ]
           : []),
-        ...lines,
         guard.end,
       ].join("\n");
     },
-    // A Release build compiles the framework code its app uses into native
-    // code. The example doesn't use `useColorScheme`, so an update that keeps
-    // it needs another static framework.
-    otherNativeTarget: [
-      'import { useColorScheme as e2eOtherNativeTarget } from "nitro-ui-renderer";',
-      "Object.assign(globalThis, { e2eOtherNativeTarget });",
-    ],
   },
   postContentFatalPersistsCrashMarker: true,
   controlHost: "127.0.0.1",

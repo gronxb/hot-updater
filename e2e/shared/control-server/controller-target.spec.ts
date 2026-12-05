@@ -92,6 +92,36 @@ describe("control-server target ownership", () => {
     }
   });
 
+  it("makes only an update for another native build depend on the target's packages", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "nitro-manifest-"));
+    try {
+      vi.stubEnv("HOT_UPDATER_E2E_TARGET", "nitro-ui");
+      vi.stubEnv("HOT_UPDATER_E2E_EXAMPLE_DIR", root);
+      vi.stubEnv("HOT_UPDATER_E2E_PLATFORM", "android");
+      vi.stubEnv("HOT_UPDATER_E2E_APP_ID", "app.example");
+      vi.stubEnv("HOT_UPDATER_E2E_DEVICE_ID", "leased-device");
+      vi.stubEnv("HOT_UPDATER_E2E_RESULTS_DIR", path.join(root, "results"));
+      const { prepareDeployFixtureAssets } = await import("./controller.ts");
+      const manifestFile = path.join(root, "package.json");
+      const example = `${JSON.stringify({ name: "app", dependencies: { react: "19.3.0" } })}\n`;
+      await fs.writeFile(manifestFile, example);
+
+      await prepareDeployFixtureAssets("default", "first-deploy");
+      expect(await fs.readFile(manifestFile, "utf8")).toBe(example);
+
+      await prepareDeployFixtureAssets("otherNativeTarget", "other");
+      expect(JSON.parse(await fs.readFile(manifestFile, "utf8"))).toEqual({
+        name: "app",
+        dependencies: { react: "19.3.0", "nitro-ui-navigation": "0.3.0" },
+      });
+
+      await prepareDeployFixtureAssets("default", "current");
+      expect(await fs.readFile(manifestFile, "utf8")).toBe(example);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("writes Nitro UI's fixture images as PNG files and reports their hashes", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "nitro-fixtures-"));
     try {

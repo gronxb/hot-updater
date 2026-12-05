@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -20,25 +22,24 @@ describe("E2E target fixtures", () => {
   });
 
   it("requires React Native's images inside the patch surface's function", () => {
-    expect(reactNativeFixture.patchSurface.deployAssetGuard([], guard, [])).toBe(
+    expect(reactNativeFixture.patchSurface.deployAssetGuard([], guard)).toBe(
       "/* START */\n  /* END */",
     );
     expect(
-      reactNativeFixture.patchSurface.deployAssetGuard(["../a.bmp"], guard, []),
+      reactNativeFixture.patchSurface.deployAssetGuard(["../a.bmp"], guard),
     ).toBe(
       '/* START */\n  void Image.resolveAssetSource(require("../a.bmp"));\n  /* END */',
     );
   });
 
   it("imports Nitro UI's images at the patch surface's top level", () => {
-    expect(nitroUiFixture.patchSurface.deployAssetGuard([], guard, [])).toBe(
+    expect(nitroUiFixture.patchSurface.deployAssetGuard([], guard)).toBe(
       "/* START */\n/* END */",
     );
     expect(
       nitroUiFixture.patchSurface.deployAssetGuard(
         ["../a.png", "../b.png"],
         guard,
-        [],
       ),
     ).toBe(
       [
@@ -51,20 +52,20 @@ describe("E2E target fixtures", () => {
     );
   });
 
-  it("makes a Nitro UI update keep framework code the example's build leaves out", () => {
-    const lines = nitroUiFixture.patchSurface.otherNativeTarget;
-    expect(lines).not.toBeNull();
-    expect(
-      nitroUiFixture.patchSurface.deployAssetGuard([], guard, lines ?? []),
-    ).toBe(
-      [
-        "/* START */",
-        'import { useColorScheme as e2eOtherNativeTarget } from "nitro-ui-renderer";',
-        "Object.assign(globalThis, { e2eOtherNativeTarget });",
-        "/* END */",
-      ].join("\n"),
+  it("makes a Nitro UI update depend on a framework package the example's build doesn't", async () => {
+    const manifest = JSON.parse(
+      await readFile(
+        new URL("../../examples/nitro-ui/package.json", import.meta.url),
+        "utf8",
+      ),
     );
-    expect(reactNativeFixture.patchSurface.otherNativeTarget).toBeNull();
+    const dependencies = nitroUiFixture.otherNativeTargetDependencies ?? {};
+    expect(Object.keys(dependencies)).toEqual(["nitro-ui-navigation"]);
+    expect(manifest.dependencies).not.toHaveProperty("nitro-ui-navigation");
+    expect(dependencies["nitro-ui-navigation"]).toBe(
+      manifest.dependencies["nitro-ui-renderer"],
+    );
+    expect(reactNativeFixture.otherNativeTargetDependencies).toBeNull();
   });
 
   it("crashes Nitro UI after content through the example's native fatal", () => {
