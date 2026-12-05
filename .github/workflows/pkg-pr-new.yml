@@ -29,4 +29,13 @@ jobs:
         run: pnpm build
 
       - name: Publish preview packages
-        run: npx pkg-pr-new publish --compact --pnpm './packages/*' './plugins/*'
+        shell: bash
+        run: |
+          packages=()
+          for dir in ./packages/* ./plugins/*; do
+            [[ -f "$dir/package.json" ]] || continue
+            # Nitro UI is held for a separate release, including PR previews.
+            [[ "$dir" != ./plugins/nitro-ui ]] || continue
+            packages+=("$dir")
+          done
+          npx pkg-pr-new publish --compact --pnpm "${packages[@]}"

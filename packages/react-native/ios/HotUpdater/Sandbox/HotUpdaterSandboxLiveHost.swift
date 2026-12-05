@@ -262,7 +262,7 @@ final class HotUpdaterSandboxLiveHost: HotUpdaterSandboxHost {
         onProgress: @escaping (Double) -> Void
     ) async throws -> HotUpdaterSandboxStaged {
         let config = try requireConfig()
-        let check = HotUpdaterCheckOptions(updateStrategy: config.updateStrategy, channel: channel)
+        let check = RuntimeCheckOptions(updateStrategy: config.updateStrategy, channel: channel)
         guard let update = try await instance(config).checkForUpdateOlderThanBuiltIn(check) else {
             return .noUpdate
         }
