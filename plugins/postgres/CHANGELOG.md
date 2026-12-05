@@ -1,5 +1,16 @@
 # @hot-updater/postgres
 
+## 1.2.0-rc.66
+
+### Patch Changes
+
+- Updated dependencies [819ef19]
+- Updated dependencies [657a6a0]
+- Updated dependencies [ba720fd]
+  - @hot-updater/plugin-core@1.2.0-rc.66
+  - @hot-updater/protocol@1.2.0-rc.66
+  - @hot-updater/server@1.2.0-rc.66
+
 ## 1.2.0-rc.65
 
 ### Patch Changes

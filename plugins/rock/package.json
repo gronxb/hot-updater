@@ -1,7 +1,7 @@
 {
   "name": "@hot-updater/rock",
   "type": "module",
-  "version": "1.2.0-rc.65",
+  "version": "1.2.0-rc.66",
   "hotUpdater": {
     "fingerprint": {
       "entry": ".",

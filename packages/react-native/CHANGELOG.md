@@ -1,5 +1,28 @@
 # @hot-updater/react-native
 
+## 1.2.0-rc.66
+
+### Minor Changes
+
+- 819ef19: Let mobile framework SDKs and build adapters describe how to configure the app, check its native loader, compute fingerprints and prepare native builds. The CLI uses these capabilities for custom adapters and keeps compatibility with previously published adapters and recorded fingerprints.
+
+  New adapters can declare the executable entry in their OTA manifest and native artifact. Patch generation, server delivery and native loading use that entry. Older manifests retain their original file-selection behavior.
+
+  Insights names its framework-independent client entry. Existing SDK imports continue to work. Client plugin authors can import their test harness from `@hot-updater/test-utils/client`; the existing `/react-native` entry remains available.
+
+- 657a6a0: Expose live OTA installation progress and a persistent report of the last finished artifact installation through both mobile SDKs. Apps can inspect the installation phase, actual payload transfers, patch fallback, and the failure stage and code. Checks that find no update preserve the previous report.
+
+### Patch Changes
+
+- f5001b3: Fix the iOS sandbox Release build by passing native-core check options directly when opening a channel from the sandbox. The public Objective-C and Swift check APIs are unchanged.
+- ba6d1fe: Launch selects an installed update with a fixed number of file reads. The install records its verified entry file beside the bundle, so startup no longer parses the manifest and checks every asset. Bundles installed by an earlier release are checked once on their next launch.
+- Updated dependencies [819ef19]
+- Updated dependencies [657a6a0]
+- Updated dependencies [ba720fd]
+  - @hot-updater/protocol@1.2.0-rc.66
+  - @hot-updater/plugin-insights@1.2.0-rc.66
+  - @hot-updater/plugin-remote-config@1.2.0-rc.66
+
 ## 1.2.0-rc.65
 
 ### Patch Changes
