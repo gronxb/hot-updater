@@ -1,59 +1,53 @@
 # Nitro UI patches
 
-Bun's `patchedDependencies` takes one patch per package, so each file holds every
-change the SDK needs from that Nitro UI 0.3.0 package. Each change is a proposal
-to Nitro UI. Delete a patch, or its hunks, once a Nitro UI release includes the
-pull request below, and bump the Nitro UI version.
+The SDK needs three pull requests to Nitro UI. They change four Nitro UI 0.3.0
+packages, and Bun's `patchedDependencies` takes one patch per package, so the
+three pull requests are four files. Each file is the pull requests' changes to
+that package, backported to 0.3.0. Once a Nitro UI release includes all three,
+delete the four files and bump the Nitro UI version.
 
-## `nitro-ui-runtime-0.3.0.patch`
+| Pull request | `runtime` | `bundler` | `cli` | `core` |
+| --- | --- | --- | --- | --- |
+| [#1101](https://github.com/margelo/nitro-ui/pull/1101) Bundle selection and start failure | ✓ | | | |
+| [#1120](https://github.com/margelo/nitro-ui/pull/1120) Images in an update | ✓ | ✓ | ✓ | |
+| [#1191](https://github.com/margelo/nitro-ui/pull/1191) App bytecode for an installed static framework | | ✓ | ✓ | ✓ |
 
-Bundle selection and start failure, [margelo/nitro-ui#1101](https://github.com/margelo/nitro-ui/pull/1101):
+## [margelo/nitro-ui#1101](https://github.com/margelo/nitro-ui/pull/1101): bundle selection and start failure
+
+`nitro-ui-runtime-0.3.0.patch`:
 
 - `Sources/NitroUIRuntime/NitroUIAppDelegate.swift`: `releaseBundleURL()`,
   `runtimeDidFailToStartNotification`, `reloadRuntimeNotification` and a
   pending-flag `reloadRuntime()`.
 - `android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt`:
   `releaseBundleFile()`, `startErrorListeners`, `NitroStartErrorListener` and a
-  public, pending-flag `reloadRuntime()`.
+  public, pending-flag `reloadRuntime()`. The embedded bundle still runs from
+  the copy 0.3.0 makes, and `NitroStartErrorListener` sits in this file.
 
-Images in an update, the runtime half of [margelo/nitro-ui#1120](https://github.com/margelo/nitro-ui/pull/1120):
+## [margelo/nitro-ui#1120](https://github.com/margelo/nitro-ui/pull/1120): images in an update
 
-- `Sources/NitroUIRuntimeCxx/JSRuntime.cpp` and
-  `android/src/main/cpp/AndroidRuntime.cpp`: set `__nitroUIBundlePath` before
-  evaluating a bundle file.
+- `nitro-ui-runtime-0.3.0.patch`: `JSRuntime.cpp` and `AndroidRuntime.cpp` set
+  `__nitroUIBundlePath` before evaluating a bundle file.
+- `nitro-ui-bundler-0.3.0.patch`: `bundleAssetsDirectory` writes each imported
+  bitmap to `<directory>/<name>.<format>`, and the image module loads the
+  native resource when the app has it, otherwise the file in `assets/` beside
+  `__nitroUIBundlePath`.
+- `nitro-ui-cli-0.3.0.patch`: `nitro-ui bundle --bundle-assets-dir <directory>`.
 
-## `nitro-ui-bundler-0.3.0.patch`
+## [margelo/nitro-ui#1191](https://github.com/margelo/nitro-ui/pull/1191): app bytecode for an installed static framework
 
-Images in an update, [margelo/nitro-ui#1120](https://github.com/margelo/nitro-ui/pull/1120): `bundleAssetsDirectory`
-writes each imported bitmap to `<directory>/<name>.<format>`, and the image module
-loads the native resource when the app has it, otherwise the file in `assets/`
-beside `__nitroUIBundlePath`.
+- `nitro-ui-bundler-0.3.0.patch`: `staticFrameworkId` returns the ID a Release
+  build of an entry compiles, and `bundleForStaticFramework` emits app bytecode
+  for an installed framework with that ID. The framework builds apart from the
+  app, like shared modules in Module Federation: it holds every public entry
+  point of `react` and the `nitro-ui-*` packages the app depends on, and the
+  app build leaves them external, so app code never changes the ID.
+- `nitro-ui-cli-0.3.0.patch`: `nitro-ui framework-id --platform <platform>
+  [--json]` and `nitro-ui bundle --static-framework-id <id>`.
+- `nitro-ui-core-0.3.0.patch`: `staticFrameworkId()` returns the ID of the
+  static framework the running Release build installed.
 
-Updates compiled against an installed build's static framework, item 3 of
-[margelo/nitro-ui#1159](https://github.com/margelo/nitro-ui/issues/1159):
-`staticFrameworkId` returns the ID a Release build of an entry compiles, and
-`bundleForStaticFramework` emits app bytecode for an installed framework with
-that ID. The framework builds apart from the app, like shared modules in Module
-Federation: it holds every public entry point of `react` and the `nitro-ui-*`
-packages the app depends on, and the app build leaves them external, so app
-code never changes the ID.
-
-## `nitro-ui-cli-0.3.0.patch`
-
-Images in an update, [margelo/nitro-ui#1120](https://github.com/margelo/nitro-ui/pull/1120): `nitro-ui bundle
---bundle-assets-dir <directory>`.
-
-Updates compiled against an installed build's static framework, item 3 of
-[margelo/nitro-ui#1159](https://github.com/margelo/nitro-ui/issues/1159):
-`nitro-ui framework-id --platform <platform> [--json]` and `nitro-ui bundle
---static-framework-id <id>`.
-
-## `nitro-ui-core-0.3.0.patch`
-
-Updates compiled against an installed build's static framework, item 3 of
-[margelo/nitro-ui#1159](https://github.com/margelo/nitro-ui/issues/1159):
-`staticFrameworkId()` returns the ID of the static framework the running
-Release build installed.
+The pull request also passes Nitro UI's `appPlugins`, which 0.3.0 doesn't have.
 
 ## How an update reaches the store build
 
