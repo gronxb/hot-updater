@@ -1,0 +1,53 @@
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridImageFactory.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridImageFactory.kt
+index fc25d8d..828d227 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridImageFactory.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridImageFactory.kt
+@@ -2,11 +2,16 @@ package com.margelo.nitro.renderer
+ 
+ import android.graphics.Bitmap
+ import android.graphics.Color as AndroidColor
++import android.graphics.drawable.BitmapDrawable
++import android.util.DisplayMetrics
++import java.io.File
+ import com.margelo.nitro.core.ArrayBuffer
+ import com.margelo.nitro.core.Promise
+ 
+ class HybridImageFactory : HybridImageFactorySpec() {
+   companion object : HybridImageFactorySpec.Companion {
++    private val fileScale = Regex("@([1-9])x\\.[^.]+$")
++
+     override fun createBlankImage(
+       width: Double,
+       height: Double,
+@@ -45,7 +50,10 @@ class HybridImageFactory : HybridImageFactorySpec() {
+     override fun loadFromFile(filePath: String): HybridImageSpec {
+       require(filePath.startsWith("file:") == false) { "Pass a filesystem path without file://." }
+       val bitmap = ImageDecoding.file(filePath)
+-      return HybridImage(bitmap)
++      val scale = fileScale.find(File(filePath).name)?.groupValues?.get(1)?.toInt() ?: return HybridImage(bitmap)
++      bitmap.density = DisplayMetrics.DENSITY_DEFAULT * scale
++      val resources = AndroidHost.context.applicationContext.resources
++      return HybridImage.fromResource(BitmapDrawable(resources, bitmap), resources)
+     }
+ 
+     override fun loadFromFileAsync(filePath: String): Promise<HybridImageSpec> =
+diff --git a/src/specs/Image/ImageFactory.nitro.ts b/src/specs/Image/ImageFactory.nitro.ts
+index 4afcab8..2dc9a60 100644
+--- a/src/specs/Image/ImageFactory.nitro.ts
++++ b/src/specs/Image/ImageFactory.nitro.ts
+@@ -55,6 +55,7 @@ export declare class ImageFactory extends HybridObject {
+ 
+   /**
+    * Synchronously loads an {@linkcode Image} from the given {@linkcode filePath}.
++   * A file name that ends in `@2x` or `@3x` before its extension loads at that scale.
+    * @param filePath The filesystem path of the {@linkcode Image}, including its file extension. This is not a URL, so don't pass a `file://` prefix.
+    * @throws If the {@linkcode filePath} is invalid.
+    * @throws If the data at the given {@linkcode filePath} cannot be parsed as an {@linkcode Image}.
+@@ -62,6 +63,7 @@ export declare class ImageFactory extends HybridObject {
+   static loadFromFile(filePath: string): Image
+   /**
+    * Asynchronously loads an {@linkcode Image} from the given {@linkcode filePath}.
++   * A file name that ends in `@2x` or `@3x` before its extension loads at that scale.
+    * @param filePath The filesystem path of the {@linkcode Image}, including its file extension. This is not a URL, so don't pass a `file://` prefix.
+    * @throws If the {@linkcode filePath} is invalid.
+    * @throws If the data at the given {@linkcode filePath} cannot be parsed as an {@linkcode Image}.

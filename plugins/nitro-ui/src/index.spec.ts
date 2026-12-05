@@ -1,24 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const {
-  hasHybridClass,
-  getHybridClass,
-  checkForUpdate,
-  resetChannel,
-  staticFrameworkId,
-} = vi.hoisted(() => ({
-  hasHybridClass: vi.fn(),
-  getHybridClass: vi.fn(),
-  checkForUpdate: vi.fn(),
-  resetChannel: vi.fn(),
-  staticFrameworkId: vi.fn(),
-}));
+const { hasHybridClass, getHybridClass, checkForUpdate, resetChannel } =
+  vi.hoisted(() => ({
+    hasHybridClass: vi.fn(),
+    getHybridClass: vi.fn(),
+    checkForUpdate: vi.fn(),
+    resetChannel: vi.fn(),
+  }));
 
 vi.mock("nitro-core", () => ({
   NitroModules: { hasHybridClass, getHybridClass },
 }));
-
-vi.mock("nitro-ui-core", () => ({ staticFrameworkId }));
 
 import { HotUpdater } from "./index";
 
@@ -390,7 +382,7 @@ describe("Nitro UI app SDK", () => {
 
   it("checks with the binary's native target, the server the native client holds without init", async () => {
     checkForUpdate.mockResolvedValue(undefined);
-    staticFrameworkId.mockReturnValue("framework-a");
+    globalThis.__nitroUIFramework = { id: "framework-a" };
     await HotUpdater.checkForUpdate({
       updateStrategy: "fingerprint",
       channel: "beta",
@@ -405,7 +397,7 @@ describe("Nitro UI app SDK", () => {
     );
 
     // A Debug build has no static framework, so it runs only releases without a native target.
-    staticFrameworkId.mockReturnValue(undefined);
+    globalThis.__nitroUIFramework = undefined;
     await HotUpdater.checkForUpdate({ updateStrategy: "appVersion" });
     expect(checkForUpdate).toHaveBeenLastCalledWith(
       "appVersion",
@@ -430,7 +422,7 @@ describe("Nitro UI app SDK", () => {
       "http(s) baseURL",
     );
     checkForUpdate.mockResolvedValue(undefined);
-    staticFrameworkId.mockReturnValue("framework-a");
+    globalThis.__nitroUIFramework = { id: "framework-a" };
     const updater = HotUpdater.init({
       baseURL: "https://updates.example.com/hot-updater",
       requestHeaders: { "x-api-key": "client-key" },

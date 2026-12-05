@@ -1,6 +1,8 @@
 import { execFile } from "node:child_process";
-import { rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import type {
@@ -35,52 +37,42 @@ const artifactEntry = {
 const PATCHES_REQUIRED =
   "It needs the Nitro UI patches @hot-updater/nitro-ui ships: add them to `patchedDependencies` as https://hot-updater.dev/docs/get-started/nitro-ui shows, then run `bun install`.";
 
+const frameworkIdScript = fileURLToPath(
+  new URL("../scripts/framework-id.mjs", import.meta.url),
+);
+
 /**
- * The ID of the static framework a Release build of these sources compiles,
- * from the Nitro UI CLI the SDK's patches extend. Without it no update can
- * name the framework it runs on, so the deploy stops rather than ship
- * bytecode a binary might not run.
+ * The ID a static framework Release build gives these sources' native
+ * framework, from the bundler's `staticFrameworkId`. App code doesn't change
+ * it, so it is the ID of every binary built from the same framework packages
+ * and bundler.
  */
-const readFrameworkId = async (
+const frameworkId = async (
   cwd: string,
   platform: "ios" | "android",
 ): Promise<string> => {
-  let stdout: string;
-  try {
-    ({ stdout } = await run(
-      "bun",
-      ["run", "nitro-ui", "framework-id", "--platform", platform, "--json"],
-      { cwd },
-    ));
-  } catch (error) {
-    const stderr =
-      error !== null && typeof error === "object" && "stderr" in error
-        ? String(error.stderr ?? "").trim()
-        : "";
+  const { stdout } = await run("bun", [frameworkIdScript, platform], {
+    cwd,
+  }).catch((error: unknown) => {
     throw new Error(
-      [
-        `\`nitro-ui framework-id\` failed, so the update can't name the framework it runs on. ${PATCHES_REQUIRED}`,
-        stderr,
-      ]
-        .filter(Boolean)
-        .join("\n"),
+      `The Nitro UI bundler couldn't compute the static framework ID. ${PATCHES_REQUIRED}`,
       { cause: error },
     );
-  }
-  let id: unknown;
-  try {
-    ({ id } = JSON.parse(stdout) as { id?: unknown });
-  } catch {
-    id = undefined;
-  }
+  });
+  const id = stdout.trim();
   if (!isNativeTarget(id)) {
     throw new Error(
-      `\`nitro-ui framework-id --json\` printed no framework ID: ${JSON.stringify(stdout.trim().slice(0, 200))}. ${PATCHES_REQUIRED}`,
+      `The Nitro UI bundler returned no static framework ID: ${JSON.stringify(stdout.trim().slice(0, 200))}. ${PATCHES_REQUIRED}`,
     );
   }
   return id;
 };
 
+/**
+ * Builds each update as the app bytecode a Release build of these sources runs
+ * on its static framework, and returns that framework's ID as the release's
+ * native target, so only a binary with the same framework selects it.
+ */
 export const nitroUI =
   ({ outDir = ".hot-updater/nitro-ui" }: BuildAdapterConfig = {}) =>
   ({ cwd }: BuildAdapterArgs): BuildAdapter => ({
@@ -101,15 +93,13 @@ export const nitroUI =
       },
     },
     async build({ platform }) {
-      const frameworkId = await readFrameworkId(cwd, platform);
       const bundleId = uuidv7();
       const buildPath = path.resolve(cwd, outDir, platform, bundleId);
+      const bytecode = path.join(buildPath, artifactEntry[platform]);
+      const nativeOutput = await mkdtemp(
+        path.join(tmpdir(), "hot-updater-nitro-ui-"),
+      );
       try {
-        // A Release build compiles the framework into the binary and runs
-        // app bytecode for that framework alone, so the update is app
-        // bytecode for the framework these sources compile, and its ID is
-        // the release's native target: only a binary with the same
-        // framework selects it.
         const { stdout } = await run(
           "bun",
           [
@@ -120,11 +110,14 @@ export const nitroUI =
             "--platform",
             platform,
             "--output",
-            path.join(buildPath, artifactEntry[platform]),
+            bytecode,
+            ...(platform === "ios"
+              ? ["--asset-catalog", path.join(nativeOutput, "Images.xcassets")]
+              : ["--android-assets-dir", path.join(nativeOutput, "res")]),
+            "--static-framework-output",
+            path.join(nativeOutput, "framework.c"),
             "--bundle-assets-dir",
             path.join(buildPath, "assets"),
-            "--static-framework-id",
-            frameworkId,
           ],
           { cwd },
         );
@@ -132,11 +125,13 @@ export const nitroUI =
           buildPath,
           bundleId,
           stdout,
-          nativeTarget: frameworkId,
+          nativeTarget: await frameworkId(cwd, platform),
         };
       } catch (error) {
         await rm(buildPath, { recursive: true, force: true });
         throw error;
+      } finally {
+        await rm(nativeOutput, { recursive: true, force: true });
       }
     },
   });

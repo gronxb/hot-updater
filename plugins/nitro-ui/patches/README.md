@@ -1,16 +1,16 @@
 # Nitro UI patches
 
 The SDK needs three pull requests to Nitro UI. They change four Nitro UI 0.3.0
-packages, and Bun's `patchedDependencies` takes one patch per package, so the
-three pull requests are four files. Each file is the pull requests' changes to
-that package, backported to 0.3.0. Once a Nitro UI release includes all three,
-delete the four files and bump the Nitro UI version.
+packages, and Bun's `patchedDependencies` takes one patch per package, so each
+file holds the pull requests' changes to that package, backported to 0.3.0.
+Once a Nitro UI release includes all three, delete the files and bump the
+Nitro UI version.
 
-| Pull request | `runtime` | `bundler` | `cli` | `core` |
+| Pull request | `runtime` | `bundler` | `cli` | `renderer` |
 | --- | --- | --- | --- | --- |
 | [#1101](https://github.com/margelo/nitro-ui/pull/1101) Bundle selection and start failure | ✓ | | | |
-| [#1120](https://github.com/margelo/nitro-ui/pull/1120) Images in an update | ✓ | ✓ | ✓ | |
-| [#1191](https://github.com/margelo/nitro-ui/pull/1191) App bytecode for an installed static framework | | ✓ | ✓ | ✓ |
+| [#1120](https://github.com/margelo/nitro-ui/pull/1120) Images in an update | ✓ | ✓ | ✓ | ✓ |
+| [#1192](https://github.com/margelo/nitro-ui/pull/1192) A static framework ID app code doesn't change | | ✓ | | |
 
 ## [margelo/nitro-ui#1101](https://github.com/margelo/nitro-ui/pull/1101): bundle selection and start failure
 
@@ -29,32 +29,43 @@ delete the four files and bump the Nitro UI version.
 - `nitro-ui-runtime-0.3.0.patch`: `JSRuntime.cpp` and `AndroidRuntime.cpp` set
   `__nitroUIBundlePath` before evaluating a bundle file.
 - `nitro-ui-bundler-0.3.0.patch`: `bundleAssetsDirectory` writes each imported
-  bitmap to `<directory>/<name>.<format>`, and the image module loads the
-  native resource when the app has it, otherwise the file in `assets/` beside
-  `__nitroUIBundlePath`.
-- `nitro-ui-cli-0.3.0.patch`: `nitro-ui bundle --bundle-assets-dir <directory>`.
+  bitmap's largest file to `<directory>/<name>@<scale>x.<format>`, in a plain
+  Release build and in a static framework build (`bundleStaticFramework`). The
+  image module loads the native resource when the app has it, otherwise the
+  file in `assets/` beside `__nitroUIBundlePath`. A build with only
+  `bundleAssetsDirectory` fails when it imports a font or SVG.
+- `nitro-ui-renderer-0.3.0.patch`: `ImageFactory.loadFromFile` on Android loads
+  a `@2x` or `@3x` file at that scale, as `UIImage(contentsOfFile:)` does on
+  iOS.
+- `nitro-ui-cli-0.3.0.patch`: `nitro-ui bundle --bundle-assets-dir
+  <directory>`, also with `--static-framework-output`, which takes
+  `--asset-catalog` on iOS as it takes `--android-assets-dir` on Android.
 
-## [margelo/nitro-ui#1191](https://github.com/margelo/nitro-ui/pull/1191): app bytecode for an installed static framework
+0.3.0 has no `appPlugins`, so the backport passes none.
 
-- `nitro-ui-bundler-0.3.0.patch`: `staticFrameworkId` returns the ID a Release
-  build of an entry compiles, and `bundleForStaticFramework` emits app bytecode
-  for an installed framework with that ID. The framework builds apart from the
-  app, like shared modules in Module Federation: it holds every public entry
-  point of `react` and the `nitro-ui-*` packages the app depends on, and the
-  app build leaves them external, so app code never changes the ID.
-- `nitro-ui-cli-0.3.0.patch`: `nitro-ui framework-id --platform <platform>
-  [--json]` and `nitro-ui bundle --static-framework-id <id>`.
-- `nitro-ui-core-0.3.0.patch`: `staticFrameworkId()` returns the ID of the
-  static framework the running Release build installed.
+## [margelo/nitro-ui#1192](https://github.com/margelo/nitro-ui/pull/1192): a static framework ID app code doesn't change
 
-The pull request also passes Nitro UI's `appPlugins`, which 0.3.0 doesn't have.
+- `nitro-ui-bundler-0.3.0.patch`: `splitStaticFramework` makes the entry import
+  a module that re-exports every public entry point of `react`, the
+  `nitro-ui-*` packages the app lists, and the packages they depend on that the
+  app lists in any dependency field, such as `nitro-core`, without evaluating
+  them. Tree-shaking
+  no longer removes framework exports the app doesn't import, and the build
+  runs from the app's package directory, so neither app code nor the working
+  directory changes the framework or its ID. `staticFrameworkId` builds the
+  framework with an empty module in the entry's place and returns its ID.
 
 ## How an update reaches the store build
 
-A deploy compiles the update as app bytecode for the static framework its
-sources compile, and records that framework's ID on the release as its native
-target. A device reads its own build's ID with `staticFrameworkId()` and
-selects only releases whose native target is the same, or that have none, so
-a build with another framework keeps the bundle it runs. Editing app code
-keeps the ID. Updating `react`, a `nitro-ui-*` package, or the bundler changes
-it, and only a new binary takes that update.
+A deploy runs the same static framework build a Release build of the app runs
+(`nitro-ui bundle --static-framework-output`), keeps its app bytecode and
+images, and records the ID `staticFrameworkId` computes, the one that build
+gives its framework, as the release's native target. A device reads its own build's ID from
+`globalThis.__nitroUIFramework.id` and selects only releases whose native target
+is the same, or that have none, so a build with another framework keeps the
+bundle it runs. Editing app code keeps the ID. Updating `react`, a
+`nitro-ui-*` package, or the bundler changes it, and only a new binary takes
+that update.
+
+Build updates with the package manager the store build used. Module paths in
+the framework, and so its ID, follow how it lays out `node_modules`.

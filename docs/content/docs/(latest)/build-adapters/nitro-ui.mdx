@@ -29,7 +29,7 @@ For the app dependency, loader patch and first update, follow [Connect Nitro UI]
 
 ## Images in an update
 
-Import PNG, JPEG and WebP images as usual. The adapter writes each image the bundle uses to `assets/` beside it, named after its contents, so an update can add or change an image without a new binary. A running bundle loads an image from the app build when the app packaged the same one, and otherwise from its own `assets/`.
+Import PNG, JPEG and WebP images as usual. The adapter writes each image the bundle uses to `assets/` beside it, named after its contents, so an update can add or change an image without a new binary. A running bundle loads an image from the app build when the app packaged the same one, and otherwise from its own `assets/`. The downloaded file retains the scale of its highest-resolution variant, including images with only an `@2x` or `@3x` file.
 
 Fonts and SVGs come from the app build. To change one, ship a new binary.
 
@@ -37,6 +37,6 @@ Fonts and SVGs come from the app build. To change one, ship a new binary.
 
 A Release build of a Nitro UI app compiles the framework, React and the Nitro UI packages the app depends on, into the binary, and embeds only the app's own bytecode. Every update is app bytecode the same way, so it keeps running on the framework the binary has. The patch base for a store build is the bundle embedded in the binary, which [`hot-updater native-build` or `native-build import`](/docs/guides/native-build) reads from the built app and uploads, as for React Native, so the first update after a store build downloads only what changed. Images download with it only when the app build doesn't package them.
 
-A deploy records which framework the update was compiled for, and an app takes the update only when its binary has that framework. The framework holds every public module of React and of those Nitro UI packages, whichever ones the app uses, so editing app code never changes it. It changes when you update React, a Nitro UI package, or add one to the app's dependencies. A build whose framework differs doesn't take that update and keeps running its current bundle. Ship a new binary for that change, then deploy updates for it as usual.
+A deploy records which framework the update was compiled for, and an app takes the update only when its binary has that framework. The framework holds every public module of React and of those Nitro UI packages, whichever ones the app uses, so editing app code never changes it. It changes when you update React, a Nitro UI package, or add one to the app's dependencies. A build whose framework differs doesn't take that update and keeps running its current bundle. Ship a new binary for that change, then deploy updates for it as usual. Use the same package manager and lockfile for the store build and OTA build. The framework ID can change with a different `node_modules` layout.
 
 This works the same with `updateStrategy: "appVersion"` and `"fingerprint"`. A deploy needs the Nitro UI patches the SDK ships, as [Connect Nitro UI](/docs/get-started/nitro-ui) describes: without them it stops rather than ship an update a binary might not run.

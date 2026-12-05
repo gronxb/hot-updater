@@ -6,7 +6,6 @@ import {
   type HotUpdaterClientPlugin,
 } from "@hot-updater/protocol";
 import { NitroModules } from "nitro-core";
-import { staticFrameworkId } from "nitro-ui-core";
 
 import type { RuntimeState } from "../specs/RuntimeState";
 import type { Updater } from "../specs/Updater.nitro";
@@ -15,6 +14,7 @@ import {
   type PluginOptions,
   supportsClientPlugins,
 } from "./pluginHost";
+import { installedFrameworkId } from "./staticFramework";
 import {
   type ActiveUpdateState,
   type Manifest,
@@ -297,7 +297,7 @@ const core = {
     // A missing native binding or invalid call fails before a check starts.
     const request = getUpdater().checkForUpdate(
       updateStrategy,
-      staticFrameworkId(),
+      installedFrameworkId(),
       channel,
       server?.baseURL,
       server && JSON.stringify(server.requestHeaders ?? {}),

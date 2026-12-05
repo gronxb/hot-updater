@@ -31,7 +31,7 @@ if (update && await update.updateBundle()) {
 | `updateStrategy` | Required. Use the strategy selected in the Nitro UI build configuration, `"appVersion"` or `"fingerprint"`. |
 | `channel` | Optional channel to check. A switch takes effect after successfully staging the selection. Call `resetChannel()` before checking a different channel again. |
 
-A check selects only releases this binary can run. The SDK passes the ID of the static framework the Release build installed, which `staticFrameworkId()` from `nitro-ui-core` returns, and the device selects a release only when its native target is that ID or it has none. A Debug build has no framework ID, so it selects only releases without a native target. Before downloading an update's files, the device also compares the native target in the update's signed manifest and refuses one built for another framework; the refused update is not added to the crash history. A binary built before this check selects without the ID.
+A check selects only releases this binary can run. The SDK passes the ID of the static framework the Release build installed, which that framework sets as `globalThis.__nitroUIFramework.id`, and the device selects a release only when its native target is that ID or it has none. A Debug build has no framework ID, so it selects only releases without a native target. Before downloading an update's files, the device also compares the native target in the update's signed manifest and refuses one built for another framework; the refused update is not added to the crash history. A binary built before this check selects without the ID.
 
 ## HotUpdaterUpdate
 
