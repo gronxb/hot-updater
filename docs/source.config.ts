@@ -27,7 +27,11 @@ export const docs = defineDocs({
     postprocess: {
       includeProcessedMarkdown: true,
     },
+    // Every page states what it is for in one sentence and has a sidebar icon.
     schema: type({
+      title: "string > 0",
+      description: "string > 0",
+      icon: "string > 0",
       "version?": "string",
     }),
   },
