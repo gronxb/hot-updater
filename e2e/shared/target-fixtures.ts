@@ -218,7 +218,7 @@ export const nitroUiFixture: E2eTargetFixture = {
   // update that does needs another static framework.
   otherNativeTargetDependencies: { "nitro-ui-navigation": "0.3.0" },
   patchSurface: {
-    runningBundleIdExpression: "runningBundleId",
+    runningBundleIdExpression: "HotUpdater.getManifest().bundleId",
     // Nitro UI has no Release JavaScript fatal path, so the example's QAHost
     // raises a native fatal.
     postContentCrash: ({ bundleIdExpression, delayMs }) => [
