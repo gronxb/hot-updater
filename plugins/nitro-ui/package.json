@@ -1,5 +1,6 @@
 {
   "name": "@hot-updater/nitro-ui",
+  "private": true,
   "type": "module",
   "version": "1.2.0-rc.65",
   "hotUpdater": {

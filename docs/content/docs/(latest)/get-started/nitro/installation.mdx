@@ -6,7 +6,7 @@ icon: Download
 
 ## Prerequisites
 
-This Hot Updater release supports the Nitro UI toolchain pinned in its [tested app manifest](https://github.com/gronxb/hot-updater/blob/5b5403892cb6233b1779a5d202b0a45ecbdb13d7/examples/nitro-ui/package.json). When creating an app or connecting an existing one, match those framework package versions and keep the Bun lockfile. Nitro UI 0.3.0 needs the SDK’s matching backports. The Hot Updater CLI requires Node.js 22.23.4+, 24.22.1+ or 26.12.1+.
+The first Hot Updater v1.2 rollout does not publish the Nitro UI SDK. This guide is for a separately published Nitro UI preview. Match the toolchain in its [tested app manifest](https://github.com/gronxb/hot-updater/blob/5b5403892cb6233b1779a5d202b0a45ecbdb13d7/examples/nitro-ui/package.json) and keep the Bun lockfile. Nitro UI 0.3.0 needs the SDK’s matching backports. The Hot Updater CLI requires Node.js 22.23.4+, 24.22.1+ or 26.12.1+.
 
 Use a Hot Updater release whose Nitro UI SDK provides `HotUpdater.bundle()`. Pin the CLI, SDK, native core and official provider packages to that same version.
 
