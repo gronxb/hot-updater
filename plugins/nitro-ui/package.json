@@ -30,8 +30,7 @@
         "remoteConfig": "@hot-updater/plugin-remote-config/client"
       },
       "runtimePackages": [
-        "@hot-updater/nitro-ui",
-        "@hot-updater/native-core"
+        "@hot-updater/nitro-ui"
       ],
       "defaultUpdateStrategy": "appVersion"
     }
@@ -62,6 +61,7 @@
     "scripts/framework-id.mjs",
     "package.json",
     "android/nitro-ui.gradle",
+    "android/nitro-ui.settings.gradle",
     "android/src",
     "ios",
     "specs",

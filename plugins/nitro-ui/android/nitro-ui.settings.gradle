@@ -1,0 +1,9 @@
+// Resolve the core from the SDK, including isolated Bun installs where the
+// app itself cannot resolve @hot-updater/native-core.
+def coreManifest = providers.exec {
+    workingDir settingsDir.parentFile
+    commandLine "bun", "-p", "require('node:module').createRequire(require.resolve('@hot-updater/nitro-ui/package.json')).resolve('@hot-updater/native-core/package.json')"
+}.standardOutput.asText.get().trim()
+
+include(":hot-updater-core")
+project(":hot-updater-core").projectDir = new File(new File(coreManifest).parentFile, "android")

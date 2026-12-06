@@ -27,6 +27,8 @@ public enum HotUpdater {
 /// The E2E app's client, which takes each launch's channel and signing key.
 /// An app leaves the client to `HotUpdater.bundle()`, which reads Info.plist.
 @_spi(Testing) public enum HotUpdaterBridge {
+    public typealias Client = HotUpdaterClient
+
     private static let lock = NSLock()
     private static var client: HotUpdaterClient?
     private static var observers: [NSObjectProtocol] = []
@@ -56,7 +58,7 @@ public enum HotUpdater {
         }
         do {
             // JavaScript supplies the server with each check (HotUpdater.init).
-            let created = try makeClient(options: HotUpdaterOptions(baseURL: ""), builtInBundleId: floor)
+            let created = try makeClient(builtInBundleId: floor)
             register(created)
             return created
         } catch {
@@ -68,6 +70,14 @@ public enum HotUpdater {
     /// Create a client for the OTA layout emitted by nitroUI().
     public static func makeClient(options: HotUpdaterOptions, builtInBundleId: UUID) throws -> HotUpdaterClient {
         try HotUpdaterClient(options: options, builtInBundleId: builtInBundleId, artifactEntryPath: "index.ios.bundle")
+    }
+
+    /// Lets the QA host override its build settings without linking the core separately.
+    public static func makeClient(builtInBundleId: UUID, channel: String? = nil, publicKey: String? = nil) throws -> Client {
+        try makeClient(
+            options: HotUpdaterOptions(baseURL: "", channel: channel, publicKey: publicKey),
+            builtInBundleId: builtInBundleId
+        )
     }
 
     /// Register the process client before Nitro UI starts, to replace the one

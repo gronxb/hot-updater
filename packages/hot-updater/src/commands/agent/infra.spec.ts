@@ -136,7 +136,7 @@ describe("published agent infrastructure commands", () => {
             : packageName;
         expect(manifest.packages[packageName]).toBeTruthy();
         if (build === "nitro-ui") {
-          expect(manifest.packages["@hot-updater/native-core"]).toBeTruthy();
+          expect(manifest.packages["@hot-updater/native-core"]).toBeUndefined();
           expect(
             manifest.packages["@hot-updater/react-native"],
           ).toBeUndefined();
