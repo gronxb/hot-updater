@@ -110,10 +110,9 @@ const releases = defineTable(
     // Last, so a table that gained them by `ALTER TABLE … ADD COLUMN` (see
     // `LATE_COLUMNS`) has the columns of one created with them, in order.
     label: { type: "integer", required: false },
-    // The native target the release's bundle requires, an opaque ID in
-    // `NATIVE_TARGET_PATTERN`'s form (@hot-updater/protocol): a device
-    // selects the release only when its own is the same. Null when the
-    // bundle runs on every binary of its scope.
+    // An opaque native compatibility key required by the release's bundle.
+    // Core does not interpret the runtime's encoding or store metadata here.
+    // Null adds no restriction within the release's scope.
     native_target: {
       type: "string",
       maxLength: 128,

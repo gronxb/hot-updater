@@ -637,6 +637,22 @@ describe("isNativeTarget", () => {
   );
 });
 
+describe("isNativeTargetRunnable", () => {
+  it("adds no native compatibility restriction when a release omits its key", () => {
+    expect(isNativeTargetRunnable(undefined, "runtime-a.v1:AbC")).toBe(true);
+    expect(isNativeTargetRunnable(null, null)).toBe(true);
+  });
+
+  it("compares opaque keys without normalizing case or interpreting a prefix", () => {
+    const required = "runtime-a.v1:AbC";
+
+    expect(isNativeTargetRunnable(required, required)).toBe(true);
+    expect(isNativeTargetRunnable(required, null)).toBe(false);
+    expect(isNativeTargetRunnable(required, "runtime-a.v1:abc")).toBe(false);
+    expect(isNativeTargetRunnable(required, "runtime-b.v1:AbC")).toBe(false);
+  });
+});
+
 describe("createReleaseSelectionContextHash", () => {
   it("is stable across crash-history ordering and changes with selector inputs", () => {
     const base = {
