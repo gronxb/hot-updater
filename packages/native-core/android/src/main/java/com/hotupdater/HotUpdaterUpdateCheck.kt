@@ -81,7 +81,7 @@ class HotUpdaterCheckOptions(
      * this one, and a bundle whose manifest requires one is downloaded only
      * then. Null selects only Releases that require none.
      */
-    val nativeTarget: String? = null,
+    val nativeCompatibilityKey: String? = null,
 )
 
 /**
@@ -101,7 +101,7 @@ internal class NativeCheckRequest(
      */
     val allowsOlderThanBuiltIn: Boolean = false,
     /** The binary's native target, which selection and staging require of a Release that names one. */
-    val nativeTarget: String? = null,
+    val nativeCompatibilityKey: String? = null,
 ) {
     constructor(instance: RuntimeClientOptions, check: HotUpdaterCheckOptions, allowsOlderThanBuiltIn: Boolean = false) : this(
         baseURL = check.baseURL ?: instance.baseURL,
@@ -121,7 +121,7 @@ internal class NativeCheckRequest(
         channel = check.channel,
         requestTimeoutMillis = check.requestTimeoutMillis ?: instance.requestTimeoutMillis,
         allowsOlderThanBuiltIn = allowsOlderThanBuiltIn,
-        nativeTarget = check.nativeTarget,
+        nativeCompatibilityKey = check.nativeCompatibilityKey,
     )
 }
 

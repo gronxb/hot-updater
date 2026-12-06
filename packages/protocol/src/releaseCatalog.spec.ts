@@ -4,8 +4,8 @@ import {
   assessCatalogAcceptance,
   authorizeReleaseTransition,
   createReleaseSelectionContextHash,
-  isNativeTarget,
-  isNativeTargetRunnable,
+  isNativeCompatibilityKey,
+  isNativeCompatibilityKeyRunnable,
   selectDesiredRelease,
   type PersistedSelectionReceipt,
   type ReleaseCatalog,
@@ -492,15 +492,19 @@ describe("selectDesiredRelease native target", () => {
   const targeted = (
     sequence: number,
     overrides: Partial<ReleaseCatalogDescriptor> = {},
-  ) => descriptor(sequence, { nativeTarget: framework, ...overrides });
-  /** The catalog with every release `nativeTarget` can't run left out. */
+  ) =>
+    descriptor(sequence, { nativeCompatibilityKey: framework, ...overrides });
+  /** The catalog with every release `nativeCompatibilityKey` can't run left out. */
   const without = (
     releases: readonly ReleaseCatalogDescriptor[],
-    nativeTarget: string | null,
+    nativeCompatibilityKey: string | null,
   ) =>
     catalog(
       releases.filter((release) =>
-        isNativeTargetRunnable(release.nativeTarget, nativeTarget),
+        isNativeCompatibilityKeyRunnable(
+          release.nativeCompatibilityKey,
+          nativeCompatibilityKey,
+        ),
       ),
     );
 
@@ -555,7 +559,7 @@ describe("selectDesiredRelease native target", () => {
       expect(
         selectDesiredRelease(catalog(releases), {
           ...input,
-          nativeTarget: null,
+          nativeCompatibilityKey: null,
         }),
       ).toEqual(desired);
     },
@@ -567,7 +571,7 @@ describe("selectDesiredRelease native target", () => {
       expect(
         selectDesiredRelease(catalog(releases), {
           ...input,
-          nativeTarget: other,
+          nativeCompatibilityKey: other,
         }),
       ).toEqual(selectDesiredRelease(without(releases, other), input));
     },
@@ -583,7 +587,7 @@ describe("selectDesiredRelease native target", () => {
     expect(
       selectDesiredRelease(catalog([targeted(2), descriptor(1)]), {
         ...builtIn,
-        nativeTarget: framework,
+        nativeCompatibilityKey: framework,
       }),
     ).toMatchObject({ releaseId: releaseId(2), status: "UPDATE" });
   });
@@ -592,17 +596,20 @@ describe("selectDesiredRelease native target", () => {
     expect(
       selectDesiredRelease(catalog([targeted(2), descriptor(1)]), {
         ...fromRelease(2),
-        nativeTarget: framework,
+        nativeCompatibilityKey: framework,
       }),
     ).toMatchObject({ releaseId: releaseId(2), status: "UPDATE" });
   });
 
   it("rolls back past a targeted release it can't run to one it can", () => {
-    const releases = [targeted(3, { nativeTarget: other }), targeted(2)];
+    const releases = [
+      targeted(3, { nativeCompatibilityKey: other }),
+      targeted(2),
+    ];
     expect(
       selectDesiredRelease(catalog([], { rollbackReleases: releases }), {
         ...fromRelease(4),
-        nativeTarget: framework,
+        nativeCompatibilityKey: framework,
       }),
     ).toMatchObject({ releaseId: releaseId(2), status: "ROLLBACK" });
   });
@@ -615,26 +622,48 @@ describe("selectDesiredRelease native target", () => {
           targeted(3, { shouldForceUpdate: true }),
           descriptor(2),
         ]),
-        { ...fromRelease(2), nativeTarget: framework },
+        { ...fromRelease(2), nativeCompatibilityKey: framework },
       ),
     ).toMatchObject({ releaseId: releaseId(4), shouldForceUpdate: true });
   });
 });
 
-describe("isNativeTarget", () => {
+describe("isNativeCompatibilityKey", () => {
   it.each(["a", "sha256:0f", "Framework_1.2-x", "x".repeat(128)])(
     "accepts %s",
     (value) => {
-      expect(isNativeTarget(value)).toBe(true);
+      expect(isNativeCompatibilityKey(value)).toBe(true);
     },
   );
 
   it.each<unknown>(["", "x".repeat(129), "a b", "a/b", "한", null, 1])(
     "refuses %s",
     (value) => {
-      expect(isNativeTarget(value)).toBe(false);
+      expect(isNativeCompatibilityKey(value)).toBe(false);
     },
   );
+});
+
+describe("isNativeCompatibilityKeyRunnable", () => {
+  it("adds no native compatibility restriction when a release omits its key", () => {
+    expect(
+      isNativeCompatibilityKeyRunnable(undefined, "runtime-a.v1:AbC"),
+    ).toBe(true);
+    expect(isNativeCompatibilityKeyRunnable(null, null)).toBe(true);
+  });
+
+  it("compares opaque keys without normalizing case or interpreting a prefix", () => {
+    const required = "runtime-a.v1:AbC";
+
+    expect(isNativeCompatibilityKeyRunnable(required, required)).toBe(true);
+    expect(isNativeCompatibilityKeyRunnable(required, null)).toBe(false);
+    expect(isNativeCompatibilityKeyRunnable(required, "runtime-a.v1:abc")).toBe(
+      false,
+    );
+    expect(isNativeCompatibilityKeyRunnable(required, "runtime-b.v1:AbC")).toBe(
+      false,
+    );
+  });
 });
 
 describe("createReleaseSelectionContextHash", () => {

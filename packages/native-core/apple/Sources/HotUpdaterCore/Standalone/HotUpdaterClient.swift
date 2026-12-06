@@ -122,7 +122,7 @@ private final class RuntimeUpdateHost: QueuedNativeUpdateHost {
     private static let recoveryServerKey = "hot-updater/runtime-recovery-server"
     /// The native target of the last check, with the build it ran on: only
     /// that build checks after a crash with it.
-    private static let recoveryNativeTargetKey = "hot-updater/runtime-recovery-native-target"
+    private static let recoveryCompatibilityStorageKey = "hot-updater/runtime-recovery-compatibility-key"
 
     private var nativeBaseURL = ""
 
@@ -137,10 +137,10 @@ private final class RuntimeUpdateHost: QueuedNativeUpdateHost {
             pendingBuild: minBundleId,
             whenShown: { $0() },
             readRequest: { [pluginStorage, minBundleId] in
-                let nativeTarget = pluginStorage.getItem(Self.recoveryNativeTargetKey)
+                let nativeCompatibilityKey = pluginStorage.getItem(Self.recoveryCompatibilityStorageKey)
                     .flatMap { $0.data(using: .utf8) }
                     .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }
-                    .flatMap { $0["build"] == minBundleId ? $0["nativeTarget"] : nil }
+                    .flatMap { $0["build"] == minBundleId ? $0["nativeCompatibilityKey"] : nil }
                 let strategy: RuntimeUpdateStrategy
                 switch pluginStorage.getItem(Self.recoveryStrategyKey) {
                 case "appVersion": strategy = .appVersion
@@ -151,14 +151,14 @@ private final class RuntimeUpdateHost: QueuedNativeUpdateHost {
                       let server = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
                       let baseURL = server["baseURL"] as? String else {
                     if options.baseURL.isEmpty { return nil }
-                    return NativeCheckRequest(options, HotUpdaterCheckOptions(updateStrategy: strategy, nativeTarget: nativeTarget))
+                    return NativeCheckRequest(options, HotUpdaterCheckOptions(updateStrategy: strategy, nativeCompatibilityKey: nativeCompatibilityKey))
                 }
                 return NativeCheckRequest(
                     baseURL: baseURL,
                     updateStrategy: strategy,
                     requestHeaders: server["requestHeaders"] as? [String: String] ?? [:],
                     requestTimeout: server["requestTimeout"] as? TimeInterval ?? options.requestTimeout,
-                    nativeTarget: nativeTarget
+                    nativeCompatibilityKey: nativeCompatibilityKey
                 )
             },
             check: { [weak checker] request in
@@ -170,10 +170,10 @@ private final class RuntimeUpdateHost: QueuedNativeUpdateHost {
 
     func recordRecoveryRequest(_ request: NativeCheckRequest) {
         setStorageItem(Self.recoveryStrategyKey, value: request.updateStrategy.name)
-        let nativeTarget = request.nativeTarget
-            .flatMap { try? JSONSerialization.data(withJSONObject: ["build": minBundleId, "nativeTarget": $0]) }
+        let nativeCompatibilityKey = request.nativeCompatibilityKey
+            .flatMap { try? JSONSerialization.data(withJSONObject: ["build": minBundleId, "nativeCompatibilityKey": $0]) }
             .map { String(decoding: $0, as: UTF8.self) }
-        setStorageItem(Self.recoveryNativeTargetKey, value: nativeTarget)
+        setStorageItem(Self.recoveryCompatibilityStorageKey, value: nativeCompatibilityKey)
         guard request.baseURL != nativeBaseURL else {
             setStorageItem(Self.recoveryServerKey, value: nil)
             return
@@ -350,7 +350,7 @@ private final class RuntimeUpdateHost: QueuedNativeUpdateHost {
         let delivery: UpdateDelivery = try await withCheckedThrowingContinuation { continuation in
             storage.updateBundle(bundleId: request.bundleId, manifestUrl: request.manifestUrl, manifestFileHash: request.manifestFileHash,
                                  archiveUrl: request.archiveUrl, assets: request.assets, fileResolver: request.fileResolver,
-                                 selection: request.selection, nativeTarget: request.nativeTarget,
+                                 selection: request.selection, nativeCompatibilityKey: request.nativeCompatibilityKey,
                                  progressHandler: { progress($0.progress) }) { result in
                 continuation.resume(with: result)
             }

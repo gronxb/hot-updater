@@ -30,14 +30,14 @@ export declare class Updater extends HybridObject {
 
   /**
    * Checks for an update this binary runs: a release that requires no native
-   * target, or `nativeTarget`, the ID of the static framework the binary
+   * target, or `nativeCompatibilityKey`, the ID of the static framework the binary
    * installed (undefined in a Debug build, which has none). Without `baseURL`,
    * checks the server the native client holds. `requestHeaders` is a JSON
    * object; `requestTimeout` is in milliseconds.
    */
   static checkForUpdate(
     strategy: UpdateStrategy,
-    nativeTarget?: string,
+    nativeCompatibilityKey?: string,
     channel?: string,
     baseURL?: string,
     requestHeaders?: string,

@@ -276,7 +276,7 @@ indexes cover every row by themselves, as SQL and MongoDB do, leaves it out.
 
 `migrations.addColumns(table, columns, { dryRun })` is for a store whose
 tables have columns, as the SQL kit's do. Core declares `releases.label` and
-`releases.native_target` on a table an earlier release created. Each migration calls `addColumns` for it
+`releases.native_compatibility_key` on a table an earlier release created. Each migration calls `addColumns` for it
 before `apply`, which then creates the indexes on it: the method adds the
 columns the table lacks, nullable, and returns their names, none for a table
 that doesn't exist yet; with `dryRun` it only finds them. `hot-updater db

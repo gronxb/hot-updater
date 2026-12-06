@@ -109,7 +109,7 @@ describe("control-server target ownership", () => {
       await prepareDeployFixtureAssets("default", "first-deploy");
       expect(await fs.readFile(manifestFile, "utf8")).toBe(example);
 
-      await prepareDeployFixtureAssets("otherNativeTarget", "other");
+      await prepareDeployFixtureAssets("otherNativeCompatibilityKey", "other");
       expect(JSON.parse(await fs.readFile(manifestFile, "utf8"))).toEqual({
         name: "app",
         dependencies: { react: "19.3.0", "nitro-ui-navigation": "0.3.0" },

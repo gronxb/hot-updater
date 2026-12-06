@@ -69,7 +69,7 @@ export const lateColumnStatements = (
 ): string[] => {
   const quote = (name: string) => quoteSql(dialect, name);
   const shapes = sqlTableShapes(dialect, schema.tables, tablePrefix);
-  return LATE_COLUMNS.flatMap(({ table, column }) => {
+  return LATE_COLUMNS.flatMap(({ table, column, previousColumn }) => {
     const name = tablePrefix + table;
     const created = earlier.find((sql) =>
       sql.startsWith(`CREATE TABLE IF NOT EXISTS ${quote(name)} (`),
@@ -77,18 +77,32 @@ export const lateColumnStatements = (
     const declared = shapes
       .find((shape) => shape.name === name)
       ?.columns.find((candidate) => candidate.name === column);
-    const added = earlier.some((sql) =>
-      sql
-        .replace(" ADD COLUMN IF NOT EXISTS ", " ADD COLUMN ")
-        .startsWith(`ALTER TABLE ${quote(name)} ADD COLUMN ${quote(column)} `),
-    );
+    const wasDeclared = (key: string) =>
+      created?.includes(`${quote(key)} `) ||
+      earlier.some((sql) => {
+        const statement = sql.replace(
+          " ADD COLUMN IF NOT EXISTS ",
+          " ADD COLUMN ",
+        );
+        return (
+          statement.startsWith(
+            `ALTER TABLE ${quote(name)} ADD COLUMN ${quote(key)} `,
+          ) ||
+          (statement.startsWith(`ALTER TABLE ${quote(name)} RENAME COLUMN `) &&
+            statement.endsWith(` TO ${quote(key)}`))
+        );
+      });
     if (
       created === undefined ||
       declared === undefined ||
-      added ||
-      created.includes(`${quote(column)} `)
+      wasDeclared(column)
     ) {
       return [];
+    }
+    if (previousColumn !== undefined && wasDeclared(previousColumn)) {
+      return [
+        `ALTER TABLE ${quote(name)} RENAME COLUMN ${quote(previousColumn)} TO ${quote(column)}`,
+      ];
     }
     return [
       `ALTER TABLE ${quote(name)} ADD COLUMN ${dialect === "postgresql" ? "IF NOT EXISTS " : ""}${quote(column)} ${declared.type}`,

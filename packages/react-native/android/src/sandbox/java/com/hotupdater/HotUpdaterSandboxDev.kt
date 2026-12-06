@@ -489,7 +489,7 @@ internal class HotUpdaterSandboxDevStorage(
         archiveUrl: String?,
         fileResolver: ArtifactFileResolver?,
         selection: PersistedSelection?,
-        nativeTarget: String?,
+        nativeCompatibilityKey: String?,
         progressCallback: (UpdateProgressPayload) -> Unit,
     ): UpdateBundleResult =
         // Any result would make its JavaScript take the request's channel: a session

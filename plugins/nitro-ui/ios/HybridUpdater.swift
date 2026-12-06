@@ -249,13 +249,13 @@ final class HybridUpdater: HybridUpdaterSpec {
     }
 
     static func checkForUpdate(
-        strategy: UpdateStrategy, nativeTarget: String?, channel: String?,
+        strategy: UpdateStrategy, nativeCompatibilityKey: String?, channel: String?,
         baseURL: String?, requestHeaders: String?, requestTimeout: Double?
     ) throws -> any Promise<(any HybridUpdateSpec)?> {
         try check(HotUpdaterCheckOptions(
             updateStrategy: strategy == .appversion ? .appVersion : .fingerprint, channel: channel,
             requestHeaders: requestHeaders.map { headers($0) } ?? [:], requestTimeout: requestTimeout.map { $0 / 1000 },
-            baseURL: baseURL, nativeTarget: nativeTarget
+            baseURL: baseURL, nativeCompatibilityKey: nativeCompatibilityKey
         ))
     }
 

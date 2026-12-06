@@ -29,7 +29,7 @@ export type E2eTargetFixture = {
    * release targets another native build. Null when the target's updates
    * carry no native target.
    */
-  readonly otherNativeTargetDependencies: Readonly<
+  readonly otherNativeCompatibilityKeyDependencies: Readonly<
     Record<string, string>
   > | null;
   /** How the control server rewrites `src/e2eApp/patchSurface.ts`. */
@@ -126,7 +126,7 @@ export const reactNativeFixture: E2eTargetFixture = {
   imageFormat: "bmp",
   imageManifestPaths: "source-path",
   builtInBundleCarries: "update-files",
-  otherNativeTargetDependencies: null,
+  otherNativeCompatibilityKeyDependencies: null,
   patchSurface: {
     runningBundleIdExpression: "hotUpdater.getManifest().bundleId",
     postContentCrash: ({ bundleIdExpression, delayMs, logPrefix }) => [
@@ -216,7 +216,7 @@ export const nitroUiFixture: E2eTargetFixture = {
   // A Release build compiles the framework packages its app depends on into
   // native code. The example doesn't depend on Nitro UI's navigation, so an
   // update that does needs another static framework.
-  otherNativeTargetDependencies: { "nitro-ui-navigation": "0.3.0" },
+  otherNativeCompatibilityKeyDependencies: { "nitro-ui-navigation": "0.3.0" },
   patchSurface: {
     runningBundleIdExpression: "HotUpdater.getManifest().bundleId",
     // Nitro UI has no Release JavaScript fatal path, so the example's QAHost

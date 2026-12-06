@@ -14,27 +14,27 @@ private let release3 = "01920000-0000-7000-8000-000000000003"
 
 /// A Release that requires a native target is selected only on a binary with
 /// that target, wherever selection reads Releases.
-struct NativeTargetSelectionTests {
+struct NativeCompatibilityKeySelectionTests {
     @Test
-    func aBinaryWithoutANativeTargetSkipsAReleaseThatRequiresOne() {
+    func aBinaryWithoutANativeCompatibilityKeySkipsAReleaseThatRequiresOne() {
         let catalog = makeCatalog([release(release2, bundle2, target: "framework-a"), release(release1, bundle1)])
 
-        #expect(select(catalog, nativeTarget: nil)?.releaseId == release1)
-        #expect(select(catalog, nativeTarget: "framework-b")?.releaseId == release1)
+        #expect(select(catalog, nativeCompatibilityKey: nil)?.releaseId == release1)
+        #expect(select(catalog, nativeCompatibilityKey: "framework-b")?.releaseId == release1)
     }
 
     @Test
-    func aBinaryWithTheReleasesNativeTargetSelectsIt() {
+    func aBinaryWithTheReleasesNativeCompatibilityKeySelectsIt() {
         let catalog = makeCatalog([release(release2, bundle2, target: "framework-a"), release(release1, bundle1)])
 
-        let desired = select(catalog, nativeTarget: "framework-a")
+        let desired = select(catalog, nativeCompatibilityKey: "framework-a")
 
         #expect(desired?.releaseId == release2)
         #expect(desired?.status == .update)
     }
 
     @Test
-    func anActiveReleaseOfAnotherNativeTargetRollsBackToOneThatRuns() {
+    func anActiveReleaseOfAnotherNativeCompatibilityKeyRollsBackToOneThatRuns() {
         let catalog = makeCatalog([
             release(release2, bundle2, target: "framework-a"),
             release(release1, bundle1, target: "framework-b"),
@@ -42,7 +42,7 @@ struct NativeTargetSelectionTests {
 
         let desired = select(
             catalog,
-            nativeTarget: "framework-b",
+            nativeCompatibilityKey: "framework-b",
             currentBundleId: bundle2,
             activeReleaseId: release2
         )
@@ -55,54 +55,54 @@ struct NativeTargetSelectionTests {
     func anActiveReleaseThatNoOlderReleaseReplacesFallsBackToTheBuiltInBundle() {
         let catalog = makeCatalog([release(release2, bundle2, target: "framework-a")])
 
-        let desired = select(catalog, nativeTarget: nil, currentBundleId: bundle2, activeReleaseId: release2)
+        let desired = select(catalog, nativeCompatibilityKey: nil, currentBundleId: bundle2, activeReleaseId: release2)
 
         #expect(desired?.kind == .builtin)
         #expect(desired?.bundleId == builtIn)
     }
 
     @Test
-    func anActiveReleaseOfTheBinarysNativeTargetIsKept() {
+    func anActiveReleaseOfTheBinarysNativeCompatibilityKeyIsKept() {
         let catalog = makeCatalog([release(release2, bundle2, target: "framework-a")])
 
-        let desired = select(catalog, nativeTarget: "framework-a", currentBundleId: bundle2, activeReleaseId: release2)
+        let desired = select(catalog, nativeCompatibilityKey: "framework-a", currentBundleId: bundle2, activeReleaseId: release2)
 
         #expect(desired?.releaseId == release2)
         #expect(desired?.status == .update)
     }
 
     @Test
-    func aForcedReleaseOfAnotherNativeTargetForcesNothing() {
+    func aForcedReleaseOfAnotherNativeCompatibilityKeyForcesNothing() {
         let catalog = makeCatalog([
             release(release3, bundle3),
             release(release2, bundle2, target: "framework-a", force: true),
             release(release1, bundle1),
         ])
 
-        let skipped = select(catalog, nativeTarget: nil, currentBundleId: bundle1, activeReleaseId: release1)
+        let skipped = select(catalog, nativeCompatibilityKey: nil, currentBundleId: bundle1, activeReleaseId: release1)
         #expect(skipped?.releaseId == release3)
         #expect(skipped?.shouldForceUpdate == false)
 
-        let passed = select(catalog, nativeTarget: "framework-a", currentBundleId: bundle1, activeReleaseId: release1)
+        let passed = select(catalog, nativeCompatibilityKey: "framework-a", currentBundleId: bundle1, activeReleaseId: release1)
         #expect(passed?.releaseId == release3)
         #expect(passed?.shouldForceUpdate == true)
     }
 
     @Test
-    func theCatalogKeepsAValidNativeTarget() throws {
+    func theCatalogKeepsAValidNativeCompatibilityKey() throws {
         let target = "sha256:" + String(repeating: "a", count: 64)
-        let parsed = try #require(parseReleaseCatalog(wire(nativeTarget: target), expectedScope: scope))
+        let parsed = try #require(parseReleaseCatalog(wire(nativeCompatibilityKey: target), expectedScope: scope))
 
-        #expect(parsed.releases.first?.nativeTarget == target)
-        #expect(parsed.rollbackReleases.first?.nativeTarget == nil)
-        #expect(parseReleaseCatalog(wire(nativeTarget: String(repeating: "A", count: 128)), expectedScope: scope) != nil)
+        #expect(parsed.releases.first?.nativeCompatibilityKey == target)
+        #expect(parsed.rollbackReleases.first?.nativeCompatibilityKey == nil)
+        #expect(parseReleaseCatalog(wire(nativeCompatibilityKey: String(repeating: "A", count: 128)), expectedScope: scope) != nil)
     }
 
     @Test(arguments: [
         "", String(repeating: "a", count: 129), "frame work", "framework/a", "framework\u{E9}", 42, true, NSNull(),
     ] as [Any])
-    func aMalformedNativeTargetInvalidatesTheCatalog(nativeTarget: Any) {
-        #expect(parseReleaseCatalog(wire(nativeTarget: nativeTarget), expectedScope: scope) == nil)
+    func aMalformedNativeCompatibilityKeyInvalidatesTheCatalog(nativeCompatibilityKey: Any) {
+        #expect(parseReleaseCatalog(wire(nativeCompatibilityKey: nativeCompatibilityKey), expectedScope: scope) == nil)
     }
 }
 
@@ -122,7 +122,7 @@ private func release(_ releaseId: String, _ bundleId: String, target: String? = 
         targetCohorts: [],
         shouldForceUpdate: force,
         message: nil,
-        nativeTarget: target
+        nativeCompatibilityKey: target
     )
 }
 
@@ -141,7 +141,7 @@ private func makeCatalog(_ releases: [ReleaseCatalogDescriptor]) -> ReleaseCatal
 
 private func select(
     _ catalog: ReleaseCatalog,
-    nativeTarget: String?,
+    nativeCompatibilityKey: String?,
     currentBundleId: String = builtIn,
     activeReleaseId: String? = nil
 ) -> DesiredRelease? {
@@ -153,11 +153,11 @@ private func select(
         minBundleId: builtIn,
         cohort: nil,
         crashedBundleIds: [],
-        nativeTarget: nativeTarget
+        nativeCompatibilityKey: nativeCompatibilityKey
     ))
 }
 
-private func wire(nativeTarget: Any) -> String {
+private func wire(nativeCompatibilityKey: Any) -> String {
     func descriptor(_ releaseId: String, _ bundleId: String) -> [String: Any] {
         [
             "releaseId": releaseId,
@@ -170,7 +170,7 @@ private func wire(nativeTarget: Any) -> String {
         ]
     }
     var targeted = descriptor(release2, bundle2)
-    targeted["nativeTarget"] = nativeTarget
+    targeted["nativeCompatibilityKey"] = nativeCompatibilityKey
     let object: [String: Any] = [
         "schemaVersion": 1,
         "catalogId": "catalog-1",

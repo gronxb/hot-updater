@@ -265,7 +265,7 @@ class HybridUpdater : HybridUpdaterSpec() {
 
         override fun checkForUpdate(
             strategy: UpdateStrategy,
-            nativeTarget: String?,
+            nativeCompatibilityKey: String?,
             channel: String?,
             baseURL: String?,
             requestHeaders: String?,
@@ -278,7 +278,7 @@ class HybridUpdater : HybridUpdaterSpec() {
                     requestHeaders?.let { headers(it) } ?: emptyMap(),
                     requestTimeout?.toLong(),
                     baseURL,
-                    nativeTarget,
+                    nativeCompatibilityKey,
                 ),
             )
 

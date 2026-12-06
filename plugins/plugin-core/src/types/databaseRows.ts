@@ -66,13 +66,13 @@ export interface ReleaseRow {
    */
   readonly label?: number | null;
   /**
-   * The native target the release's bundle requires (`Release.nativeTarget`
+   * The native target the release's bundle requires (`Release.nativeCompatibilityKey`
    * in @hot-updater/protocol): a device selects the release only when its
    * own native target is the same. Null when the bundle runs on every
    * binary of its scope, and left out of a row read through an adapter of
    * an earlier release.
    */
-  readonly native_target?: string | null;
+  readonly native_compatibility_key?: string | null;
 }
 
 export interface ReleaseCatalogRow {

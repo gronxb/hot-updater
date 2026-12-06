@@ -14,7 +14,7 @@ import {
   type PluginOptions,
   supportsClientPlugins,
 } from "./pluginHost";
-import { installedFrameworkId } from "./staticFramework";
+import { installedFrameworkCompatibilityKey } from "./staticFramework";
 import {
   type ActiveUpdateState,
   type Manifest,
@@ -297,7 +297,7 @@ const core = {
     // A missing native binding or invalid call fails before a check starts.
     const request = getUpdater().checkForUpdate(
       updateStrategy,
-      installedFrameworkId(),
+      installedFrameworkCompatibilityKey(),
       channel,
       server?.baseURL,
       server && JSON.stringify(server.requestHeaders ?? {}),

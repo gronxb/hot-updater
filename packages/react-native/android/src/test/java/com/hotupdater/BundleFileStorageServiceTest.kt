@@ -3983,7 +3983,7 @@ class BundleFileStorageServiceTest {
                 val bundleHash = sha256(root, BUNDLE_CONTENT)
                 val manifest =
                     JSONObject(manifestJson("target", mapOf("index.android.bundle" to bundleHash)))
-                        .apply { if (required != null) put("nativeTarget", required) }
+                        .apply { if (required != null) put("nativeCompatibilityKey", required) }
                         .toString()
                 val downloads =
                     BinaryMappingDownloadService(mapOf(MANIFEST_URL to manifest.toByteArray(), BUNDLE_URL to BUNDLE_CONTENT.toByteArray()))
@@ -3997,7 +3997,7 @@ class BundleFileStorageServiceTest {
                             MANIFEST_URL,
                             sha256(root, manifest),
                             mapOf("index.android.bundle" to ChangedAssetDescriptor(BUNDLE_URL, bundleHash)),
-                            nativeTarget = device,
+                            nativeCompatibilityKey = device,
                         ) {}
                     }.exceptionOrNull()
 

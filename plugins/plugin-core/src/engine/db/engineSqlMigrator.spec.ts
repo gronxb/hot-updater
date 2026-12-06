@@ -133,6 +133,56 @@ describe("createEngineSqlMigrator over an earlier release's database", () => {
     });
   });
 
+  it("renames the compatibility key column on a database migrated by an early 1.2 RC", async () => {
+    const database = new DatabaseSync(":memory:");
+    database.exec(
+      generateEngineSql("sqlite", coreSchema, coreSettings).join(";"),
+    );
+    database.exec(
+      'ALTER TABLE "releases" RENAME COLUMN "native_compatibility_key" TO "native_target"',
+    );
+    database.exec(`
+      INSERT INTO releases (
+        id, revision, scope_key, channel_id, platform, kind, strategy, enabled,
+        should_force_update, rollout_cohort_count, target_cohorts, operation,
+        created_at_ms, updated_at_ms, native_target
+      ) VALUES (
+        'rc-release', 1, 'rc-scope', 'rc-channel', 'ios', 'BUNDLE', 'APP_VERSION',
+        1, 0, 1000, '[]', 'DEPLOY', 1, 1, 'rc-key'
+      )
+    `);
+    const pending = await migratorOver(database).migrateToLatest();
+    expect(pending.operations).toEqual([
+      {
+        type: "custom",
+        description:
+          "Rename column: releases.native_target to native_compatibility_key",
+      },
+    ]);
+    await pending.execute();
+    const columns = database.prepare('PRAGMA table_info("releases")').all();
+    expect(columns).toContainEqual(
+      expect.objectContaining({ name: "native_compatibility_key", notnull: 0 }),
+    );
+    expect(columns).not.toContainEqual(
+      expect.objectContaining({ name: "native_target" }),
+    );
+    expect(
+      database
+        .prepare("SELECT id, native_compatibility_key FROM releases")
+        .get(),
+    ).toEqual({
+      id: "rc-release",
+      native_compatibility_key: "rc-key",
+    });
+    await expect(
+      migratorOver(database).migrateToLatest(),
+    ).resolves.toMatchObject({
+      operations: [],
+    });
+    database.close();
+  });
+
   it("refuses a database a newer release migrated, and writes nothing", async () => {
     const database = earlier();
     database.exec(

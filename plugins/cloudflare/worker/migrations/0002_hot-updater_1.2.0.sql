@@ -2,7 +2,7 @@
 
 ALTER TABLE "releases" ADD COLUMN "label" INTEGER;
 
-ALTER TABLE "releases" ADD COLUMN "native_target" TEXT;
+ALTER TABLE "releases" ADD COLUMN "native_compatibility_key" TEXT;
 
 CREATE UNIQUE INDEX IF NOT EXISTS "releases_byLabel" ON "releases" ("channel_id", "platform", "label");
 

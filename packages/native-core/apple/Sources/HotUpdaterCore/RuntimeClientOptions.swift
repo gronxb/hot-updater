@@ -83,7 +83,7 @@ public struct RuntimeCheckOptions: Sendable {
     /// defines. A Release that requires a native target is selected only when
     /// it equals this one, and a bundle whose manifest requires one is
     /// downloaded only then. Nil selects only Releases that require none.
-    public let nativeTarget: String?
+    public let nativeCompatibilityKey: String?
 
     public init(
         updateStrategy: RuntimeUpdateStrategy,
@@ -91,13 +91,13 @@ public struct RuntimeCheckOptions: Sendable {
         requestHeaders: [String: String] = [:],
         requestTimeout: TimeInterval? = nil,
         baseURL: String? = nil,
-        nativeTarget: String? = nil
+        nativeCompatibilityKey: String? = nil
     ) {
         self.updateStrategy = updateStrategy
         self.channel = channel
         self.requestHeaders = requestHeaders
         self.requestTimeout = requestTimeout
         self.baseURL = baseURL
-        self.nativeTarget = nativeTarget
+        self.nativeCompatibilityKey = nativeCompatibilityKey
     }
 }

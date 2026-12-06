@@ -3,8 +3,8 @@ import {
   getNumericCohortValue,
   getRolledOutNumericCohorts,
   isCustomCohort,
-  isNativeTarget,
-  isNativeTargetRunnable,
+  isNativeCompatibilityKey,
+  isNativeCompatibilityKeyRunnable,
   MAX_COMPILED_CATALOG_BYTES,
   MAX_DISTINCT_TARGET_COHORTS_PER_SCOPE,
   MAX_TARGET_COHORTS_PER_RELEASE,
@@ -215,8 +215,8 @@ function releaseDescriptor(
     ...(labels && typeof release.label === "number"
       ? { label: release.label }
       : {}),
-    ...(typeof release.nativeTarget === "string"
-      ? { nativeTarget: release.nativeTarget }
+    ...(typeof release.nativeCompatibilityKey === "string"
+      ? { nativeCompatibilityKey: release.nativeCompatibilityKey }
       : {}),
   };
 }
@@ -258,9 +258,9 @@ function validateReleases(
       );
     }
     if (
-      release.nativeTarget !== undefined &&
-      release.nativeTarget !== null &&
-      !isNativeTarget(release.nativeTarget)
+      release.nativeCompatibilityKey !== undefined &&
+      release.nativeCompatibilityKey !== null &&
+      !isNativeCompatibilityKey(release.nativeCompatibilityKey)
     ) {
       throw new ReleaseCatalogCompilationError(
         "INVALID_RELEASE",
@@ -409,17 +409,23 @@ function collectFrontierReleaseIds(
 function collectRunnableFrontierReleaseIds(
   releases: readonly Release[],
 ): ReadonlySet<string> {
-  const nativeTargets = new Set(
+  const nativeCompatibilityKeys = new Set(
     releases.flatMap((release) =>
-      typeof release.nativeTarget === "string" ? [release.nativeTarget] : [],
+      typeof release.nativeCompatibilityKey === "string"
+        ? [release.nativeCompatibilityKey]
+        : [],
     ),
   );
-  if (nativeTargets.size === 0) return collectFrontierReleaseIds(releases);
+  if (nativeCompatibilityKeys.size === 0)
+    return collectFrontierReleaseIds(releases);
   const retained = new Set<string>();
-  for (const nativeTarget of [null, ...nativeTargets]) {
+  for (const nativeCompatibilityKey of [null, ...nativeCompatibilityKeys]) {
     for (const id of collectFrontierReleaseIds(
       releases.filter((release) =>
-        isNativeTargetRunnable(release.nativeTarget, nativeTarget),
+        isNativeCompatibilityKeyRunnable(
+          release.nativeCompatibilityKey,
+          nativeCompatibilityKey,
+        ),
       ),
     )) {
       retained.add(id);
@@ -682,7 +688,7 @@ const COMPILED_CATALOG_SHAPE: CatalogShape = {
     shouldForceUpdate: null,
     message: null,
     label: null,
-    nativeTarget: null,
+    nativeCompatibilityKey: null,
   },
 };
 

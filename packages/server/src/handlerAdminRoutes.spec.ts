@@ -78,7 +78,10 @@ describe("admin API protocol 2 routes", () => {
     const deploy = vi.fn(async () => []);
     const targeted = {
       ...deployment,
-      release: { ...deployment.release, nativeTarget: "sha256:framework-a" },
+      release: {
+        ...deployment.release,
+        nativeCompatibilityKey: "sha256:framework-a",
+      },
     };
 
     const response = await routes.deployReleases!(
@@ -163,14 +166,14 @@ describe("admin API protocol 2 routes", () => {
       },
     ],
     ...["", "framework a", "x".repeat(129), 7].map(
-      (nativeTarget) =>
+      (nativeCompatibilityKey) =>
         [
-          `the native target ${JSON.stringify(nativeTarget)}`,
+          `the native target ${JSON.stringify(nativeCompatibilityKey)}`,
           {
             deployments: [
               {
                 ...deployment,
-                release: { ...deployment.release, nativeTarget },
+                release: { ...deployment.release, nativeCompatibilityKey },
               },
             ],
           },

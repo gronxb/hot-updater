@@ -199,12 +199,14 @@ describe.each(["postgresql", "sqlite"] as const)(
             "",
           )
           .replaceAll(
-            /ALTER TABLE ["`]releases["`] ADD (?:COLUMN )?["`]native_target["`] (?:varchar\(128\)|text);/giu,
+            /ALTER TABLE ["`]releases["`] ADD (?:COLUMN )?["`]native_compatibility_key["`] (?:varchar\(128\)|text);/giu,
             "",
           ),
       ).not.toMatch(/ALTER|DROP|__new_|data loss/iu);
       expect(upgrade.output).toMatch(/ADD (?:COLUMN )?["`]label["`]/u);
-      expect(upgrade.output).toMatch(/ADD (?:COLUMN )?["`]native_target["`]/u);
+      expect(upgrade.output).toMatch(
+        /ADD (?:COLUMN )?["`]native_compatibility_key["`]/u,
+      );
       expect(
         [...upgrade.output.matchAll(/CREATE TABLE "?`?(\w+)/gu)]
           .map(([, table]) => table)

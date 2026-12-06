@@ -58,7 +58,7 @@ export const releases = pgTable("releases", {
   "created_at_ms": column("bigint")("created_at_ms").notNull(),
   "updated_at_ms": column("bigint")("updated_at_ms").notNull(),
   "label": column("bigint")("label"),
-  "native_target": column("varchar(128)")("native_target"),
+  "native_compatibility_key": column("varchar(128)")("native_compatibility_key"),
   "_v": column("bigint")("_v").notNull().default(0),
 }, (table) => [
   index("releases_byScope").on(table["scope_key"], table["id"]),

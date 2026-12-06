@@ -37,7 +37,7 @@ import {
   semverSatisfies,
   targetBaseCandidateKey,
 } from "@hot-updater/plugin-core";
-import { isNativeTarget } from "@hot-updater/protocol";
+import { isNativeCompatibilityKey } from "@hot-updater/protocol";
 import isPortReachable from "is-port-reachable";
 import open from "open";
 import { normalizeRange } from "verkit";
@@ -358,17 +358,17 @@ const getBuiltInBase = async ({
  * anything uploads: a release with one in another form would be refused,
  * and a device would read the catalog that carries it as invalid.
  */
-const readNativeTarget = (
-  nativeTarget: unknown,
+const readNativeCompatibilityKey = (
+  nativeCompatibilityKey: unknown,
   buildAdapterName: string,
 ): string | undefined => {
-  if (nativeTarget === undefined) return undefined;
-  if (!isNativeTarget(nativeTarget)) {
+  if (nativeCompatibilityKey === undefined) return undefined;
+  if (!isNativeCompatibilityKey(nativeCompatibilityKey)) {
     throw new Error(
-      `${buildAdapterName} returned the native target ${JSON.stringify(nativeTarget)}; a native target is 1 to 128 ASCII letters, digits, '.', '_', ':', or '-'.`,
+      `${buildAdapterName} returned the native target ${JSON.stringify(nativeCompatibilityKey)}; a native target is 1 to 128 ASCII letters, digits, '.', '_', ':', or '-'.`,
     );
   }
-  return nativeTarget;
+  return nativeCompatibilityKey;
 };
 
 const createAutoPatches = async ({
@@ -937,7 +937,7 @@ const deployPlatform = async ({
         buildPath: string;
         bundleId: string;
         stdout: string | null;
-        nativeTarget?: string;
+        nativeCompatibilityKey?: string;
       } | null;
       assetUploadTargets: PreparedAssetUploadTarget[];
       manifestPath: string | null;
@@ -971,8 +971,8 @@ const deployPlatform = async ({
             recursive: true,
           });
 
-          const nativeTarget = readNativeTarget(
-            taskRef.buildResult.nativeTarget,
+          const nativeCompatibilityKey = readNativeCompatibilityKey(
+            taskRef.buildResult.nativeCompatibilityKey,
             buildAdapter.name,
           );
           const entryFile = buildAdapter.nativeBuild?.artifactEntry?.[platform];
@@ -992,7 +992,9 @@ const deployPlatform = async ({
           const manifest = await createBundleManifest({
             bundleId: currentBundleId,
             ...(entryFile !== undefined && { entryFile }),
-            ...(nativeTarget !== undefined && { nativeTarget }),
+            ...(nativeCompatibilityKey !== undefined && {
+              nativeCompatibilityKey,
+            }),
             signFileHash: signingSession?.signFileHash,
             targetFiles,
           });
@@ -1147,8 +1149,10 @@ const deployPlatform = async ({
                 rolloutCohortCount,
                 shouldForceUpdate: options.forceUpdate,
                 targetAppVersion: target.appVersion,
-                ...(taskRef.buildResult?.nativeTarget !== undefined && {
-                  nativeTarget: taskRef.buildResult.nativeTarget,
+                ...(taskRef.buildResult?.nativeCompatibilityKey !==
+                  undefined && {
+                  nativeCompatibilityKey:
+                    taskRef.buildResult.nativeCompatibilityKey,
                 }),
               },
             });

@@ -42,7 +42,7 @@ internal data class ReleaseSelectionInput(
     val cohort: String?,
     val crashedBundleIds: List<String>,
     /** The native target of the running binary; null when it has none, which runs only Releases that require none. */
-    val nativeTarget: String? = null,
+    val nativeCompatibilityKey: String? = null,
 )
 
 internal data class ReleaseSelectionContextInput(
@@ -216,11 +216,11 @@ internal object ReleaseSelector {
          * another native target is no update, current Release, rollback, or
          * forced Release.
          */
-        fun runsOnNativeTarget(release: ReleaseCatalogDescriptor): Boolean =
-            release.nativeTarget == null || release.nativeTarget == input.nativeTarget
+        fun runsOnNativeCompatibilityKey(release: ReleaseCatalogDescriptor): Boolean =
+            release.nativeCompatibilityKey == null || release.nativeCompatibilityKey == input.nativeCompatibilityKey
 
-        val releases = catalog.releases.filter(::runsOnNativeTarget)
-        val rollbackReleases = catalog.rollbackReleases.filter(::runsOnNativeTarget)
+        val releases = catalog.releases.filter(::runsOnNativeCompatibilityKey)
+        val rollbackReleases = catalog.rollbackReleases.filter(::runsOnNativeCompatibilityKey)
 
         fun isNewerThanRunning(release: ReleaseCatalogDescriptor): Boolean {
             if (runningReleaseId != null) return release.releaseId > runningReleaseId

@@ -142,6 +142,7 @@ export interface MissingSqlSchema {
   readonly columns: readonly {
     readonly table: string;
     readonly column: SqlColumnShape;
+    readonly renameFrom?: string;
   }[];
 }
 
@@ -154,7 +155,7 @@ export const missingSqlSchema = (
   state: SqlSchemaState,
   tablePrefix = "",
 ): MissingSqlSchema => ({
-  columns: LATE_COLUMNS.flatMap(({ table, column }) => {
+  columns: LATE_COLUMNS.flatMap(({ table, column, previousColumn }) => {
     const shape = shapes.find(({ name }) => name === tablePrefix + table);
     const declared = shape?.columns.find(({ name }) => name === column);
     return shape === undefined ||
@@ -162,7 +163,16 @@ export const missingSqlSchema = (
       !state.hasTable(shape.name) ||
       state.hasColumn(shape.name, column)
       ? []
-      : [{ table: shape.name, column: declared }];
+      : [
+          {
+            table: shape.name,
+            column: declared,
+            ...(previousColumn !== undefined &&
+            state.hasColumn(shape.name, previousColumn)
+              ? { renameFrom: previousColumn }
+              : {}),
+          },
+        ];
   }),
   tables: shapes
     .filter((shape) => !state.hasTable(shape.name))
@@ -251,7 +261,8 @@ export const addColumnStatements = (
   dialect: SqlExecutor["dialect"],
   columns: MissingSqlSchema["columns"],
 ): string[] =>
-  columns.map(
-    ({ table, column }) =>
-      `ALTER TABLE ${quoteSql(dialect, table)} ADD COLUMN ${quoteSql(dialect, column.name)} ${column.type}`,
+  columns.map(({ table, column, renameFrom }) =>
+    renameFrom === undefined
+      ? `ALTER TABLE ${quoteSql(dialect, table)} ADD COLUMN ${quoteSql(dialect, column.name)} ${column.type}`
+      : `ALTER TABLE ${quoteSql(dialect, table)} RENAME COLUMN ${quoteSql(dialect, renameFrom)} TO ${quoteSql(dialect, column.name)}`,
   );

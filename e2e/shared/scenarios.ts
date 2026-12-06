@@ -27,7 +27,7 @@ import { launchStatusAfterSessionInstallScenario } from "./scenarios/launch-stat
 import { multiAssetReplacementScenario } from "./scenarios/multi-asset-replacement.ts";
 import { numericCohortRolloutScenario } from "./scenarios/numeric-cohort-rollout.ts";
 import { otaAfterGoingBackToABuildScenario } from "./scenarios/ota-after-going-back-to-a-build.ts";
-import { otherNativeTargetReleaseSkippedScenario } from "./scenarios/other-native-target-release-skipped.ts";
+import { otherNativeCompatibilityKeyReleaseSkippedScenario } from "./scenarios/other-native-target-release-skipped.ts";
 import { postContentCrashNativeRecoveryScenario } from "./scenarios/post-content-crash-native-recovery.ts";
 import { postContentCrashNativeRollbackScenario } from "./scenarios/post-content-crash-native-rollback.ts";
 import { releaseLabelInAppScenario } from "./scenarios/release-label-in-app.ts";
@@ -103,7 +103,7 @@ const registeredScenarios: readonly ScenarioDefinition[] = [
   remoteConfigFetchActivateScenario,
   foreignSigningKeyRefusedScenario,
   releaseLabelInAppScenario,
-  otherNativeTargetReleaseSkippedScenario,
+  otherNativeCompatibilityKeyReleaseSkippedScenario,
   brownfieldNativeRequiredUpdateScenario,
   brownfieldNativeMinorUpdateScenario,
   brownfieldInstancesUpdateIndependentlyScenario,

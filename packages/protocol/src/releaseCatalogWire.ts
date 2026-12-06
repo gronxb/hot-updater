@@ -1,5 +1,5 @@
 import {
-  isNativeTarget,
+  isNativeCompatibilityKey,
   MAX_COMPILED_CATALOG_BYTES,
   MAX_DISTINCT_TARGET_COHORTS_PER_SCOPE,
   MAX_TARGET_COHORTS_PER_RELEASE,
@@ -93,7 +93,8 @@ const isValidReleaseDescriptor = (value: unknown): boolean => {
     (descriptor.message === null || typeof descriptor.message === "string") &&
     // Unlike a label, a native target decides what a device may run: one in
     // another form makes the catalog invalid rather than read as none.
-    (!("nativeTarget" in descriptor) || isNativeTarget(descriptor.nativeTarget))
+    (!("nativeCompatibilityKey" in descriptor) ||
+      isNativeCompatibilityKey(descriptor.nativeCompatibilityKey))
   );
 };
 

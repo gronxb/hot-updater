@@ -331,7 +331,7 @@ class HotUpdaterImpl {
         selection: PersistedSelection? = null,
         archiveUrl: String? = null,
         fileResolver: ArtifactFileResolver? = null,
-        nativeTarget: String? = null,
+        nativeCompatibilityKey: String? = null,
         progressCallback: (UpdateProgressPayload) -> Unit,
     ): UpdateBundleResult {
         val result =
@@ -343,7 +343,7 @@ class HotUpdaterImpl {
                 archiveUrl = archiveUrl,
                 fileResolver = fileResolver,
                 selection = selection,
-                nativeTarget = nativeTarget,
+                nativeCompatibilityKey = nativeCompatibilityKey,
                 progressCallback = progressCallback,
             )
 

@@ -162,7 +162,7 @@ type BundleProfile =
   | "assetHeavy"
   | "default"
   | "multiAssetReplacement"
-  | "otherNativeTarget"
+  | "otherNativeCompatibilityKey"
   | "sizeAwareLargeDiff";
 
 type JobResult = Record<string, unknown>;
@@ -1479,7 +1479,7 @@ export async function prepareDeployFixtureAssets(
 // An update for another native build depends on the packages the target
 // names, and every other update on the example's own.
 async function applyAppDependencies(profile: BundleProfile) {
-  if (profile !== "otherNativeTarget") {
+  if (profile !== "otherNativeCompatibilityKey") {
     if (fixtureSession.manifestBackupPath)
       await restoreFile(
         fixtureSession.manifestBackupPath,
@@ -1487,7 +1487,7 @@ async function applyAppDependencies(profile: BundleProfile) {
       );
     return;
   }
-  const dependencies = appFixture.otherNativeTargetDependencies;
+  const dependencies = appFixture.otherNativeCompatibilityKeyDependencies;
   if (dependencies === null)
     throw new Error("This target's updates carry no native target");
   fixtureSession.manifestBackupPath ??= await backupFile(

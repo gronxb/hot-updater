@@ -339,16 +339,13 @@ export interface BuildAdapter {
     bundleId: string;
     stdout: string | null;
     /**
-     * The native target the bundle requires: an opaque ID, in
-     * `NATIVE_TARGET_PATTERN`'s form (@hot-updater/protocol), of what the
-     * bundle's code runs against in the binary, such as a framework the
-     * native build compiles in that the bundle's code was compiled for. A
-     * deploy records it with the release and in manifest.json, and a device
-     * selects the release only when its own native target is the same: a
-     * binary built from other sources, or with none, keeps its bundle. Left
-     * out when the bundle runs on every binary of its scope.
+     * The opaque native compatibility key this bundle requires, in
+     * `NATIVE_COMPATIBILITY_KEY_PATTERN`'s form (@hot-updater/protocol). The build
+     * adapter and app SDK agree on a stable, runtime-scoped derivation. Core
+     * compares the key exactly and does not read its contents as metadata.
+     * Omit it when no additional native compatibility check is needed.
      */
-    nativeTarget?: string;
+    nativeCompatibilityKey?: string;
   }>;
   name: string;
 }

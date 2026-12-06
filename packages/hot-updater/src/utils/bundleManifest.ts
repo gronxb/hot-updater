@@ -16,7 +16,7 @@ export interface Manifest {
    * whose own native target differs can refuse the bundle before it
    * downloads its files. Bundle signing covers it with the manifest.
    */
-  nativeTarget?: string;
+  nativeCompatibilityKey?: string;
   assets: Record<string, ManifestAsset>;
   archive?: ManifestArchive;
 }
@@ -70,14 +70,14 @@ export const createBundleManifest = async ({
   bundleId,
   entryFile,
   hashConcurrency = MANIFEST_HASH_CONCURRENCY,
-  nativeTarget,
+  nativeCompatibilityKey,
   signFileHash,
   targetFiles,
 }: {
   bundleId: string;
   entryFile?: string;
   hashConcurrency?: number;
-  nativeTarget?: string;
+  nativeCompatibilityKey?: string;
   signFileHash?: (fileHash: string) => Promise<string>;
   targetFiles: { path: string; name: string }[];
 }): Promise<Manifest> => {
@@ -121,7 +121,7 @@ export const createBundleManifest = async ({
   return {
     bundleId,
     ...(entryFile !== undefined && { entryFile }),
-    ...(nativeTarget !== undefined && { nativeTarget }),
+    ...(nativeCompatibilityKey !== undefined && { nativeCompatibilityKey }),
     assets,
   };
 };

@@ -59,13 +59,16 @@ describe("E2E target fixtures", () => {
         "utf8",
       ),
     );
-    const dependencies = nitroUiFixture.otherNativeTargetDependencies ?? {};
+    const dependencies =
+      nitroUiFixture.otherNativeCompatibilityKeyDependencies ?? {};
     expect(Object.keys(dependencies)).toEqual(["nitro-ui-navigation"]);
     expect(manifest.dependencies).not.toHaveProperty("nitro-ui-navigation");
     expect(dependencies["nitro-ui-navigation"]).toBe(
       manifest.dependencies["nitro-ui-renderer"],
     );
-    expect(reactNativeFixture.otherNativeTargetDependencies).toBeNull();
+    expect(
+      reactNativeFixture.otherNativeCompatibilityKeyDependencies,
+    ).toBeNull();
   });
 
   it("crashes Nitro UI after content through the example's native fatal", () => {

@@ -13,7 +13,7 @@ struct ArtifactStageRequest {
     let fileResolver: ArtifactFileResolver?
     let selection: PersistedSelection?
     /// The binary's native target, which a manifest that requires one must equal.
-    let nativeTarget: String?
+    let nativeCompatibilityKey: String?
 
     static func parse(_ data: [AnyHashable: Any], protocolV2: Bool,
                       onFilesResponse: ((Int, String?) -> Void)?,
@@ -71,7 +71,7 @@ struct ArtifactStageRequest {
         let selection = (data["selection"] as? [String: Any]).flatMap(ArtifactStageRequest.parseSelection)
         return Self(bundleId: bundleId, manifestUrl: manifestUrl, manifestFileHash: manifestFileHash,
                     archiveUrl: archiveUrl, assets: planned.assets, fileResolver: planned.fileResolver, selection: selection,
-                    nativeTarget: data["nativeTarget"] as? String)
+                    nativeCompatibilityKey: data["nativeCompatibilityKey"] as? String)
     }
 
     private static func parseSafeByteSize(_ value: Any?) -> Int64? {

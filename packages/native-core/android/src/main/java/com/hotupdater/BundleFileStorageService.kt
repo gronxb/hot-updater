@@ -135,7 +135,7 @@ interface BundleStorageService {
      * @param manifestFileHash Manifest hash or signature
      * @param selection the Release selection this staging commits, checked
      *   before the download and again when the staging commits
-     * @param nativeTarget the binary's native target: a bundle whose manifest
+     * @param nativeCompatibilityKey the binary's native target: a bundle whose manifest
      *   requires another, or any when this is null, is refused before its files download
      * @param progressCallback Callback for download progress updates
      * @return how the staged bundle arrived
@@ -150,7 +150,7 @@ interface BundleStorageService {
         archiveUrl: String? = null,
         fileResolver: ArtifactFileResolver? = null,
         selection: PersistedSelection? = null,
-        nativeTarget: String? = null,
+        nativeCompatibilityKey: String? = null,
         progressCallback: (UpdateProgressPayload) -> Unit,
     ): UpdateBundleResult
 
@@ -738,9 +738,9 @@ class BundleFileStorageService(
         val entryFile: String?,
         val archive: ParsedArchive?,
         /** Whether the manifest names the native target its bundle requires. */
-        val requiresNativeTarget: Boolean = false,
+        val requiresNativeCompatibilityKey: Boolean = false,
         /** The native target the manifest names; null when it names none, or one that is not a string. */
-        val nativeTarget: String? = null,
+        val nativeCompatibilityKey: String? = null,
     )
 
     private data class ParsedManifestAsset(
@@ -1190,8 +1190,8 @@ class BundleFileStorageService(
             assets = assets,
             entryFile = entryFile,
             archive = parseArchive(manifest["archive"]),
-            requiresNativeTarget = manifest.containsKey("nativeTarget"),
-            nativeTarget = manifest["nativeTarget"] as? String,
+            requiresNativeCompatibilityKey = manifest.containsKey("nativeCompatibilityKey"),
+            nativeCompatibilityKey = manifest["nativeCompatibilityKey"] as? String,
         )
     }
 
@@ -2202,7 +2202,7 @@ class BundleFileStorageService(
         archiveUrl: String?,
         fileResolver: ArtifactFileResolver?,
         selection: PersistedSelection?,
-        nativeTarget: String?,
+        nativeCompatibilityKey: String?,
         progressCallback: (UpdateProgressPayload) -> Unit,
     ): UpdateBundleResult =
         updateMutex.withLock {
@@ -2222,7 +2222,7 @@ class BundleFileStorageService(
                     archiveUrl = archiveUrl,
                     fileResolver = fileResolver,
                     selection = selection,
-                    nativeTarget = nativeTarget,
+                    nativeCompatibilityKey = nativeCompatibilityKey,
                     progressCallback = progressCallback,
                 ).also { reports.setItem("last", attempt.finish(it, null)) }
             } catch (error: Exception) {
@@ -2241,7 +2241,7 @@ class BundleFileStorageService(
         archiveUrl: String?,
         fileResolver: ArtifactFileResolver?,
         selection: PersistedSelection?,
-        nativeTarget: String?,
+        nativeCompatibilityKey: String?,
         progressCallback: (UpdateProgressPayload) -> Unit,
     ): UpdateBundleResult {
         Log.d(
@@ -2276,7 +2276,7 @@ class BundleFileStorageService(
                     archiveUrl = archiveUrl,
                     fileResolver = fileResolver,
                     selection = selection,
-                    nativeTarget = nativeTarget,
+                    nativeCompatibilityKey = nativeCompatibilityKey,
                     bundleStoreDir = bundleStoreDir,
                     finalBundleDir = finalBundleDir,
                     progressCallback = progressCallback,
@@ -2774,7 +2774,7 @@ class BundleFileStorageService(
         archiveUrl: String?,
         fileResolver: ArtifactFileResolver?,
         selection: PersistedSelection?,
-        nativeTarget: String?,
+        nativeCompatibilityKey: String?,
         bundleStoreDir: File,
         finalBundleDir: File,
         progressCallback: (UpdateProgressPayload) -> Unit,
@@ -2852,8 +2852,10 @@ class BundleFileStorageService(
                     if (manifest.bundleId != bundleId) {
                         throw HotUpdaterException.invalidBundle().rejectingArtifact()
                     }
-                    if (manifest.requiresNativeTarget && (manifest.nativeTarget == null || manifest.nativeTarget != nativeTarget)) {
-                        throw HotUpdaterException.nativeTargetMismatch(manifest.nativeTarget, nativeTarget)
+                    if (manifest.requiresNativeCompatibilityKey &&
+                        (manifest.nativeCompatibilityKey == null || manifest.nativeCompatibilityKey != nativeCompatibilityKey)
+                    ) {
+                        throw HotUpdaterException.nativeCompatibilityKeyMismatch(manifest.nativeCompatibilityKey, nativeCompatibilityKey)
                     }
                     if (fileResolver == null) {
                         // Legacy: artifact protocol v1, where every file comes with its URL.

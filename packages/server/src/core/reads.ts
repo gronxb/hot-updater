@@ -96,7 +96,7 @@ const pickReleaseRow = pick<ReleaseRow>([
 ]);
 
 /**
- * A release row; `label` and `native_target` null where the store holds
+ * A release row; `label` and `native_compatibility_key` null where the store holds
  * none, as before their columns.
  */
 export const toReleaseRow = (row: Readonly<Record<string, unknown>>) => {
@@ -104,8 +104,10 @@ export const toReleaseRow = (row: Readonly<Record<string, unknown>>) => {
   return {
     ...release,
     label: typeof row.label === "number" ? row.label : null,
-    native_target:
-      typeof row.native_target === "string" ? row.native_target : null,
+    native_compatibility_key:
+      typeof row.native_compatibility_key === "string"
+        ? row.native_compatibility_key
+        : null,
   } satisfies ReleaseRow;
 };
 
