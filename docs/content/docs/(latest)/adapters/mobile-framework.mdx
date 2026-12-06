@@ -43,18 +43,22 @@ export const runtime = {
 
 An app can select a third-party adapter directly in `hot-updater.config.ts`. The interactive `init` menu lists the adapters included in the CLI distribution.
 
-For fingerprint targeting, the native build must be able to recompute the hash in a clean checkout without loading deployment credentials. In this example the app declares `@example/updates` in `package.json`. Its adapter sets `nativeBuild.fingerprintPackage` to `"@example/updates"` and implements `nativeBuild.fingerprint`. The SDK package also declares the public Node entry and export that can run the same calculation:
+For fingerprint targeting, the native build must be able to recompute the hash in a clean checkout without loading deployment credentials. In this example the app declares `@example/updates` in `package.json`. Its adapter sets `nativeBuild.fingerprintPackage` to `"@example/updates"` and implements `nativeBuild.fingerprint`. Include `metadata.json` at the package root in `files`. The CLI reads it directly from the installed package before loading any adapter code. The metadata doesn't need a package export.
 
 ```json title="@example/updates/package.json (excerpt)"
 {
   "exports": {
     "./adapter": "./dist/adapter.js"
   },
-  "hotUpdater": {
-    "fingerprint": {
-      "entry": "./adapter",
-      "export": "computeNativeFingerprint"
-    }
+  "files": ["dist", "metadata.json"]
+}
+```
+
+```json title="@example/updates/metadata.json"
+{
+  "fingerprint": {
+    "entry": "./adapter",
+    "export": "computeNativeFingerprint"
   }
 }
 ```

@@ -4,7 +4,7 @@ import path from "node:path";
 import { packagedRuntimeGuides } from "@hot-updater/cli-tools";
 import type { BuildAdapter, BuildRuntime } from "@hot-updater/plugin-core";
 
-import { withLegacyRuntimeTooling } from "./legacyAppRuntimes";
+import { withFallbackRuntimeTooling } from "./runtimeToolingFallback";
 
 type Adapter = string | Pick<BuildAdapter, "name" | "runtime">;
 type Dependencies = Readonly<Record<string, string>>;
@@ -41,14 +41,14 @@ export function resolveAppRuntime(
   dependencies: Dependencies,
 ): BuildRuntime | undefined {
   if (typeof adapter !== "string" && adapter.runtime) return adapter.runtime;
-  // Legacy: adapters and custom wrappers from before BuildAdapter.runtime.
+  // Adapters without BuildAdapter.runtime can still identify the runtime by name.
   const name = typeof adapter === "string" ? adapter : adapter.name;
-  const legacy = packagedRuntimeGuides.find((guide) =>
-    guide.legacyAdapterNames.includes(name),
+  const match = packagedRuntimeGuides.find((guide) =>
+    guide.adapterAliases.includes(name),
   );
-  const candidates = legacy ? [legacy] : declaredAppRuntimes(dependencies);
+  const candidates = match ? [match] : declaredAppRuntimes(dependencies);
   if (candidates.length !== 1) return undefined;
-  return withLegacyRuntimeTooling(candidates[0]!, name);
+  return withFallbackRuntimeTooling(candidates[0]!, name);
 }
 
 export const appRuntime = (adapter: Adapter, dependencies: Dependencies) =>

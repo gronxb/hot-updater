@@ -23,7 +23,7 @@ import { execa } from "execa";
 import fg from "fast-glob";
 import plist from "plist";
 
-import { legacyLinkedNativeInputs } from "../fingerprint/legacy";
+import { fallbackReactNativeLinkedInputs } from "../fingerprint/fallback";
 import type { NativeBuildArtifactKind } from "./createNativeBuild";
 
 /**
@@ -760,7 +760,11 @@ const readAutolinking = async (
 ) => {
   const provider =
     input.linkedNativeInputs ??
-    (await legacyLinkedNativeInputs(cwd, input.buildAdapter, input.runtime));
+    (await fallbackReactNativeLinkedInputs(
+      cwd,
+      input.buildAdapter,
+      input.runtime,
+    ));
   if (!provider)
     throw new Uncacheable(
       `the ${input.buildAdapter ?? "configured"} build adapter does not provide linked native inputs for the build cache`,

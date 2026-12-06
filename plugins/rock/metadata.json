@@ -1,0 +1,13 @@
+{
+  "fingerprint": {
+    "entry": ".",
+    "export": "rockFingerprint"
+  },
+  "init": {
+    "id": "rock",
+    "label": "Rock (React Native)",
+    "entry": ".",
+    "factory": "rock",
+    "runtime": "react-native"
+  }
+}

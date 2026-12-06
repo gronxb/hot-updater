@@ -53,7 +53,7 @@ export function appClientPlugins(
     const sourceSdk = packagedRuntimeGuides.find(
       (guide) =>
         guide.sdkPackage === plugin.module ||
-        ownExport(guide.legacyClientPluginModules, plugin.name)?.includes(
+        ownExport(guide.clientPluginModuleAliases, plugin.name)?.includes(
           plugin.module,
         ),
     );
@@ -102,10 +102,13 @@ export const renderAppImports = (
 };
 
 /** The runtime guide a provider's init hands to the app owner. */
-export const appSetupUrl = (legacyGuide: string, build: BuildType): string => {
+export const appSetupUrl = (
+  fallbackGuide: string,
+  build: BuildType,
+): string => {
   const runtime = runtimeGuideForBuild(build);
   return runtime.clientConfig === "javascript"
-    ? legacyGuide
+    ? fallbackGuide
     : runtime.setupGuide;
 };
 

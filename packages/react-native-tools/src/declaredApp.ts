@@ -28,5 +28,5 @@ export const reactNativeWindowsCmakeProperty =
   "expo.android.cmakeObjectPathMax";
 
 /** Compatibility for older Android helper callers that supplied no adapter capabilities. */
-export const legacyWindowsCmakeProperty = (cwd: string) =>
+export const defaultWindowsCmakePropertyForApp = (cwd: string) =>
   isDeclaredReactNativeApp(cwd) ? reactNativeWindowsCmakeProperty : null;

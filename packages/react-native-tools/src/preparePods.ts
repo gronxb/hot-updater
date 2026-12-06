@@ -3,8 +3,8 @@ import path from "node:path";
 
 import type { PreparePods } from "@hot-updater/plugin-core";
 
+import { isDeclaredReactNativeApp } from "./declaredApp.js";
 import { readReactNativeMetadatas } from "./getReactNativeMetadatas.js";
-import { isDeclaredReactNativeApp } from "./legacyApp.js";
 
 /**
  * The environment `pod install` runs with, and whether codegen runs first.

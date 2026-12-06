@@ -1,6 +1,6 @@
 import path from "path";
 
-import { legacyWindowsCmakeProperty } from "@hot-updater-internal/react-native-tools/legacy-app";
+import { defaultWindowsCmakePropertyForApp } from "@hot-updater-internal/react-native-tools/runtime";
 import {
   type CredentialResolver,
   createMinBundleId,
@@ -19,7 +19,9 @@ export const buildAndroid = async ({
   schemeConfig,
   minBundleId = createMinBundleId(),
   credentials,
-  windowsCmakeObjectPathMaxProperty = legacyWindowsCmakeProperty(getCwd()),
+  windowsCmakeObjectPathMaxProperty = defaultWindowsCmakePropertyForApp(
+    getCwd(),
+  ),
   logHeader,
   minVersionCode,
   channel,
@@ -33,7 +35,7 @@ export const buildAndroid = async ({
   logHeader?: string[];
   /**
    * The build runtime's `windowsCmakeObjectPathMaxProperty`, or null without
-   * one. Legacy: omitted by released callers, React Native's in a React
+   * one. When omitted, use React Native's property in a React
    * Native app.
    */
   windowsCmakeObjectPathMaxProperty?: string | null;

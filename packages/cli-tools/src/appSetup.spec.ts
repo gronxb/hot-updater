@@ -33,7 +33,7 @@ const credential = {
 
 describe("renderAppSetup", () => {
   it.each(["bare", "nitro-ui"] as const)(
-    "uses %s SDK re-exports for a canonical or legacy client plugin declaration",
+    "uses %s SDK re-exports for a canonical or aliased client plugin declaration",
     (build) => {
       const module =
         build === "bare"

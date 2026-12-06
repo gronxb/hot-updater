@@ -5,8 +5,8 @@ import { appRuntime, declaredAppDependencies } from "../appRuntime";
 
 export { isNativeSdkWithoutBuildFingerprintError } from "@hot-updater-internal/react-native-tools/fingerprint-sdk";
 
-/** Legacy adapters inherited RN behavior only in an RN project. New runtime contracts opt in via hooks. */
-const legacyReactNative = (
+/** Only adapters without a declared runtime fall back to React Native's behavior in an RN project. */
+const usesReactNativeDefaults = (
   cwd: string,
   adapter: string | undefined,
   runtime?: string,
@@ -14,8 +14,8 @@ const legacyReactNative = (
   runtime === undefined &&
   appRuntime(adapter ?? "", declaredAppDependencies(cwd)) === "react-native";
 
-export const legacyFingerprintAdapter = "react-native";
-export async function computeLegacyFingerprint(
+export const defaultReactNativeFingerprintId = "react-native";
+export async function computeDefaultReactNativeFingerprint(
   cwd: string,
   options: NativeFingerprintOptions,
 ) {
@@ -24,60 +24,59 @@ export async function computeLegacyFingerprint(
   return reactNativeCliFingerprint(cwd, options);
 }
 
-export const legacyFingerprintProvider = (
+export const defaultReactNativeFingerprintProvider = (
   cwd: string,
   adapter: string,
   runtime?: string,
 ) =>
-  legacyReactNative(cwd, adapter, runtime)
+  usesReactNativeDefaults(cwd, adapter, runtime)
     ? (options: NativeFingerprintOptions) =>
-        computeLegacyFingerprint(cwd, options)
+        computeDefaultReactNativeFingerprint(cwd, options)
     : undefined;
 
-export async function legacyLinkedNativeInputs(
+export async function fallbackReactNativeLinkedInputs(
   cwd: string,
   adapter?: string,
   runtime?: string,
 ) {
-  if (!legacyReactNative(cwd, adapter, runtime)) return undefined;
+  if (!usesReactNativeDefaults(cwd, adapter, runtime)) return undefined;
   const { reactNativeLinkedInputs } =
     await import("@hot-updater-internal/react-native-tools/fingerprint");
   return reactNativeLinkedInputs(cwd, adapter);
 }
 
-export function validateLegacyFingerprintSdk(
+export function validateDefaultFingerprintSdk(
   cwd: string,
   adapter?: string,
   runtime?: string,
 ) {
-  if (legacyReactNative(cwd, adapter, runtime))
+  if (usesReactNativeDefaults(cwd, adapter, runtime))
     assertReactNativeSdkEmbedsFingerprint(cwd);
 }
 
-export function canComputeLegacyRecord(cwd: string) {
+export function canComputeDefaultReactNativeRecord(cwd: string) {
   const runtime = appRuntime("", declaredAppDependencies(cwd));
   return runtime === undefined || runtime === "react-native";
 }
 
-interface LegacyFingerprintModule {
+interface AdapterFingerprintModule {
   readonly packageName: string;
   readonly exportName: string;
 }
 
-const reactNativeCliModule: LegacyFingerprintModule = {
+const reactNativeCliModule: AdapterFingerprintModule = {
   packageName: "@hot-updater/react-native/adapter",
   exportName: "reactNativeCliFingerprint",
 };
 
 /**
- * Legacy: fingerprint.json through rc.65 recorded only the adapter's name,
- * without the `fingerprintPackage` an adapter now declares. Each recorded
+ * Records without `fingerprintPackage` only name the adapter. Each recorded
  * name maps to the entries that computed its fingerprint, tried in order: a
  * `bare` project that moved to the React Native SDK's adapter no longer
  * installs `@hot-updater/bare`.
  */
-const legacyFingerprintModuleTable: Readonly<
-  Record<string, readonly LegacyFingerprintModule[]>
+const fingerprintModulesByAdapter: Readonly<
+  Record<string, readonly AdapterFingerprintModule[]>
 > = {
   "nitro-ui": [
     {
@@ -95,10 +94,10 @@ const legacyFingerprintModuleTable: Readonly<
   expo: [{ packageName: "@hot-updater/expo", exportName: "expoFingerprint" }],
 };
 
-/** Legacy: the entries that computed a recorded adapter name's fingerprint. */
-export const legacyFingerprintModules = (
+/** Fingerprint providers to try for a record that only names its adapter. */
+export const fingerprintModulesForAdapter = (
   adapter: string,
-): readonly LegacyFingerprintModule[] =>
-  Object.hasOwn(legacyFingerprintModuleTable, adapter)
-    ? legacyFingerprintModuleTable[adapter]!
+): readonly AdapterFingerprintModule[] =>
+  Object.hasOwn(fingerprintModulesByAdapter, adapter)
+    ? fingerprintModulesByAdapter[adapter]!
     : [];

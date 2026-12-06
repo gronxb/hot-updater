@@ -1,0 +1,13 @@
+{
+  "fingerprint": {
+    "entry": ".",
+    "export": "expoFingerprint"
+  },
+  "init": {
+    "id": "expo",
+    "label": "Expo (React Native)",
+    "entry": ".",
+    "factory": "expo",
+    "runtime": "react-native"
+  }
+}

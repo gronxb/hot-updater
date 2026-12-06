@@ -3,38 +3,6 @@
   "private": true,
   "type": "module",
   "version": "1.2.0-rc.65",
-  "hotUpdater": {
-    "fingerprint": {
-      "entry": "./adapter",
-      "export": "nitroUIFingerprint"
-    },
-    "init": {
-      "id": "nitro-ui",
-      "label": "Nitro UI",
-      "entry": "./adapter",
-      "factory": "nitroUI"
-    },
-    "runtime": {
-      "id": "nitro-ui",
-      "sdkPackage": "@hot-updater/nitro-ui",
-      "frameworkPackages": [
-        "nitro-ui-core"
-      ],
-      "legacyAdapterNames": [
-        "nitro-ui"
-      ],
-      "setupGuide": "https://hot-updater.dev/docs/get-started/nitro-ui",
-      "clientConfig": "native",
-      "clientPluginExports": {
-        "insights": "@hot-updater/plugin-insights/client",
-        "remoteConfig": "@hot-updater/plugin-remote-config/client"
-      },
-      "runtimePackages": [
-        "@hot-updater/nitro-ui"
-      ],
-      "defaultUpdateStrategy": "appVersion"
-    }
-  },
   "nitroUI": {
     "android": {
       "activityInitializer": "com.margelo.nitro.hotupdater.HotUpdaterActivityInitializer"
@@ -59,6 +27,7 @@
     "patches",
     "scripts/fingerprint-inputs.mjs",
     "scripts/framework-id.mjs",
+    "metadata.json",
     "package.json",
     "android/nitro-ui.gradle",
     "android/nitro-ui.settings.gradle",

@@ -105,7 +105,7 @@ describe("computeRecordedFingerprintHash", () => {
     });
   });
 
-  it("loads a custom adapter's opted-in fingerprint export from the app dependency", async () => {
+  it("loads a custom adapter's fingerprint declared in its root metadata file", async () => {
     const pkg = path.join(project, "node_modules/vendor-adapter");
     await fs.mkdir(pkg, { recursive: true });
     await fs.writeFile(
@@ -116,10 +116,15 @@ describe("computeRecordedFingerprintHash", () => {
       path.join(pkg, "package.json"),
       JSON.stringify({
         name: "vendor-adapter",
-        exports: { "./build": { import: "./build.mjs" } },
-        hotUpdater: {
-          fingerprint: { entry: "./build", export: "nativeFingerprint" },
+        exports: {
+          "./build": { import: "./build.mjs" },
         },
+      }),
+    );
+    await fs.writeFile(
+      path.join(pkg, "metadata.json"),
+      JSON.stringify({
+        fingerprint: { entry: "./build", export: "nativeFingerprint" },
       }),
     );
     await fs.writeFile(
@@ -149,14 +154,66 @@ describe("computeRecordedFingerprintHash", () => {
         path.join(pkg, "package.json"),
         JSON.stringify({
           name: "vendor-adapter",
-          exports: { ".": "./index.cjs" },
-          hotUpdater: { fingerprint: { entry, export: "fingerprint" } },
+          exports: {
+            ".": "./index.cjs",
+          },
         }),
+      );
+      await fs.writeFile(
+        path.join(pkg, "metadata.json"),
+        JSON.stringify({ fingerprint: { entry, export: "fingerprint" } }),
       );
       await fs.writeFile(
         path.join(pkg, "hidden.js"),
         "throw new Error('must not load')",
       );
+      await writeFingerprintJson({
+        ios: { hash: "saved" },
+        inputs: { adapter: "custom", fingerprintPackage: "vendor-adapter" },
+      });
+      await expect(computeRecordedFingerprintHash("ios")).resolves.toEqual({
+        hash: "saved",
+        recorded: "saved",
+      });
+    },
+  );
+
+  it.each(["package-manifest-only", "missing", "not-json", "outside-package"])(
+    "ignores %s fingerprint metadata rather than running the adapter",
+    async (mode) => {
+      const pkg = path.join(project, "node_modules/vendor-adapter");
+      await fs.mkdir(pkg, { recursive: true });
+      await fs.writeFile(
+        path.join(project, "package.json"),
+        JSON.stringify({ dependencies: { "vendor-adapter": "1" } }),
+      );
+      const declaration = {
+        fingerprint: { entry: "./build", export: "fingerprint" },
+      };
+      await fs.writeFile(
+        path.join(pkg, "package.json"),
+        JSON.stringify({
+          name: "vendor-adapter",
+          exports: {
+            "./build": "./build.cjs",
+          },
+          ...(mode === "package-manifest-only" && { hotUpdater: declaration }),
+        }),
+      );
+      await fs.writeFile(
+        path.join(pkg, "build.cjs"),
+        "throw Error('must not load adapter code')",
+      );
+      if (mode === "not-json") {
+        await fs.writeFile(
+          path.join(pkg, "metadata.json"),
+          "throw Error('must not load metadata as code')",
+        );
+      } else if (mode === "outside-package") {
+        const target = path.join(project, "outside.json");
+        await fs.writeFile(target, JSON.stringify(declaration));
+        await fs.symlink(target, path.join(pkg, "metadata.json"));
+      }
       await writeFingerprintJson({
         ios: { hash: "saved" },
         inputs: { adapter: "custom", fingerprintPackage: "vendor-adapter" },

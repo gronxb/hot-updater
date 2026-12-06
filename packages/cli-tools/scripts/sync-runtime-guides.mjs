@@ -17,27 +17,29 @@ const manifestOf = (directory) => {
   const file = path.join(directory, "package.json");
   return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
 };
-// Every workspace package whose manifest registers an init choice, in menu
+const descriptorOf = (directory) => {
+  const file = path.join(directory, "metadata.json");
+  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
+};
+// Every workspace package whose metadata registers an init choice, in menu
 // order: the SDKs under packages/, then the adapters under plugins/, each by
 // directory name. Each package owns its flags, factory, SDK requirements and
 // setup text.
-const adapterDirectories = ["packages", "plugins"].flatMap((root) =>
+const sdkDirectories = ["packages", "plugins"].flatMap((root) =>
   readdirSync(path.join(workspace, root), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => path.join(workspace, root, entry.name))
-    .sort()
-    .filter((directory) => manifestOf(directory)?.hotUpdater?.init),
+    .sort(),
 );
 const adapters = {};
 const descriptors = [];
 const onboarding = {};
-for (const sdk of adapterDirectories) {
+for (const sdk of sdkDirectories) {
+  const descriptor = descriptorOf(sdk);
+  if (!descriptor?.init) continue;
   const read = (file) => readFileSync(path.join(sdk, file), "utf8");
-  const {
-    name,
-    exports,
-    hotUpdater: { init, runtime: hotUpdaterRuntime },
-  } = manifestOf(sdk);
+  const { name, exports } = manifestOf(sdk);
+  const { init, runtime: hotUpdaterRuntime } = descriptor;
   if (!exports[init.entry] || Object.hasOwn(adapters, init.id)) {
     throw new Error(`Invalid init registration for ${name}`);
   }

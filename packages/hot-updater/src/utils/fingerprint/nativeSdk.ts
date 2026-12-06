@@ -1,6 +1,6 @@
 import type { FingerprintOptions } from "./common";
-import { validateLegacyFingerprintSdk } from "./legacy";
-export { isNativeSdkWithoutBuildFingerprintError } from "./legacy";
+import { validateDefaultFingerprintSdk } from "./fallback";
+export { isNativeSdkWithoutBuildFingerprintError } from "./fallback";
 
 /** The adapter can validate the native build step that embeds its fingerprint. */
 export function assertNativeSdkEmbedsFingerprint(
@@ -11,5 +11,5 @@ export function assertNativeSdkEmbedsFingerprint(
   >,
 ) {
   if (options.validateFingerprint) options.validateFingerprint();
-  else validateLegacyFingerprintSdk(cwd, options.adapter, options.runtime);
+  else validateDefaultFingerprintSdk(cwd, options.adapter, options.runtime);
 }

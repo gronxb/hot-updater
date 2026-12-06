@@ -14,16 +14,32 @@ import { createJiti } from "jiti";
 import { declaredAppDependencies } from "../appRuntime";
 import { type FingerprintInputs } from "./common";
 import {
-  canComputeLegacyRecord,
-  computeLegacyFingerprint,
-  legacyFingerprintAdapter,
-  legacyFingerprintModules,
-} from "./legacy";
+  canComputeDefaultReactNativeRecord,
+  computeDefaultReactNativeFingerprint,
+  defaultReactNativeFingerprintId,
+  fingerprintModulesForAdapter,
+} from "./fallback";
 
 interface FingerprintEntry {
   packageName: string;
   exportName: string;
   root?: string;
+}
+
+/** Read metadata from the package root without importing a module or following an escaping symlink. */
+async function readFingerprintDeclaration(root: string) {
+  try {
+    const metadata = await fs.realpath(path.join(root, "metadata.json"));
+    if (
+      !metadata.startsWith(root + path.sep) ||
+      path.extname(metadata) !== ".json"
+    ) {
+      return null;
+    }
+    return JSON.parse(await fs.readFile(metadata, "utf8"))?.fingerprint;
+  } catch {
+    return null;
+  }
 }
 
 /** A recorded package can select only a Node public entry it explicitly owns. */
@@ -49,9 +65,10 @@ async function declaredFingerprintEntry(
       });
     if (contents !== null) {
       const manifest = JSON.parse(contents);
-      const declaration = manifest.hotUpdater?.fingerprint;
+      if (manifest.name !== owner) return null;
+      const realRoot = await fs.realpath(root);
+      const declaration = await readFingerprintDeclaration(realRoot);
       if (
-        manifest.name !== owner ||
         !declaration ||
         typeof declaration.entry !== "string" ||
         !(
@@ -65,7 +82,7 @@ async function declaredFingerprintEntry(
       return {
         packageName: owner + declaration.entry.slice(1),
         exportName: declaration.export,
-        root: await fs.realpath(root),
+        root: realRoot,
       };
     }
     if (dir === path.dirname(dir)) return null;
@@ -84,8 +101,8 @@ const loadAdapterFingerprint = async (
   let entry: string;
   try {
     const parent = path.join(cwd, "package.json");
-    // A new adapter can expose an ESM-only Node entry. Legacy entries keep
-    // resolving with the require condition used by earlier native builds.
+    // A named package can expose an ESM-only Node entry. Adapter-name fallbacks
+    // keep resolving with the require condition used by earlier native builds.
     const esm = root
       ? createJiti(parent).esmResolve(packageName, { try: true })
       : undefined;
@@ -175,7 +192,7 @@ export const computeRecordedFingerprintHash = async (
   }
   const entries: readonly FingerprintEntry[] = declared
     ? [declared]
-    : legacyFingerprintModules(inputs.adapter);
+    : fingerprintModulesForAdapter(inputs.adapter);
   const [first] = entries;
   if (first) {
     let entry = first;
@@ -199,11 +216,11 @@ export const computeRecordedFingerprintHash = async (
     return { hash: (await fingerprint(cwd, options)).hash, recorded };
   }
   if (
-    inputs.adapter === legacyFingerprintAdapter &&
-    canComputeLegacyRecord(cwd)
+    inputs.adapter === defaultReactNativeFingerprintId &&
+    canComputeDefaultReactNativeRecord(cwd)
   ) {
     return {
-      hash: (await computeLegacyFingerprint(cwd, options)).hash,
+      hash: (await computeDefaultReactNativeFingerprint(cwd, options)).hash,
       recorded,
     };
   }
