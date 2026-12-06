@@ -300,7 +300,7 @@ struct ReleaseSelectionInput {
     let crashedBundleIds: [String]
     /// The native target of the running binary; nil when it has none, which
     /// runs only Releases that require none.
-    var nativeTarget: String? = nil
+    var nativeCompatibilityKey: String? = nil
 }
 
 enum DesiredReleaseStatus: String {
@@ -330,11 +330,11 @@ func selectDesiredRelease(_ catalog: ReleaseCatalog, input: ReleaseSelectionInpu
     let runningReleaseId: String? = input.runningReleaseId ?? activeReleaseId
     /// Whether the Release's code runs on this binary. One that requires another
     /// native target is no update, current Release, rollback, or forced Release.
-    func runsOnNativeTarget(_ release: ReleaseCatalogDescriptor) -> Bool {
-        release.nativeTarget.map { input.nativeTarget.jsEquals($0) } ?? true
+    func runsOnNativeCompatibilityKey(_ release: ReleaseCatalogDescriptor) -> Bool {
+        release.nativeCompatibilityKey.map { input.nativeCompatibilityKey.jsEquals($0) } ?? true
     }
-    let releases = catalog.releases.filter(runsOnNativeTarget)
-    let rollbackReleases = catalog.rollbackReleases.filter(runsOnNativeTarget)
+    let releases = catalog.releases.filter(runsOnNativeCompatibilityKey)
+    let rollbackReleases = catalog.rollbackReleases.filter(runsOnNativeCompatibilityKey)
 
     func safeBundleId(_ release: ReleaseCatalogDescriptor) -> String? {
         guard let bundleId = release.bundleId,

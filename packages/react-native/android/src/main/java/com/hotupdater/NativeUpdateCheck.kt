@@ -72,7 +72,7 @@ internal class HotUpdaterImplUpdateCheckState(
                 request.filesUrl?.let {
                     HttpArtifactFileResolver(it, request.requestHeaders, request.requestTimeoutMillis, request.onFilesResponse)
                 },
-            nativeTarget = request.nativeTarget,
+            nativeCompatibilityKey = request.nativeCompatibilityKey,
             progressCallback = { onProgress(it.progress) },
         )
 

@@ -4160,7 +4160,7 @@ struct BundleFileStorageServiceTests {
         ("framework-a", nil, false),
         (42, "42", false),
     ])
-    func aManifestThatRequiresAnotherNativeTargetIsRefusedBeforeItsFiles(
+    func aManifestThatRequiresAnotherNativeCompatibilityKeyIsRefusedBeforeItsFiles(
         required: Any?, device: String?, installs: Bool
     ) throws {
         let root = try makeWorkingDirectory()
@@ -4168,7 +4168,7 @@ struct BundleFileStorageServiceTests {
         let bytes = Data("target hermes".utf8)
         let hash = try #require(sha256(bytes, in: root))
         var object: [String: Any] = ["bundleId": "target", "assets": ["index.ios.bundle": ["fileHash": hash]]]
-        if let required { object["nativeTarget"] = required }
+        if let required { object["nativeCompatibilityKey"] = required }
         let manifest = try JSONSerialization.data(withJSONObject: object)
         let manifestURL = URL(string: "https://example.com/manifest.json")!
         let fileURL = URL(string: "https://example.com/index.ios.bundle")!
@@ -4179,7 +4179,7 @@ struct BundleFileStorageServiceTests {
         let result = updateBundle(service, bundleId: "target", manifestURL: manifestURL,
             manifestHash: try #require(sha256(manifest, in: root)),
             assets: ["index.ios.bundle": ChangedAssetDescriptor(fileUrl: fileURL, fileHash: hash)],
-            nativeTarget: device)
+            nativeCompatibilityKey: device)
 
         if installs {
             #expect(result.failureError == nil)
@@ -6309,7 +6309,7 @@ private func updateBundle(
     assets: [String: ChangedAssetDescriptor],
     fileResolver: ArtifactFileResolver? = nil,
     selection: PersistedSelection? = nil,
-    nativeTarget: String? = nil
+    nativeCompatibilityKey: String? = nil
 ) -> Result<UpdateDelivery, Error> {
     let completed = DispatchSemaphore(value: 0)
     var result: Result<UpdateDelivery, Error> = .failure(BundleStorageError.unknown(nil))
@@ -6321,7 +6321,7 @@ private func updateBundle(
         assets: assets,
         fileResolver: fileResolver,
         selection: selection,
-        nativeTarget: nativeTarget,
+        nativeCompatibilityKey: nativeCompatibilityKey,
         progressHandler: { _ in }
     ) {
         result = $0

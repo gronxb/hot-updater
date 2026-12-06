@@ -238,33 +238,33 @@ struct NativeUpdateCheckTests {
     }
 
     @Test
-    func aCheckSelectsOnlyReleasesItsNativeTargetRunsAndStagesWithIt() async throws {
+    func aCheckSelectsOnlyReleasesItsNativeCompatibilityKeyRunsAndStagesWithIt() async throws {
         let body = catalog(releases: [
-            descriptor(release2, bundle2, nativeTarget: "framework-a"),
+            descriptor(release2, bundle2, nativeCompatibilityKey: "framework-a"),
             descriptor(release1, bundle1),
         ])
-        for (nativeTarget, expected) in [(nil, release1), ("framework-b", release1), ("framework-a", release2)] as [(String?, String)] {
+        for (nativeCompatibilityKey, expected) in [(nil, release1), ("framework-b", release1), ("framework-a", release2)] as [(String?, String)] {
             let host = FakeUpdateHost()
             host.stage = { _, _ in ["delivery": "archive", "patchFallback": false] }
             let checker = NativeUpdateChecker(host: host, transport: FakeUpdateTransport.serving(catalog: body))
 
-            let update = try #require(try await checker.checkForUpdate(options(nativeTarget: nativeTarget)))
+            let update = try #require(try await checker.checkForUpdate(options(nativeCompatibilityKey: nativeCompatibilityKey)))
 
             #expect(update.releaseId == expected)
             #expect(try await update.updateBundle())
             let params = try #require(host.stagedParams.first)
-            #expect(params["nativeTarget"] as? String == nativeTarget)
+            #expect(params["nativeCompatibilityKey"] as? String == nativeCompatibilityKey)
         }
     }
 
     @Test
-    func aCatalogOfOnlyAnotherNativeTargetsReleasesHasNoUpdate() async throws {
+    func aCatalogOfOnlyAnotherNativeCompatibilityKeysReleasesHasNoUpdate() async throws {
         let checker = NativeUpdateChecker(host: FakeUpdateHost(), transport: FakeUpdateTransport.serving(
-            catalog: catalog(releases: [descriptor(release2, bundle2, nativeTarget: "framework-a")])
+            catalog: catalog(releases: [descriptor(release2, bundle2, nativeCompatibilityKey: "framework-a")])
         ))
 
         #expect(try await checker.checkForUpdate(options()) == nil)
-        #expect(try await checker.checkForUpdate(options(nativeTarget: "framework-b")) == nil)
+        #expect(try await checker.checkForUpdate(options(nativeCompatibilityKey: "framework-b")) == nil)
     }
 
     @Test
@@ -388,10 +388,10 @@ struct NativeUpdateCheckTests {
         #expect(elsewhere.requestHeaders == ["x-tenant": "b"])
 
         let same = NativeCheckRequest(instance.runtimeOptions, RuntimeCheckOptions(updateStrategy: .appVersion, baseURL: baseURL))
-        #expect(same.nativeTarget == nil)
+        #expect(same.nativeCompatibilityKey == nil)
         #expect(NativeCheckRequest(instance.runtimeOptions, RuntimeCheckOptions(
-            updateStrategy: .appVersion, nativeTarget: "framework-a"
-        )).nativeTarget == "framework-a")
+            updateStrategy: .appVersion, nativeCompatibilityKey: "framework-a"
+        )).nativeCompatibilityKey == "framework-a")
         #expect(same.requestHeaders == ["X-API-Key": "instance"])
     }
 
@@ -1379,14 +1379,14 @@ private func options(
     baseURL: String = baseURL,
     headers: [String: String] = [:],
     channel: String? = nil,
-    nativeTarget: String? = nil
+    nativeCompatibilityKey: String? = nil
 ) -> NativeCheckRequest {
     NativeCheckRequest(
         baseURL: baseURL,
         updateStrategy: .appVersion,
         requestHeaders: headers,
         channel: channel,
-        nativeTarget: nativeTarget
+        nativeCompatibilityKey: nativeCompatibilityKey
     )
 }
 
@@ -1406,7 +1406,7 @@ private func descriptor(
     force: Bool = false,
     message: String? = nil,
     label: Any? = nil,
-    nativeTarget: String? = nil
+    nativeCompatibilityKey: String? = nil
 ) -> [String: Any] {
     var descriptor: [String: Any] = [
         "releaseId": releaseId,
@@ -1418,7 +1418,7 @@ private func descriptor(
         "message": message ?? NSNull(),
     ]
     if let label { descriptor["label"] = label }
-    if let nativeTarget { descriptor["nativeTarget"] = nativeTarget }
+    if let nativeCompatibilityKey { descriptor["nativeCompatibilityKey"] = nativeCompatibilityKey }
     return descriptor
 }
 

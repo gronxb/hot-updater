@@ -249,7 +249,7 @@ private final class GatedBundleStorage: BundleStorageService, @unchecked Sendabl
         assets _: [String: ChangedAssetDescriptor],
         fileResolver _: ArtifactFileResolver?,
         selection _: PersistedSelection?,
-        nativeTarget _: String?,
+        nativeCompatibilityKey _: String?,
         progressHandler _: @escaping (UpdateProgressPayload) -> Void,
         completion _: @escaping (Result<UpdateDelivery, Error>) -> Void
     ) {}

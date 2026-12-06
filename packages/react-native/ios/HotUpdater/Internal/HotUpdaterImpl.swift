@@ -459,7 +459,7 @@ private func hotUpdaterGetMinBundleId() -> String {
         NSLog("[HotUpdaterImpl] updateBundle called with bundleId: \(bundleId), manifestUrl: \(request.manifestUrl.absoluteString)")
 
         // Heavy work is delegated to bundle storage service with safe error handling
-        bundleStorage.updateBundle(bundleId: bundleId, manifestUrl: request.manifestUrl, manifestFileHash: request.manifestFileHash, archiveUrl: request.archiveUrl, assets: request.assets, fileResolver: request.fileResolver, selection: request.selection, nativeTarget: request.nativeTarget, progressHandler: { payload in
+        bundleStorage.updateBundle(bundleId: bundleId, manifestUrl: request.manifestUrl, manifestFileHash: request.manifestFileHash, archiveUrl: request.archiveUrl, assets: request.assets, fileResolver: request.fileResolver, selection: request.selection, nativeCompatibilityKey: request.nativeCompatibilityKey, progressHandler: { payload in
             DispatchQueue.main.async {
                 // The impl as the object: HotUpdater.mm forwards only
                 // main's progress to JavaScript.

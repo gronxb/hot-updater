@@ -23,7 +23,7 @@ Export a build adapter factory for use in the app's `hot-updater.config.ts`. Its
 
 The CLI records the OTA entry in the manifest so the server can offer a patch for the intended file even when another file looks executable. Existing manifests keep their original entry selection behavior.
 
-Return `nativeTarget` only when the bundle requires an additional native compatibility check. Use an opaque key of 1 to 128 ASCII letters, digits, `.`, `_`, `:` or `-`. The build adapter and app SDK must derive the same key for the contract the bundle needs and the binary provides. Scope that derivation to the runtime to avoid accidental matches with another runtime. Keep the key stable across JS-only changes and change it when the native contract becomes incompatible.
+Return `nativeCompatibilityKey` only when the bundle requires an additional native compatibility check. Use an opaque key of 1 to 128 ASCII letters, digits, `.`, `_`, `:` or `-`. The build adapter and app SDK must derive the same key for the contract the bundle needs and the binary provides. Scope that derivation to the runtime to avoid accidental matches with another runtime. Keep the key stable across JS-only changes and change it when the native contract becomes incompatible.
 
 Hot Updater compares the entire key exactly. It does not parse a prefix or infer compatibility from the runtime's version. Don't put labels, platform architecture, or diagnostic metadata in this field. Keep those in metadata owned by the adapter. Omit the key when the bundle runs on every binary in its existing scope.
 

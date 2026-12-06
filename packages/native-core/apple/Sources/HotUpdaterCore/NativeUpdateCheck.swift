@@ -16,7 +16,7 @@ struct NativeCheckRequest {
     let allowsOlderThanBuiltIn: Bool
     /// The binary's native target, which selection and staging require of a
     /// Release that names one.
-    let nativeTarget: String?
+    let nativeCompatibilityKey: String?
 
     init(
         baseURL: String,
@@ -25,7 +25,7 @@ struct NativeCheckRequest {
         channel: String? = nil,
         requestTimeout: TimeInterval = 5,
         allowsOlderThanBuiltIn: Bool = false,
-        nativeTarget: String? = nil
+        nativeCompatibilityKey: String? = nil
     ) {
         self.baseURL = baseURL
         self.updateStrategy = updateStrategy
@@ -33,7 +33,7 @@ struct NativeCheckRequest {
         self.channel = channel
         self.requestTimeout = requestTimeout
         self.allowsOlderThanBuiltIn = allowsOlderThanBuiltIn
-        self.nativeTarget = nativeTarget
+        self.nativeCompatibilityKey = nativeCompatibilityKey
     }
 
     init(_ instance: RuntimeClientOptions, _ check: RuntimeCheckOptions, allowsOlderThanBuiltIn: Bool = false) {
@@ -53,7 +53,7 @@ struct NativeCheckRequest {
             channel: check.channel,
             requestTimeout: check.requestTimeout ?? instance.requestTimeout,
             allowsOlderThanBuiltIn: allowsOlderThanBuiltIn,
-            nativeTarget: check.nativeTarget
+            nativeCompatibilityKey: check.nativeCompatibilityKey
         )
     }
 }
@@ -1092,7 +1092,7 @@ final class NativeUpdateChecker {
             minBundleId: minBundleId,
             cohort: cohort,
             crashedBundleIds: crashedBundleIds,
-            nativeTarget: options.nativeTarget
+            nativeCompatibilityKey: options.nativeCompatibilityKey
         )) else {
             return nil
         }
@@ -1205,8 +1205,8 @@ final class NativeUpdateChecker {
             if let archiveUrl = artifact.archiveUrl {
                 params["archiveUrl"] = archiveUrl
             }
-            if let nativeTarget = options.nativeTarget {
-                params["nativeTarget"] = nativeTarget
+            if let nativeCompatibilityKey = options.nativeCompatibilityKey {
+                params["nativeCompatibilityKey"] = nativeCompatibilityKey
             }
             if let filesUrl = artifact.filesUrl {
                 // installArtifact's parameters, as checkForUpdate.ts sends them:

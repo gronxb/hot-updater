@@ -26,24 +26,24 @@ export type SelectionKind = ReleaseKind | "BUILTIN";
  * A malformed descriptor key invalidates the catalog, and the server
  * refuses a release that specifies one.
  */
-export const NATIVE_TARGET_PATTERN = /^[0-9A-Za-z._:-]{1,128}$/;
+export const NATIVE_COMPATIBILITY_KEY_PATTERN = /^[0-9A-Za-z._:-]{1,128}$/;
 
-/** Whether `value` is a native target in `NATIVE_TARGET_PATTERN`'s form. */
-export const isNativeTarget = (value: unknown): value is string =>
-  typeof value === "string" && NATIVE_TARGET_PATTERN.test(value);
+/** Whether `value` is a native target in `NATIVE_COMPATIBILITY_KEY_PATTERN`'s form. */
+export const isNativeCompatibilityKey = (value: unknown): value is string =>
+  typeof value === "string" && NATIVE_COMPATIBILITY_KEY_PATTERN.test(value);
 
 /**
  * Compare the release's requirement with the running binary's key. An absent
  * requirement adds no restriction. Otherwise the keys must match exactly,
  * including case. A missing device key cannot satisfy a requirement.
  */
-export const isNativeTargetRunnable = (
-  releaseNativeTarget: string | null | undefined,
-  deviceNativeTarget: string | null | undefined,
+export const isNativeCompatibilityKeyRunnable = (
+  releaseNativeCompatibilityKey: string | null | undefined,
+  deviceNativeCompatibilityKey: string | null | undefined,
 ): boolean =>
-  releaseNativeTarget === undefined ||
-  releaseNativeTarget === null ||
-  releaseNativeTarget === deviceNativeTarget;
+  releaseNativeCompatibilityKey === undefined ||
+  releaseNativeCompatibilityKey === null ||
+  releaseNativeCompatibilityKey === deviceNativeCompatibilityKey;
 
 export interface Release {
   readonly id: string;
@@ -74,7 +74,7 @@ export interface Release {
    * The opaque native compatibility key required by this release's bundle.
    * Null or absent adds no restriction within the existing release scope.
    */
-  readonly nativeTarget?: string | null;
+  readonly nativeCompatibilityKey?: string | null;
 }
 
 export interface ReleaseCatalogDescriptor {
@@ -92,12 +92,12 @@ export interface ReleaseCatalogDescriptor {
    */
   readonly label?: number;
   /**
-   * The native target the release requires, in `NATIVE_TARGET_PATTERN`'s
+   * The native target the release requires, in `NATIVE_COMPATIBILITY_KEY_PATTERN`'s
    * form: present only when the release has one. A device selects the
    * release only when its own native target is the same, and a device
    * without one never selects it.
    */
-  readonly nativeTarget?: string;
+  readonly nativeCompatibilityKey?: string;
 }
 
 export interface ReleaseCatalog {
@@ -163,7 +163,7 @@ export interface ReleaseSelectionInput {
    * candidates, for an update, the active release, a rollback, and the
    * forced releases an update passes.
    */
-  readonly nativeTarget?: string | null;
+  readonly nativeCompatibilityKey?: string | null;
 }
 
 export interface ReleaseSelectionContextInput {
@@ -267,12 +267,15 @@ export function selectDesiredRelease(
   const crashedBundleIds = new Set(input.crashedBundleIds);
   const activeReleaseId = input.activeReleaseId ?? null;
   const hasActiveBundle = input.currentBundleId !== input.builtInBundleId;
-  const deviceNativeTarget = input.nativeTarget ?? null;
+  const deviceNativeCompatibilityKey = input.nativeCompatibilityKey ?? null;
 
   // A release this binary can't run is no candidate anywhere: selection
   // goes on exactly as if the catalog didn't hold it.
   const isRunnable = (release: ReleaseCatalogDescriptor): boolean =>
-    isNativeTargetRunnable(release.nativeTarget, deviceNativeTarget);
+    isNativeCompatibilityKeyRunnable(
+      release.nativeCompatibilityKey,
+      deviceNativeCompatibilityKey,
+    );
 
   const isSafeBundleRelease = (
     release: ReleaseCatalogDescriptor,

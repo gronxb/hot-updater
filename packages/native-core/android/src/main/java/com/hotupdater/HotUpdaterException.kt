@@ -312,7 +312,7 @@ class HotUpdaterException(
          * [required] is null when the manifest's is malformed. The bundle is
          * not rejected: it runs on a binary with that target.
          */
-        fun nativeTargetMismatch(
+        fun nativeCompatibilityKeyMismatch(
             required: String?,
             device: String?,
         ) = HotUpdaterException(

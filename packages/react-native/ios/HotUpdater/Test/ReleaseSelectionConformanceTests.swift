@@ -285,7 +285,7 @@ struct ReleaseSelectionConformanceTests {
                 minBundleId: input["minBundleId"] as! String,
                 cohort: string(input["cohort"]),
                 crashedBundleIds: input["crashedBundleIds"] as! [String],
-                nativeTarget: string(input["nativeTarget"])
+                nativeCompatibilityKey: string(input["nativeCompatibilityKey"])
             ))
             let actual = desired.map { desired -> NSDictionary in
                 [
@@ -363,7 +363,7 @@ struct ReleaseSelectionConformanceTests {
             targetCohorts: value["targetCohorts"] as! [String],
             shouldForceUpdate: value["shouldForceUpdate"] as! Bool,
             message: string(value["message"]),
-            nativeTarget: string(value["nativeTarget"])
+            nativeCompatibilityKey: string(value["nativeCompatibilityKey"])
         )
     }
 
@@ -379,7 +379,7 @@ struct ReleaseSelectionConformanceTests {
         ]
         // The protocol leaves out a label it reads as none.
         if let label = descriptor.label { dictionary["label"] = NSNumber(value: label) }
-        if let nativeTarget = descriptor.nativeTarget { dictionary["nativeTarget"] = nativeTarget }
+        if let nativeCompatibilityKey = descriptor.nativeCompatibilityKey { dictionary["nativeCompatibilityKey"] = nativeCompatibilityKey }
         return dictionary
     }
 

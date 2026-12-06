@@ -211,7 +211,7 @@ function printPublicKeyInstructions(publicKeyPEM: string): void {
 }
 
 /** One row per native file, the platform on its first. */
-const nativeTargetRows = (
+const nativeCompatibilityKeyRows = (
   platform: "android" | "ios",
   paths: string[],
 ): Row[] =>
@@ -330,10 +330,13 @@ export const keysExportPublic = async (
     p.log.step(
       ui.block("Native files", [
         ...(androidExists
-          ? nativeTargetRows("android", androidManifestPaths)
+          ? nativeCompatibilityKeyRows("android", androidManifestPaths)
           : []),
         ...(iosExists
-          ? nativeTargetRows("ios", config.platform.ios.infoPlistPaths)
+          ? nativeCompatibilityKeyRows(
+              "ios",
+              config.platform.ios.infoPlistPaths,
+            )
           : []),
       ]),
     );

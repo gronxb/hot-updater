@@ -154,7 +154,7 @@ class ReleaseSelectionConformanceTest {
                         minBundleId = input.getString("minBundleId"),
                         cohort = input.nullableString("cohort"),
                         crashedBundleIds = input.getJSONArray("crashedBundleIds").strings(),
-                        nativeTarget = input.nullableString("nativeTarget"),
+                        nativeCompatibilityKey = input.nullableString("nativeCompatibilityKey"),
                     ),
                 )
             val label = "selectDesiredRelease[$index] input=$input"
@@ -270,7 +270,7 @@ class ReleaseSelectionConformanceTest {
             message = json.nullableString("message"),
             // The protocol leaves out a label it reads as none.
             label = if (json.has("label")) json.getLong("label") else null,
-            nativeTarget = json.nullableString("nativeTarget"),
+            nativeCompatibilityKey = json.nullableString("nativeCompatibilityKey"),
         )
 
     /** The catalog's schema fields: the protocol also returns fields the schema leaves out. */

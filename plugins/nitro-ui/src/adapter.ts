@@ -11,12 +11,12 @@ import type {
   BuildRuntime,
   BuildAdapterConfig,
 } from "@hot-updater/plugin-core";
-import { isNativeTarget } from "@hot-updater/protocol";
 import { uuidv7 } from "uuidv7";
 
 import manifest from "../package.json" with { type: "json" };
 import { nitroUIFingerprint, resolveNitroSwiftPackages } from "./fingerprint";
 import { nitroUIHost } from "./host";
+import { staticFrameworkCompatibilityKey } from "./staticFramework";
 
 export { nitroUIFingerprint };
 
@@ -42,12 +42,11 @@ const frameworkIdScript = fileURLToPath(
 );
 
 /**
- * The ID a static framework Release build gives these sources' native
- * framework, from the bundler's `staticFrameworkId`. App code doesn't change
- * it, so it is the ID of every binary built from the same framework packages
- * and bundler.
+ * The namespaced key for the ID from the bundler's `staticFrameworkId`. App
+ * code doesn't change it, so a binary built from the same native framework
+ * packages and toolchain derives the same key.
  */
-const frameworkId = async (
+const frameworkCompatibilityKey = async (
   cwd: string,
   platform: "ios" | "android",
 ): Promise<string> => {
@@ -60,18 +59,19 @@ const frameworkId = async (
     );
   });
   const id = stdout.trim().split("\n").at(-1)?.trim();
-  if (!isNativeTarget(id)) {
+  const key = staticFrameworkCompatibilityKey(id);
+  if (key === undefined) {
     throw new Error(
       `The Nitro UI bundler returned no static framework ID: ${JSON.stringify(stdout.trim().slice(0, 200))}. ${RELEASE_TOOLCHAIN_HINT}`,
     );
   }
-  return id;
+  return key;
 };
 
 /**
  * Builds each update as the app bytecode a Release build of these sources runs
- * on its static framework, and returns that framework's ID as the release's
- * native target, so only a binary with the same framework selects it.
+ * on its static framework, and returns a compatibility key so only a binary
+ * that has the same framework selects it.
  */
 export const nitroUI =
   ({ outDir = ".hot-updater/nitro-ui" }: BuildAdapterConfig = {}) =>
@@ -125,7 +125,10 @@ export const nitroUI =
           buildPath,
           bundleId,
           stdout,
-          nativeTarget: await frameworkId(cwd, platform),
+          nativeCompatibilityKey: await frameworkCompatibilityKey(
+            cwd,
+            platform,
+          ),
         };
       } catch (error) {
         await rm(buildPath, { recursive: true, force: true });

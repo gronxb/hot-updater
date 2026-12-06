@@ -17,7 +17,7 @@ import {
   type IosDeviceOutcome,
   type IosDeviceStatus,
 } from "@hot-updater/plugin-core";
-import { isNativeTarget, type Bundle } from "@hot-updater/protocol";
+import { isNativeCompatibilityKey, type Bundle } from "@hot-updater/protocol";
 
 import type { CoreApi } from "./core/api";
 import { IosDeviceInputError } from "./core/iosDevices";
@@ -240,9 +240,9 @@ const isReleasePolicy = (release: unknown): boolean =>
   (release.targetCohorts === undefined ||
     (Array.isArray(release.targetCohorts) &&
       release.targetCohorts.every(isText))) &&
-  (release.nativeTarget === undefined ||
-    release.nativeTarget === null ||
-    isNativeTarget(release.nativeTarget));
+  (release.nativeCompatibilityKey === undefined ||
+    release.nativeCompatibilityKey === null ||
+    isNativeCompatibilityKey(release.nativeCompatibilityKey));
 
 /** A deployment's shape: a new bundle or a stored bundle's id, and its release policy. */
 const isDeployment = (value: unknown): value is Deployment =>

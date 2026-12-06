@@ -168,9 +168,12 @@ export const createEngineSqlMigrator = (
     const writesSettings =
       changed.length > 0 && migrate.updateSettings !== false;
     const operations: MigrationOperation[] = [
-      ...missing.columns.map(({ table, column }) => ({
+      ...missing.columns.map(({ table, column, renameFrom }) => ({
         type: "custom" as const,
-        description: `Add column: ${column.name} to ${table}`,
+        description:
+          renameFrom === undefined
+            ? `Add column: ${column.name} to ${table}`
+            : `Rename column: ${table}.${renameFrom} to ${column.name}`,
       })),
       ...missing.tables.map((table) => ({
         type: "create-table" as const,

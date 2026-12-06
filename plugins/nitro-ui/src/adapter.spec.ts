@@ -66,7 +66,7 @@ describe("nitroUI build", () => {
       ["--android-assets-dir", "/tmp/native/res"],
     ],
   ] as const)(
-    "bundles %s app bytecode as a Release build does, and returns its framework's ID as the native target",
+    "bundles %s app bytecode and returns the namespaced framework compatibility key",
     async (platform, entry, nativeAssets) => {
       answer({
         bundle: { stdout: "bundled\n" },
@@ -86,7 +86,7 @@ describe("nitroUI build", () => {
         buildPath,
         bundleId: expect.any(String),
         stdout: "bundled\n",
-        nativeTarget: frameworkId,
+        nativeCompatibilityKey: `nitro-ui.static-framework.v1:${frameworkId}`,
       });
       const [bundle, readId] = commands();
       expect(bundle).toEqual([

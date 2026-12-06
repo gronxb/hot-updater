@@ -380,7 +380,7 @@ describe("Nitro UI app SDK", () => {
     expect(resetChannel).toHaveBeenCalledOnce();
   });
 
-  it("checks with the binary's native target, the server the native client holds without init", async () => {
+  it("checks with the binary's namespaced compatibility key without init", async () => {
     checkForUpdate.mockResolvedValue(undefined);
     globalThis.__nitroUIFramework = { id: "framework-a" };
     await HotUpdater.checkForUpdate({
@@ -389,14 +389,14 @@ describe("Nitro UI app SDK", () => {
     });
     expect(checkForUpdate).toHaveBeenCalledWith(
       "fingerprint",
-      "framework-a",
+      "nitro-ui.static-framework.v1:framework-a",
       "beta",
       undefined,
       undefined,
       undefined,
     );
 
-    // A Debug build has no static framework, so it runs only releases without a native target.
+    // A Debug build has no static framework and can only run releases that require no key.
     globalThis.__nitroUIFramework = undefined;
     await HotUpdater.checkForUpdate({ updateStrategy: "appVersion" });
     expect(checkForUpdate).toHaveBeenLastCalledWith(
@@ -434,7 +434,7 @@ describe("Nitro UI app SDK", () => {
     });
     expect(checkForUpdate).toHaveBeenCalledWith(
       "appVersion",
-      "framework-a",
+      "nitro-ui.static-framework.v1:framework-a",
       "beta",
       "https://updates.example.com/hot-updater",
       JSON.stringify({ "x-api-key": "client-key" }),

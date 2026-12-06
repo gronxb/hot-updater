@@ -71,10 +71,12 @@ describe("parseReleaseCatalog", () => {
   it("keeps a release's native target", () => {
     const targeted = {
       ...catalog,
-      releases: [{ ...descriptor, nativeTarget: "sha256:framework-a" }],
+      releases: [
+        { ...descriptor, nativeCompatibilityKey: "sha256:framework-a" },
+      ],
     };
     expect(parse(targeted)?.releases).toEqual([
-      { ...descriptor, nativeTarget: "sha256:framework-a" },
+      { ...descriptor, nativeCompatibilityKey: "sha256:framework-a" },
     ]);
   });
 
@@ -84,17 +86,25 @@ describe("parseReleaseCatalog", () => {
     ["a number", 12],
     ["longer than 128 characters", "a".repeat(129)],
     ["outside its characters", "framework a"],
-  ])("rejects a catalog whose native target is %s", (_, nativeTarget) => {
-    expect(
-      parse({ ...catalog, releases: [{ ...descriptor, nativeTarget }] }),
-    ).toBeNull();
-    expect(
-      parse({
-        ...catalog,
-        rollbackReleases: [{ ...catalog.rollbackReleases[0]!, nativeTarget }],
-      }),
-    ).toBeNull();
-  });
+  ])(
+    "rejects a catalog whose native target is %s",
+    (_, nativeCompatibilityKey) => {
+      expect(
+        parse({
+          ...catalog,
+          releases: [{ ...descriptor, nativeCompatibilityKey }],
+        }),
+      ).toBeNull();
+      expect(
+        parse({
+          ...catalog,
+          rollbackReleases: [
+            { ...catalog.rollbackReleases[0]!, nativeCompatibilityKey },
+          ],
+        }),
+      ).toBeNull();
+    },
+  );
 
   it.each<[string, unknown]>([
     ["a string", "12"],

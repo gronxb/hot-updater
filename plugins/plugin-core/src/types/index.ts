@@ -340,12 +340,12 @@ export interface BuildAdapter {
     stdout: string | null;
     /**
      * The opaque native compatibility key this bundle requires, in
-     * `NATIVE_TARGET_PATTERN`'s form (@hot-updater/protocol). The build
+     * `NATIVE_COMPATIBILITY_KEY_PATTERN`'s form (@hot-updater/protocol). The build
      * adapter and app SDK agree on a stable, runtime-scoped derivation. Core
      * compares the key exactly and does not read its contents as metadata.
      * Omit it when no additional native compatibility check is needed.
      */
-    nativeTarget?: string;
+    nativeCompatibilityKey?: string;
   }>;
   name: string;
 }

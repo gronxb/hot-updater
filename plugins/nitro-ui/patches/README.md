@@ -61,9 +61,9 @@ and setup guide, then remove the backport files.
 
 A deploy runs the same static framework build a Release build of the app runs
 (`nitro-ui bundle --static-framework-output`), keeps its app bytecode and
-images, and records the ID `staticFrameworkId` computes, the one that build
-gives its framework, as the release's native target. A device reads its own build's ID from
-`globalThis.__nitroUIFramework.id` and selects only releases whose native target
+images, and records the compatibility key derived from `staticFrameworkId`, the ID that
+build gives its framework, prefixed with `nitro-ui.static-framework.v1:`. The SDK
+derives the same key from `globalThis.__nitroUIFramework.id` and selects only releases whose key
 is the same, or that have none, so a build with another framework keeps the
 bundle it runs. Editing app code keeps the ID. Updating `react`, a
 `nitro-ui-*` package, or the bundler changes it, and only a new binary takes

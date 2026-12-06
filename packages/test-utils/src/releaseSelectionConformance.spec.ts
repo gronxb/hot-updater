@@ -379,12 +379,15 @@ const bodyCases: {
     body: JSON.stringify(
       validCatalog(appVersionScope, {
         releases: [
-          descriptor(3, { message: "Fix", nativeTarget: "sha256:framework-a" }),
+          descriptor(3, {
+            message: "Fix",
+            nativeCompatibilityKey: "sha256:framework-a",
+          }),
           descriptor(2),
         ],
         rollbackReleases: [
           descriptor(2),
-          descriptor(1, { nativeTarget: "Framework_1.2-x" }),
+          descriptor(1, { nativeCompatibilityKey: "Framework_1.2-x" }),
         ],
       }),
     ),
@@ -448,11 +451,11 @@ const bodyCases: {
     ["message", 1],
     // A native target decides what a device may run: present, it is a
     // string in its form, or the catalog is invalid.
-    ["nativeTarget", null],
-    ["nativeTarget", 1],
-    ["nativeTarget", ""],
-    ["nativeTarget", "framework a"],
-    ["nativeTarget", "x".repeat(129)],
+    ["nativeCompatibilityKey", null],
+    ["nativeCompatibilityKey", 1],
+    ["nativeCompatibilityKey", ""],
+    ["nativeCompatibilityKey", "framework a"],
+    ["nativeCompatibilityKey", "x".repeat(129)],
   ].map(([field, value]) => ({
     name: `invalid release ${String(field)} ${JSON.stringify(value).slice(0, 40)}`,
     body: JSON.stringify(
@@ -650,47 +653,55 @@ const selectionCases = Array.from({ length: 400 }, (_, index) => {
 
 // A release with a native target is a candidate only on a device whose own
 // is the same; a device without one selects as if the release were absent.
-const nativeTargetSelectionCases = (
+const nativeCompatibilityKeySelectionCases = (
   [
     {
       name: "an untargeted release on a device with a native target",
       pool: [{}],
-      input: { nativeTarget: "framework-a" },
+      input: { nativeCompatibilityKey: "framework-a" },
     },
     {
       name: "a targeted release on a device with the same native target",
-      pool: [{ nativeTarget: "framework-a" }],
-      input: { nativeTarget: "framework-a" },
+      pool: [{ nativeCompatibilityKey: "framework-a" }],
+      input: { nativeCompatibilityKey: "framework-a" },
     },
     {
       name: "a targeted release on a device with another native target",
-      pool: [{}, { nativeTarget: "framework-a" }],
-      input: { nativeTarget: "framework-b" },
+      pool: [{}, { nativeCompatibilityKey: "framework-a" }],
+      input: { nativeCompatibilityKey: "framework-b" },
     },
     {
       name: "a targeted release on a device without a native target",
-      pool: [{}, { nativeTarget: "framework-a" }],
-      input: { nativeTarget: null },
+      pool: [{}, { nativeCompatibilityKey: "framework-a" }],
+      input: { nativeCompatibilityKey: null },
     },
     {
       name: "a targeted release on a device that names no native target",
-      pool: [{ nativeTarget: "framework-a" }],
+      pool: [{ nativeCompatibilityKey: "framework-a" }],
       input: {},
     },
     {
       name: "an active targeted release on a device without a native target",
-      pool: [{}, { nativeTarget: "framework-a" }],
-      input: { nativeTarget: null, active: 1 },
+      pool: [{}, { nativeCompatibilityKey: "framework-a" }],
+      input: { nativeCompatibilityKey: null, active: 1 },
     },
     {
       name: "a skipped forced targeted release on a device without one",
-      pool: [{}, { nativeTarget: "framework-a", shouldForceUpdate: true }, {}],
-      input: { nativeTarget: null, active: 0 },
+      pool: [
+        {},
+        { nativeCompatibilityKey: "framework-a", shouldForceUpdate: true },
+        {},
+      ],
+      input: { nativeCompatibilityKey: null, active: 0 },
     },
     {
       name: "a skipped forced targeted release on a device with the same one",
-      pool: [{}, { nativeTarget: "framework-a", shouldForceUpdate: true }, {}],
-      input: { nativeTarget: "framework-a", active: 0 },
+      pool: [
+        {},
+        { nativeCompatibilityKey: "framework-a", shouldForceUpdate: true },
+        {},
+      ],
+      input: { nativeCompatibilityKey: "framework-a", active: 0 },
     },
   ] as const
 ).map(({ name, pool: overrides, input: given }) => {
@@ -722,7 +733,9 @@ const nativeTargetSelectionCases = (
     crashedBundleIds: [],
     currentBundleId: active?.bundleId ?? bundleIdOf(1),
     minBundleId: bundleIdOf(1),
-    ...("nativeTarget" in given ? { nativeTarget: given.nativeTarget } : {}),
+    ...("nativeCompatibilityKey" in given
+      ? { nativeCompatibilityKey: given.nativeCompatibilityKey }
+      : {}),
   };
   const desired = selectDesiredRelease(catalog, input);
   return {
@@ -835,7 +848,10 @@ describe("release selection conformance fixture", () => {
       cohort: { normalize: normalizeCohortCases, eligible: eligibilityCases },
       selectionContextHash: hashInputs,
       parseReleaseCatalog: parseCatalogCases,
-      selectDesiredRelease: [...selectionCases, ...nativeTargetSelectionCases],
+      selectDesiredRelease: [
+        ...selectionCases,
+        ...nativeCompatibilityKeySelectionCases,
+      ],
       authorizeReleaseTransition: authorizeCases,
     };
     await expect(serializeFixture(fixture)).toMatchFileSnapshot(FIXTURE_PATH);

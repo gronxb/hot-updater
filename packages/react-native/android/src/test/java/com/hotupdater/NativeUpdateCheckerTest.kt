@@ -1325,48 +1325,48 @@ class NativeUpdateCheckerTest {
         val ownTimeout =
             NativeCheckRequest(instance, HotUpdaterCheckOptions(HotUpdaterUpdateStrategy.APP_VERSION, requestTimeoutMillis = 2_000))
         assertEquals(2_000L, ownTimeout.requestTimeoutMillis)
-        assertNull(ownTimeout.nativeTarget)
+        assertNull(ownTimeout.nativeCompatibilityKey)
         assertEquals(
             "framework-a",
             NativeCheckRequest(
                 instance,
-                HotUpdaterCheckOptions(HotUpdaterUpdateStrategy.APP_VERSION, nativeTarget = "framework-a"),
-            ).nativeTarget,
+                HotUpdaterCheckOptions(HotUpdaterUpdateStrategy.APP_VERSION, nativeCompatibilityKey = "framework-a"),
+            ).nativeCompatibilityKey,
         )
     }
 
     @Test
     fun `a check selects only releases its native target runs and stages with it`() =
         runBlocking {
-            val body = catalog(listOf(release(RELEASE_B, BUNDLE_B).put("nativeTarget", "framework-a"), release(RELEASE_A, BUNDLE_A)))
-            for (nativeTarget in listOf(null, "framework-b")) {
+            val body = catalog(listOf(release(RELEASE_B, BUNDLE_B).put("nativeCompatibilityKey", "framework-a"), release(RELEASE_A, BUNDLE_A)))
+            for (nativeCompatibilityKey in listOf(null, "framework-b")) {
                 val update =
                     NativeUpdateChecker(FakeState(), FakeTransport(routes(body))).checkForUpdate(
-                        NativeCheckRequest(OPTIONS.baseURL, OPTIONS.updateStrategy, OPTIONS.requestHeaders, nativeTarget = nativeTarget),
+                        NativeCheckRequest(OPTIONS.baseURL, OPTIONS.updateStrategy, OPTIONS.requestHeaders, nativeCompatibilityKey = nativeCompatibilityKey),
                     )
-                assertEquals("nativeTarget $nativeTarget", RELEASE_A, update?.releaseId)
+                assertEquals("nativeCompatibilityKey $nativeCompatibilityKey", RELEASE_A, update?.releaseId)
             }
 
             val state = FakeState()
             val update =
                 NativeUpdateChecker(state, FakeTransport(routes(body))).checkForUpdate(
-                    NativeCheckRequest(OPTIONS.baseURL, OPTIONS.updateStrategy, OPTIONS.requestHeaders, nativeTarget = "framework-a"),
+                    NativeCheckRequest(OPTIONS.baseURL, OPTIONS.updateStrategy, OPTIONS.requestHeaders, nativeCompatibilityKey = "framework-a"),
                 )!!
             assertEquals(RELEASE_B, update.releaseId)
             assertTrue(update.updateBundle())
-            assertEquals("framework-a", state.staged.await().nativeTarget)
+            assertEquals("framework-a", state.staged.await().nativeCompatibilityKey)
         }
 
     @Test
     fun `a catalog of only another native target's releases has no update`() =
         runBlocking {
-            val body = catalog(listOf(release(RELEASE_B, BUNDLE_B).put("nativeTarget", "framework-a")))
-            for (nativeTarget in listOf(null, "framework-b")) {
+            val body = catalog(listOf(release(RELEASE_B, BUNDLE_B).put("nativeCompatibilityKey", "framework-a")))
+            for (nativeCompatibilityKey in listOf(null, "framework-b")) {
                 val update =
                     NativeUpdateChecker(FakeState(), FakeTransport(routes(body))).checkForUpdate(
-                        NativeCheckRequest(OPTIONS.baseURL, OPTIONS.updateStrategy, OPTIONS.requestHeaders, nativeTarget = nativeTarget),
+                        NativeCheckRequest(OPTIONS.baseURL, OPTIONS.updateStrategy, OPTIONS.requestHeaders, nativeCompatibilityKey = nativeCompatibilityKey),
                     )
-                assertNull("nativeTarget $nativeTarget", update)
+                assertNull("nativeCompatibilityKey $nativeCompatibilityKey", update)
             }
         }
 

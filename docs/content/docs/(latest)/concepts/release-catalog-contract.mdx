@@ -66,7 +66,7 @@ old bundles on that channel to make room. `hot-updater doctor` warns
 
 A Release can require an opaque native compatibility key in addition to its
 app-version or fingerprint scope. Deploy records the key in
-`releases.native_target`, in the catalog descriptor as `nativeTarget`, and in
+`releases.native_compatibility_key`, in the catalog descriptor as `nativeCompatibilityKey`, and in
 the Bundle's signed `manifest.json`. The build adapter and app SDK own its
 derivation. Hot Updater checks its format and compares it exactly, including
 case. It does not interpret runtime names, prefixes, or any other part of the key.

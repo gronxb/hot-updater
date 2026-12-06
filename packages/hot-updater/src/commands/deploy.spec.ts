@@ -1519,7 +1519,7 @@ describe("deploy rollout wiring", () => {
       buildPath: "/mock/build",
       bundleId: "bundle-123",
       stdout: null,
-      nativeTarget: "sha256:framework-a",
+      nativeCompatibilityKey: "sha256:framework-a",
     });
 
     await deploy({
@@ -1531,10 +1531,10 @@ describe("deploy rollout wiring", () => {
     });
 
     expect(createBundleManifest).toHaveBeenCalledWith(
-      expect.objectContaining({ nativeTarget: "sha256:framework-a" }),
+      expect.objectContaining({ nativeCompatibilityKey: "sha256:framework-a" }),
     );
     expect((await databaseHarness.releases())[0]).toMatchObject({
-      native_target: "sha256:framework-a",
+      native_compatibility_key: "sha256:framework-a",
     });
   });
 
@@ -1548,10 +1548,12 @@ describe("deploy rollout wiring", () => {
     });
 
     expect(createBundleManifest).toHaveBeenCalledWith(
-      expect.not.objectContaining({ nativeTarget: expect.anything() }),
+      expect.not.objectContaining({
+        nativeCompatibilityKey: expect.anything(),
+      }),
     );
     expect((await databaseHarness.releases())[0]).toMatchObject({
-      native_target: null,
+      native_compatibility_key: null,
     });
   });
 
@@ -1560,7 +1562,7 @@ describe("deploy rollout wiring", () => {
       buildPath: "/mock/build",
       bundleId: "bundle-123",
       stdout: null,
-      nativeTarget: "framework a",
+      nativeCompatibilityKey: "framework a",
     });
 
     const exit = vi.spyOn(process, "exit").mockImplementationOnce(() => {

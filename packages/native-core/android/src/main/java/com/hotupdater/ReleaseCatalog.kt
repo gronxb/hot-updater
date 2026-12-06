@@ -33,7 +33,7 @@ internal data class ReleaseCatalogDescriptor(
      * The native target the release's code requires, an opaque ID the runtime
      * SDK gives its binary; null when the release runs on any binary.
      */
-    val nativeTarget: String? = null,
+    val nativeCompatibilityKey: String? = null,
 )
 
 /**
@@ -104,7 +104,7 @@ internal object ReleaseCatalogs {
     private val CATALOG_HASH_PATTERN = Regex("sha256:[0-9a-f]{64}")
     private val CATALOG_SEGMENT_PATTERN = Regex("[A-Za-z0-9._~-]+")
     private val BASE64URL_PATTERN = Regex("[A-Za-z0-9_-]*")
-    private val NATIVE_TARGET_PATTERN = Regex("[0-9A-Za-z._:-]{1,128}")
+    private val NATIVE_COMPATIBILITY_KEY_PATTERN = Regex("[0-9A-Za-z._:-]{1,128}")
 
     // verkit's coerce pattern. JavaScript `\d` is ASCII and `$` is the end of input.
     private val APP_VERSION_COERCE_PATTERN =
@@ -315,9 +315,9 @@ internal object ReleaseCatalogs {
         val targetCohorts = (value.opt("targetCohorts") as? JSONArray)?.let(::parseStrings)
         val shouldForceUpdate = value.opt("shouldForceUpdate") as? Boolean
         val message = value.opt("message")
-        val nativeTarget = value.opt("nativeTarget")
+        val nativeCompatibilityKey = value.opt("nativeCompatibilityKey")
         if (
-            (value.has("nativeTarget") && !isNativeTarget(nativeTarget)) ||
+            (value.has("nativeCompatibilityKey") && !isNativeCompatibilityKey(nativeCompatibilityKey)) ||
             !isUuidV7(releaseId) ||
             value.opt("kind") != KIND_BUNDLE ||
             bundleId == null ||
@@ -340,12 +340,12 @@ internal object ReleaseCatalogs {
             shouldForceUpdate = shouldForceUpdate,
             message = message as? String,
             label = releaseLabel(value.opt("label")),
-            nativeTarget = nativeTarget as? String,
+            nativeCompatibilityKey = nativeCompatibilityKey as? String,
         )
     }
 
     /** Whether [value] can name a native target: 1-128 ASCII letters, digits, `.`, `_`, `:`, or `-`. */
-    fun isNativeTarget(value: Any?): Boolean = value is String && NATIVE_TARGET_PATTERN.matches(value)
+    fun isNativeCompatibilityKey(value: Any?): Boolean = value is String && NATIVE_COMPATIBILITY_KEY_PATTERN.matches(value)
 
     private fun parseStrings(array: JSONArray): List<String>? {
         val strings = ArrayList<String>(array.length())

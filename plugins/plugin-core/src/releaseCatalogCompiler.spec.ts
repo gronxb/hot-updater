@@ -179,28 +179,32 @@ describe("compileReleaseCatalog", () => {
   it("carries a release's native target, and none for a release without one", async () => {
     const compilation = await compileReleaseCatalog({
       releases: [
-        fingerprintRelease(1, { nativeTarget: "sha256:framework-a" }),
-        fingerprintRelease(2, { nativeTarget: null }),
+        fingerprintRelease(1, { nativeCompatibilityKey: "sha256:framework-a" }),
+        fingerprintRelease(2, { nativeCompatibilityKey: null }),
         fingerprintRelease(3),
       ],
       strategy: "FINGERPRINT",
     });
     expect(compilation.payload.releaseDescriptors).toEqual([
-      expect.not.objectContaining({ nativeTarget: expect.anything() }),
-      expect.not.objectContaining({ nativeTarget: expect.anything() }),
+      expect.not.objectContaining({
+        nativeCompatibilityKey: expect.anything(),
+      }),
+      expect.not.objectContaining({
+        nativeCompatibilityKey: expect.anything(),
+      }),
       expect.objectContaining({
         releaseId: releaseId(1),
-        nativeTarget: "sha256:framework-a",
+        nativeCompatibilityKey: "sha256:framework-a",
       }),
     ]);
   });
 
   it.each(["", "framework a", "x".repeat(129)])(
     "rejects a release whose native target is %j",
-    async (nativeTarget) => {
+    async (nativeCompatibilityKey) => {
       await expect(
         compileReleaseCatalog({
-          releases: [fingerprintRelease(1, { nativeTarget })],
+          releases: [fingerprintRelease(1, { nativeCompatibilityKey })],
           strategy: "FINGERPRINT",
         }),
       ).rejects.toMatchObject({ code: "INVALID_RELEASE" });
@@ -214,7 +218,7 @@ describe("compileReleaseCatalog", () => {
       // Twelve newer releases a device without the native target skips.
       const releases = [
         ...Array.from({ length: 12 }, (_, index) =>
-          of(30 - index, { nativeTarget: "framework-b" }),
+          of(30 - index, { nativeCompatibilityKey: "framework-b" }),
         ),
         ...Array.from({ length: 12 }, (_, index) => of(18 - index)),
       ];
@@ -224,11 +228,13 @@ describe("compileReleaseCatalog", () => {
         releases.filter(filter).map(({ id }) => id);
 
       expect(frontier.map(({ releaseId: id }) => id)).toEqual([
-        ...ids((release) => release.nativeTarget === "framework-b").slice(
+        ...ids(
+          (release) => release.nativeCompatibilityKey === "framework-b",
+        ).slice(0, 11),
+        ...ids((release) => release.nativeCompatibilityKey === undefined).slice(
           0,
           11,
         ),
-        ...ids((release) => release.nativeTarget === undefined).slice(0, 11),
       ]);
     },
   );
@@ -452,7 +458,10 @@ describe("readCompiledCatalogPayload", () => {
       compileReleaseCatalog({
         releases: [
           fingerprintRelease(1, { label: 4, shouldForceUpdate: true }),
-          fingerprintRelease(2, { message: "m", nativeTarget: "framework-a" }),
+          fingerprintRelease(2, {
+            message: "m",
+            nativeCompatibilityKey: "framework-a",
+          }),
         ],
         strategy: "FINGERPRINT",
       }),

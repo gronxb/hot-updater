@@ -22,7 +22,7 @@ import {
   createReleaseCatalogScopeKey,
   decodeChannelKey,
   encodeChannelKey,
-  isNativeTarget,
+  isNativeCompatibilityKey,
 } from "@hot-updater/protocol";
 
 import {
@@ -271,9 +271,9 @@ export const createCoreOperations = (
     }
     for (const { release } of deployments) {
       if (
-        release.nativeTarget !== undefined &&
-        release.nativeTarget !== null &&
-        !isNativeTarget(release.nativeTarget)
+        release.nativeCompatibilityKey !== undefined &&
+        release.nativeCompatibilityKey !== null &&
+        !isNativeCompatibilityKey(release.nativeCompatibilityKey)
       ) {
         throw new ReleaseManagementError(
           "TARGET_RELEASE_INVALID",
@@ -286,7 +286,7 @@ export const createCoreOperations = (
     // A stored bundle's code requires what its releases' does, so a
     // release of it that names no native target takes theirs: one release
     // read each.
-    const bundleNativeTargets = new Map<string, string | null>();
+    const bundleNativeCompatibilityKeys = new Map<string, string | null>();
     for (const deployment of deployments) {
       // A new bundle's patches are new, so each base is checked as
       // `updateBundle` checks one: none, and no read, without patches.
@@ -314,8 +314,8 @@ export const createCoreOperations = (
     for (const deployment of deployments) {
       if (
         !("bundleId" in deployment) ||
-        deployment.release.nativeTarget != null ||
-        bundleNativeTargets.has(deployment.bundleId)
+        deployment.release.nativeCompatibilityKey != null ||
+        bundleNativeCompatibilityKeys.has(deployment.bundleId)
       ) {
         continue;
       }
@@ -325,9 +325,11 @@ export const createCoreOperations = (
         order: "desc",
         limit: 1,
       });
-      bundleNativeTargets.set(
+      bundleNativeCompatibilityKeys.set(
         deployment.bundleId,
-        rows[0] === undefined ? null : toReleaseRow(rows[0]).native_target,
+        rows[0] === undefined
+          ? null
+          : toReleaseRow(rows[0]).native_compatibility_key,
       );
     }
     const updatedAtMs = now();
@@ -376,9 +378,9 @@ export const createCoreOperations = (
               target_app_version: policy.targetAppVersion,
               target_cohorts: policy.targetCohorts ?? [],
               updated_at_ms: updatedAtMs,
-              native_target:
-                policy.nativeTarget ??
-                (stored ? bundleNativeTargets.get(bundleId) : null) ??
+              native_compatibility_key:
+                policy.nativeCompatibilityKey ??
+                (stored ? bundleNativeCompatibilityKeys.get(bundleId) : null) ??
                 null,
             },
           },

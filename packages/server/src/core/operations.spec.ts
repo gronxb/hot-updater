@@ -144,20 +144,20 @@ describe("core operations", () => {
     const { core } = setup();
     const bundle = createBundleFixture("641");
     const [deployed] = await core.deploy([
-      deployment(bundle, { nativeTarget: "sha256:framework-a" }),
+      deployment(bundle, { nativeCompatibilityKey: "sha256:framework-a" }),
     ]);
     expect(deployed!.release).toMatchObject({
-      native_target: "sha256:framework-a",
+      native_compatibility_key: "sha256:framework-a",
     });
     expect(
       JSON.parse(deployed!.catalog.payload).releaseDescriptors,
-    ).toMatchObject([{ nativeTarget: "sha256:framework-a" }]);
+    ).toMatchObject([{ nativeCompatibilityKey: "sha256:framework-a" }]);
 
     const [republished] = await core.deploy([
       { bundleId: bundle.id, release: deployment(bundle).release },
     ]);
     expect(republished!.release).toMatchObject({
-      native_target: "sha256:framework-a",
+      native_compatibility_key: "sha256:framework-a",
     });
 
     const promoted = await core.promoteRelease({
@@ -165,27 +165,33 @@ describe("core operations", () => {
       targetChannel: "beta",
     });
     expect(promoted.target.release).toMatchObject({
-      native_target: "sha256:framework-a",
+      native_compatibility_key: "sha256:framework-a",
     });
     await expect(
       core.getRelease(promoted.target.release!.id),
-    ).resolves.toMatchObject({ native_target: "sha256:framework-a" });
+    ).resolves.toMatchObject({
+      native_compatibility_key: "sha256:framework-a",
+    });
 
     const [untargeted] = await core.deploy([
       deployment(createBundleFixture("642")),
     ]);
-    expect(untargeted!.release).toMatchObject({ native_target: null });
+    expect(untargeted!.release).toMatchObject({
+      native_compatibility_key: null,
+    });
     expect(
       JSON.parse(untargeted!.catalog.payload).releaseDescriptors[0],
-    ).not.toHaveProperty("nativeTarget");
+    ).not.toHaveProperty("nativeCompatibilityKey");
   });
 
   it.each(["", "framework a", "x".repeat(129)])(
     "refuses a deploy whose native target is %j",
-    async (nativeTarget) => {
+    async (nativeCompatibilityKey) => {
       const { core } = setup();
       await expect(
-        core.deploy([deployment(createBundleFixture("643"), { nativeTarget })]),
+        core.deploy([
+          deployment(createBundleFixture("643"), { nativeCompatibilityKey }),
+        ]),
       ).rejects.toMatchObject({ code: "TARGET_RELEASE_INVALID" });
       expect(await core.countBundles()).toBe(0);
     },

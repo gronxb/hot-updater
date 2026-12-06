@@ -384,7 +384,7 @@ class HotUpdaterSandboxDevTest {
             archiveUrl: String?,
             fileResolver: ArtifactFileResolver?,
             selection: PersistedSelection?,
-            nativeTarget: String?,
+            nativeCompatibilityKey: String?,
             progressCallback: (UpdateProgressPayload) -> Unit,
         ) = UpdateBundleResult(BundleDelivery.PATCH, false).also { record("updateBundle") }
 

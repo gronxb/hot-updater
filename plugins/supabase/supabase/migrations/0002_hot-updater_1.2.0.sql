@@ -2,7 +2,7 @@
 
 ALTER TABLE "hot_updater_v1_releases" ADD COLUMN IF NOT EXISTS "label" bigint;
 
-ALTER TABLE "hot_updater_v1_releases" ADD COLUMN IF NOT EXISTS "native_target" varchar(128) COLLATE "C";
+ALTER TABLE "hot_updater_v1_releases" ADD COLUMN IF NOT EXISTS "native_compatibility_key" varchar(128) COLLATE "C";
 
 CREATE UNIQUE INDEX IF NOT EXISTS "hot_updater_v1_releases_byLabel" ON "hot_updater_v1_releases" ("channel_id", "platform", "label");
 

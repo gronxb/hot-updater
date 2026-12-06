@@ -13,7 +13,7 @@ import org.junit.Test
  * A Release that requires a native target is selected only on a binary with
  * that target, wherever selection reads Releases.
  */
-class NativeTargetSelectionTest {
+class NativeCompatibilityKeySelectionTest {
     private companion object {
         const val BUILT_IN = "01900000-0000-7000-8000-000000000000"
         const val BUNDLE_1 = "01910000-0000-7000-8000-000000000001"
@@ -29,15 +29,15 @@ class NativeTargetSelectionTest {
     fun `a binary without a native target skips a release that requires one`() {
         val catalog = catalog(release(RELEASE_2, BUNDLE_2, target = "framework-a"), release(RELEASE_1, BUNDLE_1))
 
-        assertEquals(RELEASE_1, select(catalog, nativeTarget = null)?.releaseId)
-        assertEquals(RELEASE_1, select(catalog, nativeTarget = "framework-b")?.releaseId)
+        assertEquals(RELEASE_1, select(catalog, nativeCompatibilityKey = null)?.releaseId)
+        assertEquals(RELEASE_1, select(catalog, nativeCompatibilityKey = "framework-b")?.releaseId)
     }
 
     @Test
     fun `a binary with the release's native target selects it`() {
         val catalog = catalog(release(RELEASE_2, BUNDLE_2, target = "framework-a"), release(RELEASE_1, BUNDLE_1))
 
-        val desired = select(catalog, nativeTarget = "framework-a")
+        val desired = select(catalog, nativeCompatibilityKey = "framework-a")
 
         assertEquals(RELEASE_2, desired?.releaseId)
         assertEquals(DesiredReleaseStatus.UPDATE, desired?.status)
@@ -47,7 +47,7 @@ class NativeTargetSelectionTest {
     fun `an active release of another native target rolls back to one that runs`() {
         val catalog = catalog(release(RELEASE_2, BUNDLE_2, target = "framework-a"), release(RELEASE_1, BUNDLE_1, target = "framework-b"))
 
-        val desired = select(catalog, nativeTarget = "framework-b", currentBundleId = BUNDLE_2, activeReleaseId = RELEASE_2)
+        val desired = select(catalog, nativeCompatibilityKey = "framework-b", currentBundleId = BUNDLE_2, activeReleaseId = RELEASE_2)
 
         assertEquals(RELEASE_1, desired?.releaseId)
         assertEquals(DesiredReleaseStatus.ROLLBACK, desired?.status)
@@ -57,7 +57,7 @@ class NativeTargetSelectionTest {
     fun `an active release that no older release replaces falls back to the built-in bundle`() {
         val catalog = catalog(release(RELEASE_2, BUNDLE_2, target = "framework-a"))
 
-        val desired = select(catalog, nativeTarget = null, currentBundleId = BUNDLE_2, activeReleaseId = RELEASE_2)
+        val desired = select(catalog, nativeCompatibilityKey = null, currentBundleId = BUNDLE_2, activeReleaseId = RELEASE_2)
 
         assertEquals(SelectionKind.BUILTIN, desired?.kind)
         assertEquals(BUILT_IN, desired?.bundleId)
@@ -67,7 +67,7 @@ class NativeTargetSelectionTest {
     fun `an active release of the binary's native target is kept`() {
         val catalog = catalog(release(RELEASE_2, BUNDLE_2, target = "framework-a"))
 
-        val desired = select(catalog, nativeTarget = "framework-a", currentBundleId = BUNDLE_2, activeReleaseId = RELEASE_2)
+        val desired = select(catalog, nativeCompatibilityKey = "framework-a", currentBundleId = BUNDLE_2, activeReleaseId = RELEASE_2)
 
         assertEquals(RELEASE_2, desired?.releaseId)
         assertEquals(DesiredReleaseStatus.UPDATE, desired?.status)
@@ -82,11 +82,11 @@ class NativeTargetSelectionTest {
                 release(RELEASE_1, BUNDLE_1),
             )
 
-        val skipped = select(catalog, nativeTarget = null, currentBundleId = BUNDLE_1, activeReleaseId = RELEASE_1)
+        val skipped = select(catalog, nativeCompatibilityKey = null, currentBundleId = BUNDLE_1, activeReleaseId = RELEASE_1)
         assertEquals(RELEASE_3, skipped?.releaseId)
         assertFalse(skipped!!.shouldForceUpdate)
 
-        val passed = select(catalog, nativeTarget = "framework-a", currentBundleId = BUNDLE_1, activeReleaseId = RELEASE_1)
+        val passed = select(catalog, nativeCompatibilityKey = "framework-a", currentBundleId = BUNDLE_1, activeReleaseId = RELEASE_1)
         assertEquals(RELEASE_3, passed?.releaseId)
         assertTrue(passed!!.shouldForceUpdate)
     }
@@ -97,15 +97,15 @@ class NativeTargetSelectionTest {
         val parsed = ReleaseCatalogs.parse(wire(target), SCOPE)
 
         assertNotNull(parsed)
-        assertEquals(target, parsed!!.releases.single().nativeTarget)
-        assertNull(parsed.rollbackReleases.single().nativeTarget)
+        assertEquals(target, parsed!!.releases.single().nativeCompatibilityKey)
+        assertNull(parsed.rollbackReleases.single().nativeCompatibilityKey)
         assertNotNull(ReleaseCatalogs.parse(wire("A".repeat(128)), SCOPE))
     }
 
     @Test
     fun `a malformed native target invalidates the catalog`() {
-        for (nativeTarget in listOf<Any>("", "a".repeat(129), "frame work", "framework/a", "frameworké", 42, true, JSONObject.NULL)) {
-            assertNull("nativeTarget $nativeTarget", ReleaseCatalogs.parse(wire(nativeTarget), SCOPE))
+        for (nativeCompatibilityKey in listOf<Any>("", "a".repeat(129), "frame work", "framework/a", "frameworké", 42, true, JSONObject.NULL)) {
+            assertNull("nativeCompatibilityKey $nativeCompatibilityKey", ReleaseCatalogs.parse(wire(nativeCompatibilityKey), SCOPE))
         }
     }
 
@@ -122,7 +122,7 @@ class NativeTargetSelectionTest {
         targetCohorts = emptyList(),
         shouldForceUpdate = force,
         message = null,
-        nativeTarget = target,
+        nativeCompatibilityKey = target,
     )
 
     private fun catalog(vararg releases: ReleaseCatalogDescriptor) =
@@ -139,7 +139,7 @@ class NativeTargetSelectionTest {
 
     private fun select(
         catalog: ReleaseCatalog,
-        nativeTarget: String?,
+        nativeCompatibilityKey: String?,
         currentBundleId: String = BUILT_IN,
         activeReleaseId: String? = null,
     ) = ReleaseSelector.selectDesiredRelease(
@@ -151,11 +151,11 @@ class NativeTargetSelectionTest {
             minBundleId = BUILT_IN,
             cohort = null,
             crashedBundleIds = emptyList(),
-            nativeTarget = nativeTarget,
+            nativeCompatibilityKey = nativeCompatibilityKey,
         ),
     )
 
-    private fun wire(nativeTarget: Any): String {
+    private fun wire(nativeCompatibilityKey: Any): String {
         fun descriptor(
             releaseId: String,
             bundleId: String,
@@ -174,7 +174,7 @@ class NativeTargetSelectionTest {
             .put("generation", 1)
             .put("catalogHash", "sha256:" + "a".repeat(64))
             .put("fallbackPolicy", ReleaseCatalogs.FALLBACK_POLICY)
-            .put("releases", JSONArray().put(descriptor(RELEASE_2, BUNDLE_2).put("nativeTarget", nativeTarget)))
+            .put("releases", JSONArray().put(descriptor(RELEASE_2, BUNDLE_2).put("nativeCompatibilityKey", nativeCompatibilityKey)))
             .put("rollbackReleases", JSONArray().put(descriptor(RELEASE_1, BUNDLE_1)))
             .toString()
     }
