@@ -226,7 +226,7 @@ available as the fallback.
 Both manifests must identify a changed executable at the same path. New
 adapters declare that path as `nativeBuild.artifactEntry` and deploy records
 it as the manifest’s `entryFile`. The path can have any supported filename.
-When `entryFile` is absent, a legacy manifest must have exactly one file ending
+When a manifest has no `entryFile`, it must have exactly one file ending
 in `.bundle`. Ordinary assets use file reuse or full-file downloads.
 
 ### During deploy

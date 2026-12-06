@@ -80,13 +80,13 @@ afterEach(async () => {
 });
 
 it("writes Nitro fingerprints when a sibling uses a hoisted RN SDK without build-time fingerprints", async () => {
-  const legacySdk = path.join(
+  const sdkWithoutBuildFingerprint = path.join(
     project,
     "node_modules/@hot-updater/react-native",
   );
-  await fs.mkdir(legacySdk, { recursive: true });
+  await fs.mkdir(sdkWithoutBuildFingerprint, { recursive: true });
   await fs.writeFile(
-    path.join(legacySdk, "package.json"),
+    path.join(sdkWithoutBuildFingerprint, "package.json"),
     JSON.stringify({ version: "1.0.8" }),
   );
   const app = path.join(project, "apps/mobile");

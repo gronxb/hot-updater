@@ -1,8 +1,10 @@
 import type { RuntimeHostChecks } from "@hot-updater/plugin-core";
 
-import { reactNativeWindowsCmakeProperty } from "./legacyApp.js";
+import { reactNativeWindowsCmakeProperty } from "./declaredApp.js";
 import { prepareReactNativePods } from "./preparePods.js";
 import { reactNativeSandbox } from "./sandbox.js";
+
+export { defaultWindowsCmakePropertyForApp } from "./declaredApp.js";
 
 /** React Native's release bundle hooks, including Objective-C and Kotlin's Companion. */
 export const reactNativeHost: RuntimeHostChecks = {

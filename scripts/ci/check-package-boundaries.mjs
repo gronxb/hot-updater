@@ -337,6 +337,36 @@ const isFrameworkModule = (/** @type {string} */ specifier) => {
   );
 };
 
+// Adapter tooling data ships as a file, not as a package field or export.
+const metadataPackages = new Set([
+  ...appSdks,
+  "@hot-updater/expo",
+  "@hot-updater/rock",
+]);
+for (const pkg of packages) {
+  if (Object.hasOwn(pkg.json, "hotUpdater")) {
+    fail(
+      "adapter-metadata",
+      `${pkg.name} keeps adapter metadata in package.json.`,
+    );
+  }
+  const hasMetadata = existsSync(path.join(pkg.dir, "metadata.json"));
+  if (!metadataPackages.has(pkg.name) && !hasMetadata) continue;
+  if (
+    !hasMetadata ||
+    !pkg.json.files?.includes("metadata.json") ||
+    exportKeys(pkg).some((key) =>
+      ["./metadata", "./metadata.json", "./hot-updater"].includes(key),
+    ) ||
+    JSON.stringify(pkg.json.exports ?? {}).includes('"./metadata.json"')
+  ) {
+    fail(
+      "adapter-metadata",
+      `${pkg.name} must ship metadata.json in files without exporting it.`,
+    );
+  }
+}
+
 // The app root and config-time adapter are separate entrypoints.
 for (const name of appSdks) {
   const sdk = byName.get(name);

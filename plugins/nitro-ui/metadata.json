@@ -1,0 +1,26 @@
+{
+  "fingerprint": {
+    "entry": "./adapter",
+    "export": "nitroUIFingerprint"
+  },
+  "init": {
+    "id": "nitro-ui",
+    "label": "Nitro UI",
+    "entry": "./adapter",
+    "factory": "nitroUI"
+  },
+  "runtime": {
+    "id": "nitro-ui",
+    "sdkPackage": "@hot-updater/nitro-ui",
+    "frameworkPackages": ["nitro-ui-core"],
+    "adapterAliases": ["nitro-ui"],
+    "setupGuide": "https://hot-updater.dev/docs/get-started/nitro-ui",
+    "clientConfig": "native",
+    "clientPluginExports": {
+      "insights": "@hot-updater/plugin-insights/client",
+      "remoteConfig": "@hot-updater/plugin-remote-config/client"
+    },
+    "runtimePackages": ["@hot-updater/nitro-ui"],
+    "defaultUpdateStrategy": "appVersion"
+  }
+}

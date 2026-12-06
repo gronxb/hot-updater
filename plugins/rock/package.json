@@ -2,19 +2,6 @@
   "name": "@hot-updater/rock",
   "type": "module",
   "version": "1.2.0-rc.65",
-  "hotUpdater": {
-    "fingerprint": {
-      "entry": ".",
-      "export": "rockFingerprint"
-    },
-    "init": {
-      "id": "rock",
-      "label": "Rock (React Native)",
-      "entry": ".",
-      "factory": "rock",
-      "runtime": "react-native"
-    }
-  },
   "description": "Rock build adapter for React Native OTA updates with Hot Updater",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
@@ -31,6 +18,7 @@
   },
   "files": [
     "dist",
+    "metadata.json",
     "package.json"
   ],
   "scripts": {

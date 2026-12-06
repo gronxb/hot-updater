@@ -3,11 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Build-time React Native tooling inlined into the adapters and legacy CLI entries.",
+  "description": "Build-time React Native tooling shared by adapters and the CLI.",
   "exports": {
     "./fingerprint": "./dist/interfaceFingerprint.js",
     "./build-key": "./dist/buildKeyRules.js",
-    "./legacy-app": "./dist/legacyApp.js",
     "./metadata": "./dist/getReactNativeMetadatas.js",
     "./runtime": "./dist/runtime.js",
     "./expo-sdk": "./dist/expoSdk.js",

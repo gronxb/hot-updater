@@ -2,7 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-import { legacyReactNativeGradlePluginMajor } from "@hot-updater-internal/react-native-tools/sandbox";
+import { inferReactNativeGradlePluginMajor } from "@hot-updater-internal/react-native-tools/sandbox";
 import { getCwd } from "@hot-updater/cli-tools";
 import {
   SANDBOX_APPLICATION_ID_SUFFIX,
@@ -198,9 +198,9 @@ export const findSandboxGradleBlocker = (
     readonly variant?: string;
     readonly appModuleName?: string;
   },
-  /* Legacy: standalone callers used the RN version catalog. */ fromFramework:
+  /* Direct callers infer the Gradle plugin from the RN project. */ fromFramework:
     | ((cwd: string) => number | null)
-    | null = legacyReactNativeGradlePluginMajor,
+    | null = inferReactNativeGradlePluginMajor,
 ): string | null => {
   const androidProjectPath = path.join(getCwd(), "android");
   if (!fs.existsSync(androidProjectPath)) return null;

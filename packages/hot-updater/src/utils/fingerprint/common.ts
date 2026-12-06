@@ -7,20 +7,27 @@ import type {
   NativeFingerprintSource,
 } from "@hot-updater/plugin-core";
 
-import { legacyFingerprintAdapter, legacyFingerprintProvider } from "./legacy";
+import {
+  defaultReactNativeFingerprintId,
+  defaultReactNativeFingerprintProvider,
+} from "./fallback";
 
-/** The adapter's provider or a compatible legacy default from the project's runtime. */
+/** The adapter's provider or the default for the project's runtime. */
 export const getFingerprintProvider = (
   adapter: BuildAdapter,
   cwd = getCwd(),
 ): NativeFingerprintProvider => {
   const direct = adapter.nativeBuild?.fingerprint;
   if (direct) return direct;
-  const legacy =
+  const fallback =
     adapter.nativeBuild?.allowDefaultFingerprint !== false
-      ? legacyFingerprintProvider(cwd, adapter.name, adapter.runtime?.id)
+      ? defaultReactNativeFingerprintProvider(
+          cwd,
+          adapter.name,
+          adapter.runtime?.id,
+        )
       : undefined;
-  if (legacy) return legacy;
+  if (fallback) return fallback;
   throw new Error(
     `The ${adapter.name} build adapter has no native fingerprint provider. Set updateStrategy to "appVersion" in hot-updater.config.ts.`,
   );
@@ -71,7 +78,7 @@ export const ensureFingerprintConfig = async (
     ),
     adapter: buildAdapter.nativeBuild?.fingerprint
       ? buildAdapter.name
-      : legacyFingerprintAdapter,
+      : defaultReactNativeFingerprintId,
     ...(buildAdapter.nativeBuild?.validateFingerprint && {
       validateFingerprint: buildAdapter.nativeBuild.validateFingerprint,
     }),

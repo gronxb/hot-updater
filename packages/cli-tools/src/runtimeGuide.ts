@@ -6,11 +6,11 @@ import descriptors from "./generated/runtimeGuides";
 /** Metadata for SDKs included in the interactive initializer. */
 export interface RuntimeGuide extends BuildRuntime {
   frameworkPackages: readonly string[];
-  legacyAdapterNames: readonly string[];
+  adapterAliases: readonly string[];
   setupGuide: string;
   clientConfig: "javascript" | "native";
   runtimePackages: readonly string[];
-  legacyClientPluginModules?: Readonly<Record<string, readonly string[]>>;
+  clientPluginModuleAliases?: Readonly<Record<string, readonly string[]>>;
   defaultUpdateStrategy: "fingerprint" | "appVersion";
 }
 
@@ -23,8 +23,8 @@ export function runtimeGuideForBuild(build = "bare"): RuntimeGuide {
     ? adapters[build as keyof typeof adapters].runtime
     : build;
   const guide = packagedRuntimeGuides.find(
-    ({ id, legacyAdapterNames }) =>
-      id === runtime || legacyAdapterNames.includes(build),
+    ({ id, adapterAliases }) =>
+      id === runtime || adapterAliases.includes(build),
   );
   if (!guide)
     throw new Error(`No runtime setup guide for build adapter ${build}.`);

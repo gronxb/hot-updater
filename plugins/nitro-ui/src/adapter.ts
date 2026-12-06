@@ -13,7 +13,7 @@ import type {
 } from "@hot-updater/plugin-core";
 import { uuidv7 } from "uuidv7";
 
-import manifest from "../package.json" with { type: "json" };
+import metadata from "../metadata.json" with { type: "json" };
 import { nitroUIFingerprint, resolveNitroSwiftPackages } from "./fingerprint";
 import { nitroUIHost } from "./host";
 import { staticFrameworkCompatibilityKey } from "./staticFramework";
@@ -22,7 +22,7 @@ export { nitroUIFingerprint };
 
 export const nitroUIRuntime: BuildRuntime = {
   sandbox: { platforms: [], label: "Nitro UI" },
-  ...(manifest.hotUpdater.runtime as BuildRuntime),
+  ...(metadata.runtime as BuildRuntime),
   host: nitroUIHost,
 };
 

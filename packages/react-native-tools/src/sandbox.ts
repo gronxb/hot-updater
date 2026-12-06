@@ -8,8 +8,8 @@ import type {
   RuntimeDiagnostic,
 } from "@hot-updater/plugin-core";
 
+import { isDeclaredReactNativeApp } from "./declaredApp.js";
 import { MINIMUM_EXPO_SDK, readExpoSdk } from "./expoSdk.js";
-import { isDeclaredReactNativeApp } from "./legacyApp.js";
 
 /** React Native projects may take Android Gradle Plugin's version from RN's installed catalog. */
 export function reactNativeGradlePluginMajor(cwd: string): number | null {
@@ -163,7 +163,7 @@ export const expoSandbox: NativeBuildSandboxSupport = {
 };
 
 /** Support matrix of previously published adapters that do not declare capabilities. */
-export function legacyReactNativeSandbox(
+export function fallbackReactNativeSandbox(
   name: string,
 ): NativeBuildSandboxSupport {
   if (name === "expo") return expoSandbox;
@@ -182,8 +182,8 @@ export function legacyReactNativeSandbox(
   return reactNativeSandbox;
 }
 
-/** Legacy: a helper invoked directly has only the app manifest to identify the host. */
-export function legacyReactNativeGradlePluginMajor(cwd: string): number | null {
+/** A helper invoked directly infers the host from the app manifest. */
+export function inferReactNativeGradlePluginMajor(cwd: string): number | null {
   return isDeclaredReactNativeApp(cwd)
     ? reactNativeGradlePluginMajor(cwd)
     : null;

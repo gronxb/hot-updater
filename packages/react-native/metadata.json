@@ -1,0 +1,44 @@
+{
+  "fingerprint": {
+    "entry": "./adapter",
+    "export": "reactNativeCliFingerprint"
+  },
+  "init": {
+    "id": "bare",
+    "label": "React Native CLI",
+    "entry": "./adapter",
+    "factory": "reactNativeCli",
+    "flag": "react-native-cli"
+  },
+  "runtime": {
+    "id": "react-native",
+    "sdkPackage": "@hot-updater/react-native",
+    "frameworkPackages": ["react-native"],
+    "setupGuide": "https://hot-updater.dev/docs/get-started/app-setup",
+    "clientConfig": "javascript",
+    "clientPluginExports": {
+      "insights": "@hot-updater/plugin-insights/client",
+      "remoteConfig": "@hot-updater/plugin-remote-config/client"
+    },
+    "conflictingPackages": [
+      {
+        "name": "expo-updates",
+        "code": "CONFLICTING_EXPO_UPDATES",
+        "message": "expo-updates and Hot Updater both load the React Native bundle at startup."
+      }
+    ],
+    "runtimePackages": ["@hot-updater/react-native"],
+    "defaultUpdateStrategy": "fingerprint",
+    "adapterAliases": [
+      "react-native-cli",
+      "react-native",
+      "bare",
+      "expo",
+      "rock",
+      "one"
+    ],
+    "clientPluginModuleAliases": {
+      "insights": ["@hot-updater/react-native/plugins/insights"]
+    }
+  }
+}
