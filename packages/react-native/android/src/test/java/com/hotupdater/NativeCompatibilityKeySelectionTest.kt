@@ -104,7 +104,16 @@ class NativeCompatibilityKeySelectionTest {
 
     @Test
     fun `a malformed native target invalidates the catalog`() {
-        for (nativeCompatibilityKey in listOf<Any>("", "a".repeat(129), "frame work", "framework/a", "frameworké", 42, true, JSONObject.NULL)) {
+        for (nativeCompatibilityKey in listOf<Any>(
+            "",
+            "a".repeat(129),
+            "frame work",
+            "framework/a",
+            "frameworké",
+            42,
+            true,
+            JSONObject.NULL,
+        )) {
             assertNull("nativeCompatibilityKey $nativeCompatibilityKey", ReleaseCatalogs.parse(wire(nativeCompatibilityKey), SCOPE))
         }
     }

@@ -1338,11 +1338,17 @@ class NativeUpdateCheckerTest {
     @Test
     fun `a check selects only releases its native target runs and stages with it`() =
         runBlocking {
-            val body = catalog(listOf(release(RELEASE_B, BUNDLE_B).put("nativeCompatibilityKey", "framework-a"), release(RELEASE_A, BUNDLE_A)))
+            val body =
+                catalog(listOf(release(RELEASE_B, BUNDLE_B).put("nativeCompatibilityKey", "framework-a"), release(RELEASE_A, BUNDLE_A)))
             for (nativeCompatibilityKey in listOf(null, "framework-b")) {
                 val update =
                     NativeUpdateChecker(FakeState(), FakeTransport(routes(body))).checkForUpdate(
-                        NativeCheckRequest(OPTIONS.baseURL, OPTIONS.updateStrategy, OPTIONS.requestHeaders, nativeCompatibilityKey = nativeCompatibilityKey),
+                        NativeCheckRequest(
+                            OPTIONS.baseURL,
+                            OPTIONS.updateStrategy,
+                            OPTIONS.requestHeaders,
+                            nativeCompatibilityKey = nativeCompatibilityKey,
+                        ),
                     )
                 assertEquals("nativeCompatibilityKey $nativeCompatibilityKey", RELEASE_A, update?.releaseId)
             }
@@ -1350,7 +1356,12 @@ class NativeUpdateCheckerTest {
             val state = FakeState()
             val update =
                 NativeUpdateChecker(state, FakeTransport(routes(body))).checkForUpdate(
-                    NativeCheckRequest(OPTIONS.baseURL, OPTIONS.updateStrategy, OPTIONS.requestHeaders, nativeCompatibilityKey = "framework-a"),
+                    NativeCheckRequest(
+                        OPTIONS.baseURL,
+                        OPTIONS.updateStrategy,
+                        OPTIONS.requestHeaders,
+                        nativeCompatibilityKey = "framework-a",
+                    ),
                 )!!
             assertEquals(RELEASE_B, update.releaseId)
             assertTrue(update.updateBundle())
@@ -1364,7 +1375,12 @@ class NativeUpdateCheckerTest {
             for (nativeCompatibilityKey in listOf(null, "framework-b")) {
                 val update =
                     NativeUpdateChecker(FakeState(), FakeTransport(routes(body))).checkForUpdate(
-                        NativeCheckRequest(OPTIONS.baseURL, OPTIONS.updateStrategy, OPTIONS.requestHeaders, nativeCompatibilityKey = nativeCompatibilityKey),
+                        NativeCheckRequest(
+                            OPTIONS.baseURL,
+                            OPTIONS.updateStrategy,
+                            OPTIONS.requestHeaders,
+                            nativeCompatibilityKey = nativeCompatibilityKey,
+                        ),
                     )
                 assertNull("nativeCompatibilityKey $nativeCompatibilityKey", update)
             }

@@ -2852,7 +2852,9 @@ class BundleFileStorageService(
                     if (manifest.bundleId != bundleId) {
                         throw HotUpdaterException.invalidBundle().rejectingArtifact()
                     }
-                    if (manifest.requiresNativeCompatibilityKey && (manifest.nativeCompatibilityKey == null || manifest.nativeCompatibilityKey != nativeCompatibilityKey)) {
+                    if (manifest.requiresNativeCompatibilityKey &&
+                        (manifest.nativeCompatibilityKey == null || manifest.nativeCompatibilityKey != nativeCompatibilityKey)
+                    ) {
                         throw HotUpdaterException.nativeCompatibilityKeyMismatch(manifest.nativeCompatibilityKey, nativeCompatibilityKey)
                     }
                     if (fileResolver == null) {
