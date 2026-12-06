@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		AA0000000000000000000001 /* HotUpdaterCore in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000002 /* HotUpdaterCore */; };
 		B8A55E013070000000000002 /* NitroUIFramework.c in Sources */ = {isa = PBXBuildFile; fileRef = B8A55E023070000000000002 /* NitroUIFramework.c */; settings = {COMPILER_FLAGS = "-w -fno-modules -DSTATIC_HERMES -DNDEBUG -fno-strict-aliasing -fno-strict-overflow -I\"$(NITRO_PROJECT_ROOT)/.nitro/native/nitro-hermes/Generated/include\" -I\"$(NITRO_PROJECT_ROOT)/.nitro/native/nitro-hermes/hermes/include\" -I\"$(NITRO_PROJECT_ROOT)/.nitro/native/nitro-ui-runtime/Sources/NitroUIRuntimeCxx/include\""; }; };
 		B8A55E013070000000000001 /* NitroUIImages.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B8A55E023070000000000001 /* NitroUIImages.xcassets */; };
 		B85AAA02305B23CA002C8DF6 /* NitroUIApp in Frameworks */ = {isa = PBXBuildFile; productRef = B85AAA01305B23CA002C8DF6 /* NitroUIApp */; };
@@ -46,7 +45,6 @@
 			isa = PBXFrameworksBuildPhase;
 			files = (
 				B85AAA02305B23CA002C8DF6 /* NitroUIApp in Frameworks */,
-				AA0000000000000000000001 /* HotUpdaterCore in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -90,7 +88,6 @@
 			name = "NitroUI";
 			packageProductDependencies = (
 				B85AAA01305B23CA002C8DF6 /* NitroUIApp */,
-				AA0000000000000000000002 /* HotUpdaterCore */,
 			);
 			productName = "NitroUI";
 			productReference = B85AA9E8305B1D50002C8DF6 /* NitroUI.app */;
@@ -122,7 +119,6 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				B85AAA00305B23CA002C8DF6 /* XCLocalSwiftPackageReference "../.nitro/app" */,
-				AA0000000000000000000003 /* XCLocalSwiftPackageReference "native-core/apple" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = B85AA9E9305B1D50002C8DF6 /* Products */;
@@ -380,10 +376,6 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		AA0000000000000000000003 /* XCLocalSwiftPackageReference "native-core/apple" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = "../node_modules/@hot-updater/native-core/apple";
-		};
 		B85AAA00305B23CA002C8DF6 /* XCLocalSwiftPackageReference "../.nitro/app" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = "../.nitro/app";
@@ -391,11 +383,6 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		AA0000000000000000000002 /* HotUpdaterCore */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = AA0000000000000000000003 /* XCLocalSwiftPackageReference "native-core/apple" */;
-			productName = HotUpdaterCore;
-		};
 		B85AAA01305B23CA002C8DF6 /* NitroUIApp */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = NitroUIApp;

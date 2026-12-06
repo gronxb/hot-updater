@@ -27,9 +27,8 @@ gradle.beforeProject {
   extensions.extraProperties.set("nitroUIConfigDirectory", configDirectory)
 }
 
-include(":hot-updater-core")
-val coreManifest = providers.exec {
+val hotUpdaterSdk = providers.exec {
   workingDir(settingsDir.parentFile)
-  commandLine("bun", "-p", "require.resolve('@hot-updater/native-core/package.json')")
+  commandLine("bun", "-p", "require('node:path').dirname(require.resolve('@hot-updater/nitro-ui/package.json'))")
 }.standardOutput.asText.get().trim()
-project(":hot-updater-core").projectDir = File(coreManifest).parentFile.resolve("android")
+apply(from = File(hotUpdaterSdk, "android/nitro-ui.settings.gradle"))

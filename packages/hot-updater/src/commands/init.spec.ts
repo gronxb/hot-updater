@@ -152,11 +152,11 @@ describe("init choices", () => {
     );
   });
 
-  it("installs the Nitro runtime packages and checks the resulting config for fingerprint setup", async () => {
+  it("installs only the Nitro SDK as an app dependency and checks the resulting config for fingerprint setup", async () => {
     mocks.readHotUpdaterInitEnv.mockResolvedValue({ env: {} });
     await init({ build: "nitro-ui", provider: "aws" });
     expect(mocks.ensureInstallPackages).toHaveBeenCalledWith({
-      dependencies: ["@hot-updater/nitro-ui", "@hot-updater/native-core"],
+      dependencies: ["@hot-updater/nitro-ui"],
       devDependencies: expect.arrayContaining(["@hot-updater/aws"]),
     });
     expect(mocks.runAwsInit).toHaveBeenCalledWith({

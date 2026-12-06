@@ -1,4 +1,3 @@
-import HotUpdaterCore
 @_spi(Testing) import HotUpdaterNitro
 import NitroUIApp
 import NitroUIDev
@@ -14,7 +13,7 @@ final class AppDelegate: NitroUIAppDelegate {
 
   // QA only: the controller picks each launch's channel and signing key. An app
   // leaves the client to HotUpdater.bundle(), which reads Info.plist.
-  lazy var updater: HotUpdaterClient = {
+  lazy var updater: HotUpdaterBridge.Client = {
     let arguments = UserDefaults.standard
     let suppliedChannel = arguments.string(forKey: "NITRO_QA_DEFAULT_CHANNEL")
     if !QALaunch.shared.isHeadless { arguments.set(suppliedChannel, forKey: "lastQAChannel") }
@@ -24,12 +23,9 @@ final class AppDelegate: NitroUIAppDelegate {
     }
     return try! HotUpdaterBridge.makeClient(
       // JavaScript passes the server to HotUpdater.init.
-      options: HotUpdaterOptions(
-        baseURL: "",
-        channel: suppliedChannel ?? arguments.string(forKey: "lastQAChannel"),
-        publicKey: arguments.string(forKey: "NITRO_QA_PUBLIC_KEY")
-      ),
-      builtInBundleId: floor
+      builtInBundleId: floor,
+      channel: suppliedChannel ?? arguments.string(forKey: "lastQAChannel"),
+      publicKey: arguments.string(forKey: "NITRO_QA_PUBLIC_KEY")
     )
   }()
 

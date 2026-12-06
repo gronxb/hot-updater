@@ -59,11 +59,7 @@ The SDK reads `HOT_UPDATER_CHANNEL` from Info.plist and `com.hotupdater.CHANNEL`
 
 ### iOS
 
-Resolve the native-core Swift package from the app workspace. In Xcode, add the directory this command prints as a local package and link its `HotUpdaterCore` product to the app target.
-
-```sh
-bun -p 'require("node:path").join(require("node:path").dirname(require.resolve("@hot-updater/native-core/package.json")), "apple")'
-```
+Nitro UI's generated Swift package links the Hot Updater SDK and its native core. The app target does not need to add or link `HotUpdaterCore` separately.
 
 The minimum eligible OTA ID must advance with each native build. In the app target's Info.plist, add a string key named `HOT_UPDATER_MIN_BUNDLE_ID` with the value `$(HOT_UPDATER_MIN_BUNDLE_ID)`. Supply a fresh UUIDv7 as the corresponding Xcode build setting each time you build. For example, in the generated template, run this from the app directory with `SIMULATOR_UDID` set to an installed simulator's UDID:
 
@@ -89,18 +85,17 @@ iOS can launch the app in the background, for a silent push, a background fetch 
 
 ### Android
 
-In `android/settings.gradle.kts`, include the core project.
+In `android/settings.gradle.kts`, apply the SDK's settings script. It registers the core project from the SDK's own dependency, even when Bun doesn't hoist it to the app's `node_modules`.
 
 ```kotlin
-include(":hot-updater-core")
-val coreManifest = providers.exec {
+val hotUpdaterSdk = providers.exec {
     workingDir(settingsDir.parentFile)
-    commandLine("bun", "-p", "require.resolve('@hot-updater/native-core/package.json')")
+    commandLine("bun", "-p", "require('node:path').dirname(require.resolve('@hot-updater/nitro-ui/package.json'))")
 }.standardOutput.asText.get().trim()
-project(":hot-updater-core").projectDir = File(coreManifest).parentFile.resolve("android")
+apply(from = File(hotUpdaterSdk, "android/nitro-ui.settings.gradle"))
 ```
 
-Add `implementation(project(":hot-updater-core"))` to the app module's dependencies. The library generates the built-in bundle ID during the native build. In `MainActivity.kt`, return the SDK's bundle. It returns null when no update is installed, and Nitro UI then runs the embedded one:
+The Nitro SDK links this Gradle project and the core generates the built-in bundle ID during the native build. The app module does not need a separate `implementation` dependency. In `MainActivity.kt`, return the SDK's bundle. It returns null when no update is installed, and Nitro UI then runs the embedded one:
 
 ```kotlin
 import com.margelo.nitro.hotupdater.HotUpdater

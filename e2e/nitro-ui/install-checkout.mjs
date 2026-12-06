@@ -1,6 +1,14 @@
 // Run from examples/nitro-ui or from a copy of it in a job's working directory.
 import { execFileSync } from "node:child_process";
-import { mkdir, readFile, realpath, rm, symlink } from "node:fs/promises";
+import {
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+} from "node:fs/promises";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -52,10 +60,42 @@ await installFramework({
 
 // Bun caches a local tarball by its path even if its bytes have changed.
 // Always pass the contents of this checkout to Nitro codegen and the compiler.
-for (const { name, archive } of archives) {
-  const destination = path.join(app, "node_modules", name);
-  await rm(destination, { recursive: true, force: true });
-  await mkdir(destination, { recursive: true });
+// Refresh the resolved install locations rather than hoisting dependencies.
+const appRequire = createRequire(path.join(app, "package.json"));
+const sdkName = "@hot-updater/nitro-ui";
+const sdkManifest = appRequire.resolve(`${sdkName}/package.json`);
+const sdkRequire = createRequire(sdkManifest);
+const modules = await realpath(path.join(app, "node_modules"));
+const installed = await Promise.all(
+  archives.map(async ({ name, archive }) => {
+    const installedManifest =
+      name === sdkName
+        ? sdkManifest
+        : sdkRequire.resolve(`${name}/package.json`);
+    const destination = await realpath(path.dirname(installedManifest));
+    const relative = path.relative(modules, destination);
+    if (
+      !relative ||
+      relative === ".." ||
+      relative.startsWith(`..${path.sep}`) ||
+      path.isAbsolute(relative)
+    ) {
+      throw new Error(
+        `The QA install of ${name} is outside the app's node_modules.`,
+      );
+    }
+    return { archive, destination };
+  }),
+);
+for (const { archive, destination } of installed) {
+  const contents = await readdir(destination);
+  await Promise.all(
+    contents
+      .filter((entry) => entry !== "node_modules")
+      .map((entry) =>
+        rm(path.join(destination, entry), { recursive: true, force: true }),
+      ),
+  );
   execFileSync("tar", [
     "-xzmf",
     archive,
