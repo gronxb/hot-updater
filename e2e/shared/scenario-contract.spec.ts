@@ -2907,6 +2907,7 @@ describe("E2E scenario contract", () => {
       "reload qa cohort update",
       "wait qa cohort metadata stable",
       "assert qa cohort launch",
+      "disable intermediate release",
       "restore numeric cohort",
       "apply restored numeric cohort",
       "assert numeric cohort restored",
@@ -2916,6 +2917,15 @@ describe("E2E scenario contract", () => {
       "wait numeric cohort rollback stable",
       "assert numeric cohort rollback launch",
     ]);
+    expect(
+      await controlStepDefinition(
+        "targeted-cohort-switchback",
+        "disable intermediate release",
+      ),
+    ).toMatchObject({
+      pathName: "/e2e/jobs/patch-release",
+      body: { releaseId: "$intermediateReleaseId", enabled: false },
+    });
     expect(
       await updateActionResultAssertStages("targeted-cohort-switchback"),
     ).toEqual([

@@ -175,6 +175,16 @@ export const targetedCohortSwitchbackScenario: ScenarioDefinition = {
       "runtime-bundle-id",
       "$qaBundleId",
     );
+    // Rollback selects the newest safe predecessor even outside its rollout.
+    // Retire the intermediate release to make the numeric bundle the rollback target.
+    await app.control(
+      "disable intermediate release",
+      "/e2e/jobs/patch-release",
+      {
+        enabled: false,
+        releaseId: "$intermediateReleaseId",
+      },
+    );
     await app.typeText(
       "restore numeric cohort",
       "cohort-input",

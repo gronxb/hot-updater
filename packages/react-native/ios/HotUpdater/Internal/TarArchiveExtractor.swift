@@ -197,7 +197,7 @@ enum TarArchiveExtractor {
         while remaining > 0 {
             let count = Int(min(remaining, 64 * 1024))
             let chunk = try readExactly(from: input, count: count)
-            output.write(chunk)
+            try FileUtilities.write(chunk, to: output)
             remaining -= UInt64(chunk.count)
         }
     }

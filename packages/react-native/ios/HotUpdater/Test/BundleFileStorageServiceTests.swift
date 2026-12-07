@@ -3876,6 +3876,50 @@ struct BundleFileStorageServiceTests {
             generation: 1, catalogHash: "hash-1", channel: "production", selectionContextHash: "context-1") == false)
     }
 
+    #if os(macOS)
+    @Test
+    func tarExtractorReportsAFullDiskAsAStorageFailure() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let payload = deterministicNoise(count: 2 * 1024 * 1024, seed: 2087)
+        let tarURL = root.appendingPathComponent("bundle.tar")
+        try makeTar(files: ["index.ios.bundle": payload]).write(to: tarURL)
+
+        try withFullDiskVolume(in: root) { volume in
+            let error = #expect(throws: Error.self) {
+                try TarArchiveExtractor.extract(
+                    from: tarURL.path,
+                    to: volume.appendingPathComponent("extracted").path,
+                    expectedFiles: ["index.ios.bundle": Int64(payload.count)]
+                )
+            }
+            #expect(error.flatMap {
+                UpdateFailureClassifier.classify($0, during: .extraction)
+            } == .storage)
+        }
+    }
+
+    @Test
+    func brotliDecompressorReportsAFullDiskAsAStorageFailure() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let compressedURL = root.appendingPathComponent("bundle.tar.br")
+        try brotliCompress(Data(count: 4 * 1024 * 1024)).write(to: compressedURL)
+
+        try withFullDiskVolume(in: root) { volume in
+            let error = #expect(throws: Error.self) {
+                try BrotliFileDecompressor.decompress(
+                    from: compressedURL.path,
+                    to: volume.appendingPathComponent("bundle.tar").path
+                )
+            }
+            #expect(error.flatMap {
+                UpdateFailureClassifier.classify($0, during: .extraction)
+            } == .storage)
+        }
+    }
+    #endif
+
     @Test
     func tarExtractorRejectsUnsafePathsAndWrongLogicalSizes() throws {
         let root = try makeWorkingDirectory()
@@ -5441,6 +5485,35 @@ private func makeArchiveManifestData(
         ],
     ])
 }
+
+#if os(macOS)
+/// Runs `body` with a directory on a freshly mounted 1 MB volume, so writing
+/// more than that fails with ENOSPC as it does on a full device.
+private func withFullDiskVolume(in root: URL, _ body: (URL) throws -> Void) throws {
+    let image = root.appendingPathComponent("full-disk.dmg")
+    let mountPoint = root.appendingPathComponent("full-disk", isDirectory: true)
+    try FileManager.default.createDirectory(at: mountPoint, withIntermediateDirectories: true)
+    try runHdiutil(["create", "-quiet", "-size", "1m", "-fs", "HFS+", "-volname", "full-disk", image.path])
+    try runHdiutil(["attach", "-quiet", "-nobrowse", "-mountpoint", mountPoint.path, image.path])
+    defer { try? runHdiutil(["detach", "-quiet", "-force", mountPoint.path]) }
+    try body(mountPoint)
+}
+
+private func runHdiutil(_ arguments: [String]) throws {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+    process.arguments = arguments
+    try process.run()
+    process.waitUntilExit()
+    guard process.terminationStatus == 0 else {
+        throw NSError(
+            domain: "hdiutil",
+            code: Int(process.terminationStatus),
+            userInfo: [NSLocalizedDescriptionKey: "hdiutil \(arguments.joined(separator: " ")) failed"]
+        )
+    }
+}
+#endif
 
 private func makeTar(
     files: [String: Data],

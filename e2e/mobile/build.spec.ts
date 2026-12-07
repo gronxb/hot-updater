@@ -11,7 +11,7 @@ import {
   previousBuildBundleId,
   upgradedBuildBundleId,
 } from "../shared/scenarios/same-version-native-upgrade.ts";
-import { loadE2eTarget, nativeAppPath } from "../shared/targets.ts";
+import { E2E_APP, loadE2eTarget, nativeAppPath } from "../shared/targets.ts";
 import { createNativeBuildPlan, parseNativeBuildArgs } from "./build.ts";
 import { buildAppVersionUpgrade } from "./native-upgrade.ts";
 
@@ -73,6 +73,66 @@ exit 0
       }
     },
   );
+
+  it("regenerates missing iOS codegen inputs once when the split checkout already has a Pods lock", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "ios-upgrade-"));
+    try {
+      const ios = path.join(root, app.ios.podsDir);
+      await fs.mkdir(path.join(ios, "Pods"), { recursive: true });
+      await fs.writeFile(path.join(ios, "Pods/Manifest.lock"), "cached");
+      const bin = path.join(root, "bin");
+      await fs.mkdir(bin);
+      await fs.writeFile(
+        path.join(bin, "bundle"),
+        `#!/bin/sh
+set -eu
+if [ "$1" = exec ]; then
+  mkdir -p build/generated/ios/ReactCodegen
+  touch build/generated/ios/ReactCodegen/States.cpp
+  echo installed >> pod-installs
+fi
+`,
+        { mode: 0o755 },
+      );
+      await fs.writeFile(
+        path.join(bin, "xcodebuild"),
+        `#!/bin/sh
+set -eu
+test -f build/generated/ios/ReactCodegen/States.cpp
+while [ "$1" != -derivedDataPath ]; do shift; done
+case "$2" in "$TEST_UPGRADE"/*) ;; *) exit 1 ;; esac
+product="$2/Build/Products/Release-iphonesimulator/${E2E_APP.name}.app"
+mkdir -p "$product"
+for arg; do
+  case "$arg" in HOT_UPDATER_MIN_BUNDLE_ID=*) echo "\${arg#*=}" > "$product/floor" ;; esac
+done
+`,
+        { mode: 0o755 },
+      );
+      const result = await buildAppVersionUpgrade(
+        { platform: "ios", target: app, dryRun: false },
+        root,
+        {
+          ...process.env,
+          PATH: bin + path.delimiter + process.env.PATH,
+          TEST_UPGRADE: path.join(root, "upgrade"),
+        },
+        path.join(root, "upgrade"),
+        new AbortController().signal,
+      );
+      expect(await fs.readFile(path.join(ios, "pod-installs"), "utf8")).toBe(
+        "installed\n",
+      );
+      expect(
+        (await fs.readFile(path.join(result.previous, "floor"), "utf8")).trim(),
+      ).toBe(previousBuildBundleId);
+      expect(
+        (await fs.readFile(path.join(result.upgraded, "floor"), "utf8")).trim(),
+      ).toBe(upgradedBuildBundleId);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
 
   it("packages the example as an AAR and builds the Android brownfield host", () => {
     expect(
