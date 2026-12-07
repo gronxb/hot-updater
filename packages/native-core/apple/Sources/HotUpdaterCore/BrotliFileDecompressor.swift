@@ -147,7 +147,10 @@ enum BrotliFileDecompressor {
                       maximumOutputByteSize.map({ nextOutputByteSize <= $0 }) ?? true else {
                     throw error(6, "Brotli output exceeds expected size")
                 }
-                output.write(Data(bytes: outputBuffer, count: produced))
+                try FileUtilities.write(
+                    Data(bytes: outputBuffer, count: produced),
+                    to: output
+                )
                 totalOutputByteSize = nextOutputByteSize
             }
             if finalize,
