@@ -11,7 +11,7 @@ import {
   previousBuildBundleId,
   upgradedBuildBundleId,
 } from "../shared/scenarios/same-version-native-upgrade.ts";
-import { loadE2eTarget, nativeAppPath } from "../shared/targets.ts";
+import { E2E_APP, loadE2eTarget, nativeAppPath } from "../shared/targets.ts";
 import { createNativeBuildPlan, parseNativeBuildArgs } from "./build.ts";
 import { buildAppVersionUpgrade } from "./native-upgrade.ts";
 
@@ -94,15 +94,17 @@ fi
 `,
         { mode: 0o755 },
       );
-      const product = nativeAppPath(app, "ios", root, {});
       await fs.writeFile(
         path.join(bin, "xcodebuild"),
         `#!/bin/sh
 set -eu
 test -f build/generated/ios/ReactCodegen/States.cpp
-mkdir -p "$TEST_PRODUCT"
+while [ "$1" != -derivedDataPath ]; do shift; done
+case "$2" in "$TEST_UPGRADE"/*) ;; *) exit 1 ;; esac
+product="$2/Build/Products/Release-iphonesimulator/${E2E_APP.name}.app"
+mkdir -p "$product"
 for arg; do
-  case "$arg" in HOT_UPDATER_MIN_BUNDLE_ID=*) echo "\${arg#*=}" > "$TEST_PRODUCT/floor" ;; esac
+  case "$arg" in HOT_UPDATER_MIN_BUNDLE_ID=*) echo "\${arg#*=}" > "$product/floor" ;; esac
 done
 `,
         { mode: 0o755 },
@@ -113,7 +115,7 @@ done
         {
           ...process.env,
           PATH: bin + path.delimiter + process.env.PATH,
-          TEST_PRODUCT: product,
+          TEST_UPGRADE: path.join(root, "upgrade"),
         },
         path.join(root, "upgrade"),
         new AbortController().signal,

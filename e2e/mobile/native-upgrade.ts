@@ -27,13 +27,26 @@ export async function buildAppVersionUpgrade(
   // The native fingerprint generators use appVersion isolation when the
   // supplied app root has no fingerprint.json.
   await fs.mkdir(appRoot, { recursive: true });
+  // Rebuilding in the project's ios/build, where React Native's codegen also
+  // writes build/generated, makes Xcode report a dependency cycle through
+  // ReactCodegen. The upgrade builds get derived data of their own.
+  const buildEnv =
+    options.platform === "ios"
+      ? {
+          ...env,
+          HOT_UPDATER_E2E_IOS_DERIVED_DATA_PATH: path.join(
+            destination,
+            "ios-derived-data",
+          ),
+        }
+      : env;
   const builtApp = nativeAppPath(
     options.target,
     options.platform,
     repositoryRoot,
     {
       HOT_UPDATER_E2E_IOS_DERIVED_DATA_PATH:
-        env.HOT_UPDATER_E2E_IOS_DERIVED_DATA_PATH,
+        buildEnv.HOT_UPDATER_E2E_IOS_DERIVED_DATA_PATH,
     },
   );
   const basename = path.basename(builtApp);
@@ -59,7 +72,7 @@ export async function buildAppVersionUpgrade(
       const plan = createNativeBuildPlan(
         { ...options, appVersionBuild: { appRoot, minBundleId } },
         repositoryRoot,
-        env,
+        buildEnv,
       );
       // The split checkout can contain Pods/Manifest.lock while ios/build/generated
       // was excluded from the copy. Pod install regenerates those Xcode inputs
@@ -69,7 +82,7 @@ export async function buildAppVersionUpgrade(
           ? plan.filter(({ command }) => command === "bundle")
           : [];
       for (const command of [...dependencies, plan.at(-1)!]) {
-        const code = await runNativeBuildCommand(command, env, signal);
+        const code = await runNativeBuildCommand(command, buildEnv, signal);
         if (code !== 0)
           throw new Error(`Building the ${name} app failed (${code})`);
       }
