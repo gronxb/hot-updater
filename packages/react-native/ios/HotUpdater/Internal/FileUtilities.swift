@@ -21,6 +21,32 @@ enum FileUtilities {
         return handle.readData(ofLength: count)
     }
 
+    /// Writes all of `data`, throwing on failure. `FileHandle.write(_:)`
+    /// reports a failure such as a full disk by raising an Objective-C
+    /// exception, which Swift cannot catch and which ends the app.
+    static func write(_ data: Data, to handle: FileHandle) throws {
+        if #available(macOS 10.15.4, iOS 13.4, watchOS 6.2, tvOS 13.4, *) {
+            try handle.write(contentsOf: data)
+            return
+        }
+
+        try data.withUnsafeBytes { buffer in
+            var offset = 0
+            while offset < buffer.count {
+                let written = Foundation.write(
+                    handle.fileDescriptor,
+                    buffer.baseAddress! + offset,
+                    buffer.count - offset
+                )
+                if written < 0 {
+                    if errno == EINTR { continue }
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+                offset += written
+            }
+        }
+    }
+
     static func normalizedRelativePath(from rawPath: String) -> String? {
         let candidate = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !candidate.isEmpty,
