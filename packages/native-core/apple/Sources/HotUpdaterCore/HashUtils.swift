@@ -26,15 +26,21 @@ class HashUtils {
         var hasher = SHA256()
 
         // Read file in chunks with autoreleasepool for memory efficiency
-        while autoreleasepool(invoking: {
-            let data = fileHandle.readData(ofLength: BUFFER_SIZE)
-            if data.count > 0 {
+        do {
+            while try autoreleasepool(invoking: {
+                guard let data = try FileUtilities.readUpToCount(
+                    from: fileHandle,
+                    count: BUFFER_SIZE
+                ), !data.isEmpty else {
+                    return false
+                }
                 hasher.update(data: data)
                 return true
-            } else {
-                return false
-            }
-        }) { }
+            }) { }
+        } catch {
+            NSLog("[HashUtils] Failed to read file: \(fileURL.path): \(error)")
+            return nil
+        }
 
         let digest = hasher.finalize()
         return digest.map { String(format: "%02x", $0) }.joined()
