@@ -52,23 +52,23 @@ export async function buildAppVersionUpgrade(
   }
   try {
     await fs.rm(builtApp, { recursive: true, force: true });
-    const build = async (name: string, minBundleId: string) => {
+    const build = async (
+      name: "previous" | "upgraded",
+      minBundleId: string,
+    ) => {
       const plan = createNativeBuildPlan(
         { ...options, appVersionBuild: { appRoot, minBundleId } },
         repositoryRoot,
         env,
       );
-      // A prepared run can use a cached app without a Pods installation.
-      const needsPods =
-        options.platform === "ios" &&
-        !existsSync(
-          path.join(
-            repositoryRoot,
-            options.target.ios.podsDir,
-            "Pods/Manifest.lock",
-          ),
-        );
-      for (const command of needsPods ? plan : plan.slice(-1)) {
+      // The split checkout can contain Pods/Manifest.lock while ios/build/generated
+      // was excluded from the copy. Pod install regenerates those Xcode inputs
+      // here. Both app versions use the same Pods and generated sources.
+      const dependencies =
+        options.platform === "ios" && name === "previous"
+          ? plan.filter(({ command }) => command === "bundle")
+          : [];
+      for (const command of [...dependencies, plan.at(-1)!]) {
         const code = await runNativeBuildCommand(command, env, signal);
         if (code !== 0)
           throw new Error(`Building the ${name} app failed (${code})`);
