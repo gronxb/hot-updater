@@ -1,5 +1,14 @@
 # @hot-updater/react-native
 
+## 1.1.26
+
+### Patch Changes
+
+- 22fdf77: Fail an iOS update install with a storage error, instead of crashing the app, when the disk fills up while the update is extracted.
+- @hot-updater/protocol@1.1.26
+  - @hot-updater/plugin-insights@1.1.26
+  - @hot-updater/plugin-remote-config@1.1.26
+
 ## 1.1.25
 
 ### Patch Changes

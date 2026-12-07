@@ -1,5 +1,7 @@
 # @hot-updater/test-utils
 
+## 1.1.26
+
 ## 1.1.25
 
 ## 1.1.24
