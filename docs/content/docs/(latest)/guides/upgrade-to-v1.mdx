@@ -4,6 +4,9 @@ description: "Migrate your app and infrastructure from v0 to v1 while installed 
 icon: BetweenHorizontalStart
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
+import { Tabs, Tab } from "fumadocs-ui/components/tabs";
+
 ## Plan the migration
 
 <Callout type="warn">
@@ -14,15 +17,22 @@ icon: BetweenHorizontalStart
   containing the v1 SDK.
 </Callout>
 
-Run both backends during migration. For example, existing apps keep using
-`https://updates.example.com/api/check-update`, while the new native build uses
-`https://updates-v1.example.com`. A separate mount path on the same host also
-works for a custom server, provided the v0 routes still reach the v0 backend.
-Removing `/api/check-update` from an existing URL does not upgrade its backend.
+Run both backends during migration. For example:
+
+| Binaries | Endpoint |
+| --- | --- |
+| Existing apps | `https://updates.example.com/api/check-update` |
+| The new native build | `https://updates-v1.example.com` |
+
+A separate mount path on the same host also works for a custom server, provided
+the v0 routes still reach the v0 backend. Removing `/api/check-update` from an
+existing URL does not upgrade its backend.
 
 Hot Updater v1 is a new infrastructure generation. It separates immutable
 Bundle artifacts from mutable Release policy and serves compiled Release
-Catalogs. There is no in-place v0 database or protocol upgrade: provision v1
+Catalogs.
+
+There is no in-place v0 database or protocol upgrade: provision v1
 alongside v0 and keep the old database, artifacts and download URLs available
 for as long as installed v0 apps need OTA service.
 
@@ -36,14 +46,20 @@ for as long as installed v0 apps need OTA service.
 | v1 setup → v0 database layout or endpoint | No        | Use a separate v1 database namespace and endpoint.                   |
 | v1 native app → new v1 infrastructure     | Yes       | This is the supported target.                                        |
 
+<Callout type="warn">
 Do not deliver v1 `@hot-updater/react-native` JavaScript to a v0 native binary
 by OTA. Receipt and rollback behavior requires the v1 native module.
+</Callout>
 
-Remove `compressStrategy` from v1 configuration.
-The updater chooses between individual manifest files and one `tar.br` bulk
-download after checking local reuse. ZIP and gzip OTA archives are not supported.
-`updateStrategy` still selects app-version or fingerprint compatibility; it is
-unrelated to compression. See [Per-file or archive](/docs/guides/bundle-diffing#per-file-or-archive).
+Remove `compressStrategy` from v1 configuration:
+
+- The updater chooses between individual manifest files and one `tar.br` bulk
+  download after checking local reuse.
+- ZIP and gzip OTA archives are not supported.
+- `updateStrategy` still selects app-version or fingerprint compatibility; it
+  is unrelated to compression.
+
+See [Per-file or archive](/docs/guides/bundle-diffing#per-file-or-archive).
 
 ## Ask your agent to migrate
 
@@ -67,59 +83,82 @@ Report the verified results and any remaining native release steps.
 
 The agent discovers the app root, build system, provider and existing resources.
 You can name your provider if you already know it; you do not need to collect
-resource IDs first. Authenticate through provider login or private credential
-storage when needed. Do not paste tokens or private keys into the conversation.
+resource IDs first.
+
+Authenticate through provider login or private credential storage when needed.
+Do not paste tokens or private keys into the conversation.
 
 ## Complete the migration
 
-Follow the steps below yourself or have the agent execute them. Commands run
-in the app directory unless a server directory is specified. Replace example
-URLs, platform, channel and version with your own values. Keep secrets in
-ignored local files or your provider's secret store.
+Follow the steps below yourself or have the agent execute them.
 
-Use Node.js 22.23.4+, 24.22.1+, or 26.12.1+ for the CLI and its generated infrastructure helpers. Have the native toolchain available for each supported platform;
-OTA verification requires a Release build, not a development server.
+- Commands run in the app directory unless a server directory is specified.
+- Replace example URLs, platform, channel and version with your own values.
+- Keep secrets in ignored local files or your provider's secret store.
+- Use Node.js 22.23.4+, 24.22.1+, or 26.12.1+ for the CLI and its generated
+  infrastructure helpers.
+- Have the native toolchain available for each supported platform; OTA
+  verification requires a Release build, not a development server.
 
 ### 1. Preserve v0
 
-Record the v0 public endpoint, provider resource identifiers, configuration,
-and credential locations. Back up its metadata database. Keep the old resources
-serving installed v0 binaries throughout adoption. Retain a separate checkout
-with its v0 package versions, lockfile, `hot-updater.config.ts`, build variables
-and `.env.hotupdater` for any further v0 OTA releases. Keep v0 and v1 CI jobs
-pointing at their respective configurations; never deploy a v1-built OTA to v0.
+- Record the v0 public endpoint, provider resource identifiers, configuration,
+  and credential locations.
+- Back up its metadata database.
+- Keep the old resources serving installed v0 binaries throughout adoption.
+- Retain a separate checkout with its v0 package versions, lockfile,
+  `hot-updater.config.ts`, build variables and `.env.hotupdater` for any
+  further v0 OTA releases.
+- Keep v0 and v1 CI jobs pointing at their respective configurations; never
+  deploy a v1-built OTA to v0.
 
 ### 2. Install v1 and provision separate infrastructure
 
-After preserving the v0 checkout, follow the [stable v1 installation guide](/docs/v1.0/get-started/installation) in the migration checkout. Select the SDK, CLI and build adapter for your existing app and install matching stable versions.
-Use the selected provider package version from the same installation guide, such as `@hot-updater/cloudflare`, `@hot-updater/aws`, `@hot-updater/supabase` or `@hot-updater/firebase`. Update any signing or integration packages already in
-use too. In a custom server workspace, upgrade `@hot-updater/server` and its
-provider packages as runtime dependencies, and `hot-updater` as a devDependency.
-In the app, update `@hot-updater/standalone` if it connects to that server.
+#### Install matching v1 packages
+
+After preserving the v0 checkout, follow the [stable v1 installation guide](/docs/v1.0/get-started/installation)
+in the migration checkout:
+
+- Select the SDK, CLI and build adapter for your existing app and install
+  matching stable versions.
+- Use the selected provider package version from the same installation guide,
+  such as `@hot-updater/cloudflare`, `@hot-updater/aws`, `@hot-updater/supabase`
+  or `@hot-updater/firebase`.
+- Update any signing or integration packages already in use too.
+- In a custom server workspace, upgrade `@hot-updater/server` and its provider
+  packages as runtime dependencies, and `hot-updater` as a devDependency.
+- In the app, update `@hot-updater/standalone` if it connects to that server.
 
 Use the same v1 version for `hot-updater` and all installed `@hot-updater/*`
 packages. Check the resolved versions and retain the lockfile; stop if the
-commands resolve to v0. Replace a direct `@hot-updater/core` dependency/import
-with `@hot-updater/protocol`; remove `@hot-updater/js` and update its consumers
-using the replacements below.
+commands resolve to v0:
 
 ```sh
 npx --no-install hot-updater --version
 npx --no-install hot-updater init --help
 ```
 
+Replace a direct `@hot-updater/core` dependency/import with
+`@hot-updater/protocol`; remove `@hot-updater/js` and update its consumers
+using the replacements below.
+
+#### Name new resources
+
 Use a separate v1 database namespace and endpoint. Firebase and Supabase can
 reuse the existing project: v1 uses the `hot_updater_v1` Firestore collection or
-`hot_updater_v1_*` tables and a separate `hot-updater-v1` function. Cloudflare needs a separate D1 database
-and Worker. Keep each provider's v0 resources intact.
+`hot_updater_v1_*` tables and a separate `hot-updater-v1` function. Cloudflare
+needs a separate D1 database and Worker. For AWS, create separate v1 DynamoDB,
+Lambda and CloudFront resources. Keep each provider's v0 resources intact.
 
 Init reads saved resource names from `.env.hotupdater` and the environment as
-its inputs, so change the v0 names before running it. For Supabase, set
-`HOT_UPDATER_SUPABASE_FUNCTION_NAME=hot-updater-v1`; v0 saved `update-server`.
-For Cloudflare, set `HOT_UPDATER_CLOUDFLARE_WORKER_NAME` to a new name and
-replace `HOT_UPDATER_CLOUDFLARE_D1_DATABASE_ID` and
-`HOT_UPDATER_CLOUDFLARE_D1_DATABASE_NAME` with a new database's values, or clear
-them for interactive creation. The default Worker name is still `hot-updater`.
+its inputs, so change the v0 names before running it:
+
+| Provider | Before running init |
+| --- | --- |
+| Supabase | Set `HOT_UPDATER_SUPABASE_FUNCTION_NAME=hot-updater-v1`; v0 saved `update-server`. |
+| Cloudflare | Set `HOT_UPDATER_CLOUDFLARE_WORKER_NAME` to a new name; the default Worker name is still `hot-updater`. Replace `HOT_UPDATER_CLOUDFLARE_D1_DATABASE_ID` and `HOT_UPDATER_CLOUDFLARE_D1_DATABASE_NAME` with a new database's values, or clear them for interactive creation. |
+| AWS | Copy the old Lambda name and distribution ID to the v0 deployment configuration, then remove `HOT_UPDATER_AWS_LAMBDA_NAME` and `HOT_UPDATER_CLOUDFRONT_DISTRIBUTION_ID` from `.env.hotupdater`. Init creates the new resources and writes their names to `.env.hotupdater`, including the new `HOT_UPDATER_DYNAMODB_TABLE_NAME`. With noninteractive `init --from-env-file`, supply the new DynamoDB table name yourself. |
+
 Check CI/process environment variables too; they must not point at v0 resources.
 
 Managed initialization rejects selected v0 resources before mutating them.
@@ -127,22 +166,23 @@ Self-hosted SQL and MongoDB schema initialization also rejects v0 schema
 markers; create schema `1.0.0` on empty storage using the selected adapter's
 schema workflow. Do not erase a marker to force an in-place upgrade.
 
-For AWS, create separate v1 DynamoDB, Lambda and CloudFront resources. Copy
-the old Lambda name and distribution ID to the v0 deployment configuration,
-then remove `HOT_UPDATER_AWS_LAMBDA_NAME` and
-`HOT_UPDATER_CLOUDFRONT_DISTRIBUTION_ID` from `.env.hotupdater` before running
-init. Init creates the new resources and writes their names to
-`.env.hotupdater`, including the new `HOT_UPDATER_DYNAMODB_TABLE_NAME`. With noninteractive
-`init --from-env-file`, supply the new DynamoDB table name yourself.
-
 Storage buckets do not have to be new, but preserve the access policies and
-objects still needed by v0. Do not prune shared storage using only the v1
-database while v0 binaries still need those artifacts.
+objects still needed by v0.
+
+<Callout type="warn">
+Do not prune shared storage using only the v1 database while v0 binaries still
+need those artifacts.
+</Callout>
+
+#### Provision v1
 
 Choose one provisioning path after preparing those new resource names:
 
-**Managed, terminal workflow:** run the installed v1 init, select your provider
-and complete its provisioning prompts using the new resources:
+<Tabs items={["Managed, terminal", "Managed, agent", "Custom server"]}>
+  <Tab value="Managed, terminal">
+
+Run the installed v1 init, select your provider and complete its provisioning
+prompts using the new resources:
 
 ```sh
 npx hot-updater init
@@ -151,29 +191,44 @@ npx hot-updater init
 Save the resulting v1 URL and `HOT_UPDATER_API_KEY`. Init provisions the server;
 the URL, client key and merged config are the inputs to step 3.
 
-**Managed, agent workflow:** generate an upgrade scaffold with both selections
-(for example, Cloudflare and Expo):
+  </Tab>
+  <Tab value="Managed, agent">
+
+Generate an upgrade scaffold with both selections (for example, Cloudflare and
+Expo):
 
 ```sh
 npx hot-updater agent infra upgrade --provider cloudflare --build expo
 ```
 
-Use `aws`, `supabase` or `firebase` for other providers, and `bare` (React Native CLI) or
-`rock` (Rock) for other builds. The command only writes local files. Read its printed
-`COMMON.md`, `SETUP.md`, `ENVIRONMENT.md` and ordered `upgrades/` files, then
-apply the provider commands there to the separate v1 resources. Merge
-`app/hot-updater.config.ts` into the app and run the generated client-credential
-helper. Do not continue until the new server is deployed and the client key is
+Use `aws`, `supabase` or `firebase` for other providers, and `bare` (React
+Native CLI) or `rock` (Rock) for other builds. The command only writes local
+files.
+
+1. Read its printed `COMMON.md`, `SETUP.md`, `ENVIRONMENT.md` and ordered
+   `upgrades/` files.
+2. Apply the provider commands there to the separate v1 resources.
+3. Merge `app/hot-updater.config.ts` into the app and run the generated
+   client-credential helper.
+
+Do not continue until the new server is deployed and the client key is
 registered. A scaffold directory alone is not a working backend.
 
-**Custom server:** complete [the custom-server migration below](#update-custom-server-and-provider-integrations)
+  </Tab>
+  <Tab value="Custom server">
+
+Complete [the custom-server migration below](#update-custom-server-and-provider-integrations)
 now, including its schema, authenticated mounts and client-key registration,
 then return to step 3. Do not run managed init against a custom server.
 
+  </Tab>
+</Tabs>
+
 The v1 database starts with an empty Bundle history; v0 policy is not backfilled.
-Rebuild the desired
-application revisions with v1 packages and deploy them to v1. Do not import v0
-archives or copy v0 policy rows.
+Rebuild the desired application revisions with v1 packages and deploy them to
+v1. Do not import v0 archives or copy v0 policy rows.
+
+#### Merge the configuration
 
 Before deploying, merge the generated v1 `hot-updater.config.ts` and remove
 obsolete options; init can add replacements beside the old fields:
@@ -189,10 +244,11 @@ obsolete options; init can add replacements beside the old fields:
 ### 3. Update the app URL, client key and build environment
 
 Update the app's `HotUpdater.init()` configuration to use the v1 server base
-URL. For example, replace a v0 URL ending in
-`/api/check-update` with the new v1 base URL. The SDK appends the Release Catalog
-and artifact routes itself. Preserve any base path required by your provider
-or custom server. Use the endpoint created in step 2:
+URL created in step 2. For example, replace a v0 URL ending in
+`/api/check-update` with the new v1 base URL.
+
+The SDK appends the Release Catalog and artifact routes itself. Preserve any
+base path required by your provider or custom server:
 
 | Provider      | v1 app `baseURL`                                                    |
 | ------------- | ------------------------------------------------------------------- |
@@ -204,9 +260,10 @@ or custom server. Use the endpoint created in step 2:
 
 Managed providers require the client API key in `requestHeaders["x-api-key"]`.
 The agent registers or reuses that key in the new v1 infrastructure and connects
-it to the app's build-time configuration. Only the client key belongs in the
-app; Cloudflare, R2 and other provider credentials remain on the deployment
-machine or server.
+it to the app's build-time configuration.
+
+Only the client key belongs in the app; Cloudflare, R2 and other provider
+credentials remain on the deployment machine or server.
 
 For an Expo app using public environment variables, the resulting setup can
 look like this:
@@ -233,12 +290,15 @@ export const hotUpdater = HotUpdater.init({
 });
 ```
 
+<Callout type="warn" title="Both builds need the values">
 Have the agent verify that both values reach native builds **and OTA bundle
 builds**, including CI environments. Writing `HOT_UPDATER_API_KEY` to
-`.env.hotupdater` alone does not configure the app runtime. Check the project's
-environment-loading path and fail the build when required values are missing.
-An app that skips initialization when its URL is absent can appear healthy
-while OTA and Insights are inactive.
+`.env.hotupdater` alone does not configure the app runtime.
+
+Check the project's environment-loading path and fail the build when required
+values are missing. An app that skips initialization when its URL is absent can
+appear healthy while OTA and Insights are inactive.
+</Callout>
 
 See the [Cloudflare guide](/docs/managed/cloudflare) for a managed-provider
 example, or [API Key Authentication](/docs/custom/api-key-authentication) for
@@ -247,10 +307,13 @@ a custom server.
 #### Update app lifecycle handlers
 
 `HotUpdater` keeps only `init`, which returns the app's HotUpdater instance.
-Every other method is on that instance: call `init` once at the top level of a
-module, export the instance, and replace each `HotUpdater.<method>` call with
-`hotUpdater.<method>`, such as `hotUpdater.checkForUpdate({ updateStrategy: "appVersion" })` and
-`hotUpdater.getBundleId()`.
+Every other method is on that instance:
+
+1. Call `init` once at the top level of a module.
+2. Export the instance.
+3. Replace each `HotUpdater.<method>` call with `hotUpdater.<method>`, such as
+   `hotUpdater.checkForUpdate({ updateStrategy: "appVersion" })` and
+   `hotUpdater.getBundleId()`.
 
 `wrap` is on the instance too, and takes only the update flow:
 `updateStrategy`, `fallbackComponent`, `onProgress`, `reloadOnForceUpdate`,
@@ -273,56 +336,26 @@ export default hotUpdater.wrap({ // [!code ++]
 })(App);
 ```
 
-Remove `updateMode: "auto"`. For `updateMode: "manual"`, remove `wrap`, export
-`App` directly and call the instance from your own update flow.
-`HotUpdaterOptions` becomes `HotUpdaterWrapOptions`; replace
-`ManualUpdateOptions` with the appropriate init or wrap options.
-
 An app that checks from its own flow instead keeps `init` and calls
 `hotUpdater.checkForUpdate({ updateStrategy: "appVersion" })`, as the
 [custom update flow](/docs/guides/custom-update) shows. Each `init` call
 creates an independent instance, so keep the one call in its own module.
 
-Remove `resolver`, client `authorityId`, `HotUpdaterResolver`, resolver helper
-types and `createDefaultResolver`. A custom GraphQL/RPC backend must expose the
-v1 Catalog, artifact, Insights-event and `/version` HTTP protocol through an
-adapter or proxy; configure that endpoint as `baseURL`.
+Then update the APIs that changed:
 
-Remove `setReloadBehavior` and the `ReloadBehavior`, `ReloadBehaviorSetting`
-and `CustomReloadHandler` types. `hotUpdater.reload()` restarts the process on
-Android, the v0 default, and reloads React Native in place on iOS. An app that
-used `"reload"` or `"custom"` to keep native screens open downloads the update
-without calling `reload()` and lets the next launch load it; see
-[Brownfield Apps](/docs/guides/brownfield#how-updates-apply).
-
-Update `onNotifyAppReady` and direct `notifyAppReady()` consumers for the
-[`NotifyAppReadyResult` union](/docs/react-native-api/notifyAppReady#return-value):
-`STABLE` becomes `UNCHANGED`, applied transitions return `UPDATE_APPLIED`, and
-recovery uses `fromBundleId`/`toBundleId` instead of `crashedBundleId`. Optional
-`fromReleaseId`/`toReleaseId` carry selection identities. Handle each status
-before reading transition fields.
-
-To report to Insights, add the
-[Insights client plugin](/docs/react-native-api/insights) to `plugins` in
-`HotUpdater.init`. An app without it sends no Insights reports.
-
-The positional `updateBundle(bundleId, fileUrl)` overload is removed. Prefer
-`updateInfo.updateBundle()` from `checkForUpdate`, which resolves the selected
-artifact and preserves the transition, or pass the complete parameter object
-to the [direct API](/docs/react-native-api/updateBundle).
-
-The check result no longer includes `fileUrl`, `fileHash`, `manifestUrl`,
-`manifestFileHash` or `changedAssets`. Replace custom code that builds an
-update from those fields with `updateInfo.updateBundle()`.
-
-For progress UI, use `progress` and per-file byte counts in `details.files`.
-Top-level `downloadedBytes` and `totalBytes` are removed from the store,
-fallback props and progress events; `artifactType` is now `"diff"` or `null`.
-
-For BugSnag's default source-map integration, set
-`codeBundleId: hotUpdater.getManifest().bundleId`, the artifact ID.
-`getBundleId()` returns the bundle ID, which can change on promotion even when
-the artifact and source maps are unchanged.
+| v0 API | v1 change |
+| --- | --- |
+| `updateMode: "auto"` | Remove it. |
+| `updateMode: "manual"` | Remove `wrap`, export `App` directly and call the instance from your own update flow. |
+| `HotUpdaterOptions`, `ManualUpdateOptions` | `HotUpdaterOptions` becomes `HotUpdaterWrapOptions`; replace `ManualUpdateOptions` with the appropriate init or wrap options. |
+| `resolver`, client `authorityId`, `HotUpdaterResolver`, resolver helper types and `createDefaultResolver` | Remove them. A custom GraphQL/RPC backend must expose the v1 Catalog, artifact, Insights-event and `/version` HTTP protocol through an adapter or proxy; configure that endpoint as `baseURL`. |
+| `setReloadBehavior` and the `ReloadBehavior`, `ReloadBehaviorSetting` and `CustomReloadHandler` types | Remove them. `hotUpdater.reload()` restarts the process on Android, the v0 default, and reloads React Native in place on iOS. An app that used `"reload"` or `"custom"` to keep native screens open downloads the update without calling `reload()` and lets the next launch load it; see [Brownfield Apps](/docs/guides/brownfield#how-updates-apply). |
+| `onNotifyAppReady` and direct `notifyAppReady()` consumers | Update them for the [`NotifyAppReadyResult` union](/docs/react-native-api/notifyAppReady#return-value): `STABLE` becomes `UNCHANGED`, applied transitions return `UPDATE_APPLIED`, and recovery uses `fromBundleId`/`toBundleId` instead of `crashedBundleId`. Optional `fromReleaseId`/`toReleaseId` carry selection identities. Handle each status before reading transition fields. |
+| Insights reports | Add the [Insights client plugin](/docs/react-native-api/insights) to `plugins` in `HotUpdater.init`. An app without it sends no Insights reports. |
+| The positional `updateBundle(bundleId, fileUrl)` overload | Removed. Prefer `updateInfo.updateBundle()` from `checkForUpdate`, which resolves the selected artifact and preserves the transition, or pass the complete parameter object to the [direct API](/docs/react-native-api/updateBundle). |
+| `fileUrl`, `fileHash`, `manifestUrl`, `manifestFileHash` or `changedAssets` in the check result | No longer included. Replace custom code that builds an update from those fields with `updateInfo.updateBundle()`. |
+| Top-level `downloadedBytes` and `totalBytes` | Removed from the store, fallback props and progress events. For progress UI, use `progress` and per-file byte counts in `details.files`. `artifactType` is now `"diff"` or `null`. |
+| BugSnag's default source-map integration | Set `codeBundleId: hotUpdater.getManifest().bundleId`, the artifact ID. `getBundleId()` returns the bundle ID, which can change on promotion even when the artifact and source maps are unchanged. |
 
 For a manual flow, keep the instance above and call this from your existing
 update button or foreground check. Initialization alone never checks for updates:
@@ -351,10 +384,13 @@ For Expo, replace the old `@hot-updater/react-native` entry in
 `@hot-updater/react-native` installed as the runtime SDK. Preserve the app's
 channel and other unrelated plugin options.
 
+#### Keep an existing signer
+
 If the app already uses bundle signing, retain its signer only if it meets the
 RSA minimum of 2048 bits and export the matching SPKI PEM public key. Weaker or
 unsupported keys require a replacement through the
 [native-first rotation procedure](/docs/guides/bundle-signing#key-rotation).
+
 Export the configured signer's public key before prebuild:
 
 ```sh
@@ -382,18 +418,23 @@ entry looks like this:
 }
 ```
 
-For an app without bundle signing, omit `publicKeyPath`. For a signed app,
-include `keys/public-key.pem` in source control and native build inputs while
-keeping private keys ignored. If `keys/` is ignored, replace that rule with
-`keys/*` and `!keys/public-key.pem` so the public file can be included. If
-`.easignore` exists, check it includes the public file too. Remove private-key
-build variables and broad `!/keys` exceptions that existed only for v0 prebuild;
-keep the private key available to the environment that actually deploys OTA.
+For an app without bundle signing, omit `publicKeyPath`. For a signed app:
+
+- Include `keys/public-key.pem` in source control and native build inputs while
+  keeping private keys ignored.
+- If `keys/` is ignored, replace that rule with `keys/*` and
+  `!keys/public-key.pem` so the public file can be included.
+- If `.easignore` exists, check it includes the public file too.
+- Remove private-key build variables and broad `!/keys` exceptions that existed
+  only for v0 prebuild; keep the private key available to the environment that
+  actually deploys OTA.
 
 The Expo plugin reads `publicKeyPath` explicitly. Enabling signing in
-`hot-updater.config.ts` alone does not embed the public key. For React Native CLI, have the agent export the public key to the native projects with
-`hot-updater keys export-public`. Verify that the native key matches the
-deployment signer before building. See [Bundle Signing](/docs/guides/bundle-signing).
+`hot-updater.config.ts` alone does not embed the public key.
+
+For React Native CLI, have the agent export the public key to the native
+projects with `hot-updater keys export-public`. Verify that the native key
+matches the deployment signer before building. See [Bundle Signing](/docs/guides/bundle-signing).
 
 Expo's app-plugin configuration owns the native public file. Retaining the
 same signing key still requires a new native build with the v1 SDK and
@@ -406,13 +447,18 @@ Search native projects for `hot_updater_channel`,
 `hot_updater_fingerprint_hash` and `hot_updater_public_key` in `strings.xml`.
 v1 reads only `<meta-data>` inside the manifest's `<application>`:
 `com.hotupdater.CHANNEL` and `com.hotupdater.PUBLIC_KEY`; the native build
-embeds the fingerprint. Old string values are ignored, which can silently
-reset the channel to `production` or prevent signed updates from loading.
+embeds the fingerprint.
 
-For React Native CLI apps, run `hot-updater channel set <channel>`, and
-`hot-updater keys export-public --yes` when signing. These commands write the
-manifest entries. When using fingerprints, run `hot-updater fingerprint create`
-and commit `fingerprint.json`, which the native build reads. Expo prebuild writes them from the plugin configuration.
+<Callout type="warn">
+Old string values are ignored, which can silently reset the channel to
+`production` or prevent signed updates from loading.
+</Callout>
+
+| App | What writes the new entries |
+| --- | --- |
+| React Native CLI | Run `hot-updater channel set <channel>`, and `hot-updater keys export-public --yes` when signing. These commands write the manifest entries. When using fingerprints, run `hot-updater fingerprint create` and commit `fingerprint.json`, which the native build reads. |
+| Expo | Prebuild writes them from the plugin configuration. |
+
 Remove the old strings and `platform.android.stringResourcePaths` from
 `hot-updater.config.ts`; check any build-flavor overrides as well.
 
@@ -422,12 +468,16 @@ is absent. The v1 Android library defaults to the new architecture.
 
 ### 5. Verify infrastructure and build the native app
 
-Choose an unused channel such as `v1-migration-test` before building. For
-Expo, set the plugin's `channel` to that value and run `npx expo prebuild`.
-For React Native CLI or Rock apps, run `npx hot-updater channel set v1-migration-test` and
-install iOS dependencies with `pod install` from `ios/`. If using fingerprints,
-run `npx hot-updater fingerprint create` after the native/config changes and
-before building; do not recreate it between this binary and its test updates.
+Choose an unused channel such as `v1-migration-test` before building:
+
+| App | Set the channel |
+| --- | --- |
+| Expo | Set the plugin's `channel` to that value and run `npx expo prebuild`. |
+| React Native CLI or Rock | Run `npx hot-updater channel set v1-migration-test` and install iOS dependencies with `pod install` from `ios/`. |
+
+If using fingerprints, run `npx hot-updater fingerprint create` after the
+native/config changes and before building; do not recreate it between this
+binary and its test updates.
 
 Run from the app directory with the deployed v1 URL:
 
@@ -436,9 +486,10 @@ npx hot-updater doctor --server-base-url https://updates-v1.example.com
 ```
 
 The new `/version` response must report `infrastructureGeneration: 1` and the
-expected server version. Resolve Doctor errors before continuing. For the agent
-scaffold path, also run the authenticated infrastructure probe (substitute the
-printed scaffold directory and your actual platform/version):
+expected server version. Resolve Doctor errors before continuing.
+
+For the agent scaffold path, also run the authenticated infrastructure probe
+(substitute the printed scaffold directory and your actual platform/version):
 
 ```sh
 npx hot-updater doctor --scope infrastructure --infra-dir <scaffold-path> --json \
@@ -446,11 +497,12 @@ npx hot-updater doctor --scope infrastructure --infra-dir <scaffold-path> --json
   --platform ios --channel v1-migration-test --app-version 1.0.0
 ```
 
-For fingerprint matching, replace `--app-version` with `--fingerprint <hash>`.
-Require exit code 0 and `success: true`; inspect `notChecked` for remaining
-provider checks. The probe checks Catalog access without and with a client key.
-A passing public `/version` check alone does not establish authenticated access
-or device delivery.
+- For fingerprint matching, replace `--app-version` with `--fingerprint <hash>`.
+- Require exit code 0 and `success: true`; inspect `notChecked` for remaining
+  provider checks.
+- The probe checks Catalog access without and with a client key. A passing
+  public `/version` check alone does not establish authenticated access or
+  device delivery.
 
 Build and install a Release binary with the v1 SDK, URL, client key and signing
 public key (if enabled). Choose the command matching your build system:
@@ -469,56 +521,69 @@ app loads its embedded JavaScript without Metro. Keep this binary installed.
 First verify a retained v0 binary can still check, download and apply an OTA
 from the old backend, using the preserved v0 deployment checkout.
 
-For v1, add a visible label such as **v1 OTA baseline** to the JavaScript UI and
-deploy from the v1 checkout. These commands assume iOS, the test channel above,
-and native app version `1.0.0`; substitute your actual values:
+Then verify v1:
 
-```sh
-npx hot-updater deploy -p ios -c v1-migration-test -t 1.0.0
-```
+1. Add a visible label such as **v1 OTA baseline** to the JavaScript UI and
+   deploy from the v1 checkout. These commands assume iOS, the test channel
+   above, and native app version `1.0.0`; substitute your actual values:
 
-For `updateStrategy: "fingerprint"`, omit `-t` and preserve the fingerprint
-embedded in the binary. Use `-p android` for Android. Keep rollout at 100% on
-this dedicated test channel and save the printed bundle ID as the baseline ID.
-Run the app's update flow and verify the baseline label after restart.
+   ```sh
+   npx hot-updater deploy -p ios -c v1-migration-test -t 1.0.0
+   ```
 
-Next change the label and a local image, then run the same deploy command.
-Do not rebuild/reinstall the native app or change native dependencies. Save
-this second ID. Run the update flow again; confirm both changes after restart
-and compare `hotUpdater.getBundleId()` with the second deployment ID. If bundle
-diffing is enabled, verify a partial update from the baseline as well.
+   For `updateStrategy: "fingerprint"`, omit `-t` and preserve the fingerprint
+   embedded in the binary. Use `-p android` for Android. Keep rollout at 100% on
+   this dedicated test channel and save the printed bundle ID as the baseline ID.
+   Run the app's update flow and verify the baseline label after restart.
 
-Disable only the second test update:
+2. Change the label and a local image, then run the same deploy command.
+   Do not rebuild/reinstall the native app or change native dependencies. Save
+   this second ID. Run the update flow again; confirm both changes after restart
+   and compare `hotUpdater.getBundleId()` with the second deployment ID. If bundle
+   diffing is enabled, verify a partial update from the baseline as well.
 
-```sh
-npx hot-updater bundle show <second-id>
-npx hot-updater bundle disable <second-id>
-```
+3. Disable only the second test update:
 
-Run the app's update flow again. It should return to the first OTA baseline.
-Then disable the first ID and repeat: with no other eligible releases, it
-should return to the native embedded bundle. An ID change before restart is
-not proof that the new JavaScript ran; verify the visible screen too.
+   ```sh
+   npx hot-updater bundle show <second-id>
+   npx hot-updater bundle disable <second-id>
+   ```
 
-In the isolated test channel, additionally deploy a controlled startup failure
-and verify recovery to a working bundle on relaunch. Remove/disable that broken
-release after the check. With `insights()` in the client, open
-`npx hot-updater console` and verify the application and recovery reports for
-the test IDs. Repeat on every supported platform.
+   Run the app's update flow again. It should return to the first OTA baseline.
+
+4. Disable the first ID and repeat: with no other eligible releases, it should
+   return to the native embedded bundle.
+
+5. In the isolated test channel, deploy a controlled startup failure and verify
+   recovery to a working bundle on relaunch. Remove/disable that broken release
+   after the check.
+
+6. With `insights()` in the client, open `npx hot-updater console` and verify
+   the application and recovery reports for the test IDs.
+
+Repeat on every supported platform.
+
+<Callout>
+An ID change before restart is not proof that the new JavaScript ran; verify
+the visible screen too.
 
 Record server deployment, native launch, OTA application, rollback and store
 release separately. An upload at rollout 0 proves no device delivery.
+</Callout>
 
 ### 7. Release the new native app
 
-Restore the intended production native channel (Expo plugin or `channel set`),
-rerun `npx expo prebuild` for Expo to write that channel into native projects,
-then refresh the fingerprint if applicable and build the production native binary.
-Verify its v1 connection too; the test-channel binary is not the production
-release. Ship that verified v1 native build before targeting it with production
-v1 OTA updates. Update CI to use the v1 provider configuration, app build variables,
-signer and compatibility target. Keep a separate v0 deployment configuration
-for any OTA releases still needed by installed v0 binaries.
+1. Restore the intended production native channel (Expo plugin or
+   `channel set`), rerun `npx expo prebuild` for Expo to write that channel
+   into native projects, then refresh the fingerprint if applicable and build
+   the production native binary.
+2. Verify its v1 connection too; the test-channel binary is not the production
+   release.
+3. Ship that verified v1 native build before targeting it with production v1
+   OTA updates.
+4. Update CI to use the v1 provider configuration, app build variables, signer
+   and compatibility target. Keep a separate v0 deployment configuration for
+   any OTA releases still needed by installed v0 binaries.
 
 A store-delivered native upgrade can preserve the app's local sandbox, but the
 v1 native SDK does not read the OTA state v0 left there: the new build launches
@@ -569,8 +634,11 @@ such as `apiKeys()`, or `clientAccess: "public"`. Startup throws
 `HotUpdaterConfigError` when both or neither are set. `hotUpdater.api` holds
 each plugin's API by id, such as `hotUpdater.api.apiKeys.create({ name })`.
 
+### Mount the server
+
 The app receives the client API key, never the admin bearer token. Protect the
 admin mount with middleware and fail startup if its credential is missing.
+
 For example, in a separate v1 Hono server, mount the protected admin handler
 before the broader client handler. Keep the old server/routes deployed:
 
@@ -619,15 +687,21 @@ export default defineConfig({
 List exactly the plugins configured on your server, with matching options.
 Never pass this admin token to the mobile app.
 
+### Client routes
+
 The v0 `/app-version/...` and `/fingerprint/...` decision endpoints and
-`Hot-Updater-SDK-Version` header contract are removed. The client reads
-`/release-catalogs/app-version/:platform/:channelKey/:appVersion` or
-`/release-catalogs/fingerprint/:platform/:channelKey/:fingerprintHash`, selects
-locally, then resolves `/artifacts/v2/:targetBundleId/from/:currentBundleId`.
-Channel names are encoded into `channelKey`; neither Catalog path includes an
-installation identity. Do not add an API-version prefix to these routes.
-Persistent Channel management uses the authenticated admin root's
-`/channels[/:id]`, not `/api/bundles/channels`.
+`Hot-Updater-SDK-Version` header contract are removed. The client:
+
+1. Reads `/release-catalogs/app-version/:platform/:channelKey/:appVersion` or
+   `/release-catalogs/fingerprint/:platform/:channelKey/:fingerprintHash`.
+2. Selects locally.
+3. Resolves `/artifacts/v2/:targetBundleId/from/:currentBundleId`.
+
+- Channel names are encoded into `channelKey`; neither Catalog path includes an
+  installation identity.
+- Do not add an API-version prefix to these routes.
+- Persistent Channel management uses the authenticated admin root's
+  `/channels[/:id]`, not `/api/bundles/channels`.
 
 ### Initialize custom database schemas
 
@@ -635,8 +709,11 @@ Run these commands in the **v1 server workspace**, with its environment loaded
 and database connection pointing at new, empty storage. Use the path to your
 `createHotUpdater` module in place of `src/hotUpdater.ts`.
 
-**Drizzle:** remove `schema` from `drizzleAdapter({ db, provider, schema })`,
-regenerate the schema and include the generated `hot-updater-schema.ts` in
+<Tabs items={["Drizzle", "Prisma", "Kysely or MongoDB"]}>
+  <Tab value="Drizzle">
+
+Remove `schema` from `drizzleAdapter({ db, provider, schema })`, regenerate the
+schema and include the generated `hot-updater-schema.ts` in
 `drizzle.config.ts`'s `schema` paths. Confirm its database URL is the new v1
 database, then apply it:
 
@@ -646,9 +723,12 @@ npx drizzle-kit push
 npx hot-updater db migrate src/hotUpdater.ts --yes
 ```
 
-**Prisma:** generation merges into `prisma/schema.prisma` by default. Confirm
-that schema uses the new v1 datasource, regenerate the client, push the schema,
-then initialize engine state:
+  </Tab>
+  <Tab value="Prisma">
+
+Generation merges into `prisma/schema.prisma` by default. Confirm that schema
+uses the new v1 datasource, regenerate the client, push the schema, then
+initialize engine state:
 
 ```sh
 npx hot-updater db generate src/hotUpdater.ts --yes
@@ -657,10 +737,8 @@ npx prisma db push
 npx hot-updater db migrate src/hotUpdater.ts --yes
 ```
 
-Use the generated schema file in your ORM's configuration. Schema push alone
-is insufficient: without `db migrate`, the server returns 503.
-
-**Kysely or MongoDB:**
+  </Tab>
+  <Tab value="Kysely or MongoDB">
 
 ```sh
 npx hot-updater db migrate src/hotUpdater.ts --yes
@@ -671,6 +749,13 @@ For a local migration test, start `mongod --replSet rs0`, run `rs.initiate()` in
 mongosh once, and include `replicaSet=rs0` in the connection string. Do not use
 a standalone MongoDB process.
 
+  </Tab>
+</Tabs>
+
+For Drizzle and Prisma, use the generated schema file in your ORM's
+configuration. Schema push alone is insufficient: without `db migrate`, the
+server returns 503.
+
 After schema initialization, if the server uses `apiKeys()`, register the new
 app's client credential:
 
@@ -679,15 +764,21 @@ npx hot-updater api-key create --name "Mobile app" src/hotUpdater.ts
 ```
 
 Save the returned plaintext key in the app's build environment for step 3.
-Only its hash is persisted; it cannot be retrieved later. Do not substitute
-the admin token or provider credentials. For `clientAccess: "public"`, skip
-key creation and omit the client-key requirement/header from the app example.
 
-Start the deployed v1 server and check `<client-root>/version`. Confirm an
-unauthenticated request to `<admin-root>/releases` is rejected and the same
-request with your admin bearer token succeeds. With `apiKeys()`, Catalog reads
-without a client key must return 401; use the app test in step 6 to verify
-successful authenticated delivery. Then return to step 3.
+- Only its hash is persisted; it cannot be retrieved later.
+- Do not substitute the admin token or provider credentials.
+- For `clientAccess: "public"`, skip key creation and omit the client-key
+  requirement/header from the app example.
+
+Start the deployed v1 server and check:
+
+- `<client-root>/version` answers.
+- An unauthenticated request to `<admin-root>/releases` is rejected, and the
+  same request with your admin bearer token succeeds.
+- With `apiKeys()`, Catalog reads without a client key return 401; use the app
+  test in step 6 to verify successful authenticated delivery.
+
+Then return to step 3.
 
 If a proxy, CDN or WAF fronts the new client endpoint, allow the Catalog and
 artifact routes and forward `x-api-key`. With `apiKeys()`, responses vary by
@@ -696,36 +787,48 @@ that header, so include it in the CDN cache key.
 ### Database and storage implementations
 
 A custom database provider implements a database adapter: batched `get`,
-index-range `query`, atomic `write` of guarded operations and `fits`. Build it
-on the SQL core (`createSqlAdapter`), the key-value helper (`createKvAdapter`)
-or the contract directly, and return it with
-`createEngineDatabase({ name, adapter })` from `@hot-updater/plugin-core`.
-The adapter knows nothing about Bundles or Releases: core and its plugins run
-on the storage engine above it and compile Release Catalogs there. This
-replaces the factory/double-curried contract and top-level `getBundleById`,
-`getBundles`, `getChannels`, `getUpdateInfo`, `commitBundle` and `onUnmount`.
-Provider query DSLs and provider-owned update selection are not extension
-points. See [Custom Database Adapter](/docs/database-adapters/custom-database),
+index-range `query`, atomic `write` of guarded operations and `fits`.
+
+- Build it on the SQL core (`createSqlAdapter`), the key-value helper
+  (`createKvAdapter`) or the contract directly, and return it with
+  `createEngineDatabase({ name, adapter })` from `@hot-updater/plugin-core`.
+- The adapter knows nothing about Bundles or Releases: core and its plugins run
+  on the storage engine above it and compile Release Catalogs there.
+- This replaces the factory/double-curried contract and top-level
+  `getBundleById`, `getBundles`, `getChannels`, `getUpdateInfo`, `commitBundle`
+  and `onUnmount`.
+- Provider query DSLs and provider-owned update selection are not extension
+  points.
+
+See [Custom Database Adapter](/docs/database-adapters/custom-database),
 and [Server Plugins](/docs/custom/server-plugins) for features beyond core.
 
-`LegacyBundle` is removed. Delivery fields (`channel`, `enabled`,
-`fingerprintHash`, `message`, `rolloutCohortCount`, `shouldForceUpdate`,
-`targetAppVersion`, `targetCohorts`) belong to Release policy, while the immutable
-Bundle row owns artifact data. Release and artifact UUIDv7 IDs are independent;
-several Releases may reuse one artifact. Channels are persistent identities
-referenced by `channel_id`. Represent patches only through `Bundle.patches`,
-not `patchBaseBundleId`, `patchBaseFileHash`, `patchFileHash` or `patchStorageUri`.
+`LegacyBundle` is removed:
 
-Storage adapters implement the flat `createStorageAdapter` object contract.
-Replace `supportedProtocol` with `protocol`; remove `profiles.node`,
-`profiles.runtime`, lifecycle hooks, runtime contexts and local-file-path
-inputs. Each operation accepts and returns an object. `put` consumes a one-shot
-Web stream; `get` returns `{ response }`, `getDownloadUrl` returns `{ url }`,
-`exists` returns `{ exists }`, and single-object deletion returns
-`{ deleted: true }`. Use `createStorageUri`/`parseStorageUri` and the
-[storage contract](/docs/storage-adapters/custom-storage), including optional
-explicit-key pruning. Fresh v1 assets use content hashes; do not rely on the
-v0 mutable per-Bundle asset layout or its cleanup fallback.
+- Delivery fields (`channel`, `enabled`, `fingerprintHash`, `message`,
+  `rolloutCohortCount`, `shouldForceUpdate`, `targetAppVersion`,
+  `targetCohorts`) belong to Release policy, while the immutable Bundle row
+  owns artifact data.
+- Release and artifact UUIDv7 IDs are independent; several Releases may reuse
+  one artifact.
+- Channels are persistent identities referenced by `channel_id`.
+- Represent patches only through `Bundle.patches`, not `patchBaseBundleId`,
+  `patchBaseFileHash`, `patchFileHash` or `patchStorageUri`.
+
+Storage adapters implement the flat `createStorageAdapter` object contract:
+
+- Replace `supportedProtocol` with `protocol`.
+- Remove `profiles.node`, `profiles.runtime`, lifecycle hooks, runtime contexts
+  and local-file-path inputs.
+- Each operation accepts and returns an object. `put` consumes a one-shot Web
+  stream; `get` returns `{ response }`, `getDownloadUrl` returns `{ url }`,
+  `exists` returns `{ exists }`, and single-object deletion returns
+  `{ deleted: true }`.
+- Use `createStorageUri`/`parseStorageUri` and the
+  [storage contract](/docs/storage-adapters/custom-storage), including optional
+  explicit-key pruning.
+- Fresh v1 assets use content hashes; do not rely on the v0 mutable per-Bundle
+  asset layout or its cleanup fallback.
 
 For `standaloneStorage`, add the required `protocol` matching the storage URI
 scheme and update the service routes to `put`, `get`, `exists` and `delete`.
@@ -771,22 +874,30 @@ same ID shown in the Console and returned by `hotUpdater.getBundleId()`:
 Deploy and promote create independent bundle IDs. Several bundles can share
 one artifact, the same files.
 
+### Scripts that parse output
+
 The command names remain familiar, but v0 JSON automation is not schema
-compatible. In v1, `bundle list --json` and `bundle show --json` return raw
-internal rows; update scripts that depended on the v0 `{ data, pagination }`
-list wrapper or v0 Bundle DTO fields. `bundle update --json` returns
-`{ attempts, catalog, release }`. Delivery fields use snake_case, `channel_id`
-is an identity rather than a channel name, and `bundle_id` is the artifact ID.
+compatible:
 
-Also check scripts that parse human-readable deploy output: the success line
-is now `Deployment successful`, followed by `ID  <id>` (or `iOS ID` and
-`Android ID`), rather than `Deployment Successful (<id>)`.
+- In v1, `bundle list --json` and `bundle show --json` return raw internal
+  rows; update scripts that depended on the v0 `{ data, pagination }` list
+  wrapper or v0 Bundle DTO fields.
+- `bundle update --json` returns `{ attempts, catalog, release }`.
+- Delivery fields use snake_case, `channel_id` is an identity rather than a
+  channel name, and `bundle_id` is the artifact ID.
+- The deploy success line is now `Deployment successful`, followed by
+  `ID  <id>` (or `iOS ID` and `Android ID`), rather than
+  `Deployment Successful (<id>)`. Check scripts that parse human-readable
+  deploy output.
 
-Replace bare `fingerprint` validation with `doctor`, and bare `channel`
-inspection with `doctor --json` (`details.native.ios.channel` and
-`details.native.android.channel`). `fingerprint create` and `channel set`
-remain available. Remove `keys export-public --input`; configure `signing` in
-`hot-updater.config.ts` instead.
+### Replaced commands
+
+- Replace bare `fingerprint` validation with `doctor`, and bare `channel`
+  inspection with `doctor --json` (`details.native.ios.channel` and
+  `details.native.android.channel`). `fingerprint create` and `channel set`
+  remain available.
+- Remove `keys export-public --input`; configure `signing` in
+  `hot-updater.config.ts` instead.
 
 Promotion reuses uploaded bytes and never copies Storage objects. The target
 bundle is enabled with a 100% numeric rollout, no target cohorts, and a new

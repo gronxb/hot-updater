@@ -4,9 +4,19 @@ description: "Check Hot Updater package versions, native setup, and server infra
 icon: Stethoscope
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
 import { Tabs, Tab } from "fumadocs-ui/components/tabs";
 
 ## Overview
+
+Run doctor from the app directory:
+
+```package-install
+npx hot-updater doctor
+```
+
+In an interactive terminal, the command asks for your server base URL. Press
+Enter to skip the server check.
 
 Use `hot-updater doctor` to check the parts that must agree for OTA updates to
 work:
@@ -25,21 +35,23 @@ Doctor only reports: it writes nothing, and each issue names the command or
 edit that [resolves it](#resolve-issues).
 
 Run it during setup, after upgrading Hot Updater, or when OTA updates behave
-differently after a package update. The ordinary command validates local
-configuration and server version. The [scoped infrastructure checks](#verify-infrastructure-scaffolding)
-also verify scaffold files and authenticated server access. Complete
-[Test an OTA update](/docs/get-started/test-ota) to verify actual device delivery
-and that the installed app sends its client key.
+differently after a package update.
 
-```package-install
-npx hot-updater doctor
-```
+| Check | What it verifies |
+| --- | --- |
+| The ordinary command | Local configuration and server version. |
+| The [scoped infrastructure checks](#verify-infrastructure-scaffolding) | Also scaffold files and authenticated server access. |
+| [Test an OTA update](/docs/get-started/test-ota) | Actual device delivery, and that the installed app sends its client key. |
 
-In an interactive terminal, the command asks for your server base URL. Press
-Enter to skip the server check.
+### Exit code and last line
 
-The last line counts what doctor found. A run with warnings only passes, with
-exit code 0. A run with an error exits with code 1:
+The last line counts what doctor found:
+
+| Result | Exit code |
+| --- | --- |
+| Warnings only | 0: the run passes. |
+| An error | 1. |
+| A secrets adapter doctor can't read | 0: it is a warning, since CI may legitimately lack access. Nothing verified those names, so the last line says so instead of passing. |
 
 ```txt
 ◆  All checks passed with 2 warnings.
@@ -50,14 +62,12 @@ exit code 0. A run with an error exits with code 1:
 └  Doctor found 1 error, 2 warnings.
 ```
 
-A secrets adapter doctor can't read is a warning, with exit code 0, since CI may
-legitimately lack access. Nothing verified those names, so the last line says so
-instead of passing:
-
 ```txt
 ▲  2 secrets not checked, 1 warning.
 └  Doctor complete.
 ```
+
+### JSON output
 
 For AI agents and other automation, use JSON output:
 
@@ -78,26 +88,48 @@ the current directory.
 npx hot-updater doctor --scope scaffold --infra-dir ./infra --json
 ```
 
+### The `scaffold` scope
+
 `scaffold` checks the selected directory against the templates packaged with the
-invoked CLI: supported manifest identity and versions, required files and safe
-paths, unresolved deployment placeholders, JSON syntax, and provider settings.
-Provider checks cover Cloudflare DB/BUCKET bindings and runtime entry point,
-Supabase Function authentication configuration, AWS catalog/artifact/version
-routes and API-key cache separation, Firebase project/functions selection, the
-Vercel rewrite to the supplied Function, and Azure's Function package and route
-prefix.
-A scaffold another CLI version generated passes when its deployment files differ
-from this CLI's templates only in their version strings and its server is the
-release whose schema and API this CLI needs, so a CLI-only release asks for no
-redeploy. A scaffold whose server is older, or whose deployment files differ
-otherwise, is blocked with the files that differ and the command that generates
-an upgrade scaffold. Doctor compares the manifest's original file hashes with
-this CLI's templates, so editing its version fields is not an upgrade.
+invoked CLI:
+
+- supported manifest identity and versions;
+- required files and safe paths;
+- unresolved deployment placeholders;
+- JSON syntax;
+- provider settings.
+
+Provider checks cover:
+
+| Provider | Checked |
+| --- | --- |
+| Cloudflare | DB/BUCKET bindings and runtime entry point |
+| Supabase | Function authentication configuration |
+| AWS | catalog/artifact/version routes and API-key cache separation |
+| Firebase | project/functions selection |
+| Vercel | the rewrite to the supplied Function |
+| Azure | Function package and route prefix |
+
+A scaffold another CLI version generated:
+
+- passes when its deployment files differ from this CLI's templates only in
+  their version strings and its server is the release whose schema and API this
+  CLI needs, so a CLI-only release asks for no redeploy;
+- is blocked when its server is older, or its deployment files differ
+  otherwise, with the files that differ and the command that generates an
+  upgrade scaffold.
+
+Doctor compares the manifest's original file hashes with this CLI's templates,
+so editing its version fields is not an upgrade.
 
 A newly extracted scaffold normally fails until resource placeholders are filled.
-Doctor preserves custom settings and does not demand unchanged template hashes.
-It derives required files from the installed CLI, so deleting a manifest entry
-cannot hide a missing file. It never runs scripts from the scaffold.
+
+- Doctor preserves custom settings and does not demand unchanged template hashes.
+- It derives required files from the installed CLI, so deleting a manifest entry
+  cannot hide a missing file.
+- It never runs scripts from the scaffold.
+
+### The `infrastructure` scope
 
 After deployment, require the live server checks too:
 
@@ -108,36 +140,55 @@ npx hot-updater doctor --scope infrastructure --infra-dir ./infra --json \
 ```
 
 For fingerprint projects, replace `--app-version` with `--fingerprint`. Provide
-all target inputs explicitly. When the scaffolded server's plugins protect
-client routes, as the managed servers' `apiKeys()` does, doctor reads the client
-credential privately from the variable the scaffold's `clientAuth` names
-(`HOT_UPDATER_API_KEY`), the app directory's `.env.hotupdater`, or scaffold
-`app/client-credential.local`. Conflicting saved credentials block verification.
+all target inputs explicitly.
+
+When the scaffolded server's plugins protect client routes, as the managed
+servers' `apiKeys()` does, doctor reads the client credential privately from:
+
+- the variable the scaffold's `clientAuth` names (`HOT_UPDATER_API_KEY`);
+- the app directory's `.env.hotupdater`;
+- scaffold `app/client-credential.local`.
+
+Conflicting saved credentials block verification.
 
 `infrastructure` reruns scaffold checks, rejects unresolved deployment records,
-and verifies `/version` against the scaffold target. It checks the same Release
-Catalog URL without a credential (401) and with the saved one (valid catalog
-200 or the empty-catalog 404 marked `x-hot-updater-catalog: none`); when the
-scaffolded server's client routes are public, it checks only that the catalog
-answers without a credential. A 404 without that mark is a failure.
-An agent-written `verifiedSteps` entry never replaces a live check.
+and verifies `/version` against the scaffold target. It then checks the same
+Release Catalog URL:
+
+| Request | Expected |
+| --- | --- |
+| Without a credential | 401 |
+| With the saved one | A valid catalog 200, or the empty-catalog 404 marked `x-hot-updater-catalog: none` |
+| Without a credential, when the scaffolded server's client routes are public | Only that the catalog answers |
+
+A 404 without that mark is a failure. An agent-written `verifiedSteps` entry
+never replaces a live check.
+
+### Scope results
 
 Both scopes return `details.verification` with `schemaVersion: 1`, `scope`,
-`checks`, and `notChecked`. Each check has a stable `code`, a `status` of `pass`,
-`fail`, or `blocked`, and actionable `paths` and `resolution` when available. Exit code 0 and `success: true` require every check in the selected
-scope to pass. A failed prerequisite leaves dependent checks blocked.
+`checks`, and `notChecked`.
+
+- Each check has a stable `code`, a `status` of `pass`, `fail`, or `blocked`,
+  and actionable `paths` and `resolution` when available.
+- Exit code 0 and `success: true` require every check in the selected scope to
+  pass.
+- A failed prerequisite leaves dependent checks blocked.
 
 A `resolution` describes remediation; it does not grant or revoke provider
 access. Agents may continue already authorized work and then rerun doctor. CI should
 use the exit code as the gate, rather than parsing human-readable output or
 accepting a recorded completion claim.
 
+<Callout type="warn" title="What the scopes don't verify">
 These scopes do not verify actual remote resource bindings or migration history,
 local storage credentials/write access, artifact downloads, JS/native integration,
 or native OTA execution. These boundaries appear in `notChecked`; a scope pass
-must not be reported as native OTA success. Run the ordinary doctor for its
-existing package/native checks and complete the provider checklist for the
-remaining checks.
+must not be reported as native OTA success.
+</Callout>
+
+Run the ordinary doctor for its existing package/native checks and complete the
+provider checklist for the remaining checks.
 
 ## Check Native Setup
 
@@ -150,11 +201,19 @@ directories exist, `doctor` checks:
   fingerprint hashes match it, and it matches the project's fingerprint now
 - Signing settings match native public key entries
 
+If a required native setting is missing, run the command shown by `doctor`,
+then rebuild the native app.
+
 The selected adapter identifies the app SDK. Doctor uses that SDK's host
 checks and client plugin imports, including for wrappers that rename an
 adapter. An integration can supply its own framework ID, native file patterns,
 and loader diagnostics through its build adapter. For older adapters, doctor
 uses the installed project's declared runtime dependencies to resolve the SDK.
+
+An Expo project below SDK 55 fails with `EXPO_SDK_UNSUPPORTED`, with or without
+native directories.
+
+### Nitro UI apps
 
 For a [Nitro UI app](/docs/get-started/nitro-ui), doctor reads the native host
 sources and reports `details.native.runtime: "nitro-ui"`. It looks for these
@@ -165,29 +224,43 @@ connections in the conventional `ios/` and `android/` projects:
   overrides `releaseBundleFile()` and returns
   `HotUpdater.bundle(this)`.
 - The app declares `@hot-updater/nitro-ui` as a runtime dependency so
-  `nitro-ui prepare` can discover the module. Server, version, fingerprint
-  and native signing checks still apply. Doctor checks the Nitro UI client
-  plugin imports against the plugins configured on the server.
+  `nitro-ui prepare` can discover the module.
+
+Server, version, fingerprint and native signing checks still apply. Doctor
+checks the Nitro UI client plugin imports against the plugins configured on the
+server.
 
 A custom host that doctor cannot identify is reported as
 `NITRO_UI_HOST_UNCHECKED`. Source checks cannot verify the patch in the
 installed binary or an actual OTA. Complete the [Nitro UI cold-launch check](/docs/get-started/nitro-ui#verify-the-next-launch)
 on the built app.
 
-An Expo project below SDK 55 fails with `EXPO_SDK_UNSUPPORTED`, with or without
-native directories. The `fingerprint.json` checks run without native
-directories too, as in an Expo project that generates them at prebuild:
-without the file, `doctor` fails with `MISSING_FINGERPRINT_JSON`, and with
-`INVALID_FINGERPRINT_JSON` when the file isn't JSON, as after a merge conflict.
+### Fingerprint checks
 
-The native status also shows each platform's app version, the version the
-native project builds (`appVersion` in `details.native.ios` and
-`details.native.android`). To read only the versions, such as in a release
-script, run `hot-updater app-version --json`, which prints
-`{ "android": ..., "ios": ... }` with `null` for a platform it can't read.
+The `fingerprint.json` checks run without native directories too, as in an Expo
+project that generates them at prebuild.
 
-If a required native setting is missing, run the command shown by `doctor`,
-then rebuild the native app.
+For fingerprint projects, doctor computes the project's fingerprint as
+`fingerprint create` does, which hashes the native inputs and can take a few
+seconds.
+
+| Issue | When |
+| --- | --- |
+| `MISSING_FINGERPRINT_JSON` | The file is missing. |
+| `INVALID_FINGERPRINT_JSON` | The file isn't JSON, as after a merge conflict. |
+| `FINGERPRINT_JSON_STALE` | A platform's fingerprint differs from `fingerprint.json`. Doctor lists the sources that changed, in `changes` with `--json`. |
+| `FINGERPRINT_ENGINE_CHANGED` | The hash changed because the fingerprint engine changed rather than a native input. Reported instead of `FINGERPRINT_JSON_STALE`, naming both engines. |
+| `FINGERPRINT_ENGINE_UNRECORDED` (warning) | `fingerprint.json` doesn't record the current engine, because it predates recorded engines or another engine version computes the same hash. Recording the engine keeps the fingerprint the same. |
+| `FINGERPRINT_GENERATION_FAILED` | Doctor cannot compute the fingerprint, for example because `react-native config` fails. Reported with the reason. |
+| `FINGERPRINT_JSON_UNUSED` | Under the App Version strategy, a `fingerprint.json` is left in the project. Native builds embed its fingerprint, so the app would report the fingerprint strategy. Delete it, or set `updateStrategy` to `"fingerprint"` if that is the strategy you meant. |
+
+Fix missing or stale fingerprint settings with `fingerprint create`:
+
+```package-install
+npx hot-updater fingerprint create
+```
+
+### Bundle signing
 
 When `doctor` cannot read the signing key, it reports the warning
 `SIGNING_PUBLIC_KEY_UNAVAILABLE` with the reason and does not compare the
@@ -214,39 +287,24 @@ Store your key: npx hot-updater secrets put bundle-signing-key <key.pem>
 reports both as `details.signing`, with `type`, `message`, `next`, and
 `command`.
 
+### Channel and app version
+
 `doctor` does not require a default channel in native files. If
 `HOT_UPDATER_CHANNEL` in iOS `Info.plist` or `com.hotupdater.CHANNEL` in Android
 manifest metadata exists, the command reports it as context only.
 
-For fingerprint projects, doctor computes the project's fingerprint as
-`fingerprint create` does, which hashes the native inputs and can take a few
-seconds. When a platform's fingerprint differs from `fingerprint.json`, doctor
-reports `FINGERPRINT_JSON_STALE` and lists the sources that changed, in
-`changes` with `--json`. When the hash changed because the fingerprint engine
-changed rather than a native input, it reports `FINGERPRINT_ENGINE_CHANGED`
-instead and names both engines. A `fingerprint.json` that doesn't record the
-current engine, because it predates recorded engines or another engine version
-computes the same hash, gets the warning `FINGERPRINT_ENGINE_UNRECORDED`;
-recording the engine keeps the fingerprint the same. When it cannot compute the
-fingerprint, for example because `react-native config` fails, it reports
-`FINGERPRINT_GENERATION_FAILED` with the reason.
-
-Under the App Version strategy, a `fingerprint.json` left in the project is
-`FINGERPRINT_JSON_UNUSED`: native builds embed its fingerprint, so the app
-would report the fingerprint strategy. Delete it, or set `updateStrategy` to
-`"fingerprint"` if that is the strategy you meant.
-
-Fix missing or stale fingerprint settings with `fingerprint create`:
-
-```package-install
-npx hot-updater fingerprint create
-```
+The native status also shows each platform's app version, the version the
+native project builds (`appVersion` in `details.native.ios` and
+`details.native.android`). To read only the versions, such as in a release
+script, run `hot-updater app-version --json`, which prints
+`{ "android": ..., "ios": ... }` with `null` for a platform it can't read.
 
 ## Check client plugins
 
 A server plugin can name the client plugin an app adds for it, as `insights()`
-names the [Insights client plugin](/docs/react-native-api/insights). In a
-project that installs `@hot-updater/react-native` and sets `database` in
+names the [Insights client plugin](/docs/react-native-api/insights).
+
+In a project that installs `@hot-updater/react-native` and sets `database` in
 `hot-updater.config.ts`, `doctor` reads the client plugins that the server
 plugins in the config's `plugins` name. It then warns `MISSING_CLIENT_PLUGIN`
 for each client plugin that no source file in the project imports:
@@ -256,9 +314,10 @@ The server runs a plugin whose client plugin insights the app does not add.
 ```
 
 Import it from the module the warning names and pass it to
-`HotUpdater.init({ plugins })`. When `doctor` cannot load the config's
-`database` and `plugins`, it warns `CLIENT_PLUGINS_UNCHECKED` with the reason:
-make them load, then rerun `doctor`.
+`HotUpdater.init({ plugins })`.
+
+When `doctor` cannot load the config's `database` and `plugins`, it warns
+`CLIENT_PLUGINS_UNCHECKED` with the reason: make them load, then rerun `doctor`.
 
 ## Resolve issues
 
@@ -295,13 +354,12 @@ Each native issue includes:
 - `resolution`: what resolves it
 - `commands`: the local commands to run, when it is resolved by commands
 
-Native wiring, fingerprint creation, and native public key export/removal are
-intended to be iterated locally by an agent: make the edit or run the command,
-then rerun doctor. Migrating a database or redeploying a server usually depends
-on provider credentials and environment-specific access. During a requested
-setup or upgrade, an agent with that access should run the command doctor
-names or follow the generated infrastructure instructions, and verify the
-result. Pause only for a missing prerequisite, uncertain remote state, or a new
+| Work | Who runs it |
+| --- | --- |
+| Native wiring, fingerprint creation, and native public key export/removal | Intended to be iterated locally by an agent: make the edit or run the command, then rerun doctor. |
+| Migrating a database or redeploying a server | Usually depends on provider credentials and environment-specific access. During a requested setup or upgrade, an agent with that access should run the command doctor names or follow the generated infrastructure instructions, and verify the result. |
+
+Pause only for a missing prerequisite, uncertain remote state, or a new
 consequential decision.
 
 ## Check Infrastructure
@@ -319,21 +377,29 @@ npx hot-updater doctor --server-base-url https://updates.example.com
 https://updates.example.com/version
 ```
 
-Without `--server-base-url`, doctor checks the server an
+### Without `--server-base-url`
+
+Doctor checks the server an
 [agent infrastructure scaffold](/docs/guides/agent-infrastructure) records in
 the CLI's default output, `hot-updater-infra/<provider>/<scaffold>/deployment.json`,
-and names that file in `details.infrastructure.recordedIn`. When no scaffold
-there records a server, or they record more than one, doctor does not guess: it
-reports `details.infrastructureUnchecked`, a warning that the server's version
-was not checked, with the command that checks it. A scaffold written elsewhere
-with `--output` is verified with `--scope infrastructure --infra-dir <dir>`.
+and names that file in `details.infrastructure.recordedIn`.
+
+- When no scaffold there records a server, or they record more than one, doctor
+  does not guess: it reports `details.infrastructureUnchecked`, a warning that
+  the server's version was not checked, with the command that checks it.
+- A scaffold written elsewhere with `--output` is verified with
+  `--scope infrastructure --infra-dir <dir>`.
+
+### What a pass means
 
 A passing version check confirms the server meets the installed CLI's
 infrastructure requirement. It does not verify a client key, artifact download
-or native update application. Complete the [OTA test](/docs/get-started/test-ota)
-to verify delivery through the app's actual configuration. For a separate server
-check during agent provisioning, use the generated
-[server probe](/docs/guides/agent-infrastructure#verify-completion).
+or native update application.
+
+- Complete the [OTA test](/docs/get-started/test-ota) to verify delivery
+  through the app's actual configuration.
+- For a separate server check during agent provisioning, use the generated
+  [server probe](/docs/guides/agent-infrastructure#verify-completion).
 
 ## Check client access
 
@@ -359,9 +425,13 @@ repeat [Test an OTA update](/docs/get-started/test-ota). Deploy a compatible tes
 update before checking: a new channel may not have a catalog yet.
 
 For error details, inspect the `checkForUpdate` callback's `onError` value and
-the request status in your server logs. A `401` points to the client key or
-header. A `404` can mean an empty channel or an incorrect URL; it does not prove
-authentication succeeded. Keep keys and request headers out of logs.
+the request status in your server logs. Keep keys and request headers out of
+logs.
+
+| Status | Points to |
+| --- | --- |
+| `401` | The client key or header. |
+| `404` | An empty channel or an incorrect URL; it does not prove authentication succeeded. |
 
 A successful download followed by the changed screen after restart verifies
 the app's update path. A healthy `/version`, a key listing or a `null` check
@@ -372,12 +442,31 @@ result alone does not.
 When `hot-updater.config.ts` sets `database`, doctor reads it once through the
 schema fence, as the server does. The fence compares the database's settings
 rows, such as `schema.core` and `schema.<plugin>` for each plugin in the
-config's `plugins`, with what this CLI's core and those plugins expect. When a
-row is missing or older, doctor reports `SCHEMA_MIGRATION_PENDING` with each
-setting it found in `details.schema.settings`, and it checks the release
-catalogs only once the schema passes. This happens after upgrading Hot Updater
-to a release whose schema changed, or after adding a plugin to `plugins`.
-Until then the server answers 503 and the Console shows a migration notice.
+config's `plugins`, with what this CLI's core and those plugins expect.
+
+| Issue | When | What to do |
+| --- | --- | --- |
+| `SCHEMA_MIGRATION_PENDING` | A settings row is missing or older: after upgrading Hot Updater to a release whose schema changed, or after adding a plugin to `plugins`. Also a step `db migrate` still has to run, such as a collation the ORM cannot declare. | Run the command doctor names; see [the table below](#which-command-doctor-names). |
+| `SCHEMA_TABLES_MISSING` | On Drizzle and Prisma, a table or index the schema declares and the database lacks. | `npx hot-updater db generate <server file>`, the ORM's apply step, then `npx hot-updater db migrate <server file>`. |
+| `SCHEMA_NEWER_THAN_CLI` | A setting newer than this CLI expects: the database was migrated by a newer Hot Updater, and `hot-updater db migrate` refuses to move a schema back. | Upgrade the CLI and the `@hot-updater` packages to that version instead. |
+| `SCHEMA_NOT_MIGRATABLE` | A database Hot Updater v1 cannot migrate in place, such as a v0 database. | |
+| `PLUGIN_SCHEMA_CHANGED` | A plugin of your own whose stored `schemaVersion` differs from the configured one, such as `v1` against `v2`. | Apply the plugin's own migration for its changed tables first, then record its version with `hot-updater db migrate` in the server's project. Hot Updater's migrations create missing tables and change no existing one. |
+
+With `SCHEMA_MIGRATION_PENDING`, doctor reports each setting it found in
+`details.schema.settings`, and it checks the release catalogs only once the
+schema passes. Until the migration runs, the server answers 503 and the Console
+shows a migration notice.
+
+On Drizzle and Prisma, whose tooling applies the tables, the settings rows can
+pass while a table is missing. Once the fence passes, doctor plans the
+migration without writing, which is how it finds `SCHEMA_TABLES_MISSING`.
+
+While `SCHEMA_NEWER_THAN_CLI`, `SCHEMA_NOT_MIGRATABLE` or
+`PLUGIN_SCHEMA_CHANGED` stands, doctor names no migration, since a migration
+writes every configured setting. An outdated server's remediation names no
+command either: upgrading it would migrate the database over those settings.
+
+### Which command doctor names
 
 Doctor names the command that migrates the database. A server of an earlier
 release answers 503 once its database is migrated, and a server of the new
@@ -391,11 +480,15 @@ back to back, with nothing in between:
 | Drizzle, Prisma, and D1 behind your own server                                                               | `npx hot-updater db generate <server file>`, the migration it writes applied with the ORM or `wrangler d1 migrations apply`, then `npx hot-updater db migrate <server file>`     |
 | Supabase behind your own server                                                                              | `npx hot-updater db generate <server file>`, the migration it writes applied with `supabase db push`                                                                              |
 
+### When doctor names init
+
 Doctor compares the resource the config's database reaches, such as its D1
-database ID or DynamoDB table, with the one init saved. When they differ, it
-names your own server's command instead, since init replays against the saved
-resources. When it cannot tell, such as for a Vercel database URL init saved
-only with consent, it names both, each with its condition.
+database ID or DynamoDB table, with the one init saved.
+
+- When they differ, it names your own server's command instead, since init
+  replays against the saved resources.
+- When it cannot tell, such as for a Vercel database URL init saved only with
+  consent, it names both, each with its condition.
 
 Doctor reads init's saved inputs from the environment first, as init does. The
 command names `--from-env-file .env.hotupdater` only when that file holds
@@ -405,72 +498,75 @@ instead, such as CI's variables or a file the config loads, the command names
 `--build` and `--from-env-file <env file>`, and says that init needs those
 values too.
 
+Init reports every input `.env.hotupdater` lacks, such as a credential it saved
+only with consent, before it changes a resource: set those in the environment
+for the run, or run `npx hot-updater init` and answer its prompts.
+
+<Callout title="A plugin of your own">
+Each provider's migrations create core's tables and the official plugins'. Init
+deploys only the official `insights()`, `apiKeys()` and `remoteConfig()`, and
+sets the config's `plugins` to them.
+
+So while the config lists a plugin of your own, doctor does not name init,
+which would drop it: remove the plugin from `plugins` and run doctor again, or,
+if a server of your own runs it, migrate the database as your own server's.
+</Callout>
+
+### When an agent scaffold keeps the deployment
+
 When an agent infrastructure scaffold in `hot-updater-infra/<provider>/` keeps
 the deployment, that is, its `deployment.json` records a deployed server on the
 database the config names, and the config lists only the official plugins, the
 scaffold's server runs, doctor names `npx hot-updater agent infra upgrade --provider
-<provider> --build <build>` instead of init: apply the new scaffold as its
-`upgrades/README.md` says, uploading the new server version and previewing it,
-then migrating the database and deploying that version back to back. Running
-init again would deploy at once, without that preview, and leave the scaffold
-behind.
+<provider> --build <build>` instead of init.
 
-Init reports every input `.env.hotupdater` lacks, such as a credential it saved
-only with consent, before it changes a resource: set those in the environment
-for the run, or run `npx hot-updater init` and answer its prompts. Each
-provider's migrations create core's tables and the official plugins'. Init
-deploys only the official `insights()`, `apiKeys()` and `remoteConfig()`, and
-sets the config's `plugins` to them, so while the config lists a plugin of your
-own, doctor does not name init, which would drop it: remove the plugin from
-`plugins` and run doctor again, or, if a server of your own runs it, migrate
-the database as your own server's. While the schema is `SCHEMA_NEWER_THAN_CLI`,
-`SCHEMA_NOT_MIGRATABLE` or `PLUGIN_SCHEMA_CHANGED`, an outdated server's
-remediation names no command either: upgrading it would migrate the database
-over those settings.
-
-A setting newer than this CLI expects is `SCHEMA_NEWER_THAN_CLI`: the database
-was migrated by a newer Hot Updater, and `hot-updater db migrate` refuses to
-move a schema back. Upgrade the CLI and the `@hot-updater` packages to that
-version instead.
-
-On Drizzle and Prisma, whose tooling applies the tables, the settings rows can
-pass while a table is missing. Once the fence passes, doctor plans the
-migration without writing: a table or index the schema declares and the
-database lacks is `SCHEMA_TABLES_MISSING`, resolved by
-`npx hot-updater db generate <server file>`, the ORM's apply step, then
-`npx hot-updater db migrate <server file>`. A step `db migrate` still has to
-run, such as a collation the ORM cannot declare, is
-`SCHEMA_MIGRATION_PENDING`. A database Hot
-Updater v1 cannot migrate in place, such as a v0 database, is
-`SCHEMA_NOT_MIGRATABLE`.
-
-A plugin of your own whose stored `schemaVersion` differs from the configured
-one, such as `v1` against `v2`, is `PLUGIN_SCHEMA_CHANGED`. Hot Updater's
-migrations create missing tables and change no existing one, so apply the
-plugin's own migration for its changed tables first, then record its version
-with `hot-updater db migrate` in the server's project. While any of these
-issues stands, doctor names no migration, since a migration writes every
-configured setting.
+Apply the new scaffold as its `upgrades/README.md` says: upload the new server
+version and preview it, then migrate the database and deploy that version back
+to back. Running init again would deploy at once, without that preview, and
+leave the scaffold behind.
 
 ## Check Release Catalogs
 
 When `hot-updater.config.ts` sets `database`, doctor opens it once for the
-whole run and reads its release catalogs. It checks every scope that has a
-catalog row or a Release, comparing each catalog with a rebuild from its
-scope's Releases without writing, and reports each scope in
-`details.releaseCatalogs.scopes`:
+whole run and reads its release catalogs. Without `database` in the config,
+doctor skips the check.
+
+It checks every scope that has a catalog row or a Release, comparing each
+catalog with a rebuild from its scope's Releases without writing, and reports
+each scope in `details.releaseCatalogs.scopes`:
 
 - `state`: `verified`, `stale`, `missing` (Releases but no catalog row), or
   `unchecked` (core could not compile it);
 - `generation`: the stored catalog's, or `null` without a row;
 - `byteSize` and `descriptorCount`: what its Releases compile to.
 
-Devices read the catalog, not the Releases, so a catalog that differs from its
-Releases is the error `RELEASE_CATALOG_STALE`. Every release change writes its
-scope's catalog in the same transaction, so a stale catalog follows an edit made
-outside Hot Updater or a partial restore of the database. Any release change in
-the scope recompiles the catalog from all of its Releases: a deploy to it,
-`bundle update`, or enabling or disabling a bundle:
+### Catalog issues
+
+| Issue | Level | When | What to do |
+| --- | --- | --- | --- |
+| `RELEASE_CATALOG_STALE` | Error | A catalog differs from its Releases. Devices read the catalog, not the Releases. | Make any release change in the scope; see [below](#recompile-a-stale-catalog). |
+| `RELEASE_CATALOG_IDENTITY_MISSING` | Error | A scope has Releases but no catalog row; it answers devices with 404. | Restore the row from a backup before deploying. Hot Updater never creates the row, since a new identity would not match the history devices already hold. |
+| `RELEASE_CATALOG_CHECK_FAILED` | Error | Core cannot compile a scope. Reported with the reason, beside what the other scopes report. | |
+| `RELEASE_CATALOG_NEAR_LIMIT` | Warning | A catalog reaches 80% of the limit. A scope's catalog holds at most 256 KiB, and a release change that would grow it past that is refused. | Disable or delete old bundles on that channel before a deploy to it fails. |
+| `RELEASE_CATALOGS_UNCHECKED` | Warning | Doctor cannot reach the database, for example because the server's credentials are not available where it runs. Reported with the reason; it does not fail: `success` stays `true` for agents that gate on it. | |
+| `RELEASE_SCOPES_UNCHECKED` | Warning | A self-hosted server older than the CLI has no route for the scope index. Doctor still checks the scopes with a catalog row. | |
+| `RELEASE_SCOPES_UNINDEXED` | Warning | On DynamoDB, Firestore, and Cosmos DB, a scope with a catalog row and Releases is missing from the scope index. | Once every server runs the new release, migrate the database again as for `SCHEMA_MIGRATION_PENDING`, which writes the missing items. |
+
+Doctor finds scopes without a catalog row by stepping through the Releases'
+scope index, one read per scope. On DynamoDB, Firestore, and Cosmos DB, a
+server of an earlier release that keeps running after the migration writes
+Releases without their item in that index.
+
+These checks compare projections; they do not recover missing source policy or
+replace a native OTA delivery test.
+
+### Recompile a stale catalog
+
+Every release change writes its scope's catalog in the same transaction, so a
+stale catalog follows an edit made outside Hot Updater or a partial restore of
+the database. Any release change in the scope recompiles the catalog from all
+of its Releases: a deploy to it, `bundle update`, or enabling or disabling a
+bundle:
 
 ```package-install
 npx hot-updater bundle update <id> --message "<message>"
@@ -485,48 +581,22 @@ catalog is `verified`. This version refuses any release change in its scope,
 since the rewrite would drop the later fields. Upgrade hot-updater to deploy to
 that scope.
 
-When doctor cannot reach the database, for example because the server's
-credentials are not available where it runs, it warns
-`RELEASE_CATALOGS_UNCHECKED` with the reason and does not fail: `success` stays
-`true` for agents that gate on it. Without `database` in the config, doctor
-skips the check.
-
-A scope with Releases but no catalog row answers devices with 404. Doctor
-reports it as the error `RELEASE_CATALOG_IDENTITY_MISSING`. Hot Updater never
-creates the row: restore it from a backup before deploying,
-since a new identity would not match the history devices already hold. A scope
-core cannot compile is the error `RELEASE_CATALOG_CHECK_FAILED` with the
-reason, beside what the other scopes report.
-
-A scope's catalog holds at most 256 KiB, and a release change that would grow
-it past that is refused. Doctor warns `RELEASE_CATALOG_NEAR_LIMIT` once a
-catalog reaches 80% of the limit: disable or delete old bundles on that
-channel before a deploy to it fails.
-
-Doctor finds scopes without a catalog row by stepping through the Releases'
-scope index, one read per scope. A self-hosted server older than the CLI has no
-route for it: doctor still checks the scopes with a catalog row and warns
-`RELEASE_SCOPES_UNCHECKED`. On DynamoDB, Firestore, and Cosmos DB, a server of
-an earlier release that keeps running after the migration writes Releases
-without their item in that index. When a scope with a catalog row and Releases
-is missing from it, doctor warns `RELEASE_SCOPES_UNINDEXED`: once every server
-runs the new release, migrate the database again as for
-`SCHEMA_MIGRATION_PENDING`, which writes the missing items. These checks compare projections;
-they do not recover missing source policy or replace a native OTA delivery
-test.
+### Release labels
 
 Doctor also counts the bundles without a label: ones deployed before labels,
-or by a server of an earlier release still running after the migration. It
-warns `RELEASE_LABELS_MISSING`, and `RELEASE_CATALOGS_WITHOUT_LABELS` for a
-catalog that differs from its releases only by their labels, which apps read.
+or by a server of an earlier release still running after the migration.
+
+| Issue | When |
+| --- | --- |
+| `RELEASE_LABELS_MISSING` | Bundles have no label. |
+| `RELEASE_CATALOGS_WITHOUT_LABELS` | A catalog differs from its releases only by their labels, which apps read. |
+| `RELEASE_LABELS_UNCHECKED` | The check couldn't run, such as against a self-hosted server older than the CLI, or a database a 1.2 prerelease migrated, which lacks the label column: doctor then names the repair that adds it. |
+
 `npx hot-updater db migrate`, run in this project without a server file,
 labels those bundles in the order they were created and rebuilds those
 catalogs over the database `hot-updater.config.ts` names, without deploying
-anything, whichever deployment serves it; the next deploy to a channel and
-platform labels them too. `RELEASE_LABELS_UNCHECKED` says why the check couldn't run,
-such as a self-hosted server older than the CLI, or a database a 1.2
-prerelease migrated, which lacks the label column: doctor then names the
-repair that adds it.
+anything, whichever deployment serves it. The next deploy to a channel and
+platform labels them too.
 
 To preview a proposed change to one Bundle's policy, use
 [`bundle update --dry-run`](/docs/guides/console#preview-and-protect-automated-changes).
@@ -538,6 +608,15 @@ Doctor lists each name the config reads with
 where a command finds it: set by the environment, which wins, in the
 `secrets` adapter, or missing. It reads the adapter once and writes nothing.
 
+| Missing name | Level |
+| --- | --- |
+| One a build or a deploy reads | Error |
+| One nothing reads yet | Warning; the run still passes |
+| One an adapter's `secret()` reads, such as a storage credential | Warning, since the next deploy reads it |
+| Any, when doctor can't read the adapter | Warning with the adapter's error instead |
+
+### Read by a build or deploy
+
 A missing name that a build or a deploy reads fails doctor, with the command
 that imports the existing key:
 
@@ -548,18 +627,22 @@ that imports the existing key:
 ```
 
 Builds read an iOS device scheme's `signing.ascApiKey`, a release variant's
-`signing.keystore`, and `signing` while bundle signing is on. The Google Play
-row then marks the package `upload keystore missing`, since its release has
-nothing to sign with. That `✗` is the Secrets error's, counted once: the Google
-Play row isn't a warning for it. In `--json`, each reference in
-`details.secrets.references` has `required`, and a `message` when it is
-required and missing; `details.googlePlay.packages[].missingKeystore` names the
-same secret.
+`signing.keystore`, and `signing` while bundle signing is on.
+
+The Google Play row then marks the package `upload keystore missing`, since its
+release has nothing to sign with. That `✗` is the Secrets error's, counted
+once: the Google Play row isn't a warning for it.
+
+In `--json`, each reference in `details.secrets.references` has `required`,
+and a `message` when it is required and missing;
+`details.googlePlay.packages[].missingKeystore` names the same secret.
+
+### Not read yet
 
 A missing name nothing reads yet, such as a simulator scheme's key, a debug
-variant's keystore, or `signing` with `enabled: false`, is a warning, and the
-run still passes. Its row says `missing, unused`, and the warning names the
-command that stores it, one command for names that take the same action:
+variant's keystore, or `signing` with `enabled: false`, is a warning. Its row
+says `missing, unused`, and the warning names the command that stores it, one
+command for names that take the same action:
 
 ```txt
 ▲  debug-keystore isn't in the infisical secrets adapter.
@@ -567,9 +650,9 @@ command that stores it, one command for names that take the same action:
 │  npx hot-updater secrets put debug-keystore --kind android-keystore <upload.jks>
 ```
 
-A missing name an adapter's `secret()` reads, such as a storage credential, is
-a warning too, since the next deploy reads it. With a team store, a teammate
-adds its variable to `.env.hotupdater` and runs
+### Read by an adapter
+
+With a team store, a teammate adds its variable to `.env.hotupdater` and runs
 [`secrets import`](/docs/concepts/secrets#managed-projects):
 
 ```txt
@@ -581,16 +664,18 @@ adds its variable to `.env.hotupdater` and runs
 
 In `--json`, these are a `SECRETS_MISSING_UNUSED` warning in
 `details.secrets.issues` and a `DEPLOY_SECRETS_MISSING` warning in
-`details.deploySecrets.issues`, with the same `message` and `resolution`. When
-doctor can't read the adapter, it warns with the adapter's error instead.
+`details.deploySecrets.issues`, with the same `message` and `resolution`.
+
+### Credentials still read with `process.env`
 
 With a team store, doctor also names a managed credential the config still
-reads with `process.env`, which the store never supplies. For a deployment
-`init` manages, it prints init's command, which rewrites the config. For one
-an agent infrastructure scaffold keeps, or a config of your own, it links
-[`secret()`](/docs/concepts/secrets#adapter-credentials)
-instead: read those names with it in `hot-updater.config.ts`, and never run
-init there.
+reads with `process.env`, which the store never supplies.
+
+- For a deployment `init` manages, it prints init's command, which rewrites the
+  config.
+- For one an agent infrastructure scaffold keeps, or a config of your own, it
+  links [`secret()`](/docs/concepts/secrets#adapter-credentials) instead: read
+  those names with it in `hot-updater.config.ts`, and never run init there.
 
 ## Update Package Versions
 
@@ -603,8 +688,9 @@ doctor after installation.
 
 With `--server-base-url`, doctor reads the server's `/version`. The required
 version is the last release that changed the server's schema or API, not the
-CLI's own version: a release that changes only the CLI needs no redeploy. If
-the server is older than that release, doctor prints the required version,
+CLI's own version: a release that changes only the CLI needs no redeploy.
+
+If the server is older than that release, doctor prints the required version,
 why, and the command that upgrades it:
 
 ```txt
@@ -616,17 +702,22 @@ why, and the command that upgrades it:
 │  npx hot-updater init --provider cloudflare --from-env-file .env.hotupdater
 ```
 
-When doctor read init's saved inputs from the environment rather than
-`.env.hotupdater`, such as CI's variables, the command names `<env file>`:
-pass the file that holds them. When the database also has migrations to run,
-the schema check names the command instead, once.
+- When doctor read init's saved inputs from the environment rather than
+  `.env.hotupdater`, such as CI's variables, the command names `<env file>`:
+  pass the file that holds them.
+- When the database also has migrations to run, the schema check names the
+  command instead, once.
 
 For a deployment `hot-updater init` created (`aws`, `cloudflare`, `supabase`,
 `firebase`, `vercel`, `azure`), the command is init with the inputs it saved
 in `.env.hotupdater`. It applies the release's migrations and redeploys the
 server back to back, as the release's upgrade file describes; doctor does not
-deploy servers. If the app/server is still on v0, follow
+deploy servers.
+
+<Callout type="warn">
+If the app/server is still on v0, follow
 [Move from v0 to v1](/docs/guides/upgrade-to-v1) before applying templates.
+</Callout>
 
 <Tabs items={["AI agent", "Terminal"]}>
   <Tab value="AI agent">
