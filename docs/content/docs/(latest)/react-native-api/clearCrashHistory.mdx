@@ -32,9 +32,12 @@ if (remainingArtifacts.length === 0) {
 clearCrashHistory(): boolean
 ```
 
-On iOS, returns `true` when the cleared history is saved and `false` if saving
-fails. On Android, returns `true` even if saving fails; the return value does not
-confirm that the history was cleared. Read
+| Platform | Returns                                                                                                       |
+| -------- | ------------------------------------------------------------------------------------------------------------- |
+| iOS      | `true` when the cleared history is saved and `false` if saving fails.                                         |
+| Android  | `true` even if saving fails; the return value does not confirm that the history was cleared.                 |
+
+Read
 [`getCrashHistory()`](/docs/react-native-api/getCrashHistory) afterward when you
 need to confirm that no rejected artifacts remain.
 

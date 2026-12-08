@@ -4,17 +4,9 @@ description: "`HotUpdater.init` configures the update server, its request settin
 icon: Settings2
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
+
 ## Usage
-
-Call `HotUpdater.init` once, at the top level of a module, outside React
-components and effects. It configures the update server and the client
-plugins, handles native startup verification, and returns the app's
-HotUpdater instance. Export the instance: every HotUpdater method is on it.
-
-Use the client handler URL and client API key produced by your infrastructure
-setup. For a custom server, follow
-[API key authentication](/docs/custom/api-key-authentication) to add the
-`apiKeys()` plugin and create a key.
 
 ```tsx title="src/hotUpdater.ts"
 import { HotUpdater } from "@hot-updater/react-native";
@@ -29,6 +21,21 @@ export const hotUpdater = HotUpdater.init({
   },
 });
 ```
+
+Call `HotUpdater.init` once, at the top level of a module, outside React
+components and effects. It:
+
+- configures the update server and the client plugins;
+- handles native startup verification;
+- returns the app's HotUpdater instance. Export the instance: every HotUpdater
+  method is on it.
+
+Use the client handler URL and client API key produced by your infrastructure
+setup. For a custom server, follow
+[API key authentication](/docs/custom/api-key-authentication) to add the
+`apiKeys()` plugin and create a key.
+
+### Check for updates
 
 `init` does not check for updates. Wrap the app's root with
 [`hotUpdater.wrap`](/docs/react-native-api/wrap) to check when it mounts, or
@@ -47,17 +54,71 @@ export default hotUpdater.wrap({
 })(App);
 ```
 
-Each call returns an instance with its own server configuration and plugins.
-Native update state and progress are shared across instances.
-Create one instance per app: keep the call in its own module, at the top level,
-so it runs once per app start. Two instances each read the launch and report it
-through their own plugins.
+## Configuration reference
+
+| Option             | Type                                          | Default        | Description                                                                                        |
+| ------------------ | --------------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------- |
+| `baseURL`          | `string \| (() => string \| Promise<string>)` | Required       | Your client handler URL or runtime URL function                                                    |
+| `plugins`          | `HotUpdaterClientPlugin[]`                    | —              | [Client plugins](/docs/react-native-api/client-plugins), such as `insights()` and `remoteConfig()` |
+| `requestHeaders`   | `Record<string, string>`                      | —              | Shared headers used by update checks and plugin requests                                           |
+| `requestTimeout`   | `number`                                      | 5000           | Request timeout in milliseconds                                                                    |
+| `fetch`            | `typeof fetch`                                | global `fetch` | Fetch for update checks and plugin requests, such as `react-native-nitro-fetch`; must honor `AbortSignal` |
+| `onNotifyAppReady` | `(result: NotifyAppReadyResult) => void`      | —              | Callback invoked after native launch verification finishes                                         |
+| `onError`          | `(error) => void`                             | —              | Default error handler for native launch reporting, `wrap`, update checks, and plugin errors        |
+
+Only `baseURL` is required.
+
+- `baseURL` is the only React Native transport configuration. A GraphQL,
+  RPC, or other custom backend must expose the Hot Updater HTTP protocol
+  through an adapter or proxy and use that endpoint as `baseURL`.
+- See [`NotifyAppReadyResult`](/docs/react-native-api/notifyAppReady#return-value)
+  for the `UNCHANGED`, `UPDATE_APPLIED`, and `RECOVERED` result shapes and a
+  callback example. A callback result describes local native state; it does
+  not confirm Insights delivery to the server.
+- `hotUpdater.checkForUpdate({ onError })` overrides the `onError` handler from
+  `HotUpdater.init` for that specific update check.
+
+### Server URL and API key
 
 Point `baseURL` at the client handler root, for example
-`https://example.com/hot-updater`. Never embed the admin bearer token in a
-React Native app. When the server runs the `apiKeys()` plugin, send only the
-API key, in `x-api-key` as shown above or in the plugin's configured
-`headerName`.
+`https://example.com/hot-updater`.
+
+When the server runs the `apiKeys()` plugin, send only the API key, in
+`x-api-key` as shown above or in the plugin's configured `headerName`.
+
+<Callout type="warn">
+Never embed the admin bearer token in a React Native app.
+</Callout>
+
+If the server intentionally uses the unauthenticated
+`clientAccess: "public"` alternative, omit `x-api-key` from
+`requestHeaders`.
+
+### Resolve `baseURL` at runtime
+
+`baseURL` can also be resolved at runtime. The function may return a string or
+a promise, and Hot Updater calls it before each update check and plugin
+request.
+
+```tsx title="src/hotUpdater.ts"
+export const hotUpdater = HotUpdater.init({
+  baseURL: "<your-update-server-url>", // [!code --]
+  baseURL: () => getUpdateServerURL(), // [!code ++]
+});
+```
+
+### What the device saves
+
+Every update check the server answers saves the server, headers, timeout, and
+update strategy it used on the device. After a crash that doesn't roll back,
+native repeats that request to check for a fix without your JavaScript; see
+[crashes after the first render](/docs/concepts/automatic-rollback#crashes-after-the-first-render).
+
+A device saves nothing until its first check. Deferring `init` and your
+checks, for example until the user accepts your privacy terms, also defers
+every native request.
+
+## Add plugins
 
 To report launches, downloads, and update results to
 [Insights](/docs/guides/insights), add the
@@ -76,9 +137,9 @@ export const hotUpdater = HotUpdater.init({
 });
 ```
 
-Without it, the app sends no Insights reports. `plugins` takes any
-[client plugin](/docs/react-native-api/client-plugins); plugin ids must be
-unique, and `init` throws when two plugins share one.
+- Without it, the app sends no Insights reports.
+- `plugins` takes any [client plugin](/docs/react-native-api/client-plugins).
+- Plugin ids must be unique; `init` throws when two plugins share one.
 
 ## Use the instance init returns
 
@@ -111,67 +172,34 @@ const title = hotUpdater.remoteConfig.getString("welcome_message");
 const channel = hotUpdater.getChannel();
 ```
 
-A plugin's API exists only on the instance, once `init` has set the plugin up,
-and its types follow from `plugins`: `hotUpdater.remoteConfig` knows the keys
-of its `defaults`. Annotating the list as `HotUpdaterClientPlugin[]` drops
-those types, so let TypeScript infer it. A plugin cannot use the name of one of
-the instance's own members, such as `reload`.
+- A plugin's API exists only on the instance, once `init` has set the plugin
+  up.
+- Its types follow from `plugins`: `hotUpdater.remoteConfig` knows the keys of
+  its `defaults`. Annotating the list as `HotUpdaterClientPlugin[]` drops
+  those types, so let TypeScript infer it.
+- A plugin cannot use the name of one of the instance's own members, such as
+  `reload`.
 
-`baseURL` can also be resolved at runtime. The function may return a string or
-a promise, and Hot Updater calls it before each update check and plugin
-request.
+### One instance per app
 
-```tsx title="src/hotUpdater.ts"
-export const hotUpdater = HotUpdater.init({
-  baseURL: "<your-update-server-url>", // [!code --]
-  baseURL: () => getUpdateServerURL(), // [!code ++]
-});
-```
+- Each call returns an instance with its own server configuration and
+  plugins.
+- Native update state and progress are shared across instances.
+- Two instances each read the launch and report it through their own plugins.
 
-## Configuration reference
-
-| Option             | Type                                          | Required | Description                                                                                        |
-| ------------------ | --------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------- |
-| `baseURL`          | `string \| (() => string \| Promise<string>)` | Yes      | Your client handler URL or runtime URL function                                                    |
-| `plugins`          | `HotUpdaterClientPlugin[]`                    | No       | [Client plugins](/docs/react-native-api/client-plugins), such as `insights()` and `remoteConfig()` |
-| `requestHeaders`   | `Record<string, string>`                      | No       | Shared headers used by update checks and plugin requests                                           |
-| `requestTimeout`   | `number`                                      | No       | Request timeout in milliseconds (default: 5000)                                                    |
-| `fetch`            | `typeof fetch`                                | No       | Fetch for update checks and plugin requests, such as `react-native-nitro-fetch` (default: global `fetch`); must honor `AbortSignal` |
-| `onNotifyAppReady` | `(result: NotifyAppReadyResult) => void`      | No       | Callback invoked after native launch verification finishes                                         |
-| `onError`          | `(error) => void`                             | No       | Default error handler for native launch reporting, `wrap`, update checks, and plugin errors        |
-
-`baseURL` is the only React Native transport configuration. A GraphQL, RPC,
-or other custom backend must expose the Hot Updater HTTP protocol through an
-adapter or proxy and use that endpoint as `baseURL`.
-
-See [`NotifyAppReadyResult`](/docs/react-native-api/notifyAppReady#return-value)
-for the `UNCHANGED`, `UPDATE_APPLIED`, and `RECOVERED` result shapes and a
-callback example. A callback result describes local native state; it does not
-confirm Insights delivery to the server.
-
-Every update check the server answers saves the server, headers, timeout, and
-update strategy it used on the device. After a crash that doesn't roll back,
-native repeats that request to check for a fix without your JavaScript; see
-[crashes after the first render](/docs/concepts/automatic-rollback#crashes-after-the-first-render).
-A device saves nothing until its first check, so deferring `init` and your
-checks, for example until the user accepts your privacy terms, also defers
-every native request.
-
-`hotUpdater.checkForUpdate({ onError })` overrides the `onError` handler from
-`HotUpdater.init` for that specific update check.
-
-If the server intentionally uses the unauthenticated
-`clientAccess: "public"` alternative, omit `x-api-key` from
-`requestHeaders`.
+Create one instance per app: keep the call in its own module, at the top level,
+so it runs once per app start.
 
 ## Recommended flow
 
-Call `init` once in its own module, such as `src/hotUpdater.ts`, export the
-instance, and import it wherever the app uses HotUpdater. Wrap the root with
-`hotUpdater.wrap` for a check at startup, or call `hotUpdater.checkForUpdate`
-from the point where your app should check. No effect, readiness state or
-`onNotifyAppReady` callback is required. Use that callback only when your app
-needs to observe the native startup result.
+1. Call `init` once in its own module, such as `src/hotUpdater.ts`, and export
+   the instance.
+2. Import it wherever the app uses HotUpdater.
+3. Wrap the root with `hotUpdater.wrap` for a check at startup, or call
+   `hotUpdater.checkForUpdate` from the point where your app should check.
+
+No effect, readiness state or `onNotifyAppReady` callback is required. Use that
+callback only when your app needs to observe the native startup result.
 
 ## Related
 

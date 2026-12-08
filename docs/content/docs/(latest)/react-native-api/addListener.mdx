@@ -59,7 +59,13 @@ hotUpdater.addListener("onProgress", (event) => {
 
 ## Observe installation
 
-`onInstallProgress` includes the install phase, observed byte counts, and individual transfers. Subscribe before staging and unsubscribe when the screen unmounts. For React download percentages, [useHotUpdaterStore](/docs/react-native-api/useHotUpdaterStore) also exposes the current progress.
+`onInstallProgress` includes the install phase, observed byte counts, and
+individual transfers. Subscribe before staging and unsubscribe when the screen
+unmounts.
+
+For React download percentages,
+[useHotUpdaterStore](/docs/react-native-api/useHotUpdaterStore) also exposes
+the current progress.
 
 ```tsx
 import { useEffect } from "react";

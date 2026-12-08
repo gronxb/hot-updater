@@ -4,6 +4,8 @@ description: "Report launches, downloads, applies, recoveries, and update failur
 icon: Activity
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
+
 ## Add the plugin
 
 For Nitro UI, import this plugin from `@hot-updater/nitro-ui` and use the server settings configured by the native host. See [Nitro UI client plugins](/docs/nitro-ui-api#client-plugins).
@@ -55,12 +57,13 @@ hotUpdater.insights.setUser({ userId: "user-123" });
 hotUpdater.insights.setUser(null);
 ```
 
-`setUser` stores the ID on the device, and every later report carries it as
-`userId` until `setUser(null)` clears it. It sends nothing by itself; a
-session restored right after `init` is still on the first launch report. A
-number becomes a string, and an empty ID clears the user. A new user counts as
-a change for [launch reports](#launch-reports); the
-[installation ID](/docs/react-native-api/getInstallId) stays the same.
+- `setUser` stores the ID on the device, and every later report carries it as
+  `userId` until `setUser(null)` clears it.
+- It sends nothing by itself; a session restored right after `init` is still
+  on the first launch report.
+- A number becomes a string, and an empty ID clears the user.
+- A new user counts as a change for [launch reports](#launch-reports); the
+  [installation ID](/docs/react-native-api/getInstallId) stays the same.
 
 In the Console, **Insights → All events** searches by user ID or installation
 ID. Choose an ID that fits your data policy; see
@@ -89,16 +92,16 @@ follow the rules below.
 
 ### Launch reports
 
-An installation sends `UNCHANGED` at most once per UTC day. A later launch or
-update check on the same UTC day sends nothing, unless the channel, app
-version, bundle, Release, or user ID changed since the day's last report, or a
-download or failure report reached the server since then.
+An installation sends `UNCHANGED` at most once per UTC day.
 
-An `UPDATE_APPLIED` or `RECOVERED` report counts as that day's report for the
-bundle it started. After a download, the same JavaScript runtime sends no
-`UNCHANGED`, so the server keeps showing the update as waiting to apply. A
-launch report the server did not store, such as one that failed its retries,
-is sent again at the next launch or check.
+| Situation                                                                                                   | What happens                                                                                 |
+| ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| A later launch or update check on the same UTC day                                                          | Sends nothing                                                                                |
+| The channel, app version, bundle, Release, or user ID changed since the day's last report                   | Sends a launch report                                                                        |
+| A download or failure report reached the server since the day's last report                                 | Sends a launch report                                                                        |
+| An `UPDATE_APPLIED` or `RECOVERED` report was sent                                                          | It counts as that day's report for the bundle it started                                     |
+| A download happened in the same JavaScript runtime                                                          | Sends no `UNCHANGED`, so the server keeps showing the update as waiting to apply             |
+| The server did not store a launch report, such as one that failed its retries                               | It is sent again at the next launch or check                                                 |
 
 The server applies the same rule, so Console launch counts are daily active
 installations. See [how the server counts reports](/docs/guides/insights#what-the-app-reports).
@@ -107,14 +110,16 @@ installations. See [how the server counts reports](/docs/guides/insights#what-th
 
 The plugin keeps the latest catalog or artifact response (`200`, `304`, or an
 error) and attaches it to the next report it sends anyway, as
-`metadata.httpResponse`. It sends no extra request or report, and keeps only
-one response per app version and channel, so it is a snapshot, not a request
-log.
+`metadata.httpResponse`.
 
-The snapshot has `resource`, `path`, `status`, the raw `body` (up to 4 KiB,
-with `bodyTruncated`), and `receivedAtMs`. An empty body is `""`, and one that
-could not be read is `null`. Headers, query parameters, native file downloads,
-and Insights' own requests are left out.
+- It sends no extra request or report.
+- It keeps only one response per app version and channel, so it is a
+  snapshot, not a request log.
+- The snapshot has `resource`, `path`, `status`, the raw `body` (up to 4 KiB,
+  with `bodyTruncated`), and `receivedAtMs`.
+- An empty body is `""`, and one that could not be read is `null`.
+- Headers, query parameters, native file downloads, and Insights' own requests
+  are left out.
 
 ### Update failures
 
@@ -156,29 +161,38 @@ Error text is not redacted; only oversized text is cut, with an ellipsis.
 ## Delivery
 
 Reporting never delays startup or an update, and it does not trigger
-rollback. A report that fails with a network error, a timeout, `429`, or a
-`5xx` is retried in the background: up to three attempts in all, about 1
-second and then 2 seconds apart, or after the server's `Retry-After` (at most
-30 seconds). Each attempt has its own `requestTimeout`, and every attempt
-carries the same `eventId`, a UUIDv7, so the server counts a retried report
-once. A report refused with another status, such as `400`, is not retried.
+rollback.
 
-Reports leave one at a time in the order the app made them, so a retry never
-lands after a later report. The plugin logs a warning when a report cannot be
-delivered. Retries live in memory: a report still pending when the app closes
-or reloads is lost.
+| Report fails with                                   | What happens                                                                                                                                        |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A network error, a timeout, `429`, or a `5xx`       | Retried in the background: up to three attempts in all, about 1 second and then 2 seconds apart, or after the server's `Retry-After` (at most 30 seconds). |
+| Another status, such as `400`                       | Not retried.                                                                                                                                        |
+
+- Each attempt has its own `requestTimeout`, and every attempt carries the
+  same `eventId`, a UUIDv7, so the server counts a retried report once.
+- Reports leave one at a time in the order the app made them, so a retry
+  never lands after a later report.
+- The plugin logs a warning when a report cannot be delivered.
+
+<Callout type="warn">
+Retries live in memory: a report still pending when the app closes or reloads
+is lost.
+</Callout>
 
 ### When the server has Insights off
 
 A server without the `insights()` server plugin has no `POST /events` route
-and answers `404`. After that answer, the plugin sends nothing more in that
-JavaScript runtime, and nothing for 24 hours. Reports made during the pause
-are dropped, not sent later.
+and answers `404`. After that answer:
 
-A later JavaScript runtime can send reports once at least 24 hours have
-passed since the `404`. Once the server stores a report, reporting continues
-as usual. Enabling `insights()` on the server does not require an app update,
-but the runtime that received the `404` must restart before reporting resumes.
+- The plugin sends nothing more in that JavaScript runtime, and nothing for 24
+  hours.
+- Reports made during the pause are dropped, not sent later.
+- A later JavaScript runtime can send reports once at least 24 hours have
+  passed since the `404`. Once the server stores a report, reporting continues
+  as usual.
+
+Enabling `insights()` on the server does not require an app update, but the
+runtime that received the `404` must restart before reporting resumes.
 
 ## Report format
 

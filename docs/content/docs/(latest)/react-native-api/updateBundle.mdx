@@ -4,11 +4,9 @@ description: "Stage a selected transition without reloading the current React Na
 icon: Download
 ---
 
-## Usage
+import { Callout } from "fumadocs-ui/components/callout";
 
-Use the pre-filled `updateBundle()` helper returned by `checkForUpdate()`. It
-resolves the update's manifest, stages the selected transition, and does not
-reload the currently running React Native runtime.
+## Usage
 
 ```tsx
 import { HotUpdater } from "@hot-updater/react-native";
@@ -33,6 +31,10 @@ async function stageAppUpdate() {
 }
 ```
 
+Use the pre-filled `updateBundle()` helper returned by `checkForUpdate()`. It
+resolves the update's manifest, stages the selected transition, and does not
+reload the currently running React Native runtime.
+
 ## Direct parameters
 
 Most apps should not construct these parameters. The selected update helper
@@ -51,20 +53,33 @@ supplies them after resolving the artifact endpoint.
 | `channel`          | `string`                         | No       | Channel committed with the staged selection.                                                                                                                         |
 | `selection`        | `object \| null`                 | No       | Release Catalog selection receipt.                                                                                                                                   |
 
-The runtime downloads and verifies the manifest, then reuses matching current
-OTA or built-in files. On Android, a release build re-encodes PNGs (AAPT2's
-`crunchPngs`), so a built-in image no longer has the OTA's bytes: the native
-build records each asset's source hash, and the first OTA reuses a built-in
-asset whose source matches. For remaining files, it can choose a full archive
-based on download cost when `archiveUrl` is available, where each file beyond
-16 parallel downloads also costs a round trip. Otherwise it tries an optional
-Hermes patch, then the complete original file. An archive failure falls back to
-individual files; a patch failure falls back to the original file. The staged
-directory is committed atomically only after every target hash is verified.
-
+<Callout>
 `updateBundle` never reloads the app by itself. Call `hotUpdater.reload()` to
 start the staged transition immediately.
+</Callout>
 
 For a built-in Catalog transition, use the helper returned by
 `checkForUpdate()`; that transition does not require a fabricated manifest
 request.
+
+## How staging works
+
+1. The runtime downloads and verifies the manifest.
+2. It reuses matching current OTA or built-in files.
+3. For remaining files, it can choose a full archive based on download cost
+   when `archiveUrl` is available, where each file beyond 16 parallel
+   downloads also costs a round trip.
+4. Otherwise it tries an optional Hermes patch, then the complete original
+   file.
+5. The staged directory is committed atomically only after every target hash
+   is verified.
+
+| Failure | Falls back to |
+| --- | --- |
+| Archive | Individual files |
+| Patch | The original file |
+
+On Android, a release build re-encodes PNGs (AAPT2's `crunchPngs`), so a
+built-in image no longer has the OTA's bytes: the native build records each
+asset's source hash, and the first OTA reuses a built-in asset whose source
+matches.
