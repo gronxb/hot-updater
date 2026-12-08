@@ -6,6 +6,7 @@
   "pagesIndex": "[v1.2](/docs/get-started/introduction)",
   "pages": [
     "get-started/introduction",
+    "get-started/quick-start",
     "get-started/first-update",
     "get-started/choose-provider",
     "---Frameworks---",

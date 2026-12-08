@@ -1,0 +1,204 @@
+---
+title: "Quick start"
+description: "Set up a React Native app from install to its first OTA update on one page."
+icon: Zap
+---
+
+import { Step, Steps } from "fumadocs-ui/components/steps";
+import { Tabs, Tab } from "fumadocs-ui/components/tabs";
+
+Five steps take a React Native app from no Hot Updater to a deployed update.
+Run every command from the app's directory, with its package manager.
+
+<Steps>
+<Step>
+
+### Install the packages
+
+Install the SDK and the CLI:
+
+```package-install
+npm install --save-exact @hot-updater/react-native
+```
+
+```package-install
+npm install --save-dev --save-exact hot-updater
+```
+
+Then add your build adapter and your provider's package:
+
+<Tabs items={["React Native CLI", "Expo", "Rock"]}>
+  <Tab value="React Native CLI">
+
+The SDK already includes the adapter. Install only your provider's package,
+such as `@hot-updater/cloudflare`:
+
+```package-install
+npm install --save-dev --save-exact @hot-updater/cloudflare
+```
+
+  </Tab>
+  <Tab value="Expo">
+
+```package-install
+npm install --save-dev --save-exact @hot-updater/expo @hot-updater/cloudflare
+```
+
+  </Tab>
+  <Tab value="Rock">
+
+```package-install
+npm install --save-dev --save-exact @hot-updater/rock @hot-updater/cloudflare
+```
+
+  </Tab>
+</Tabs>
+
+Replace `@hot-updater/cloudflare` with `@hot-updater/supabase`,
+`@hot-updater/aws`, `@hot-updater/firebase`, `@hot-updater/vercel`, or
+`@hot-updater/azure`. Not sure which?
+[Choose infrastructure](/docs/get-started/choose-provider).
+
+</Step>
+<Step>
+
+### Run `hot-updater init`
+
+```package-install
+npx hot-updater init
+```
+
+`init` creates the server in your cloud account and writes:
+
+| File | What it is |
+| --- | --- |
+| `hot-updater.config.ts` | Build, storage, database, plugins and update strategy |
+| `fingerprint.json` | The native fingerprint; commit it |
+| `.env.hotupdater` | Provider credentials and the app's API key; keep it private |
+
+The app needs two values from it: the deployed **server URL**, and the
+**client API key**, saved as `HOT_UPDATER_API_KEY` in `.env.hotupdater`.
+
+</Step>
+<Step>
+
+### Connect the app
+
+Create the client once, in its own module:
+
+```tsx title="src/hotUpdater.ts"
+import { HotUpdater } from "@hot-updater/react-native";
+
+export const hotUpdater = HotUpdater.init({
+  baseURL: "https://your-update-server-url",
+  requestHeaders: {
+    "x-api-key": "<your-registered-client-api-key>",
+  },
+});
+```
+
+Then load the bundle through Hot Updater in Release builds:
+
+<Tabs items={["Expo", "iOS", "Android"]}>
+  <Tab value="Expo">
+
+Add the `@hot-updater/expo` config plugin to `app.json`, as in
+[Build configuration](/docs/get-started/app-setup#build-configuration), then run:
+
+```package-install
+npx expo prebuild
+```
+
+The config plugin makes the native changes for you.
+
+  </Tab>
+  <Tab value="iOS">
+
+In `AppDelegate.swift`, return `HotUpdater.bundleURL()` outside `DEBUG`:
+
+```swift title="ios/<your-app-name>/AppDelegate.swift"
+import HotUpdater
+
+override func bundleURL() -> URL? {
+#if DEBUG
+  RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: "index")
+#else
+  HotUpdater.bundleURL()
+#endif
+}
+```
+
+  </Tab>
+  <Tab value="Android">
+
+In `MainApplication.kt`, pass `HotUpdater.getJSBundleFile()` as the bundle
+file outside debug builds:
+
+```kt title="android/app/src/main/java/com/<your-app-name>/MainApplication.kt"
+import com.hotupdater.HotUpdater
+
+jsBundleFilePath = if (BuildConfig.DEBUG) {
+  null
+} else {
+  HotUpdater.getJSBundleFile(applicationContext)
+},
+```
+
+  </Tab>
+</Tabs>
+
+[Connect React Native](/docs/get-started/app-setup) has the full files for each
+React Native version, Objective-C and Java, and how to check for and apply
+updates from your UI.
+
+</Step>
+<Step>
+
+### Check the setup with `doctor`
+
+```package-install
+npx hot-updater doctor
+```
+
+Fix what it reports. Each issue names the command or edit that resolves it.
+
+</Step>
+<Step>
+
+### Deploy an update
+
+Install a Release build on a device, change some text in the app, then deploy:
+
+```package-install
+npx hot-updater deploy -p ios
+```
+
+Use `-p android` for Android. When the app checks for the update and restarts,
+the new text appears without a new native build. `HotUpdater.init` doesn't
+check by itself: call `checkForUpdate()` from your UI, as in
+[Connect React Native](/docs/get-started/app-setup#configure-the-update-client).
+[Verify an OTA and rollback](/docs/get-started/test-ota) walks through this on
+a device.
+
+</Step>
+</Steps>
+
+## Recommended next
+
+<Cards>
+  <Card
+    title="Share secrets with your team"
+    href="/docs/concepts/secrets"
+    description="Keep every credential in one store, so teammates and CI build and deploy without issuing new keys."
+  />
+  <Card
+    title="Deploy the Console"
+    href="/docs/guides/console-deployment"
+    description="Host the Console so your team manages releases, rollouts and Insights in the browser."
+  />
+  <Card
+    title="Upload to TestFlight"
+    href="/docs/native-builds/testflight"
+    description="Sign in once, then build the .ipa and upload it to TestFlight with one command."
+  />
+</Cards>
