@@ -1,13 +1,14 @@
 ---
 title: "Quick start"
-description: "Set up a React Native app from install to its first OTA update on one page."
+description: "Set up a React Native app, deploy its first OTA update and roll it back, on one page."
 icon: Zap
 ---
 
 import { Step, Steps } from "fumadocs-ui/components/steps";
 import { Tabs, Tab } from "fumadocs-ui/components/tabs";
 
-Five steps take a React Native app from no Hot Updater to a deployed update.
+Six steps take a React Native app from no Hot Updater to a deployed update
+and back.
 Run every command from the app's directory, with its package manager.
 
 <Steps>
@@ -167,23 +168,43 @@ Fix what it reports. Each issue names the command or edit that resolves it.
 
 ### Deploy an update
 
-Install a Release build on a device, change some text in the app, then deploy:
+1. Build and install a Release build on a test device. Confirm it shows the
+   built-in screen.
+2. Change some text in the app, then deploy for the same platform:
+
+   ```package-install
+   npx hot-updater deploy -p ios
+   ```
+
+   Use `-p android` for Android. Keep the bundle ID the output prints.
+3. In the app, check for the update and restart. The new text appears on the
+   same binary, without a new native build.
+
+`HotUpdater.init` doesn't check by itself: call `checkForUpdate()` from your
+UI, as in [Connect React Native](/docs/get-started/app-setup#configure-the-update-client).
+
+</Step>
+<Step>
+
+### Roll it back [#roll-it-back]
+
+Disable the release, then check again and restart:
 
 ```package-install
-npx hot-updater deploy -p ios
+npx hot-updater bundle disable <bundle-id>
 ```
 
-Use `-p android` for Android. When the app checks for the update and restarts,
-the new text appears without a new native build. `HotUpdater.init` doesn't
-check by itself: call `checkForUpdate()` from your UI, as in
-[Connect React Native](/docs/get-started/app-setup#configure-the-update-client).
-[Verify an OTA and rollback](/docs/get-started/test-ota) walks through this on
-a device.
+On an otherwise empty channel, the app returns to its built-in screen.
+[Verify an OTA and rollback](/docs/get-started/test-ota) walks through both on
+a device, with a test channel and an image change.
 
 </Step>
 </Steps>
 
 ## Recommended next
+
+Native code changes need a new native build. For later releases, see
+[Deploy](/docs/guides/deploy) and [Rollout & Cohorts](/docs/guides/rollout-cohorts).
 
 <Cards>
   <Card

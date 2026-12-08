@@ -7,7 +7,6 @@
   "pages": [
     "get-started/introduction",
     "get-started/quick-start",
-    "get-started/first-update",
     "get-started/choose-provider",
     "---Frameworks---",
     "get-started/react-native",
