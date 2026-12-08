@@ -1,8 +1,10 @@
 {
-  "title": "Secrets Adapters",
-  "description": "Keep the CLI's secrets on this machine, in Infisical with any provider, in AWS, Google Cloud, or Azure through your provider package, or in another store through an adapter you paste.",
+  "title": "Secrets",
+  "description": "Share the CLI's credentials with your team through one store, or keep them on this machine.",
   "icon": "LockKeyhole",
   "pages": [
+    "../../concepts/secrets",
+    "---Stores---",
     "local-secrets",
     "infisical",
     "aws-secrets-manager",

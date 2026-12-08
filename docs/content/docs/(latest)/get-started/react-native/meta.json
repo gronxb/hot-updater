@@ -11,13 +11,15 @@
     "../../build-adapters/bare",
     "../../build-adapters/expo",
     "../../build-adapters/rock",
-    "---SDK and guides---",
-    "../../react-native-api",
+    "---Guides---",
     "../../guides/brownfield",
     "../../guides/migrate-from-expo-updates",
     "../../guides/custom-update",
     "../../guides/runtime-channel-switch",
     "../../native-builds/sandbox",
-    "../../integration-plugins"
+    "---Sourcemaps---",
+    "../../integration-plugins/sentry",
+    "../../integration-plugins/datadog",
+    "../../integration-plugins/bugsnag"
   ]
 }

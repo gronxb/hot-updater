@@ -4,7 +4,12 @@
   "description": "Look up the delivery contract and implement, test or publish an extension.",
   "pages": [
     "../concepts/release-catalog-contract",
-    "../adapters",
+    "---Create an adapter---",
+    "../adapters/mobile-framework",
+    "../storage-adapters/custom-storage",
+    "../database-adapters/custom-database",
+    "../database-adapters/adapter-contract",
+    "---Create a plugin---",
     "../custom/server-plugins",
     "../react-native-api/client-plugins",
     "../plugins/publish"
