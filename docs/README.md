@@ -18,7 +18,7 @@ the branch.
 
 ## Content ownership
 
-The sidebar is one folder deep: Introduction, Your first OTA update and Choose infrastructure sit at the top, and every other page is in a folder under the **Frameworks**, **Guides**, **Infrastructure** or **Reference** separator. Keep it that way; `plugins/docs-content.spec.ts` checks it.
+The sidebar is one folder deep: Introduction, Quick start and Choose infrastructure sit at the top, and every other page is in a folder under the **Frameworks**, **Guides**, **Infrastructure** or **Reference** separator. Keep it that way; `plugins/docs-content.spec.ts` checks it.
 
 **Frameworks** has a folder for each supported framework. The **React Native** folder owns `get-started/installation`, `basic-usage`, `app-setup`, and `test-ota`, its build adapters, update timing and channel-switch recipes, sandbox, sourcemap integrations, Brownfield and Expo migration; its API is the **React Native API** folder under Reference. The **Nitro UI** pages (`get-started/nitro/installation`, `nitro/configure`, `get-started/nitro-ui`, `nitro/test-ota`, the Nitro UI API and its build adapter) are unlisted until its release; list them by adding `get-started/nitro` under Frameworks. Each path should take a reader through a Release install, an OTA and a rollback using that runtime’s own client.
 

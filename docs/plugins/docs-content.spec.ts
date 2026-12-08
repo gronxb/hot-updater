@@ -279,7 +279,7 @@ describe("agent documentation", () => {
       flattenTree(source.pageTree.children.slice(0, 3)).map((page) => page.url),
     ).toEqual([
       "/docs/get-started/introduction",
-      "/docs/get-started/first-update",
+      "/docs/get-started/quick-start",
       "/docs/get-started/choose-provider",
     ]);
     for (const [name, sdk] of [
