@@ -129,19 +129,24 @@ serve({ fetch: app.fetch, port }, (info) => {
 ```
 
 <Callout type="warn">
-  When using Hono `mount()`, update-check routes such as
-  `/hot-updater/release-catalogs/*` and `/hot-updater/artifacts/*` are usually
-  exposed for app clients, but that is a deployment choice.
-  `/hot-updater/version` is always mounted for diagnostics. The specific admin
-  middleware and mount must be registered before the broader client mount. Omit
-  both to deploy a client-only server.
+The specific admin middleware and mount must be registered before the broader
+client mount. Omit both to deploy a client-only server.
 </Callout>
+
+When using Hono `mount()`:
+
+- update-check routes such as `/hot-updater/release-catalogs/*` and
+  `/hot-updater/artifacts/*` are usually exposed for app clients, but that is a
+  deployment choice;
+- `/hot-updater/version` is always mounted for diagnostics.
 
 ## Schema generation
 
-Generate the Drizzle schema for Hot Updater tables. Run these commands in the
-server project with `DATABASE_URL` and the storage environment variables from
-the container configuration below available to the local process as well.
+Generate the Drizzle schema for Hot Updater tables.
+
+Run these commands in the server project with `DATABASE_URL` and the storage
+environment variables from the container configuration below available to the
+local process as well.
 
 ```bash
 npx hot-updater db generate src/hotUpdater.ts --yes
@@ -168,12 +173,12 @@ npx drizzle-kit push
 npx hot-updater db migrate src/hotUpdater.ts
 ```
 
-`db migrate` writes the settings rows the server checks before its first
-request; until they exist, its handlers answer `503`. Because this server runs
-`apiKeys()`, also
-[create a client API key and configure `x-api-key` in the app](/docs/custom/quick-start#bootstrap-the-schema-and-api-key)
-against this same database before the first update check. `insights()` records
-the app's Insights events.
+- `db migrate` writes the settings rows the server checks before its first
+  request; until they exist, its handlers answer `503`.
+- Because this server runs `apiKeys()`, also
+  [create a client API key and configure `x-api-key` in the app](/docs/custom/quick-start#bootstrap-the-schema-and-api-key)
+  against this same database before the first update check.
+- `insights()` records the app's Insights events.
 
 ## Dockerfile
 
@@ -237,14 +242,19 @@ docker run -p 3000:3000 \
 
 ## Docker Compose
 
-Create `docker-compose.yml` for complete setup with PostgreSQL. Before the
-first start, export `POSTGRES_PASSWORD` with a long random URL-safe password
-(for example, a value generated with `openssl rand -hex 32`). Save it in your
-secret store and reuse it for later Compose and local schema commands. Compose
-requires this value and uses it for both PostgreSQL and the application.
-The database port binds to the Docker host
-[loopback interface](https://docs.docker.com/engine/network/port-publishing/#publishing-ports)
-for local schema commands.
+Create `docker-compose.yml` for complete setup with PostgreSQL.
+
+<Callout type="warn">
+Before the first start, export `POSTGRES_PASSWORD` with a long random URL-safe
+password (for example, a value generated with `openssl rand -hex 32`). Save it
+in your secret store and reuse it for later Compose and local schema commands.
+</Callout>
+
+- Compose requires this value and uses it for both PostgreSQL and the
+  application.
+- The database port binds to the Docker host
+  [loopback interface](https://docs.docker.com/engine/network/port-publishing/#publishing-ports)
+  for local schema commands.
 
 ```yaml title="docker-compose.yml"
 version: "3.8"
@@ -297,9 +307,12 @@ docker compose up -d postgres
 ```
 
 Make the same storage settings and a `DATABASE_URL` reachable from your local
-shell available to these commands. For the Compose database above, the local
-hostname is `127.0.0.1`, while the application container uses `postgres`.
-Use the same exported password:
+shell available to these commands. Use the same exported password.
+
+| Where | Database hostname |
+| --- | --- |
+| Your local shell | `127.0.0.1` |
+| The application container | `postgres` |
 
 ```bash
 export DATABASE_URL="postgresql://postgres:${POSTGRES_PASSWORD}@127.0.0.1:5432/hot_updater"
@@ -330,11 +343,17 @@ docker compose down
 ## CLI configuration
 
 [Connect your deployment CLI](/docs/custom/cli-configuration) to the
-verified deployment URL with `/hot-updater/admin` as its base path. Keep the
-admin token in the deploy environment, match the server's storage adapter and
-bucket configuration, and list the server's plugins.
+verified deployment URL with `/hot-updater/admin` as its base path:
 
-Expose the container through your existing HTTPS ingress before connecting a
-mobile release build. For the app, use the HTTPS client root ending in
-`/hot-updater` and its client
-API key to connect [React Native](/docs/get-started/app-setup) or [Nitro UI](/docs/get-started/nitro-ui). Verify an OTA on the installed Release binary.
+- keep the admin token in the deploy environment;
+- match the server's storage adapter and bucket configuration;
+- list the server's plugins.
+
+Then connect the app:
+
+1. Expose the container through your existing HTTPS ingress before connecting
+   a mobile release build.
+2. Use the HTTPS client root ending in `/hot-updater` and its client API key to
+   connect [React Native](/docs/get-started/app-setup) or
+   [Nitro UI](/docs/get-started/nitro-ui).
+3. Verify an OTA on the installed Release binary.

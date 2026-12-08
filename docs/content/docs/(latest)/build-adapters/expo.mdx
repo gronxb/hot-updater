@@ -67,14 +67,20 @@ The app config plugin accepts these options:
 | `channel`       | Native update channel. Defaults to `production`.                                                                     |
 | `publicKeyPath` | Optional path to the signing public key, relative to the Expo project root. Required when bundle signing is enabled. |
 
+### Signed updates
+
 For signed updates, add `publicKeyPath: "./keys/public-key.pem"` to this app
-plugin's options. It requires an RSA SPKI PEM public key of at least 2048 bits.
-Prebuild reads only this public file, embeds it in both native apps, and
-includes it in their fingerprints. It does not need the private key.
-Configure `signing` separately in `hot-updater.config.ts`.
+plugin's options.
+
+- It requires an RSA SPKI PEM public key of at least 2048 bits.
+- Prebuild reads only this public file, embeds it in both native apps, and
+  includes it in their fingerprints. It does not need the private key.
+- Configure `signing` separately in `hot-updater.config.ts`.
 
 See [Expo signing setup](/docs/guides/bundle-signing#expo)
 for exporting the public file and releasing the matching native app.
+
+### Apply the changes
 
 Run prebuild to apply the changes:
 

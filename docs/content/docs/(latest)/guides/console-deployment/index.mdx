@@ -6,12 +6,17 @@ icon: Settings
 
 import { Step, Steps } from "fumadocs-ui/components/steps";
 import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
+import { Callout } from "fumadocs-ui/components/callout";
 
 ## Prepare the console
 
 Host the console with [Nitro](https://nitro.build/deploy) and connect it to your existing Hot Updater backend.
 
-You need Node.js 22+ (npm 11+ if using npm), backend credentials, and a GitHub or Google OAuth application.
+You need:
+
+- Node.js 22+ (npm 11+ if using npm)
+- backend credentials
+- a GitHub or Google OAuth application
 
 <Steps>
 <Step>
@@ -69,23 +74,6 @@ export default defineConsoleConfig({
 });
 ```
 
-`console.deviceApprovers` lists the signed-in emails that approve iPhones and
-iPads for [ad hoc builds](/docs/native-builds/iphone-install). Each approval
-lets the next ad hoc build spend one of your Apple account's yearly device
-slots. Left out, nobody approves in this Console, and approvals happen with
-`npx hot-updater native-build devices add`. The emails come from the Console's
-sign-in, so a custom auth adapter must supply verified ones. Registering an
-iPhone from this Console also needs HTTPS and `BETTER_AUTH_SECRET`.
-
-The configuration mirrors your server: the same database and bucket, reached
-with the console host's own credentials, and the
-[server plugins](/docs/custom/server-plugins) your backend runs. The AWS,
-Azure, Cloudflare, Firebase, Supabase, and Vercel managed servers run
-`apiKeys()`, `insights()`, and `remoteConfig()`. Import those factories from
-`@hot-updater/server/plugins` in the Console configuration. Read credentials from the console
-host's runtime environment variables, and leave mobile build adapters and
-signing private keys in the app project.
-
 Install your chosen
 [database adapter](/docs/concepts/plugin-system#database-adapter) and
 [storage adapter](/docs/concepts/plugin-system#storage-adapter), such as
@@ -97,9 +85,37 @@ Console.
 npm install @hot-updater/aws @hot-updater/server
 ```
 
+The configuration mirrors your server:
+
+- the same database and bucket, reached with the console host's own
+  credentials;
+- the [server plugins](/docs/custom/server-plugins) your backend runs. The
+  AWS, Azure, Cloudflare, Firebase, Supabase, and Vercel managed servers run
+  `apiKeys()`, `insights()`, and `remoteConfig()`. Import those factories from
+  `@hot-updater/server/plugins` in the Console configuration.
+
+Read credentials from the console host's runtime environment variables, and
+leave mobile build adapters and signing private keys in the app project.
+
 The console runs the plugins over `database` to read Insights and manage API
 keys, and shows only the features of the plugins listed: Insights with
 `insights()`, API keys with `apiKeys()`.
+
+### Device approvers
+
+`console.deviceApprovers` lists the signed-in emails that approve iPhones and
+iPads for [ad hoc builds](/docs/native-builds/iphone-install).
+
+- Each approval lets the next ad hoc build spend one of your Apple account's
+  yearly device slots.
+- Left out, nobody approves in this Console, and approvals happen with
+  `npx hot-updater native-build devices add`.
+- The emails come from the Console's sign-in, so a custom auth adapter must
+  supply verified ones.
+- Registering an iPhone from this Console also needs HTTPS and
+  `BETTER_AUTH_SECRET`.
+
+### Self-hosted server
 
 To manage a self-hosted server through its admin handler, set `database` to
 `standaloneRepository`, with the server's storage adapter and plugins, and
@@ -130,9 +146,12 @@ With `insights()` in `plugins`, the console reads the server's Insights
 overview, events, installations, update failures, and retention periods from
 its admin handler. App usage, bundle activity, and API keys need the server's
 database adapter as `database`.
+
+<Callout>
 `defineConsoleConfig` also takes a function of the request that returns the
 configuration, for hosts that pass their bindings with each request, as the
 Cloudflare Worker example does.
+</Callout>
 
 </Step>
 <Step>
@@ -160,13 +179,18 @@ Add these values to your host's **runtime** environment:
 | `GOOGLE_CLIENT_ID`                   | Client ID from your Google OAuth client             | `123456789012-example.apps.googleusercontent.com` |
 | `GOOGLE_CLIENT_SECRET`               | Client secret from the same Google client           | `<your-google-client-secret>`                     |
 
-Configure at least one complete OAuth pair and your backend's environment variables. `BETTER_AUTH_SECRET` also signs native builds' [download links](/docs/guides/native-build#signed-download-links), so changing it ends those links with the sessions. Generate the secret with:
+Configure at least one complete OAuth pair and your backend's environment variables. Generate the secret with:
 
 ```bash
 openssl rand -base64 32
 ```
 
-Keep secrets server-side; never prefix them with `VITE_`. Google OAuth clients in testing must also allow your test users.
+<Callout type="warn">
+`BETTER_AUTH_SECRET` also signs native builds' [download links](/docs/guides/native-build#signed-download-links), so changing it ends those links with the sessions.
+</Callout>
+
+- Keep secrets server-side; never prefix them with `VITE_`.
+- Google OAuth clients in testing must also allow your test users.
 
 </Step>
 <Step>
@@ -195,8 +219,12 @@ For another host, select its preset from [Nitro's deployment catalog](https://ni
 ## Verify the deployment
 
 1. Open the HTTPS URL: sign-in should appear before any management data.
-2. Sign in with an allowlisted account: check Bundles and Insights. If Insights is missing from the navigation, add `insights()` to `plugins` in `console.config.ts`, as your server runs it.
-3. Open a Bundle's details and use **Download manifest** to verify access to its `manifest.json`. Then sign out: management data should no longer be accessible.
+2. Sign in with an allowlisted account: check Bundles and Insights. If Insights
+   is missing from the navigation, add `insights()` to `plugins` in
+   `console.config.ts`, as your server runs it.
+3. Open a Bundle's details and use **Download manifest** to verify access to its
+   `manifest.json`.
+4. Sign out: management data should no longer be accessible.
 
 The manifest download checks console access to metadata. Verify OTA delivery
 separately with [Test an OTA update](/docs/get-started/test-ota).

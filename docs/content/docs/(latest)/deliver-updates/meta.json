@@ -1,12 +1,17 @@
 {
-  "title": "OTA delivery",
-  "description": "Build, target, and release compatible updates.",
+  "title": "OTA updates",
+  "description": "Understand, build, target and release compatible updates.",
   "icon": "Send",
   "pages": [
+    "../concepts/how-it-works",
     "../guides/deploy",
     "../guides/channel-management",
     "../guides/rollout-cohorts",
-    "../guides/update-strategies",
+    "../concepts/automatic-rollback",
+    "---Update strategies---",
+    "../guides/update-strategies/fingerprint",
+    "../guides/update-strategies/app-version",
+    "---Compatibility---",
     "../guides/bundle-diffing",
     "../policy/app-review"
   ]

@@ -10,27 +10,22 @@ icon: Server
 Use it when you already operate, or will implement, the storage service
 described below. The adapter does not provision that service.
 
+<Callout type="warn">
+`standaloneStorage` has no `getDownloadUrl`, so it cannot serve a server's
+downloads: use it as the CLI's `storage`, where the CLI uploads. The server
+that serves mobile updates needs its own runtime storage adapter with `get` and
+`getDownloadUrl`, configured for the same stored objects.
+</Callout>
+
+## Installation
+
 Install the storage adapter in the workspace that runs `hot-updater deploy`.
 
 ```package-install
 npm install @hot-updater/standalone@1.2.0-rc.64 --save-dev
 ```
 
-The server that serves mobile updates needs its own runtime storage adapter
-with `get` and `getDownloadUrl`, configured for the same stored objects.
-`standaloneStorage` has no `getDownloadUrl`, so it cannot serve a server's
-downloads: use it as the CLI's `storage`, where the CLI uploads.
-
 ## Configuration
-
-`baseUrl` selects the HTTP storage service root; `protocol` selects the
-persisted Storage URI scheme owned by that service. An HTTPS service can own
-`s3://...` URIs. Set the root without a trailing slash because route paths are
-appended directly.
-
-Load credentials from your local ignored environment file or deployment secret
-store. The admin and storage tokens authenticate their respective services;
-keep both in the deployment workspace.
 
 In `hot-updater.config.ts`, spread `...providerSettings` into your existing
 `defineConfig` call. Keep the app's `build`, `updateStrategy` and secrets adapter.
@@ -69,17 +64,24 @@ const providerSettings = {
 };
 ```
 
+| Option | Description |
+| --- | --- |
+| `baseUrl` | The HTTP storage service root. Set it without a trailing slash because route paths are appended directly |
+| `protocol` | The persisted Storage URI scheme owned by that service. An HTTPS service can own `s3://...` URIs |
+| `commonHeaders` | Applies to every storage request |
+| `routes.put`, `routes.get`, `routes.exists`, `routes.delete`, `routes.listObjects`, `routes.deleteObjects` | Optional callbacks that return `{ path, headers }` to customize a route; route headers override common headers |
+
+Keep the method and body contract below when you customize a route. Let the
+adapter set the multipart content type for uploads.
+
+Load credentials from your local ignored environment file or deployment secret
+store. The admin and storage tokens authenticate their respective services;
+keep both in the deployment workspace.
+
 The [Standalone Repository](/docs/database-adapters/standalone) configures the
 separate database/admin connection. The storage adapter can also be combined
 with another database adapter. List the server's plugins in `plugins` as well;
 see [CLI Configuration](/docs/custom/cli-configuration#mirror-the-server).
-
-`commonHeaders` applies to every storage request. Optional `routes.put`,
-`routes.get`, `routes.exists`, `routes.delete`, `routes.listObjects` and
-`routes.deleteObjects` callbacks can return `{ path, headers }` to customize a
-route; route headers override common headers.
-Keep the method and body contract below. Let the adapter set the multipart
-content type for uploads.
 
 ## Storage service contract
 
@@ -99,18 +101,26 @@ Return a validated [storage URI](/docs/storage-adapters/custom-storage#storage-u
 using the configured protocol. A storage URI identifies the persisted object;
 the runtime storage adapter resolves its mobile download URL separately.
 
+### Pruning routes
+
 `/list` and `/delete-objects` serve `hot-updater storage prune` only, so a
-service without them still deploys and serves updates. `/list` returns the
-objects below the folder `prefix` names, or all of them without one, each as
-`{ "key", "storageUri", "size", "lastModifiedAt"? }`: `key` is the key
-`/upload` received, and `lastModifiedAt` an ISO 8601 time. Return a `cursor`
-while more objects remain; the adapter sends it back for the next page.
-`/delete-objects` deletes exactly those keys, at most 1000 a request.
+service without them still deploys and serves updates.
+
+- `/list` returns the objects below the folder `prefix` names, or all of them
+  without one, each as `{ "key", "storageUri", "size", "lastModifiedAt"? }`:
+  `key` is the key `/upload` received, and `lastModifiedAt` an ISO 8601 time.
+- Return a `cursor` while more objects remain; the adapter sends it back for
+  the next page.
+- `/delete-objects` deletes exactly those keys, at most 1000 a request.
+
+### Not the server's built-in routes
 
 The built-in handlers from `createHotUpdater` do not implement these
 storage-service routes. Its signed mobile-download route is a separate
 protocol. See [custom server storage composition](/docs/custom/overview#storage-adapters)
 for configuring the runtime adapter.
+
+### Adapter behavior
 
 Uploads buffer the input stream into a multipart file before sending it.
 Reads return a Web `Response`. The adapter supports `put`, `get`, `exists`,

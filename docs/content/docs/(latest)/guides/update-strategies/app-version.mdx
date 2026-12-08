@@ -4,6 +4,8 @@ description: "Manually target specific app versions for OTA updates instead of u
 icon: Hash
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
+
 ## Overview
 
 The App Version strategy gives you manual control over which app versions receive updates. You specify exact versions or ranges when deploying, rather than relying on automatic fingerprint detection.
@@ -27,9 +29,16 @@ export default defineConfig({
 });
 ```
 
-Switching takes a new native build: delete `fingerprint.json`, rebuild, and
-release the new binaries. Builds made before the switch keep checking by their
-fingerprint, so they receive no update deployed by app version.
+Switching takes a new native build:
+
+1. Delete `fingerprint.json`.
+2. Rebuild.
+3. Release the new binaries.
+
+<Callout type="warn">
+Builds made before the switch keep checking by their fingerprint, so they
+receive no update deployed by app version.
+</Callout>
 
 ## Version Targeting
 
@@ -61,11 +70,17 @@ Examples:
 - `npx hot-updater deploy -p ios -t "*"` - All versions
 
 Without `-t`, deploy reads the selected platform's version from the native
-project. When the project builds several apps with different versions (Xcode
-app targets, or Android product flavors that set `versionName`), deploy cannot
-tell which one you mean and asks for `-t`; `npx hot-updater app-version` lists
-the versions it found. Every targeted version must be compatible with the
-update's JavaScript; a broad range does not check native compatibility for you.
+project.
+
+When the project builds several apps with different versions (Xcode app
+targets, or Android product flavors that set `versionName`), deploy cannot tell
+which one you mean and asks for `-t`; `npx hot-updater app-version` lists the
+versions it found.
+
+<Callout type="warn">
+Every targeted version must be compatible with the update's JavaScript; a broad
+range does not check native compatibility for you.
+</Callout>
 
 ## Client Setup
 
@@ -106,10 +121,12 @@ export async function checkForAppUpdate() {
 ```
 
 Call `checkForAppUpdate()` from your app's startup, resume, or user action.
-`init` configures the client; it does not check for updates. The helper stages
-the selected update, and standard updates take effect on the next runtime
-start. Follow [custom update flows](/docs/guides/custom-update) to add progress
-and choose when to reload.
+
+- `init` configures the client; it does not check for updates.
+- The helper stages the selected update, and standard updates take effect on
+  the next runtime start.
+- Follow [custom update flows](/docs/guides/custom-update) to add progress and
+  choose when to reload.
 
 The client fetches the app-version Release Catalog:
 

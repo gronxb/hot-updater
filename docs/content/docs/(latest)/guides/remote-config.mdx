@@ -8,10 +8,12 @@ import { Callout } from "fumadocs-ui/components/callout";
 import { Tabs, Tab } from "fumadocs-ui/components/tabs";
 
 Remote Config changes values your app reads without a new native build or OTA
-bundle: a greeting, a list size, whether a new checkout shows. You publish a
-template of **parameters** on the server, with values per **condition** such
-as a channel, an app version, or a share of installs. Each device fetches the
-values that match it, and switches to them when the app activates them.
+bundle: a greeting, a list size, whether a new checkout shows.
+
+1. You publish a template of **parameters** on the server, with values per
+   **condition** such as a channel, an app version, or a share of installs.
+2. Each device fetches the values that match it.
+3. It switches to them when the app activates them.
 
 **Know these limits before you rely on it:**
 
@@ -30,9 +32,12 @@ values that match it, and switches to them when the app activates them.
 ### Turn on the server plugin
 
 The managed AWS, Azure, Cloudflare, Firebase, Supabase, and Vercel servers already run
-`remoteConfig()`. On a self-hosted server, add it to `createHotUpdater` and to
-`plugins` in `hot-updater.config.ts`, then run `hot-updater db migrate` (or
-`db generate`) in the server's project to create its two tables:
+`remoteConfig()`. On a self-hosted server:
+
+1. Add it to `createHotUpdater`.
+2. Add it to `plugins` in `hot-updater.config.ts`.
+3. Run `hot-updater db migrate` (or `db generate`) in the server's project to
+   create its two tables.
 
 ```ts title="src/hotUpdater.ts (excerpt)"
 import { createHotUpdater } from "@hot-updater/server";
@@ -131,16 +136,22 @@ See the [React Native plugin reference](/docs/react-native-api/remote-config) fo
 | Server values on the first screen | `await fetchAndActivate()` behind a loading screen | Before the first screen, after a network round trip; defaults when it fails. |
 | No changes mid-session            | `await activate()`, then `fetch()`, at launch      | At the next launch, which activates what this one fetched.                   |
 
+### Fetch interval
+
 A fetch within 12 hours of the last one (`minimumFetchIntervalMs`) reuses the
 values fetched last and sends nothing, unless the app's channel, version,
-cohort, or fingerprint changed. `fetchAndActivate({ force: true })` asks the
-server anyway. Every fetch that reaches the server is a request it answers, a
-`304` when nothing changed, so force only when you need fresh values.
+cohort, or fingerprint changed.
+
+`fetchAndActivate({ force: true })` asks the server anyway. Every fetch that
+reaches the server is a request it answers, a `304` when nothing changed, so
+force only when you need fresh values.
 
 ## Edit and publish
 
 Open **Remote Config** in the [Console](/docs/guides/console). Edits stay a
 draft until you publish them.
+
+### What the Console shows
 
 - **Parameters** have a key, a type (String, Number, Boolean, or JSON), a
   default value, and a value per condition. **Use in-app default** leaves a
@@ -156,6 +167,8 @@ draft until you publish them.
   so instead of replacing their version.
 - **Versions** lists every publish. **Roll back** publishes a copy of an
   earlier version, so the history keeps both.
+
+### Condition rules
 
 | Rule                   | A device matches when                                                       |
 | ---------------------- | --------------------------------------------------------------------------- |
@@ -175,9 +188,12 @@ Percentages are stable per installation and need no user ID. With one seed,
 
 ### Turn a feature off quickly
 
-Keep the feature's flag in `defaults` with the value that turns it on, and
-refresh when the app comes back to the foreground, forcing past the 12-hour
-interval only once the values are 10 minutes old. This React Native example uses `AppState`. On Nitro UI, call the same `refresh()` function from the app’s own foreground lifecycle handler.
+1. Keep the feature's flag in `defaults` with the value that turns it on.
+2. Refresh when the app comes back to the foreground, forcing past the 12-hour
+   interval only once the values are 10 minutes old.
+
+This React Native example uses `AppState`. On Nitro UI, call the same
+`refresh()` function from the app’s own foreground lifecycle handler.
 
 ```ts title="src/remoteConfigRefresh.ts"
 import { AppState } from "react-native";
@@ -201,10 +217,12 @@ AppState.addEventListener("change", (state) => {
 
 Publish `false`, and devices turn the feature off after their next successful
 fetch when they open or return to the app with values at least 10 minutes old.
-Successful fetches suppress another request for 10 minutes unless the device's
-targeting context changes. A failed fetch can retry at the next foreground
-event. To undo a bad bundle instead of a value,
-[roll the bundle back](/docs/guides/console#rollback).
+
+- Successful fetches suppress another request for 10 minutes unless the
+  device's targeting context changes.
+- A failed fetch can retry at the next foreground event.
+- To undo a bad bundle instead of a value,
+  [roll the bundle back](/docs/guides/console#rollback).
 
 ### Roll out a value gradually
 
@@ -213,19 +231,26 @@ event. To undo a bad bundle instead of a value,
 2. Publish. That share gets the new value at its next fetch.
 3. Widen the range to 25%, 50%, and 100%, publishing each step.
 
-To test on your own device first, put it in a numeric cohort the rule matches
-with `hotUpdater.setCohort` ([React Native](/docs/react-native-api/setCohort), [Nitro UI](/docs/nitro-ui-api#set-the-rollout-cohort)). Alternatively, add a
-Cohort rule for a custom cohort such as `qa`, listed first. To undo, narrow
-the range or roll back.
+To test on your own device first, either:
+
+- put it in a numeric cohort the rule matches with `hotUpdater.setCohort`
+  ([React Native](/docs/react-native-api/setCohort), [Nitro UI](/docs/nitro-ui-api#set-the-rollout-cohort));
+- or add a Cohort rule for a custom cohort such as `qa`, listed first.
+
+To undo, narrow the range or roll back.
 
 ### Schedule a value
 
-Publish a **Date and time** condition ahead of time. The server checks its
-clock when a device fetches, so a device switches at its first fetch after the
-start, up to 12 hours later by default; lower `minimumFetchIntervalMs` or force
-a fetch for a value that must switch on time. A device keeps an expired value
-until its next fetch, so an app that must hide something at an exact time
-should check the time itself too.
+Publish a **Date and time** condition ahead of time.
+
+The server checks its clock when a device fetches, so a device switches at its
+first fetch after the start, up to 12 hours later by default. Lower
+`minimumFetchIntervalMs` or force a fetch for a value that must switch on time.
+
+<Callout type="warn" title="Expired values linger until the next fetch">
+A device keeps an expired value until its next fetch, so an app that must hide
+something at an exact time should check the time itself too.
+</Callout>
 
 ### From the CLI
 

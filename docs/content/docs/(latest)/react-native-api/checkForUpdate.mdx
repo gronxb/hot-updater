@@ -4,12 +4,9 @@ description: "Select a compatible transition from the Release Catalog and return
 icon: Search
 ---
 
-## Usage
+import { Callout } from "fumadocs-ui/components/callout";
 
-Use `checkForUpdate` to check whether an update bundle is available. The function
-reuses the update source configured in [`HotUpdater.init`](/docs/react-native-api/init).
-Call it when your app is ready to check, then use the returned helper to
-download and stage the selected update.
+## Usage
 
 ```tsx
 import { HotUpdater } from "@hot-updater/react-native";
@@ -49,6 +46,11 @@ async function checkForAppUpdate() {
 }
 ```
 
+Use `checkForUpdate` to check whether an update bundle is available. The function
+reuses the update source configured in [`HotUpdater.init`](/docs/react-native-api/init).
+Call it when your app is ready to check, then use the returned helper to
+download and stage the selected update.
+
 <span id="important-hotupdaterwrap-or-hotupdaterinit-required" />
 
 ## Initialize before checking
@@ -72,42 +74,38 @@ the app's root mounts.
 | `requestTimeout` | `number`                          | ❌       | Request timeout in milliseconds (default: 5000).                  |
 | `onError`        | `(error: Error) => void`          | ❌       | Called when a check fails, including failures that return `null`. |
 
-The update source is always from `HotUpdater.init()`; it cannot be overridden
-in `checkForUpdate`. Per-check `requestHeaders` merge with the headers from
-`init`, overriding matching keys. An omitted `requestTimeout` uses the value
-from `init`, or 5000 ms when neither call sets one.
-Time the app spends in the background doesn't count toward `requestTimeout`.
-On iOS, the check and `updateBundle()` keep the app running in the background
-until the server answers and the download finishes, for as long as iOS allows.
+- The update source is always from `HotUpdater.init()`; it cannot be
+  overridden in `checkForUpdate`.
+- Per-check `requestHeaders` merge with the headers from `init`, overriding
+  matching keys.
+- An omitted `requestTimeout` uses the value from `init`, or 5000 ms when
+  neither call sets one. Time the app spends in the background doesn't count
+  toward `requestTimeout`.
+- On iOS, the check and `updateBundle()` keep the app running in the
+  background until the server answers and the download finishes, for as long
+  as iOS allows.
+
+### Channel switch
 
 A requested channel switch is persisted only after the returned update applies
 successfully. If a different runtime channel is already active, call
 `resetChannel()` first; that conflict rejects instead of returning `null`.
 
-## How it works
-
-The client fetches a shared Release Catalog and evaluates it on the device.
-When installation is needed, the returned `updateBundle()` helper resolves the
-selected artifact when called:
-
-- App version catalog: `GET {baseURL}/release-catalogs/app-version/:platform/:channelKey/:appVersion`
-- Fingerprint catalog: `GET {baseURL}/release-catalogs/fingerprint/:platform/:channelKey/:fingerprintHash`
-- Artifact resolution: `GET {baseURL}/artifacts/v2/:targetBundleId/from/:currentBundleId`,
-  then `POST {baseURL}/artifacts/v2/:targetBundleId/files` for the files the
-  device downloads one by one. When an older server answers `404`, or the
-  app's native code predates these routes, the client asks
-  `GET {baseURL}/artifacts/v1/:targetBundleId/from/:currentBundleId`.
-
-`:channelKey` is the base64url-encoded channel name.
-
 ## Return value
 
-The function returns `null` when no transition is selected, when checks are
-skipped in development, or after a check fails and calls `onError`. Do not
-interpret `null` alone as a successful up-to-date check. Use the shared
-`init.onError` reporter for check failures and `try/catch` for rejected
-operations. A per-check `onError` is an optional override; it is not needed in
-the normal flow.
+The function returns `null`:
+
+- when no transition is selected;
+- when checks are skipped in development;
+- after a check fails and calls `onError`.
+
+<Callout type="warn">
+Do not interpret `null` alone as a successful up-to-date check.
+</Callout>
+
+Use the shared `init.onError` reporter for check failures and `try/catch` for
+rejected operations. A per-check `onError` is an optional override; it is not
+needed in the normal flow.
 
 When a transition is selected, the result includes its ID from the console,
 status, message, and an `updateBundle()` helper. The helper resolves the
@@ -126,10 +124,30 @@ artifact lazily when needed.
 | `transitionKind`     | `"INSTALL" \| "ADOPT_RELEASE" \| "USE_BUILTIN" \| undefined` | How the selected transition will be applied.                                                                                            |
 | `updateBundle`       | `() => Promise<boolean>`                                     | Stage or commit this selection; resolves with whether it succeeded.                                                                     |
 
-A different Release can reference the same artifact. `ADOPT_RELEASE` commits
-that policy selection without downloading the artifact. It does not force a
-reload when the app already runs that artifact. When the artifact is staged for
-the next launch instead, and the Release skips a forced bundle, the result has
-`shouldForceUpdate: true`: commit with `updateBundle()`, then reload to run the
-staged bundle. The built-in transition also does not require an artifact
-download.
+### Shared artifacts and the built-in bundle
+
+A different Release can reference the same artifact.
+
+- `ADOPT_RELEASE` commits that policy selection without downloading the
+  artifact. It does not force a reload when the app already runs that
+  artifact.
+- When the artifact is staged for the next launch instead, and the Release
+  skips a forced bundle, the result has `shouldForceUpdate: true`: commit with
+  `updateBundle()`, then reload to run the staged bundle.
+- The built-in transition also does not require an artifact download.
+
+## How it works
+
+The client fetches a shared Release Catalog and evaluates it on the device.
+When installation is needed, the returned `updateBundle()` helper resolves the
+selected artifact when called:
+
+- App version catalog: `GET {baseURL}/release-catalogs/app-version/:platform/:channelKey/:appVersion`
+- Fingerprint catalog: `GET {baseURL}/release-catalogs/fingerprint/:platform/:channelKey/:fingerprintHash`
+- Artifact resolution: `GET {baseURL}/artifacts/v2/:targetBundleId/from/:currentBundleId`,
+  then `POST {baseURL}/artifacts/v2/:targetBundleId/files` for the files the
+  device downloads one by one. When an older server answers `404`, or the
+  app's native code predates these routes, the client asks
+  `GET {baseURL}/artifacts/v1/:targetBundleId/from/:currentBundleId`.
+
+`:channelKey` is the base64url-encoded channel name.

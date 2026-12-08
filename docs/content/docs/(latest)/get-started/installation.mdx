@@ -4,11 +4,19 @@ description: "Install the v1.2 React Native SDK, CLI and adapters for React Nati
 icon: Download
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
+import { Step, Steps } from "fumadocs-ui/components/steps";
 import { Tabs, Tab } from "fumadocs-ui/components/tabs";
 
 ## Use compatible packages
 
-This React Native walkthrough uses Hot Updater **1.2.0-rc.64**. Use exact versions for the CLI, SDK and official adapter packages, and commit the lockfile. Install your provider and build adapter before running `init`: it installs missing packages by name, so an unqualified install during this release candidate can pull an earlier version.
+This React Native walkthrough uses Hot Updater **1.2.0-rc.64**.
+
+- Use exact versions for the CLI, SDK and official adapter packages, and
+  commit the lockfile.
+- Install your provider and build adapter before running `init`: it installs
+  missing packages by name, so an unqualified install during this release
+  candidate can pull an earlier version.
 
 <Callout type="warn">
   For an existing v0 installation, start with [Move from v0 to
@@ -25,10 +33,17 @@ This React Native walkthrough uses Hot Updater **1.2.0-rc.64**. Use exact versio
 - To complete a device test, have the iOS or Android native toolchain installed.
   OTA testing needs a native Release build with the runtime's native loader connected.
 
+## Install the packages
+
+<Callout title="Using an agent">
 An agent should inspect the app, installed packages and existing provider first,
 then perform the installation below with the project's package manager.
+</Callout>
 
-## Install the CLI and SDK
+<Steps>
+<Step>
+
+### Install the CLI and SDK
 
 From the React Native app workspace:
 
@@ -40,7 +55,10 @@ npm install --save-exact @hot-updater/react-native@1.2.0-rc.64
 npm install --save-dev --save-exact hot-updater@1.2.0-rc.64
 ```
 
-## Install your build adapter
+</Step>
+<Step>
+
+### Install your build adapter
 
 Choose the app's build system:
 
@@ -71,7 +89,10 @@ npm install --save-dev --save-exact @hot-updater/rock@1.2.0-rc.64
   </Tab>
 </Tabs>
 
-## Install your provider package
+</Step>
+<Step>
+
+### Install your provider package
 
 For a managed provider, install the package for your selected infrastructure:
 
@@ -120,19 +141,19 @@ npm install --save-dev --save-exact @hot-updater/azure@1.2.0-rc.64
   </Tab>
 </Tabs>
 
-For a [custom server](/docs/custom/quick-start), follow its database/storage
-package choices and install the required `@hot-updater/*` packages.
-Server dependencies belong in the server workspace when it is separate. The
-app's `hot-updater.config.ts` lists the server's plugins and imports the
-official `apiKeys`, `insights`, and `remoteConfig` factories from
-`hot-updater/plugins`, included with the CLI installed above. A custom server
-imports those factories from `@hot-updater/server/plugins` in its own workspace.
+For a custom server, see [Custom server packages](#custom-server-packages)
+below.
 
+<Callout type="warn">
 Complete the SDK, CLI, build and provider installations **before** running
 `init` or generating infrastructure so setup uses the packages selected for
 your app and provider.
+</Callout>
 
-## Check the installed CLI
+</Step>
+<Step>
+
+### Check the installed CLI
 
 Use the local CLI from the app directory:
 
@@ -144,5 +165,20 @@ npx --no-install hot-updater agent infra setup --help
 
 The help must expose the commands used by your chosen workflow. Installing the
 agent skill does not add commands to an older CLI.
+
+</Step>
+</Steps>
+
+## Custom server packages
+
+For a [custom server](/docs/custom/quick-start), follow its database/storage
+package choices and install the required `@hot-updater/*` packages.
+
+- Server dependencies belong in the server workspace when it is separate.
+- The app's `hot-updater.config.ts` lists the server's plugins and imports the
+  official `apiKeys`, `insights`, and `remoteConfig` factories from
+  `hot-updater/plugins`, included with the CLI installed above.
+- A custom server imports those factories from `@hot-updater/server/plugins`
+  in its own workspace.
 
 Continue with [Configure hosting for React Native](/docs/get-started/basic-usage).

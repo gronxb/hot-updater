@@ -4,6 +4,7 @@ description: "See whether updates reach devices, launch, or crash, why updates f
 icon: ChartNoAxesCombined
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
 import { Tabs, Tab } from "fumadocs-ui/components/tabs";
 
 Insights answers the questions you have after shipping an update:
@@ -17,9 +18,12 @@ Insights answers the questions you have after shipping an update:
 | How many devices use the app, on which versions? | **App usage** and **Distribution**                                     |
 
 The app's `insights()` client plugin sends reports, and the server's
-`insights()` plugin stores and counts them. The numbers are **reports
-received**, not your whole install base: a device that never reports, or runs
-a debug build, is not counted.
+`insights()` plugin stores and counts them.
+
+<Callout>
+The numbers are **reports received**, not your whole install base: a device
+that never reports, or runs a debug build, is not counted.
+</Callout>
 
 ## Set up
 
@@ -45,9 +49,11 @@ In `hot-updater.config.ts`, import `insights` from `hot-updater/plugins` and
 add `insights()` to the existing server plugin list.
 
 It accepts reports at `POST /events` and serves the Console's reads on the
-admin handler. A server without it answers `404`. The app then stops reporting
-for the rest of that runtime. A later runtime can report once 24 hours have
-passed since the `404`.
+admin handler.
+
+A server without it answers `404`. The app then stops reporting for the rest
+of that runtime. A later runtime can report once 24 hours have passed since
+the `404`.
 
 <span id="configure-reporting" />
 
@@ -94,30 +100,52 @@ export const hotUpdater = HotUpdater.init({ plugins: [insights()] });
 
 ## Verify reporting
 
-1. Choose an identifier you can search. In React Native, read [`hotUpdater.getInstallId()`](/docs/react-native-api/getInstallId). In Nitro UI, use `hotUpdater.insights.setUser({ userId: "qa-device-42" })` on your test device. The ID is attached to subsequent reports.
-2. Launch the Release app, stage an OTA, and relaunch into it. The verification steps show how to confirm the change in [React Native](/docs/get-started/test-ota) and [Nitro UI](/docs/get-started/nitro/test-ota).
-3. In the Console, open **Insights → All events** and search for the installation or user ID. Check the channel and release on its **Launched** event. **Downloaded** means the OTA was staged.
+1. Choose an identifier you can search:
+   - In React Native, read [`hotUpdater.getInstallId()`](/docs/react-native-api/getInstallId).
+   - In Nitro UI, use `hotUpdater.insights.setUser({ userId: "qa-device-42" })`
+     on your test device.
 
-A device reports an unchanged launch once per UTC day. To check a relaunch of the same build, open the existing installation record.
+   The ID is attached to subsequent reports.
+2. Launch the Release app, stage an OTA, and relaunch into it. The verification
+   steps show how to confirm the change in
+   [React Native](/docs/get-started/test-ota) and
+   [Nitro UI](/docs/get-started/nitro/test-ota).
+3. In the Console, open **Insights → All events** and search for the
+   installation or user ID. Check the channel and release on its **Launched**
+   event. **Downloaded** means the OTA was staged.
 
-**No report?** Check that the app passes `insights()` to `init`, the server
-runs `insights()`, and the `baseURL` and client key match the server. After a
-`404`, restart the app once 24 hours have passed to resume reporting, or
-reinstall it to test right away.
+A device reports an unchanged launch once per UTC day. To check a relaunch of
+the same build, open the existing installation record.
+
+<Callout title="No report?">
+Check that:
+
+- the app passes `insights()` to `init`;
+- the server runs `insights()`;
+- the `baseURL` and client key match the server.
+
+After a `404`, restart the app once 24 hours have passed to resume reporting,
+or reinstall it to test right away.
+</Callout>
 
 ## Read the Console
 
 Open **Insights** in the [Console](/docs/guides/console). It shows Insights
-when its configuration lists `insights()` in `plugins`. Over
-`standaloneRepository` it reads the overview, events, installations, update
-failures, and retention from the server's admin handler; **App usage**,
-**Release health**, and bundle activity need the server's database as
-`database`.
+when its configuration lists `insights()` in `plugins`.
 
 Choose a **Channel**, a platform, and a period (**24h**, **7d**, or **30d**),
-and optionally a bundle, by its label or bundle ID, to focus on it. Periods end with the
-current UTC hour. Numbers marked **≈** are estimates, typically within 3%;
-report counts are exact.
+and optionally a bundle, by its label or bundle ID, to focus on it.
+
+- Periods end with the current UTC hour.
+- Numbers marked **≈** are estimates, typically within 3%; report counts are
+  exact.
+
+<Callout>
+Over `standaloneRepository` the Console reads the overview, events,
+installations, update failures, and retention from the server's admin handler;
+**App usage**, **Release health**, and bundle activity need the server's
+database as `database`.
+</Callout>
 
 ### Bundles list
 
@@ -136,11 +164,15 @@ before it.
 ### Release health
 
 Release health follows the newest bundle deployments on a timeline, up to four
-at a time; **Add a bundle** compares another, found by its label, such as
-`v12`, its ID, or its app version. Each bundle is named by its label, such as
-`v12`, before its ID. Each counts its own release's reports, so a release
-promoted back into a channel where its artifact already served counts apart
-from the earlier one.
+at a time.
+
+- **Add a bundle** compares another, found by its label, such as `v12`, its ID,
+  or its app version.
+- Each bundle is named by its label, such as `v12`, before its ID.
+- Each counts its own release's reports, so a release promoted back into a
+  channel where its artifact already served counts apart from the earlier one.
+
+Two charts:
 
 - **Adoption** draws each bundle's downloads (dashed) and launches (solid) per
   interval. Launches follow downloads as apps restart; after a forced update
@@ -152,19 +184,25 @@ from the earlier one.
   **Roll back**, which disables the release so devices return to the previous
   bundle at their next update check.
 
+<Callout>
 Insights counts crashes but keeps no crash reports. To see why a launch
 crashed, use a crash reporter with an
 [integration plugin](/docs/integration-plugins/sentry).
+</Callout>
 
 ![Release health comparing a new bundle with the one it replaced, with sample data](/docs/console/insights-release-health.jpg)
 
 ### Update failures
 
-An update check, download, or install that fails sends a report with its
-`stage` (`check`, `download`, `install`) and `reason` (`network`, `http`,
-`invalid_response`, `hash_mismatch`, `signature`, `patch`, `extract`,
-`storage`, or `unknown`), plus the HTTP status, storage error code, network
-failure, error message, and stack when known.
+An update check, download, or install that fails sends a report with:
+
+| Field     | Values                                                                                                         |
+| --------- | -------------------------------------------------------------------------------------------------------------- |
+| `stage`   | `check`, `download`, `install`                                                                                 |
+| `reason`  | `network`, `http`, `invalid_response`, `hash_mismatch`, `signature`, `patch`, `extract`, `storage`, or `unknown` |
+| When known | The HTTP status, storage error code, network failure, error message, and stack                                |
+
+The Console shows:
 
 - **Downloads & installs** is the share of update attempts that failed:
   failures divided by failures plus downloads.
@@ -178,14 +216,16 @@ failure, error message, and stack when known.
   for its stack, app and SDK versions, the latest server response the device
   saw, and the installation's history; **Copy report** shares it.
 
-A device reports each kind of failure at most once per UTC day, so the counts
-are not every retry or exception thrown. A failure doesn't change what
-an installation runs, so it never counts as a launch.
+How failures count:
 
-A period reads at most 20 kinds of failure from each hour: a release, stage,
-reason, and detail that failed in it. When an hour holds more, its failures
-count only in part, so the failure counts and rate show as at least (≥) and
-the card shows **Partial**. Downloads and installations still count in full.
+- A device reports each kind of failure at most once per UTC day, so the counts
+  are not every retry or exception thrown.
+- A failure doesn't change what an installation runs, so it never counts as a
+  launch.
+- A period reads at most 20 kinds of failure from each hour: a release, stage,
+  reason, and detail that failed in it. When an hour holds more, its failures
+  count only in part, so the failure counts and rate show as at least (≥) and
+  the card shows **Partial**. Downloads and installations still count in full.
 
 ### App usage and Distribution
 
@@ -215,9 +255,7 @@ separate.
 ## Read from the CLI
 
 `hot-updater insights` reads the same numbers from a terminal, CI, or an
-agent, on the server [`hot-updater api-key`](/docs/custom/api-key-authentication#manage-api-keys)
-finds: `database` and `plugins` in `hot-updater.config.ts`, the admin handler
-through `standaloneRepository`, or the server file you pass last.
+agent:
 
 ```bash
 # How is this bundle doing?
@@ -232,10 +270,18 @@ npx hot-updater insights installations <install-or-user-id>
 npx hot-updater insights events --install <install-id>
 ```
 
-`--bundle` takes the ID shown in the Console or by `getBundleId()`; without it,
-pass `-p <platform> -c <channel>`. `--window` is `24h` (default), `7d`, or
-`30d`. Every command takes `--json`, for example to gate a rollout in CI on
-the failure rate. App usage and Release health charts stay in the Console.
+| Option                     | Meaning                                                                                      |
+| -------------------------- | -------------------------------------------------------------------------------------------- |
+| `--bundle`                 | The ID shown in the Console or by `getBundleId()`                                            |
+| `-p <platform> -c <channel>` | Pass these without `--bundle`                                                              |
+| `--window`                 | `24h` (default), `7d`, or `30d`                                                              |
+| `--json`                   | Every command takes it, for example to gate a rollout in CI on the failure rate              |
+
+It reads the server [`hot-updater api-key`](/docs/custom/api-key-authentication#manage-api-keys)
+finds: `database` and `plugins` in `hot-updater.config.ts`, the admin handler
+through `standaloneRepository`, or the server file you pass last.
+
+App usage and Release health charts stay in the Console.
 
 ## What the app reports
 
@@ -277,16 +323,20 @@ server does:
 insights({ retention: { rawDays: 30, dailyDays: 400 } });
 ```
 
-Both are whole days, at least 1, with `dailyDays` at least `rawDays`. On
-DynamoDB, Firestore, and MongoDB, rows already written keep the expiry they
-were written with. Managed servers use the defaults; keep `plugins` in their
-config as init wrote it.
+- Both are whole days, at least 1, with `dailyDays` at least `rawDays`.
+- On DynamoDB, Firestore, and MongoDB, rows already written keep the expiry
+  they were written with.
+- Managed servers use the defaults; keep `plugins` in their config as init
+  wrote it.
 
-Expired data leaves without a scheduler: DynamoDB, Firestore, and MongoDB
-delete it with their TTL features (which `hot-updater db migrate` or the
-managed setup turns on), and SQL databases, D1, and Supabase delete up to 500
-expired rows a table during writes, hourly. A Console view that reaches past
-what is kept shows **Partial history**.
+Expired data leaves without a scheduler:
+
+| Database                     | How expired data is deleted                                                                     |
+| ---------------------------- | ----------------------------------------------------------------------------------------------- |
+| DynamoDB, Firestore, MongoDB | Their TTL features, which `hot-updater db migrate` or the managed setup turns on                 |
+| SQL databases, D1, Supabase  | Up to 500 expired rows a table during writes, hourly                                            |
+
+A Console view that reaches past what is kept shows **Partial history**.
 
 ## What Insights writes
 
@@ -305,13 +355,14 @@ batching (`aggregateBatching: false`), an installation costs about:
 | A launch on another bundle, without `UPDATE_APPLIED` | 58                        |
 
 So 10,000 devices that open the app every day cost about 360,000 WRU a day.
-DynamoDB and Firestore **batch** totals by default, which cuts a report to
-about 8 WRU at 10 or more reports per second. See
-[DynamoDB](/docs/database-adapters/aws#batched-insights-totals) and
-[Firestore](/docs/database-adapters/firestore#batched-insights-totals). The
-managed AWS table caps writes at 100 WRU per second, about 12 reports per
-second with batching; a throttled report answers `503`, and the app sends it
-again.
+
+- DynamoDB and Firestore **batch** totals by default, which cuts a report to
+  about 8 WRU at 10 or more reports per second. See
+  [DynamoDB](/docs/database-adapters/aws#batched-insights-totals) and
+  [Firestore](/docs/database-adapters/firestore#batched-insights-totals).
+- The managed AWS table caps writes at 100 WRU per second, about 12 reports per
+  second with batching; a throttled report answers `503`, and the app sends it
+  again.
 
 ## Server reference
 
@@ -329,11 +380,19 @@ so a newer SDK's report still records on an older server.
 
 ### Admin routes and API
 
-The admin handler serves the Console's reads: `GET /overview`, `GET /events`
-(at most 90 days per request), `GET /installations/:id` and its `/events`,
-`GET /installations?userId=`, `GET /failures`, and `GET /retention`.
+The admin handler serves the Console's reads:
+
+- `GET /overview`
+- `GET /events` (at most 90 days per request)
+- `GET /installations/:id` and its `/events`
+- `GET /installations?userId=`
+- `GET /failures`
+- `GET /retention`
+
 `GET /failures?platform=ios&channel=production&releaseId=<id>` answers a
-release's failures since its first report; add `start` and `end` in epoch
+release's failures since its first report. Add `start` and `end` in epoch
 milliseconds, at most 30 days apart, which a channel without `releaseId`
-needs. Server code reads the same through `hotUpdater.api.insights`, such as
+needs.
+
+Server code reads the same through `hotUpdater.api.insights`, such as
 `getUpdateFailures(input)`.

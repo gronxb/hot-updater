@@ -4,12 +4,9 @@ description: "`hotUpdater.wrap` checks for an update when the app's root mounts,
 icon: Package
 ---
 
-## Usage
+import { Callout } from "fumadocs-ui/components/callout";
 
-`wrap` is a method of the instance [`HotUpdater.init`](/docs/react-native-api/init)
-returns. Wrap the app's root with it, and it checks for an update when the root
-mounts. The update server, request headers, plugins, and `onError` come from
-`HotUpdater.init`; `wrap` takes only the update flow.
+## Usage
 
 ```tsx title="App.tsx"
 import { Text, View } from "react-native";
@@ -31,21 +28,28 @@ export default hotUpdater.wrap({
 })(App);
 ```
 
-`src/hotUpdater.ts` is the module that calls `HotUpdater.init` and exports the
-instance, as [`init`](/docs/react-native-api/init#use-the-instance-init-returns)
-shows.
+`wrap` is a method of the instance [`HotUpdater.init`](/docs/react-native-api/init)
+returns. Wrap the app's root with it, and it checks for an update when the root
+mounts.
 
-A standard update is prepared and staged without reloading the React Native
-runtime currently in use. It becomes active the next time that runtime starts,
-normally on the next cold app launch. An update with `shouldForceUpdate: true`,
-including a bundle-changing server-directed rollback, is prepared and then
-reloads the app by default. Set `reloadOnForceUpdate: false` when the current
-session must remain uninterrupted.
+The update server, request headers, plugins, and `onError` come from
+`HotUpdater.init`; `wrap` takes only the update flow. `src/hotUpdater.ts` is
+the module that calls `HotUpdater.init` and exports the instance, as
+[`init`](/docs/react-native-api/init#use-the-instance-init-returns) shows.
+
+| Update | What happens |
+| --- | --- |
+| Standard | Prepared and staged without reloading the React Native runtime currently in use. It becomes active the next time that runtime starts, normally on the next cold app launch. |
+| `shouldForceUpdate: true`, including a bundle-changing server-directed rollback | Prepared, then reloads the app by default. Set `reloadOnForceUpdate: false` when the current session must remain uninterrupted. |
 
 To choose when the app checks, call
 [`hotUpdater.checkForUpdate()`](/docs/react-native-api/checkForUpdate) from
 your own flow instead, as the [custom update guide](/docs/guides/custom-update)
-shows. Use one of the two for a launch, so the app does not check twice.
+shows.
+
+<Callout>
+Use one of the two for a launch, so the app does not check twice.
+</Callout>
 
 ## Configuration reference
 
@@ -131,12 +135,10 @@ export default hotUpdater.wrap({
 
 ### `reloadOnForceUpdate`
 
-When `wrap` receives an update with `shouldForceUpdate: true`, it prepares the
-selected transition and reloads the app, after `HotUpdater.init` has read the
-current launch. Bundle-changing server-directed rollbacks also use this path.
-If set to `false`, the current React Native runtime keeps running and the staged
-update becomes active on the next runtime start or after a later
-`hotUpdater.reload()` call.
+| Value | What happens with `shouldForceUpdate: true` |
+| --- | --- |
+| `true` (default) | `wrap` prepares the selected transition and reloads the app, after `HotUpdater.init` has read the current launch. Bundle-changing server-directed rollbacks also use this path. |
+| `false` | The current React Native runtime keeps running, and the staged update becomes active on the next runtime start or after a later `hotUpdater.reload()` call. |
 
 This option only controls `wrap`. `updateBundle()` never reloads the app by
 itself. The reload works as [`hotUpdater.reload()`](/docs/react-native-api/reload)
@@ -153,9 +155,11 @@ export default hotUpdater.wrap({
 
 Reports when `wrap` has finished handling the update.
 
+<Callout type="warn">
 For a standard update, `wrap` invokes this callback after starting the
 non-blocking download, not after the download finishes. Do not use it as a
 download-readiness signal.
+</Callout>
 
 `UP_TO_DATE` means the check returned no transition. A failed check can also
 return `null` after calling `init.onError`, so this status alone does not prove

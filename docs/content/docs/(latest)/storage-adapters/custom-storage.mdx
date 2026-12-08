@@ -4,15 +4,21 @@ description: Store bundle artifacts on any object store with createStorageAdapte
 icon: HardDrive
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
+
 ## What a storage adapter does
 
 A storage adapter keeps the files that `hot-updater deploy` uploads, such as
 manifests, assets, archives, and patches, and resolves the URLs devices
-download them from. It is one object: a `name`, the URI `protocol` it owns,
-and the operations its consumers call. The CLI, the Console, and the server
-use the same object, so the operations take plain inputs and Web streams. The
-factory that creates the adapter captures SDK clients, bindings, and
-credentials.
+download them from.
+
+It is one object: a `name`, the URI `protocol` it owns, and the operations
+its consumers call.
+
+- The CLI, the Console, and the server use the same object, so the operations
+  take plain inputs and Web streams.
+- The factory that creates the adapter captures SDK clients, bindings, and
+  credentials.
 
 Each consumer checks the operations it needs, and fails with
 `Storage adapter "<name>" does not implement <operation>.` when one is missing:
@@ -37,11 +43,11 @@ npm install @hot-updater/plugin-core@1.2.0-rc.64
 npm install @hot-updater/test-utils@1.2.0-rc.64 vitest --save-dev
 ```
 
-`@hot-updater/plugin-core` exports `createStorageAdapter`, the storage types,
-and the URI helpers used below. An adapter you publish lists it in
-`peerDependencies`; see [Test and publish](/docs/plugins/publish).
-`@hot-updater/test-utils` runs the storage contract against your adapter; see
-[Test the adapter](#test-the-adapter).
+- `@hot-updater/plugin-core` exports `createStorageAdapter`, the storage
+  types, and the URI helpers used below. An adapter you publish lists it in
+  `peerDependencies`; see [Test and publish](/docs/plugins/publish).
+- `@hot-updater/test-utils` runs the storage contract against your adapter;
+  see [Test the adapter](#test-the-adapter).
 
 ## Write the adapter
 
@@ -138,43 +144,55 @@ export const myStorage = ({ client, bucket, basePath }: MyStorageOptions) => {
 };
 ```
 
-- `protocol` is the scheme of every URI the adapter stores, such as `s3` or
-  `r2`. The database keeps those URIs, so the protocol cannot change once
-  Bundles use it, and a server registers one adapter per protocol. Choose one
-  that names your provider.
-- `put` receives a key relative to the adapter's base path, such as
-  `bundles/<artifact-id>/manifest.json` or `assets/sha256/ab/<hash>.png`, and a
-  one-shot `ReadableStream`. Consume or cancel the stream before the promise
-  settles. `contentLength` is set when the consumer knows the size.
-- `put` returns the URI of that key below the base path, from
-  `createStorageUri`. Deploy and the server derive the URIs of related objects
-  from it, such as the archive next to a manifest and the shared `assets/`
-  folder, and pass them to `get` and `exists`, so an adapter must store every
-  key at the same place relative to its base path.
-- `get` returns a `Response` whose body streams the object, or `null` when it
-  does not exist. Consumers pipe the body without buffering it.
-- `exists` tells deploy whether it can reuse an object. Return `true` only
-  when a device could download it.
-- `delete` removes exactly one object and returns `{ deleted: true }`, also
-  when the object is already gone, so a retried cleanup succeeds.
+Each operation receives one input object and returns one result object, so the
+contract can add fields without changing positions.
+
+### The protocol
+
+`protocol` is the scheme of every URI the adapter stores, such as `s3` or
+`r2`. Choose one that names your provider.
+
+<Callout type="warn" title="The protocol is permanent">
+The database keeps those URIs, so the protocol cannot change once Bundles use
+it, and a server registers one adapter per protocol.
+</Callout>
+
+### What each operation must do
+
+| Operation | Rule |
+| --- | --- |
+| `put` | Receives a key relative to the adapter's base path, such as `bundles/<artifact-id>/manifest.json` or `assets/sha256/ab/<hash>.png`, and a one-shot `ReadableStream`. Consume or cancel the stream before the promise settles. `contentLength` is set when the consumer knows the size. |
+| `put` (result) | Returns the URI of that key below the base path, from `createStorageUri`. |
+| `get` | Returns a `Response` whose body streams the object, or `null` when it does not exist. Consumers pipe the body without buffering it. |
+| `exists` | Tells deploy whether it can reuse an object. Return `true` only when a device could download it. |
+| `delete` | Removes exactly one object and returns `{ deleted: true }`, also when the object is already gone, so a retried cleanup succeeds. |
+
+Deploy and the server derive the URIs of related objects from the URI `put`
+returns, such as the archive next to a manifest and the shared `assets/`
+folder, and pass them to `get` and `exists`. So an adapter must store every key
+at the same place relative to its base path.
+
+### Helpers
+
 - `createStorageKeyBuilder(basePath)` joins the base path and a key, and
   rejects `.`, `..`, and `\` segments.
 - `parseStorageUri(uri, protocol)` checks the scheme and decodes the key.
   Check the bucket too, in every operation that takes a URI, `getDownloadUrl`
   included, so an adapter never reads or signs another bucket's URI.
 
-Each operation receives one input object and returns one result object, so the
-contract can add fields without changing positions.
-
 ## Serve downloads
 
 `getDownloadUrl({ storageUri })` returns the URL a device downloads an object
-from: an absolute `http` or `https` URL that your provider serves, such as a
-public or CDN URL, or one your provider signs, such as an S3 presigned URL. The
-server calls it for every artifact in an update response, and the device
+from. Only the server needs `getDownloadUrl`.
+
+The URL is an absolute `http` or `https` URL:
+
+- one that your provider serves, such as a public or CDN URL, or
+- one your provider signs, such as an S3 presigned URL.
+
+The server calls it for every artifact in an update response, and the device
 starts the download right away, so a signed URL needs to last only minutes;
-`s3Storage` and `r2Storage` sign theirs for an hour. Only the server needs
-`getDownloadUrl`.
+`s3Storage` and `r2Storage` sign theirs for an hour.
 
 ## Register the adapter
 
@@ -212,7 +230,11 @@ export const hotUpdater = createHotUpdater({
 
 The first read of `hotUpdater.handlers` checks that `storage` implements `get`
 and `getDownloadUrl`, so a server that mounts the handlers throws there when
-its adapter is upload-only. To answer a URI, Hot Updater:
+its adapter is upload-only.
+
+### How a URI is resolved
+
+To answer a URI, Hot Updater:
 
 1. uses the adapter when its `protocol` matches the URI's scheme;
 2. uses an `http` or `https` URI directly when no adapter owns its scheme;
@@ -224,11 +246,15 @@ authorization to those URIs as well.
 ## Provide runtime-specific entries
 
 A provider can create the same adapter in different ways for different
-runtimes, and export each from its own entry. `@hot-updater/cloudflare`
-exports `r2Storage` over S3-compatible credentials for the CLI, and
-`@hot-updater/cloudflare/worker` exports an `r2Storage` over a Worker's R2
-binding. Both use the `r2` protocol and the same key layout, so each reads
-the URIs the other stores:
+runtimes, and export each from its own entry.
+
+- `@hot-updater/cloudflare` exports `r2Storage` over S3-compatible credentials
+  for the CLI.
+- `@hot-updater/cloudflare/worker` exports an `r2Storage` over a Worker's R2
+  binding.
+
+Both use the `r2` protocol and the same key layout, so each reads the URIs the
+other stores:
 
 ```json title="package.json (excerpt)"
 {
@@ -247,12 +273,10 @@ the URIs the other stores:
 [`hot-updater storage prune`](/docs/guides/storage-cleanup) removes objects
 that no Bundle references. It needs two more operations:
 
-- `listObjects(prefix?)` lists the objects below an optional prefix, relative
-  to the base path. Each `StorageObject` has `key`, `storageUri`, `size`, and
-  an optional `lastModifiedAt`. Pruning keeps objects without a modification
-  time.
-- `deleteObjects(keys)` deletes exactly the keys it receives, relative to the
-  base path.
+| Operation | What it does |
+| --- | --- |
+| `listObjects(prefix?)` | Lists the objects below an optional prefix, relative to the base path. Each `StorageObject` has `key`, `storageUri`, `size`, and an optional `lastModifiedAt`. Pruning keeps objects without a modification time. |
+| `deleteObjects(keys)` | Deletes exactly the keys it receives, relative to the base path. |
 
 Without them, `storage prune` reports that the adapter does not support it.
 Prefix or bucket deletion is outside the contract.
@@ -262,6 +286,7 @@ Prefix or bucket deletion is outside the contract.
 `setupStorageAdapterTestSuite` from `@hot-updater/test-utils` runs the
 [storage contract](#storage-contract) that deploy, patch, the Console, the
 server, and `storage prune` rely on. Every official storage adapter runs it.
+
 Run it over a fake of your SDK's client first. This spec keeps objects in
 memory:
 
@@ -323,17 +348,24 @@ setupStorageAdapterTestSuite({
 | `operations`        | The operations the adapter implements. The suite fails when one of them, `put`, or `get` is missing, and skips the cases of the others. Add `listObjects` and `deleteObjects` when the adapter [supports storage cleanup](#support-storage-cleanup). |
 | `fetchDownloadUrls` | Fetches every `http(s)` URL `getDownloadUrl` returns and requires the object's bytes. Set it in a spec against a real bucket or emulator whose URLs the test can reach.                                                                              |
 
-The cases cover the name and protocol; bodies of known, unknown, and zero
-length, each read to the end before `put` resolves; concurrent puts; the
-canonical URI of each key below the base path, with spaces, `#`, `%`, `@`, `+`,
-and Unicode; the archive and asset URIs that deploy derives from a manifest's
-URI; replacing an object; a failed upload that leaves no object; `null` for a
-missing object or a folder; a `delete` that removes exactly one object and
-succeeds again; a URI of another bucket or protocol, which every operation
-rejects; download URLs that are absolute `http(s)` URLs, and with
-`fetchDownloadUrls`, URLs that serve the object; keys that
-`listObjects` returns relative to the base path, with a prefix as a folder; and
-`deleteObjects` deleting exactly the keys it receives.
+### What the suite checks
+
+- The name and protocol.
+- Bodies of known, unknown, and zero length, each read to the end before `put`
+  resolves; concurrent puts.
+- The canonical URI of each key below the base path, with spaces, `#`, `%`,
+  `@`, `+`, and Unicode.
+- The archive and asset URIs that deploy derives from a manifest's URI.
+- Replacing an object; a failed upload that leaves no object.
+- `null` for a missing object or a folder.
+- A `delete` that removes exactly one object and succeeds again.
+- A URI of another bucket or protocol, which every operation rejects.
+- Download URLs that are absolute `http(s)` URLs, and with
+  `fetchDownloadUrls`, URLs that serve the object.
+- Keys that `listObjects` returns relative to the base path, with a prefix as a
+  folder; and `deleteObjects` deleting exactly the keys it receives.
+
+### Run it against a real bucket
 
 Before you publish, run the suite against a real bucket or your provider's
 emulator too. Give each case a base path of its own, and delete what it stored:
@@ -370,9 +402,13 @@ function that deletes every object below a prefix. The
 [`s3Storage` spec](https://github.com/gronxb/hot-updater/blob/main/plugins/aws/src/s3Storage.integration.spec.ts)
 runs the suite this way on LocalStack.
 
-Then deploy through it: point a test app's `hot-updater.config.ts` at the
-adapter, run `hot-updater deploy`, and complete the [React Native OTA test](/docs/get-started/test-ota) or [Nitro UI OTA test](/docs/get-started/nitro/test-ota)
-against a server that registers the same adapter.
+### Deploy through it
+
+Point a test app's `hot-updater.config.ts` at the adapter, run
+`hot-updater deploy`, and complete the
+[React Native OTA test](/docs/get-started/test-ota) or
+[Nitro UI OTA test](/docs/get-started/nitro/test-ota) against a server that
+registers the same adapter.
 
 ## Storage contract
 
@@ -422,8 +458,9 @@ protocol://bucket/encoded/slash/key
 ```
 
 The bucket is the URI host. Each key segment is encoded on its own, so `/`
-separates segments while spaces, Unicode, `#`, `?`, and `%` round-trip. Create
-and parse URIs with the helpers instead of joining strings:
+separates segments while spaces, Unicode, `#`, `?`, and `%` round-trip.
+
+Create and parse URIs with the helpers instead of joining strings:
 
 ```ts
 const storageUri = createStorageUri({
@@ -438,10 +475,11 @@ const parsed = parseStorageUri(storageUri, "my-storage");
 //   key: "releases/1.0.0/bundle ios#1.zip" }
 ```
 
-A protocol starts with a lowercase letter and uses lowercase letters, digits,
-`+`, `.`, and `-`. Empty, `.`, and `..` key segments, query strings, and
-fragments are not valid locations; the helpers reject them instead of
-normalizing to another object.
+- A protocol starts with a lowercase letter and uses lowercase letters,
+  digits, `+`, `.`, and `-`.
+- Empty, `.`, and `..` key segments, query strings, and fragments are not
+  valid locations; the helpers reject them instead of normalizing to another
+  object.
 
 ### File-system consumers
 

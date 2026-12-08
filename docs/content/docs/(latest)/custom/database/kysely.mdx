@@ -7,12 +7,20 @@ icon: kysely
 ## Before you start
 
 Use this recipe in the server project from the [custom-server quick start](/docs/custom/quick-start)
-or your existing backend. Make the database and storage environment variables
-available to the server and schema commands. The app workspace’s deploy
-configuration is a separate step.
+or your existing backend.
 
-`kyselyAdapter` supports PostgreSQL, MySQL 8.0 or later, and SQLite.
-CockroachDB and SQL Server are not supported.
+- Make the database and storage environment variables available to the server
+  and schema commands.
+- The app workspace’s deploy configuration is a separate step.
+
+`kyselyAdapter` supports these databases:
+
+| Database | Supported |
+| --- | --- |
+| PostgreSQL | Yes |
+| MySQL | 8.0 or later |
+| SQLite | Yes |
+| CockroachDB, SQL Server | No |
 
 ## Installation
 
@@ -69,13 +77,20 @@ export const hotUpdater = createHotUpdater({
 });
 ```
 
-`kyselyAdapter({ db, provider })` takes only these two options. It returns an
-engine database with the migrator that `hot-updater db` runs. `provider` is
-`"postgresql"`, `"mysql"` or `"sqlite"` and must match the Kysely dialect. The
-adapter runs Hot Updater's shared SQL core on the Kysely instance, with one
+`kyselyAdapter({ db, provider })` takes only these two options:
+
+| Option | Description |
+| --- | --- |
+| `db` | The Kysely instance |
+| `provider` | `"postgresql"`, `"mysql"` or `"sqlite"`; must match the Kysely dialect |
+
+It returns an engine database with the migrator that `hot-updater db` runs.
+The adapter runs Hot Updater's shared SQL core on the Kysely instance, with one
 transaction per write; on SQLite, each transaction begins with
-`BEGIN IMMEDIATE`. `insights()` records app events, and `apiKeys()` protects
-the client routes with the `x-api-key` header.
+`BEGIN IMMEDIATE`.
+
+- `insights()` records app events.
+- `apiKeys()` protects the client routes with the `x-api-key` header.
 
 ## Schema management
 
@@ -102,11 +117,13 @@ npx hot-updater db migrate src/hotUpdater.ts
 
 The SQL creates the tables and indexes, with no database foreign keys, then
 writes the schema settings rows last. The tables are core's and those of the
-server's [plugins](/docs/custom/server-plugins#create-the-plugins-tables). `db migrate` runs it in one transaction
-on PostgreSQL and SQLite. Both commands read the database first and do
-nothing when its settings are current; run `db migrate` again after upgrading
-Hot Updater. They refuse a database created by an older Hot Updater schema
-instead of converting it; start from an empty database.
+server's [plugins](/docs/custom/server-plugins#create-the-plugins-tables).
+
+- `db migrate` runs it in one transaction on PostgreSQL and SQLite.
+- Both commands read the database first and do nothing when its settings are
+  current; run `db migrate` again after upgrading Hot Updater.
+- They refuse a database created by an older Hot Updater schema instead of
+  converting it; start from an empty database.
 
 The server checks the settings rows before its first read or write. Until
 they exist, it throws `HotUpdaterSchemaMigrationRequiredError` and its

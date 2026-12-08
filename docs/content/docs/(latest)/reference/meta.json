@@ -1,10 +1,15 @@
 {
-  "title": "Reference",
-  "icon": "BookOpen",
-  "description": "Look up the delivery contract and implement, test or publish an extension.",
+  "title": "Extend",
+  "icon": "Blocks",
+  "description": "Write your own adapters and plugins against the release catalog contract.",
   "pages": [
     "../concepts/release-catalog-contract",
-    "../adapters",
+    "---Create an adapter---",
+    "../adapters/mobile-framework",
+    "../storage-adapters/custom-storage",
+    "../database-adapters/custom-database",
+    "../database-adapters/adapter-contract",
+    "---Create a plugin---",
     "../custom/server-plugins",
     "../react-native-api/client-plugins",
     "../plugins/publish"

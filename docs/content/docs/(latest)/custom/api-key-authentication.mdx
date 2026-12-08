@@ -4,6 +4,8 @@ description: Protect client routes with the apiKeys() server plugin and manage k
 icon: KeyRound
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
+
 ## Protect client routes
 
 The `apiKeys()` [server plugin](/docs/custom/server-plugins) protects a custom
@@ -24,15 +26,22 @@ export const hotUpdater = createHotUpdater({
 });
 ```
 
-With `apiKeys()`, Release Catalog reads, artifact resolution, Insights
-ingestion (`POST /events`), and other plugins' client routes require a valid
-key in `x-api-key`. `/version` stays public, and devices download artifacts
-from the URLs the storage adapter returns, such as presigned URLs. API keys do
-not grant access to Insights queries, admin routes, or API key management.
+With `apiKeys()`:
+
+| Route or action                                                                                                           | Access                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Release Catalog reads, artifact resolution, Insights ingestion (`POST /events`), and other plugins' client routes | Require a valid key in `x-api-key`                                                      |
+| `/version`                                                                                                                | Stays public                                                                            |
+| Artifact downloads                                                                                                        | Devices download from the URLs the storage adapter returns, such as presigned URLs     |
+| Insights queries, admin routes, and API key management                                                                    | API keys do not grant access                                                            |
+
+<Callout type="warn" title="No clientAccess with apiKeys()">
 
 `apiKeys()` is the server's client authentication, so the configuration sets
 no `clientAccess`. Setting both fails to type-check and throws
 `HotUpdaterConfigError` at startup.
+
+</Callout>
 
 ## Terminology
 
@@ -59,26 +68,36 @@ the credential header.
 
 ## Bootstrap a self-hosted client
 
-Apply the [chosen adapter's schema](/docs/custom/overview#database-adapters)
-first. A server that runs `apiKeys()` has its `api_keys` table in the schema.
-Kysely and MongoDB create it with `hot-updater db migrate`;
-Drizzle and Prisma apply it with their own schema tools, then run
-`hot-updater db migrate` to write the settings rows. Then create a key through
-the `apiKeys()` plugin of the same server configuration:
+1. Apply the [chosen adapter's schema](/docs/custom/overview#database-adapters).
+   A server that runs `apiKeys()` has its `api_keys` table in the schema.
+
+   | Adapter           | Creates `api_keys` with                                                                       |
+   | ----------------- | --------------------------------------------------------------------------------------------- |
+   | Kysely, MongoDB   | `hot-updater db migrate`                                                                      |
+   | Drizzle, Prisma   | Their own schema tools, then `hot-updater db migrate` to write the settings rows              |
+
+2. Create a key through the `apiKeys()` plugin of the same server
+   configuration:
 
 ```bash
 npx hot-updater api-key create --name "Mobile app" src/hotUpdater.ts
 ```
 
+3. Configure the client URL and headers with [React Native](/docs/get-started/app-setup) or [Nitro UI](/docs/get-started/nitro-ui), then test an authenticated update on an installed Release build.
+
 `hot-updater api-key` loads the file's `hotUpdater` export and creates the key
 through its `apiKeys()` plugin; a server without `apiKeys()` in its `plugins`
-stops the command with an error. The command prints the plaintext API key
-exactly once.
-Keep the client key in the app's build-time configuration and send it in `x-api-key`.
-The database stores its SHA-256 digest and metadata, including the prefix, name, creation time and revocation time.
-Keep the admin token in the deploy workspace.
+stops the command with an error.
 
-Configure the client URL and headers with [React Native](/docs/get-started/app-setup) or [Nitro UI](/docs/get-started/nitro-ui), then test an authenticated update on an installed Release build.
+<Callout title="The plaintext key is printed once">
+
+The command prints the plaintext API key exactly once.
+
+- Keep the client key in the app's build-time configuration and send it in `x-api-key`.
+- The database stores its SHA-256 digest and metadata, including the prefix, name, creation time and revocation time.
+- Keep the admin token in the deploy workspace.
+
+</Callout>
 
 ## Configure a self-hosted cache
 
@@ -116,19 +135,33 @@ npx hot-updater api-key list src/hotUpdater.ts
 npx hot-updater api-key revoke <api-key-id> src/hotUpdater.ts
 ```
 
-`list` accepts `--json`, and `revoke` asks for confirmation unless you pass
-`-y`.
+- `list` accepts `--json`.
+- `revoke` asks for confirmation unless you pass `-y`.
 
-The path is optional. Without it, the CLI uses `database` and `plugins` in
-`hot-updater.config.ts` when the config sets `database`, and otherwise
-`src/hotUpdater.ts` or `src/db.ts`. The config's `plugins` must list
-`apiKeys()`, as the server's do. The commands need the server's database
-adapter: with `database: standaloneRepository(...)`, the CLI reaches only the
-server's admin API, which has no API key management routes, so run them in the
-server project with the path of the file that creates `hotUpdater`.
+### Which server the commands use
+
+The path is optional. Without it:
+
+| Situation                              | The CLI uses                                       |
+| -------------------------------------- | -------------------------------------------------- |
+| `hot-updater.config.ts` sets `database` | `database` and `plugins` in `hot-updater.config.ts` |
+| Otherwise                              | `src/hotUpdater.ts` or `src/db.ts`                 |
+
+The config's `plugins` must list `apiKeys()`, as the server's do.
+
+<Callout type="warn" title="standaloneRepository has no key management">
+
+The commands need the server's database adapter. With
+`database: standaloneRepository(...)`, the CLI reaches only the server's admin
+API, which has no API key management routes, so run them in the server project
+with the path of the file that creates `hotUpdater`.
+
+</Callout>
 
 The Console manages keys through the same plugin when its configuration lists
 `apiKeys()` in `plugins` over the server's database adapter.
+
+### In-process API
 
 The plugin's API is also available in process:
 
@@ -141,36 +174,56 @@ const records = await hotUpdater.api.apiKeys.list();
 await hotUpdater.api.apiKeys.revoke({ id: record.id });
 ```
 
-`create` returns the plaintext once; `list` and `revoke` return metadata
-without digests. `register` stores a known plaintext key idempotently, and
-`provision` reuses a saved key or creates one. The plugin adds no API key
-management routes to `handlers.client` or `handlers.admin`.
+| Method      | Does                                                   |
+| ----------- | ------------------------------------------------------ |
+| `create`    | Returns the plaintext once                             |
+| `list`      | Returns metadata without digests                       |
+| `revoke`    | Returns metadata without digests                       |
+| `register`  | Stores a known plaintext key idempotently              |
+| `provision` | Reuses a saved key or creates one                      |
+
+The plugin adds no API key management routes to `handlers.client` or
+`handlers.admin`.
+
+### Managed providers
 
 AWS, Azure, Cloudflare, Firebase, Supabase, and Vercel run `apiKeys()` in their managed
-servers. Their init writes explicit factories from `hot-updater/plugins`
-in the CLI configuration, registers an
-existing `HOT_UPDATER_API_KEY` or creates one through it, then stores the
-plaintext only in the local environment file. Afterwards, `hot-updater api-key`
-in the app directory manages the same keys through the `database` and `plugins`
-that init writes to `hot-updater.config.ts`.
+servers. Their init:
+
+1. writes explicit factories from `hot-updater/plugins` in the CLI
+   configuration;
+2. registers an existing `HOT_UPDATER_API_KEY` or creates one through it;
+3. stores the plaintext only in the local environment file.
+
+Afterwards, `hot-updater api-key` in the app directory manages the same keys
+through the `database` and `plugins` that init writes to
+`hot-updater.config.ts`.
 
 ## Rotate an API key
 
-Create a replacement, ship clients configured with the replacement, verify the
-rollout, and then revoke the old API key. Revocation takes effect immediately at
-the origin; a shared Release Catalog cache can retain an authenticated response
-for its configured short TTL.
+1. Create a replacement.
+2. Ship clients configured with the replacement.
+3. Verify the rollout.
+4. Revoke the old API key.
+
+Revocation takes effect immediately at the origin; a shared Release Catalog
+cache can retain an authenticated response for its configured short TTL.
 
 ## Security boundary
+
+<Callout type="warn" title="A key in an app can be extracted">
 
 An API key embedded in a mobile binary can be extracted. Treat this feature as
 an abuse-control boundary for OTA reads and Insights writes, not as an admin
 credential. Protect `handlers.admin`, Console access, and API key management
 with your application or framework authentication.
 
-Missing, malformed, unknown, and revoked API keys return `401`. A database
-failure during credential lookup returns `503` and does not fall back to public
-access.
+</Callout>
+
+| Situation                                        | Response                                     |
+| ------------------------------------------------ | -------------------------------------------- |
+| Missing, malformed, unknown, or revoked API key  | `401`                                        |
+| Database failure during credential lookup        | `503`; does not fall back to public access   |
 
 `apiKeys()` protects `handlers.client`, where update checks, Insights
 ingestion, and plugin client routes live; Insights queries live on

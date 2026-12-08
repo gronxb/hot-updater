@@ -4,6 +4,8 @@ description: "Ship smaller OTA updates by reusing unchanged bundle files."
 icon: Diff
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
+
 ## What it is
 
 Bundle diffing reuses files already installed on the device to reduce how much
@@ -33,10 +35,12 @@ What the device downloads depends on what changed:
 | Later OTA, changed regular asset      | Complete new asset file                                                                                                                                                      |
 | Later OTA, changed entry executable | `.bsdiff` patch when available, otherwise the complete new executable                                                                                                |
 
+<Callout>
 These are the per-file transfer rules. After local reuse, the runtime can
 instead download the automatically generated `bundle.tar.br` archive when at
 least two files remain and its transfer-cost comparison favors the archive; see
 [Per-file or archive](#per-file-or-archive).
+</Callout>
 
 For example, an update with a 10 MB Hermes file might only need to download a
 600 KB patch when the byte-level changes are small.
@@ -45,9 +49,11 @@ Patch size depends on the changes between two OTA bundles. Large changes can
 produce a patch larger than the complete Hermes file; the server then omits the
 patch and the client downloads the complete file.
 
+<Callout title="Nothing to change">
 You do not need to change your update-check code or deploy command. After your
 app is using a diff-enabled Hot Updater runtime, new deployments include the
 data needed for bundle diffing automatically.
+</Callout>
 
 ### Two layers
 
@@ -77,14 +83,12 @@ The artifact endpoint returns the target manifest and, for the entry executable,
 can include a patch from the current OTA bundle. When both sizes are known, the
 server includes the patch only when it is strictly smaller than the original.
 
-`downloadByteSize` in a manifest describes the representation that the device
-actually downloads. For a Brotli asset, that means the compressed payload, not
-the uncompressed installed file. Its optional `downloadFileHash` is the
-SHA-256 of those exact served bytes and identifies their content-addressed
-object; the existing `fileHash` still identifies and verifies the logical
-installed file.
+| Manifest field | Describes |
+| --- | --- |
+| `downloadByteSize` | The representation that the device actually downloads. For a Brotli asset, that means the compressed payload, not the uncompressed installed file. |
+| `downloadFileHash` (optional) | The SHA-256 of those exact served bytes; it identifies their content-addressed object. Raw assets use the logical `fileHash` key and do not need `downloadFileHash`. |
+| `fileHash` | Still identifies and verifies the logical installed file. |
 
-Raw assets use the logical `fileHash` key and do not need `downloadFileHash`.
 The client always receives the original descriptor, so a missing, corrupt, or
 inapplicable patch falls back to the complete file.
 
@@ -98,13 +102,12 @@ npx hot-updater deploy -p android
 ```
 
 For apps running a bundle-diffing capable runtime, that is enough to enable
-manifest-based diffing.
+manifest-based diffing. A diff-enabled runtime means the native app was built
+with a Hot Updater version that includes bundle diffing support.
 
-A diff-enabled runtime means the native app was built with a Hot Updater version
-that includes bundle diffing support.
-
-Binary patch generation for the entry executable is also enabled by default. Keep your existing
-build, storage, database, and plugins settings when changing this option:
+Binary patch generation for the entry executable is also enabled by default.
+Keep your existing build, storage, database, and plugins settings when changing
+this option:
 
 ```ts title="hot-updater.config.ts (partial)"
 import { defineConfig } from "hot-updater";
@@ -159,14 +162,17 @@ This means devices currently on `OTA A` or `OTA B` can download a small patch to
 `OTA C` instead of the complete new executable. Devices on an older OTA
 outside the selected patch bases download the complete new executable.
 
+#### The built-in base
+
 Deploy also adds exactly one patch base beyond `maxBaseBundles`: the built-in
 bundle of one native build
 [registered](/docs/guides/native-build#how-a-build-is-tracked), by `native-build`
 or by
-[importing a build made elsewhere](/docs/guides/native-build#import-a-build-made-elsewhere),
-for the deploy's channel and platform, with the same fingerprint or, with the
-App Version strategy, the exact app version the build compiled in. Of that scope
-it takes:
+[importing a build made elsewhere](/docs/guides/native-build#import-a-build-made-elsewhere).
+
+The build's scope is the deploy's channel and platform, with the same
+fingerprint or, with the App Version strategy, the exact app version the build
+compiled in. Of that scope it takes:
 
 1. the build [marked as the store build](/docs/guides/native-build#mark-the-store-build);
 2. with no mark, the most recently registered build. That means registered, not
@@ -180,17 +186,19 @@ used, and whether it was marked:
 Built-in base  iOS 1.7.0 (66) · store build
 ```
 
-Devices that run that build with no OTA installed, such as a fresh store install,
-then download a patch for their first OTA. Devices on any other build of the scope
-download the complete executable: the update is larger, and still correct.
+| Device | What it downloads for its first OTA |
+| --- | --- |
+| Runs that build with no OTA installed, such as a fresh store install | A patch |
+| On any other build of the scope | The complete executable: the update is larger, and still correct |
 
-A target app version range such as `1.x.x` uses your project's app version when
-the range holds it, so a build of that version is the base, and installs of other
-versions in the range download the complete file. When the range doesn't hold the
-project's version, or the project declares several, the deploy adds no built-in
-base.
+With a target app version range such as `1.x.x`:
 
-Notes:
+| Situation | Built-in base |
+| --- | --- |
+| The range holds your project's app version | A build of that version is the base; installs of other versions in the range download the complete file. |
+| The range doesn't hold the project's version, or the project declares several | The deploy adds no built-in base. |
+
+#### Notes
 
 - Defaults to `3`.
 - Compatible patch bases are artifacts used by older enabled Bundles in the
@@ -216,18 +224,27 @@ exist, obtain their **Artifact IDs** from Console Advanced diagnostics or the
 npx hot-updater patch -p ios --artifact-id <target-artifact-id> --base-artifact-id <base-artifact-id>
 ```
 
-Use the artifacts' platform (`ios` or `android`) and add `-c <channel>` if that
-channel selects a different CLI configuration. The target is the newer artifact;
-the base is the OTA artifact installed on devices that should use the patch.
-The bundle IDs deploy and promote print are not
-artifact IDs and can't stand in for them. The patch is recorded in the
-target artifact's `patches` relation; the complete target file remains
-available as the fallback.
-Both manifests must identify a changed executable at the same path. New
-adapters declare that path as `nativeBuild.artifactEntry` and deploy records
-it as the manifest’s `entryFile`. The path can have any supported filename.
-When a manifest has no `entryFile`, it must have exactly one file ending
-in `.bundle`. Ordinary assets use file reuse or full-file downloads.
+- Use the artifacts' platform (`ios` or `android`) and add `-c <channel>` if
+  that channel selects a different CLI configuration.
+- The target is the newer artifact; the base is the OTA artifact installed on
+  devices that should use the patch.
+- The patch is recorded in the target artifact's `patches` relation; the
+  complete target file remains available as the fallback.
+
+<Callout type="warn">
+The bundle IDs deploy and promote print are not artifact IDs and can't stand in
+for them.
+</Callout>
+
+Both manifests must identify a changed executable at the same path:
+
+- New adapters declare that path as `nativeBuild.artifactEntry` and deploy
+  records it as the manifest’s `entryFile`. The path can have any supported
+  filename.
+- When a manifest has no `entryFile`, it must have exactly one file ending in
+  `.bundle`.
+
+Ordinary assets use file reuse or full-file downloads.
 
 ### During deploy
 
@@ -241,18 +258,23 @@ Hot Updater prepares the manifest delivery path:
 
 ### First OTA update
 
-There is no older OTA bundle on the device yet. Hot Updater resolves each
-manifest path against the packaged app, verifies the packaged file's hash, and
-copies matches into staging. It downloads the remaining files individually or
-uses the archive when the transfer-cost comparison selects it.
+There is no older OTA bundle on the device yet. Hot Updater:
+
+1. resolves each manifest path against the packaged app;
+2. verifies the packaged file's hash, and copies matches into staging;
+3. downloads the remaining files individually or uses the archive when the
+   transfer-cost comparison selects it.
 
 When the app's native build is registered, the server can offer a patch from
 the built-in bundle, whose ID is the build's min bundle ID. The app copies its
 packaged executable, checks it against the hash registered from the build's
-artifact, and applies the patch to the copy. Store processing, such as App
-Store thinning or Android App Bundle splits, must leave that file byte for byte
-as built; if it does not, the hash check fails and the app downloads the
-complete executable instead.
+artifact, and applies the patch to the copy.
+
+<Callout type="warn">
+Store processing, such as App Store thinning or Android App Bundle splits, must
+leave that file byte for byte as built; if it does not, the hash check fails and
+the app downloads the complete executable instead.
+</Callout>
 
 The Console's [Native builds](/docs/guides/native-build#native-builds-in-the-console)
 page shows a build's built-in bundle and the patches from it, and whether a
@@ -274,19 +296,25 @@ On the per-file route, later updates can be assembled from smaller pieces:
 ### Per-file or archive
 
 Deploy compresses eligible individual files with Brotli and also creates
-`bundle.tar.br` with every target file. The manifest records each file's
-installed hash and, for a compressed file, its download hash and size, plus
-the archive's hash and sizes. There is no setting for compression or the
-archive, and ZIP and `tar.gz` archives are not supported.
+`bundle.tar.br` with every target file. The manifest records:
+
+- each file's installed hash;
+- for a compressed file, its download hash and size;
+- the archive's hash and sizes.
+
+There is no setting for compression or the archive, and ZIP and `tar.gz`
+archives are not supported.
 
 With at least two files left to download, the client compares the archive's
 bytes with the per-file transfer, counting the patches it can apply: those from
 the bundle it runs, and from the built-in bundle only once its packaged file
-matches the patch's base. When every target file
-needs downloading and no patch is offered, it also allows the archive's TAR
-framing and padding, which saves many requests for a complete bundle whose
-files compress poorly. Otherwise the archive must be smaller. Missing or
-invalid sizes keep the per-file route.
+matches the patch's base.
+
+| Situation | Route |
+| --- | --- |
+| Every target file needs downloading and no patch is offered | The comparison also allows the archive's TAR framing and padding, which saves many requests for a complete bundle whose files compress poorly. |
+| Otherwise | The archive must be smaller. |
+| Missing or invalid sizes | Per-file. |
 
 Both routes verify the same files and hashes before activating the update. If
 the archive fails, the client discards its extraction and tries the per-file
@@ -350,14 +378,10 @@ function UpdateDownloadProgress() {
 }
 ```
 
-For individual-file downloads, `path` is the final file path inside the OTA
-bundle and `downloadPath` is the transferred artifact. They can differ for an
-intermediate artifact such as a `.bsdiff` patch.
-
-For an archive download, `details.files` contains one entry with both `path`
-and `downloadPath` set to `bundle.tar.br`, and `totalFilesCount` is `1`. That
-entry represents the transport archive, not a file in the installed bundle,
-even when the archive installs many target files.
+| Download | `details.files` |
+| --- | --- |
+| Individual files | `path` is the final file path inside the OTA bundle and `downloadPath` is the transferred artifact. They can differ for an intermediate artifact such as a `.bsdiff` patch. |
+| Archive | One entry with both `path` and `downloadPath` set to `bundle.tar.br`, and `totalFilesCount` is `1`. That entry represents the transport archive, not a file in the installed bundle, even when the archive installs many target files. |
 
 ## Signing
 

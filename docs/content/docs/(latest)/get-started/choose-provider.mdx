@@ -4,15 +4,18 @@ description: Choose a provider preset or connect Hot Updater to your existing ba
 icon: Server
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
+
 ## Choose your infrastructure
 
 Choose where your OTA metadata, bundles, and update server will run. Start with
 an account your team already operates. An agent can inspect the app and existing
 resources before asking for an unresolved provider or deployment target.
 
-Hot Updater's **provider presets** provision resources in your cloud account.
-You own those resources. A **custom server** lets you compose the database,
-storage, framework and hosting in an existing backend.
+- Hot Updater's **provider presets** provision resources in your cloud
+  account. You own those resources.
+- A **custom server** lets you compose the database, storage, framework and
+  hosting in an existing backend.
 
 ## Choose a path
 
@@ -26,12 +29,13 @@ storage, framework and hosting in an existing backend.
 | [AWS](/docs/managed/aws)               | DynamoDB, S3, Lambda@Edge, CloudFront | You want the supplied AWS deployment and use AWS accounts and IAM.               | CloudFront shared catalog cache.                                       |
 | [Custom server](/docs/custom/overview) | Your database, storage and host       | You need to use your own ORM, server framework or deployment process.            | Depends on your hosting and cache configuration.                       |
 
-All paths use the same Release Catalog protocol. A provider preset runs the
-official server plugins, Insights, API keys, and Remote Config; a custom server
-runs the ones
-you choose. Shared cache behavior differs by provider; a successful origin-only
-deployment does not imply a shared CDN cache hit. Each provider guide documents
-its resource, access and operating requirements.
+- All paths use the same Release Catalog protocol.
+- A provider preset runs the official server plugins, Insights, API keys, and
+  Remote Config; a custom server runs the ones you choose.
+- Shared cache behavior differs by provider; a successful origin-only
+  deployment does not imply a shared CDN cache hit.
+- Each provider guide documents its resource, access and operating
+  requirements.
 
 ## Set up a provider preset
 
@@ -43,12 +47,15 @@ its resource, access and operating requirements.
    Connect the app using [app setup](/docs/get-started/app-setup).
 4. Build a Release app and verify the changed code runs after restart. Follow the [device test](/docs/get-started/test-ota).
 
-For an agent-assisted setup, install the
-[Hot Updater skill](/docs/guides/ai-agents) and ask it to inspect the project,
-prepare the chosen provider, wire the app, and complete that verification.
+<Callout title="Agent-assisted setup">
+Install the [Hot Updater skill](/docs/guides/ai-agents) and ask it to inspect
+the project, prepare the chosen provider, wire the app, and complete that
+verification.
+
 Account login, missing access, billing activation and unresolved deployment
 choices may need your input. Resource IDs and settings that the agent can
 inspect are part of setup work.
+</Callout>
 
 ## Use an existing backend
 
@@ -57,10 +64,15 @@ Hono, SQLite and R2 example, or use the
 [custom-server overview](/docs/custom/overview) to select the adapter, framework
 and host that fit your stack.
 
-A custom server requires schema setup, an explicit client access policy and
-protected admin routes. Its CLI connection uses `standaloneRepository`, and
-lists the server's plugins; the server itself uses a direct database adapter.
-Storage and database adapters can be selected independently; see
+A custom server requires:
+
+- schema setup;
+- an explicit client access policy;
+- protected admin routes.
+
+Its CLI connection uses `standaloneRepository`, and lists the server's plugins;
+the server itself uses a direct database adapter. Storage and database adapters
+can be selected independently; see
 [Adapters and Plugins](/docs/concepts/plugin-system).
 
 ## Add operations after the first update
