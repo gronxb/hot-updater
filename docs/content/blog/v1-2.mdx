@@ -241,16 +241,18 @@ workflow.
 
 ## Release from CI
 
-The [release action](/docs/guides/release-from-ci) decides for you. If a store
+CI runs the same commands you run locally. A short
+[release script](/docs/guides/release-from-ci) picks one per push: if a store
 build already has this commit's fingerprint, it deploys an OTA update. If not,
 it builds and submits a new store build.
 
-```yaml title=".github/workflows/release.yml (partial)"
-- uses: gronxb/hot-updater/actions/release@v1.2.0
-  with:
-    platforms: ios
-    ios-scheme: release
-    channel: production
+```bash
+found="$(npx hot-updater native-build find -p ios -s release -c production --json)"
+if jq -e '.nativeBuild.submitted_to != null' <<<"$found" >/dev/null; then
+  npx hot-updater deploy -p ios -c production
+else
+  npx hot-updater native-build ios --scheme release --submit testflight
+fi
 ```
 
 ## Release labels
