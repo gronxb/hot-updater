@@ -27,6 +27,7 @@ interface DocumentLink {
 
 interface DocumentData extends PageData {
   title: string;
+  unlisted?: boolean;
   body: string;
   markdown: string;
   anchors: string[];

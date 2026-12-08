@@ -19,7 +19,8 @@ export function validateDocumentation(
   }
   for (const page of pages) {
     const count = counts.get(page.url) ?? 0;
-    if (count !== 1)
+    const expected = page.data.unlisted === true ? 0 : 1;
+    if (count !== expected)
       issues.push(`${page.path}: appears ${count} times in navigation`);
   }
 

@@ -49,6 +49,8 @@ for (const sdk of sdkDirectories) {
     factory: init.factory,
     flag: init.flag ?? init.id,
     label: init.label,
+    // A hidden adapter still builds, but setup menus and help leave it out.
+    hidden: init.hidden === true,
     runtime: init.runtime ?? hotUpdaterRuntime.id,
   };
   if (!hotUpdaterRuntime) continue;

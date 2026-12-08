@@ -280,7 +280,9 @@ const brandIcons: Record<string, () => ReactElement> = {
   ),
 };
 
-type DocsPageData = PageData & DocData & DocMethods & { version?: string };
+type DocsPageData = PageData &
+  DocData &
+  DocMethods & { version?: string; unlisted?: boolean };
 
 export const source = loader({
   source: (

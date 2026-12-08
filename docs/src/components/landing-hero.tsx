@@ -39,12 +39,6 @@ export function LandingHero() {
                 >
                   React Native
                 </Link>
-                <Link
-                  to="/docs/get-started/nitro/installation"
-                  className="underline underline-offset-4"
-                >
-                  Nitro UI
-                </Link>
               </nav>
             </div>
 

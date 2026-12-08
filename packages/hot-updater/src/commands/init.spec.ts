@@ -166,7 +166,7 @@ describe("init choices", () => {
     expect(mocks.prepareInitFingerprint).toHaveBeenCalledOnce();
   });
 
-  it("offers four runtime-labelled adapters in the build prompt", async () => {
+  it("offers the listed runtime-labelled adapters in the build prompt", async () => {
     mocks.readHotUpdaterInitEnv.mockResolvedValue({ env: {} });
     mocks.select.mockResolvedValue("bare");
     mocks.group.mockImplementationOnce(async (prompts) => ({
@@ -179,7 +179,6 @@ describe("init choices", () => {
       options: [
         { value: "bare", label: "React Native CLI" },
         { value: "expo", label: "Expo (React Native)" },
-        { value: "nitro-ui", label: "Nitro UI" },
         { value: "rock", label: "Rock (React Native)" },
       ],
     });

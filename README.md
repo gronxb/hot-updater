@@ -20,10 +20,9 @@
 
   ## Documentation
 
-  Hot Updater delivers JavaScript updates to React Native and Nitro UI apps on iOS and Android. Both use the same self-hosted server, CLI and Console.
+  Hot Updater delivers JavaScript updates to React Native apps on iOS and Android from a self-hosted server, CLI and Console.
 
   - [Set up React Native](https://hot-updater.dev/docs/get-started/installation) · [React Native SDK](https://hot-updater.dev/docs/react-native-api)
-  - [Set up Nitro UI](https://hot-updater.dev/docs/get-started/nitro/installation) · [Nitro UI SDK](https://hot-updater.dev/docs/nitro-ui-api)
 
   ## AI Skills
 
@@ -97,13 +96,11 @@
 
   ### Adapters
 
-  - **Build Adapter**: Support for React Native CLI, Expo (React Native), Nitro UI, and Rock (React Native)
+  - **Build Adapter**: Support for React Native CLI, Expo (React Native), and Rock (React Native)
   - **Storage Adapter**: Support for bundle storage like AWS S3, Supabase Storage, Cloudflare R2 Storage, Vercel Blob, Neon Object Storage, Azure Blob Storage
   - **Database Adapter**: Support for metadata storage like Supabase Database, PostgreSQL, Cloudflare D1, Azure Cosmos DB
 
   ### React Native CLI configuration examples
-
-  Nitro UI apps use the [Nitro UI adapter](https://hot-updater.dev/docs/build-adapters/nitro-ui) with their provider settings.
 
   * [Supabase](https://hot-updater.dev/docs/managed/supabase)
   ```tsx
