@@ -4,34 +4,38 @@ description: "Let AI agents apply versioned infrastructure templates and resume 
 icon: Bot
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
+
 ## Ask your agent
 
 For a new app, start with [Set up with an agent](/docs/guides/ai-agents). It
 covers installation, provider discovery, native integration and the first
-verified OTA. This page documents the infrastructure commands, generated files,
-resume behavior and server verification used during that workflow.
+verified OTA.
 
-`hot-updater agent infra setup` and `upgrade` generate local files. The agent
-applies those files through available provider tools, creates missing resources
-when authorized and verifies their actual state. The commands themselves do not
-authenticate or execute the deployment plan.
+This page documents the infrastructure commands, generated files, resume
+behavior and server verification used during that workflow:
 
-For terminal setup, follow [React Native hosting](/docs/get-started/basic-usage) or [Nitro UI hosting](/docs/get-started/nitro/configure).
+- `hot-updater agent infra setup` and `upgrade` generate local files. The
+  commands themselves do not authenticate or execute the deployment plan.
+- The agent applies those files through available provider tools, creates
+  missing resources when authorized and verifies their actual state.
+
+For terminal setup, follow [React Native hosting](/docs/get-started/basic-usage)
+or [Nitro UI hosting](/docs/get-started/nitro/configure).
 
 ## Before provisioning
 
-The CLI and the generated client credential helper, which imports TypeScript,
-require Node.js 22.23.4+, 24.22.1+, or 26.12.1+. Have the agent check this before creating remote resources; the
-helper can use a separate runtime from your app.
+Check these before creating remote resources:
 
-Install the CLI, SDK and selected provider for the app before provisioning. Follow [React Native installation](/docs/get-started/installation) or [Nitro UI installation](/docs/get-started/nitro/installation), then keep the resolved versions in the app’s lockfile.
+| Requirement | Details |
+| --- | --- |
+| Node.js 22.23.4+, 24.22.1+, or 26.12.1+ | Required by the CLI and the generated client credential helper, which imports TypeScript. Have the agent check this; the helper can use a separate runtime from your app. |
+| The CLI, SDK and selected provider are installed | Follow [React Native installation](/docs/get-started/installation) or [Nitro UI installation](/docs/get-started/nitro/installation), then keep the resolved versions in the app’s lockfile. |
+| The installed CLI advertises `agent infra setup` and `agent infra upgrade` | The agent also checks `doctor --help` for the `scaffold` and `infrastructure` scopes, `--infra-dir` and live target options. |
 
-The installed CLI must advertise `agent infra setup` and `agent infra upgrade`.
-The agent also checks `doctor --help` for the `scaffold` and `infrastructure`
-scopes, `--infra-dir` and live target options before provisioning. If missing,
-it needs a compatible CLI/package upgrade to complete verification. The skill
-does not add commands to older versions or substitute checklist claims for a
-doctor result.
+If the commands or options are missing, the agent needs a compatible
+CLI/package upgrade to complete verification. The skill does not add commands
+to older versions or substitute checklist claims for a doctor result.
 
 ## What the setup command produces
 
@@ -66,7 +70,7 @@ npx hot-updater agent infra setup
 npx hot-updater agent infra upgrade
 ```
 
-Provide both selections to generate deployment files. For React Native CLI on the `1.2.0-rc.64` CLI pinned in the installation guide, use `--build bare`. The current CLI also accepts that alias.
+Provide both selections to generate deployment files:
 
 ```bash
 npx hot-updater agent infra setup --provider supabase --build react-native-cli
@@ -75,8 +79,13 @@ bunx hot-updater agent infra setup --provider cloudflare --build nitro-ui
 npx hot-updater agent infra setup --provider aws --build rock
 ```
 
-The output prints absolute
-paths to the templates, instructions, manifest, and deployment record.
+<Callout title="React Native CLI on the pinned CLI">
+For React Native CLI on the `1.2.0-rc.64` CLI pinned in the installation
+guide, use `--build bare`. The current CLI also accepts that alias.
+</Callout>
+
+The output prints absolute paths to the templates, instructions, manifest, and
+deployment record.
 
 | Option                  | Purpose                                                           |
 | ----------------------- | ----------------------------------------------------------------- |
@@ -87,24 +96,44 @@ paths to the templates, instructions, manifest, and deployment record.
 
 The default directory is
 `hot-updater-infra/<provider>/<operation>-<build>-<cli-version>`.
-Repeating a command preserves an existing compatible scaffold, including agent
-edits. A different provider, build, operation, or version requires another
-directory. Missing files in an existing scaffold are reported for repair.
+
+- Repeating a command preserves an existing compatible scaffold, including
+  agent edits.
+- A different provider, build, operation, or version requires another
+  directory.
+- Missing files in an existing scaffold are reported for repair.
 
 ## Apply the generated files
 
-`SETUP.md` is an ordered checklist. Each step lists its inputs or prerequisites,
-the action and working directory, what to verify, and how to retry. The agent
-verifies a prerequisite before starting its dependent step. Database preparation
-and client-key registration follow the provider's `init` sequence, including
-Firebase's and Vercel's database migration, and Azure's adapter initialization, before Function deployment. A checked box alone
-is not evidence of a successful deployment.
-
 Each scaffold includes `COMMON.md`, provider-specific `SETUP.md`, and an
-`upgrades/` directory. Each release has its own `<version>.md` file containing
-compatibility, common changes, provider instructions and verification.
-`upgrades/README.md` lists those files in version order and explains how to read
-the complete upgrade path.
+`upgrades/` directory.
+
+### `SETUP.md`
+
+`SETUP.md` is an ordered checklist. Each step lists:
+
+- its inputs or prerequisites;
+- the action and working directory;
+- what to verify;
+- how to retry.
+
+The agent verifies a prerequisite before starting its dependent step. Database
+preparation and client-key registration follow the provider's `init` sequence,
+including Firebase's and Vercel's database migration, and Azure's adapter
+initialization, before Function deployment.
+
+<Callout type="warn">
+A checked box alone is not evidence of a successful deployment.
+</Callout>
+
+### `upgrades/`
+
+Each release has its own `<version>.md` file containing compatibility, common
+changes, provider instructions and verification. `upgrades/README.md` lists
+those files in version order and explains how to read the complete upgrade
+path.
+
+### Deployment artifacts
 
 | Provider   | Deployment artifacts                                                                                   |
 | ---------- | ------------------------------------------------------------------------------------------------------ |
@@ -115,30 +144,50 @@ the complete upgrade path.
 | Vercel     | Bundled Function and `vercel.json`                                                                     |
 | Azure      | Bundled Function package: `index.mjs`, `host.json`, and `package.json`                                 |
 
-The `app/` directory contains `hot-updater.config.ts` for the selected
-`--build`, with the provider's storage, database and `plugins`, and a client
-API-key helper. The helper provisions the key through `hotUpdater.ts` beside
-it (plus `migrate.ts` for Firestore), which stays in the scaffold.
-`env.example` lists local provider settings; `ENVIRONMENT.md` explains
-each variable's purpose, when it is needed and where to obtain it. The JSON
-`environment` field points to that guide. The agent merges the config's
-storage, database and `plugins` into your app's existing `hot-updater.config.ts`
-and prepares credentials for future CLI deploys.
-Connecting an MCP server does not automatically provide credentials to the CLI.
+### The `app/` directory
 
-The agent configures optional creation or authentication fields only when your setup needs them.
-For example, an existing Supabase project needs no new-project name or region,
-and the AWS scaffold can use an existing profile or role without creating access
-keys. The agent discovers resource values and configures only the credentials
-required by the chosen tools and local CLI.
+The `app/` directory contains:
 
-`manifest.json` records concrete target package versions and original file
-hashes. `deployment.json` starts with empty resource IDs and verification results.
-Before each remote mutation, the agent saves `pendingStep` with a stable target
-locator and records a request ID when available. After observing the result, it
-saves actual resource IDs and dated verification evidence in `verifiedSteps`.
+- `hot-updater.config.ts` for the selected `--build`, with the provider's
+  storage, database and `plugins`;
+- a client API-key helper. The helper provisions the key through
+  `hotUpdater.ts` beside it (plus `migrate.ts` for Firestore), which stays in
+  the scaffold.
+
+The agent merges the config's storage, database and `plugins` into your app's
+existing `hot-updater.config.ts` and prepares credentials for future CLI
+deploys. Connecting an MCP server does not automatically provide credentials to
+the CLI.
+
+### Environment variables
+
+- `env.example` lists local provider settings.
+- `ENVIRONMENT.md` explains each variable's purpose, when it is needed and
+  where to obtain it. The JSON `environment` field points to that guide.
+
+The agent configures optional creation or authentication fields only when your
+setup needs them. For example, an existing Supabase project needs no
+new-project name or region, and the AWS scaffold can use an existing profile or
+role without creating access keys. The agent discovers resource values and
+configures only the credentials required by the chosen tools and local CLI.
+
+### The manifest and deployment record
+
+| File | What it holds |
+| --- | --- |
+| `manifest.json` | Concrete target package versions and original file hashes |
+| `deployment.json` | Starts with empty resource IDs and verification results |
+
+1. Before each remote mutation, the agent saves `pendingStep` with a stable
+   target locator and records a request ID when available.
+2. After observing the result, it saves actual resource IDs and dated
+   verification evidence in `verifiedSteps`.
+
 The agent maintains this record; the CLI does not execute or enforce it.
-Generating a manifest does not mean the target server version has been deployed.
+Generating a manifest does not mean the target server version has been
+deployed.
+
+### The client credential
 
 Keep real credentials and key files private. The supplied credential helper
 persists the client credential before registration and reuses it after an
@@ -185,39 +234,54 @@ the upgrade command with your project's provider and build selections, for examp
 npx hot-updater agent infra upgrade --provider cloudflare --build expo
 ```
 
-This generates a separate upgrade directory. The agent compares its target
-manifest with the previous deployment, live `/version`, migration history, and
-your customized files. It applies relevant upgrade entries in order, preserving
-resources, secrets, endpoints, and unrelated settings. It re-verifies against the
-new manifest instead of copying old checkmarks into the upgrade record, and ties
-each upgrade step's evidence to its release filename.
+This generates a separate upgrade directory. The JSON output includes
+`upgradeGuide` and an ordered `upgradeFiles` array of versions and absolute
+paths.
 
-Before making changes, the agent reads the installed generation's baseline as
-context and every subsequent version file through the target requirement.
-Reading only the newest file can miss prerequisites from a skipped release.
-Previously applied steps provide context; the agent verifies actual state
-before deciding which steps still need to run. The JSON output includes
-`upgradeGuide` and an ordered `upgradeFiles` array of versions and absolute paths.
+### What the agent does
 
-`doctor` points to this command when infrastructure changes are required. Its
-version requirements and the upgrade-file index share one registry. Every
-requirement must have a complete version-named file; packaging fails if a file
-or required provider section is missing. Existing files are preserved so future
-releases retain the context needed for upgrades across multiple versions.
+1. Reads the installed generation's baseline as context and every subsequent
+   version file through the target requirement. Reading only the newest file
+   can miss prerequisites from a skipped release.
+2. Compares the target manifest with the previous deployment, live `/version`,
+   migration history, and your customized files. Previously applied steps
+   provide context; the agent verifies actual state before deciding which
+   steps still need to run.
+3. Applies relevant upgrade entries in order, preserving resources, secrets,
+   endpoints, and unrelated settings.
+4. Re-verifies against the new manifest instead of copying old checkmarks into
+   the upgrade record, and ties each upgrade step's evidence to its release
+   filename.
+
+### How doctor finds required upgrades
+
+- `doctor` points to this command when infrastructure changes are required.
+- Its version requirements and the upgrade-file index share one registry.
+- Every requirement must have a complete version-named file; packaging fails if
+  a file or required provider section is missing.
+- Existing files are preserved so future releases retain the context needed
+  for upgrades across multiple versions.
 
 ## Verify completion
 
 The agent follows `COMMON.md` and uses doctor as the scaffold and server
-verification gate. After configuring deployment inputs, run:
+verification gate.
+
+### Check the scaffold
+
+After configuring deployment inputs, run:
 
 ```bash
 npx hot-updater doctor --scope scaffold --infra-dir <scaffold-path> --json
 ```
 
-The scaffold command's JSON also provides this invocation as `doctor.command`
-and `doctor.args`. Fresh templates fail until placeholders are filled. The
-checks use the installed CLI's file requirements and provider rules, while
-allowing intended template customization.
+- The scaffold command's JSON also provides this invocation as
+  `doctor.command` and `doctor.args`.
+- Fresh templates fail until placeholders are filled.
+- The checks use the installed CLI's file requirements and provider rules,
+  while allowing intended template customization.
+
+### Check the live server
 
 After deployment, resolve any pending operation and run from the app directory:
 
@@ -228,21 +292,35 @@ npx hot-updater doctor --scope infrastructure --infra-dir <scaffold-path> --json
 ```
 
 For fingerprint updates, use `--fingerprint <fingerprint>` instead of
-`--app-version`. Doctor checks the local scaffold and live server generation/version,
-then the same Release Catalog URL without a key (401) and with the saved key
-(valid 200, or the empty-catalog 404 marked `x-hot-updater-catalog: none`).
-It reads keys from private local storage and returns sanitized JSON. The existing
-`app/verify-server.mjs` helper remains available and shares doctor's server probe.
+`--app-version`.
 
-Require exit code 0, `success: true`, and the requested
-`details.verification.scope`. Repair `fail` and `blocked` checks, then rerun.
+Doctor checks:
+
+1. the local scaffold and live server generation/version;
+2. the same Release Catalog URL without a key (401);
+3. the same URL with the saved key (valid 200, or the empty-catalog 404 marked
+   `x-hot-updater-catalog: none`).
+
+It reads keys from private local storage and returns sanitized JSON. The
+existing `app/verify-server.mjs` helper remains available and shares doctor's
+server probe.
+
+### Read the result
+
+- Require exit code 0, `success: true`, and the requested
+  `details.verification.scope`.
+- Repair `fail` and `blocked` checks, then rerun.
+- Read `details.verification.notChecked` before reporting completion. Provider
+  resource bindings/migrations, local storage access and artifact downloads
+  still need the provider checklist checks; native OTA requires a separate
+  runtime test.
+
+<Callout type="warn">
 Do not rewrite manifests or mark checklist entries complete to bypass a check.
 The CLI observes the filesystem and server directly; recorded `verifiedSteps`
 are not proof of completion.
+</Callout>
 
-Read `details.verification.notChecked` before reporting completion. Provider
-resource bindings/migrations, local storage access and artifact downloads still
-need the provider checklist checks; native OTA requires a separate runtime test.
 For package/native configuration checks, also run:
 
 ```bash
@@ -251,9 +329,13 @@ npx hot-updater doctor --json --server-base-url https://updates.example.com
 
 ### Connect the app and verify delivery
 
-Use the verified client URL, including any Function path, and the registered client API key. Keep provider tokens, service-role credentials, admin keys and private signing keys in the CLI or server environment.
+Use the verified client URL, including any Function path, and the registered
+client API key. Keep provider tokens, service-role credentials, admin keys and
+private signing keys in the CLI or server environment.
 
 - **React Native:** [Connect the app](/docs/get-started/app-setup) with the URL and client headers in `HotUpdater.init()`. Use the returned instance to check and stage an update, then complete the [React Native OTA and rollback test](/docs/get-started/test-ota).
 - **Nitro UI:** [Connect the native host](/docs/get-started/nitro-ui) with the URL and client headers in `HotUpdaterOptions`. Run the [JavaScript check and cold-launch test](/docs/get-started/nitro/test-ota) in the installed Release app.
 
-If the server runs Insights, connect the [client plugin for the app’s runtime](/docs/guides/insights#add-the-client-plugin). Report server verification and device OTA verification separately.
+If the server runs Insights, connect the
+[client plugin for the app’s runtime](/docs/guides/insights#add-the-client-plugin).
+Report server verification and device OTA verification separately.

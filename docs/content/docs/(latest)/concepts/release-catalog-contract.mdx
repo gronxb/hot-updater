@@ -4,6 +4,8 @@ description: What a Release Catalog holds, how core writes it, and how the clien
 icon: FileCheck
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
+
 ## Responsibilities
 
 ```text
@@ -50,40 +52,60 @@ runs in one transaction with its scope's catalog:
 2. Apply the change. A new Release ID sorts after the scope's newest.
 3. Compile the enabled Releases and write the catalog's next generation.
 
-The Release reads are guarded through the catalog row, so a concurrent change
-to the same scope makes the transaction run again instead of publishing a
-stale catalog. A scope left without enabled Releases keeps its row as a
-tombstone with a higher generation.
+- The Release reads are guarded through the catalog row, so a concurrent
+  change to the same scope makes the transaction run again instead of
+  publishing a stale catalog.
+- A scope left without enabled Releases keeps its row as a tombstone with a
+  higher generation.
+
+### What the catalog holds
 
 The compiler keeps a frontier of 11 artifacts for update and crash selection,
 plus every compatible enabled Release, so a rollback can find the predecessor
 of any active Release. Rollback candidates ignore rollout and target cohorts.
+
+<Callout type="warn" title="The catalog has a 256 KiB limit">
 The catalog is never truncated: a change whose compiled catalog exceeds
 256 KiB fails before anything is written, and the previous Releases and
 catalog stay. The refusal names the channel and platform: disable or delete
-old bundles on that channel to make room. `hot-updater doctor` warns
-`RELEASE_CATALOG_NEAR_LIMIT` once a scope's catalog reaches 80% of the limit.
+old bundles on that channel to make room.
+
+`hot-updater doctor` warns `RELEASE_CATALOG_NEAR_LIMIT` once a scope's catalog
+reaches 80% of the limit.
+</Callout>
+
+### Native compatibility key
 
 A Release can require an opaque native compatibility key in addition to its
-app-version or fingerprint scope. Deploy records the key in
-`releases.native_compatibility_key`, in the catalog descriptor as `nativeCompatibilityKey`, and in
-the Bundle's signed `manifest.json`. The build adapter and app SDK own its
-derivation. Hot Updater checks its format and compares it exactly, including
-case. It does not interpret runtime names, prefixes, or any other part of the key.
+app-version or fingerprint scope. Deploy records the key in:
 
-A null or omitted key adds no restriction. With a required key, a binary
-with a different key or none treats the Release as absent for update,
-rollback, and forced-update selection. The device also checks the signed
-manifest before staging. A present descriptor key must contain 1 to 128 ASCII
-letters, digits, `.`, `_`, `:` or `-`, or the catalog is invalid. Promotion
-preserves the source key, and the frontier keeps the newest artifacts each
-key can run.
+- `releases.native_compatibility_key`;
+- the catalog descriptor, as `nativeCompatibilityKey`;
+- the Bundle's signed `manifest.json`.
+
+The build adapter and app SDK own its derivation. Hot Updater checks its
+format and compares it exactly, including case. It does not interpret runtime
+names, prefixes, or any other part of the key.
+
+| Key | What happens |
+| --- | --- |
+| Null or omitted | No restriction. |
+| Required | A binary with a different key or none treats the Release as absent for update, rollback, and forced-update selection. The device also checks the signed manifest before staging. |
+| Present in the descriptor | It must contain 1 to 128 ASCII letters, digits, `.`, `_`, `:` or `-`, or the catalog is invalid. |
+
+Promotion preserves the source key, and the frontier keeps the newest
+artifacts each key can run.
+
+### Rebuild a catalog
 
 Rebuilding a catalog recompiles it from the scope's enabled Releases and writes
-it only when the result changed. Back up catalog rows together with Releases: a
-scope that has Releases but no catalog row refuses deploys and rebuilds until
+it only when the result changed.
+
+<Callout type="warn" title="Back up catalog rows together with Releases">
+A scope that has Releases but no catalog row refuses deploys and rebuilds until
 the row is restored, because its identity and generation history cannot be
 recovered from the Releases.
+</Callout>
 
 ## Client routes
 
@@ -95,11 +117,18 @@ POST /artifacts/v2/:targetBundleId/files
 GET /artifacts/v1/:targetBundleId/from/:currentBundleId
 ```
 
-The update check is one point read of the scope's catalog row; it scans no
-Releases or Bundles. Artifact resolution reads both Bundles in one batch and
-their patch with one unique read; a files request reads the target Bundle with
-one point read. Catalog URLs carry no installation state:
-the device selects its update from the catalog.
+What each route reads:
+
+- The update check is one point read of the scope's catalog row; it scans no
+  Releases or Bundles.
+- Artifact resolution reads both Bundles in one batch and their patch with one
+  unique read.
+- A files request reads the target Bundle with one point read.
+
+Catalog URLs carry no installation state: the device selects its update from
+the catalog.
+
+### Answers
 
 | Answer                                                                                     | Status and headers                                                                                                                                                                                                                                                                                                            |
 | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -114,45 +143,56 @@ the device selects its update from the catalog.
 | A files request with a path the target's manifest does not name                            | `404`                                                                                                                                                                                                                                                                                                                         |
 
 Every answer other than a catalog, its `304`, and a scope's missing catalog is
-`private, no-store`. A shared cache in front of the client routes keys a
-catalog by host, path, `Accept-Encoding` and the client-auth header, never by
-installation state. A database can purge those copies: core calls its
-`onCachedRoutesChange`, which [`createEngineDatabase`
+`private, no-store`.
+
+A shared cache in front of the client routes keys a catalog by host, path,
+`Accept-Encoding` and the client-auth header, never by installation state. A
+database can purge those copies: core calls its `onCachedRoutesChange`, which
+[`createEngineDatabase`
 takes](/docs/database-adapters/custom-database#wrap-it-as-a-database), after
 each committed write that changes a catalog.
 
+<Callout>
 A GraphQL, RPC or other transport needs an HTTP adapter or proxy that serves
 these routes with the same answers.
+</Callout>
 
 ### How long a replaced catalog stays visible
 
-A shared cache keeps a catalog fresh for five seconds. `s-maxage` in
-`Cache-Control` forbids serving it stale, so a cache that reads only
-`Cache-Control` revalidates an expired catalog while devices wait. A CDN that reads `CDN-Cache-Control` (RFC 9213), such as
-Cloudflare's Workers Cache, uses it instead: for five more seconds it answers
-with the expired catalog while it revalidates in the background, and
-`stale-if-error=0` still passes origin errors through.
+A shared cache keeps a catalog fresh for five seconds, and each server also
+reuses a catalog it read for five seconds. Without a purge, a device can
+therefore read a catalog after a deploy or a Roll back replaced it for up to:
 
-Each server also reuses a catalog it read for five seconds. Without a purge,
-a device can therefore read a catalog for up to 10 seconds after a deploy or a
-Roll back replaced it behind a cache that reads `Cache-Control`, and up to 15
-seconds behind one that reads `CDN-Cache-Control`. The stale window adds its
-five seconds only when a scope's checks are a few seconds apart; a busy scope
-refreshes in the background as soon as the catalog expires.
+| Cache in front of the server | Up to | Why |
+| --- | --- | --- |
+| Reads `Cache-Control` | 10 seconds | `s-maxage` in `Cache-Control` forbids serving it stale, so a cache that reads only `Cache-Control` revalidates an expired catalog while devices wait. |
+| Reads `CDN-Cache-Control` (RFC 9213), such as Cloudflare's Workers Cache | 15 seconds | It uses `CDN-Cache-Control` instead: for five more seconds it answers with the expired catalog while it revalidates in the background, and `stale-if-error=0` still passes origin errors through. |
+
+The stale window adds its five seconds only when a scope's checks are a few
+seconds apart; a busy scope refreshes in the background as soon as the catalog
+expires.
 
 ## Artifact responses
 
-An `/artifacts/v2` response has the target manifest's URL and hash, an
-optional archive URL, and the Hermes bundle's patch from the current Bundle,
-which the server includes only if it is smaller than the original when both
-download sizes are known. It has no URL per file, so the server signs at most
-three URLs whatever the Bundle's size.
+An `/artifacts/v2` response has:
 
-The device then reuses the files it already has, from the current Bundle or the
-built-in one, and chooses between the archive and the files it still needs. Only
-for files it downloads one by one does it `POST` their manifest paths, at most
-100 at a time, as `{ "paths": [...] }` to `/artifacts/v2/:targetBundleId/files`,
-and the server signs those paths only:
+- the target manifest's URL and hash;
+- an optional archive URL;
+- the Hermes bundle's patch from the current Bundle, which the server includes
+  only if it is smaller than the original when both download sizes are known.
+
+It has no URL per file, so the server signs at most three URLs whatever the
+Bundle's size.
+
+The device then:
+
+1. Reuses the files it already has, from the current Bundle or the built-in
+   one.
+2. Chooses between the archive and the files it still needs.
+3. Only for files it downloads one by one, `POST`s their manifest paths, at
+   most 100 at a time, as `{ "paths": [...] }` to
+   `/artifacts/v2/:targetBundleId/files`, and the server signs those paths
+   only:
 
 ```json
 {

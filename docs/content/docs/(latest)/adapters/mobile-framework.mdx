@@ -4,13 +4,27 @@ description: "Connect a framework's app SDK, build adapter and native loader to 
 icon: Smartphone
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
+
 ## Divide the integration between the app and the CLI
 
-The app SDK talks to the update server, stages compatible files and connects the framework's native loader to the selected bundle. Its build adapter runs on the developer's machine or CI. The adapter returns the files to deploy and describes any framework-specific steps involved in building the native app. Storage, release selection, rollout and the Console can use the same contracts for each framework.
+A framework integration has two parts:
+
+| Part | Runs | What it does |
+| --- | --- | --- |
+| App SDK | In the app | Talks to the update server, stages compatible files and connects the framework's native loader to the selected bundle. |
+| Build adapter | On the developer's machine or CI | Returns the files to deploy and describes any framework-specific steps involved in building the native app. |
+
+Storage, release selection, rollout and the Console can use the same contracts
+for each framework.
 
 ## Describe the output of a build
 
-Export a build adapter factory for use in the app's `hot-updater.config.ts`. Its `build({ platform })` method returns a directory of files, a bundle ID and the build log. Declare the paths your loader and bundler actually use:
+Export a build adapter factory for use in the app's `hot-updater.config.ts`.
+Its `build({ platform })` method returns a directory of files, a bundle ID and
+the build log.
+
+Declare the paths your loader and bundler actually use:
 
 | Build adapter field | Purpose |
 | --- | --- |
@@ -21,15 +35,39 @@ Export a build adapter factory for use in the app's `hot-updater.config.ts`. Its
 | `nativeBuild.linkedNativeInputs` or `linkedNativeHash` | Include the framework’s native modules or their digest in the native build cache key. |
 | `nativeBuild.buildKeyRules` | Name what else the framework's native build reads for the cache key: environment variable prefixes and names, public prefixes the app bundles, JavaScript config files whose `process.env` reads count, package folders only one platform builds, and Gradle source a project property leaves out. Set `{}` when the build reads nothing beyond Gradle, Xcode, and CocoaPods. An adapter that leaves it out is keyed with React Native's rules. |
 
-The CLI records the OTA entry in the manifest so the server can offer a patch for the intended file even when another file looks executable. Existing manifests keep their original entry selection behavior.
+The CLI records the OTA entry in the manifest so the server can offer a patch
+for the intended file even when another file looks executable. Existing
+manifests keep their original entry selection behavior.
 
-Return `nativeCompatibilityKey` only when the bundle requires an additional native compatibility check. Use an opaque key of 1 to 128 ASCII letters, digits, `.`, `_`, `:` or `-`. The build adapter and app SDK must derive the same key for the contract the bundle needs and the binary provides. Scope that derivation to the runtime to avoid accidental matches with another runtime. Keep the key stable across JS-only changes and change it when the native contract becomes incompatible.
+### Native compatibility key
 
-Hot Updater compares the entire key exactly. It does not parse a prefix or infer compatibility from the runtime's version. Don't put labels, platform architecture, or diagnostic metadata in this field. Keep those in metadata owned by the adapter. Omit the key when the bundle runs on every binary in its existing scope.
+Return `nativeCompatibilityKey` only when the bundle requires an additional
+native compatibility check. Omit the key when the bundle runs on every binary
+in its existing scope.
+
+- Use an opaque key of 1 to 128 ASCII letters, digits, `.`, `_`, `:` or `-`.
+- The build adapter and app SDK must derive the same key for the contract the
+  bundle needs and the binary provides.
+- Scope that derivation to the runtime to avoid accidental matches with
+  another runtime.
+- Keep the key stable across JS-only changes and change it when the native
+  contract becomes incompatible.
+
+<Callout type="warn" title="The key is compared exactly">
+Hot Updater compares the entire key exactly. It does not parse a prefix or
+infer compatibility from the runtime's version. Don't put labels, platform
+architecture, or diagnostic metadata in this field. Keep those in metadata
+owned by the adapter.
+</Callout>
 
 ## Identify the SDK and its fingerprint provider
 
-In the adapter, return a `runtime` descriptor with a framework ID and the SDK's package name. List any additional framework packages that can identify the app before it installs the SDK. For example, a package author could supply this descriptor for a native-configured host:
+In the adapter, return a `runtime` descriptor with a framework ID and the
+SDK's package name. List any additional framework packages that can identify
+the app before it installs the SDK.
+
+For example, a package author could supply this descriptor for a
+native-configured host:
 
 ```ts
 import type { BuildRuntime } from "@hot-updater/plugin-core";
@@ -41,9 +79,21 @@ export const runtime = {
 } satisfies BuildRuntime;
 ```
 
-An app can select a third-party adapter directly in `hot-updater.config.ts`. The interactive `init` menu lists the adapters included in the CLI distribution.
+An app can select a third-party adapter directly in `hot-updater.config.ts`.
+The interactive `init` menu lists the adapters included in the CLI
+distribution.
 
-For fingerprint targeting, the native build must be able to recompute the hash in a clean checkout without loading deployment credentials. In this example the app declares `@example/updates` in `package.json`. Its adapter sets `nativeBuild.fingerprintPackage` to `"@example/updates"` and implements `nativeBuild.fingerprint`. Include `metadata.json` at the package root in `files`. The CLI reads it directly from the installed package before loading any adapter code. The metadata doesn't need a package export.
+### Provide the fingerprint
+
+For fingerprint targeting, the native build must be able to recompute the hash
+in a clean checkout without loading deployment credentials. In this example:
+
+1. The app declares `@example/updates` in `package.json`.
+2. Its adapter sets `nativeBuild.fingerprintPackage` to `"@example/updates"`
+   and implements `nativeBuild.fingerprint`.
+3. The package includes `metadata.json` at the package root in `files`. The
+   CLI reads it directly from the installed package before loading any adapter
+   code. The metadata doesn't need a package export.
 
 ```json title="@example/updates/package.json (excerpt)"
 {
@@ -63,13 +113,27 @@ For fingerprint targeting, the native build must be able to recompute the hash i
 }
 ```
 
-The named export takes the app directory and platform-specific fingerprint options, and returns a `NativeFingerprint`. Verify that `hot-updater fingerprint hash -p ios` and `-p android` agree with `fingerprint create`, then change a native input and check that the hash changes.
+The named export takes the app directory and platform-specific fingerprint
+options, and returns a `NativeFingerprint`. To check it:
+
+1. Verify that `hot-updater fingerprint hash -p ios` and `-p android` agree
+   with `fingerprint create`.
+2. Change a native input and check that the hash changes.
 
 ## Verify a new integration
 
 1. Install a native Release build and launch its built-in bundle.
-2. Deploy a changed executable and asset to that app's channel. Stage the update through the app SDK, then reload the runtime or cold-launch the same binary and verify the running code and asset.
-3. Disable the release. Check again and verify the loader returns to the previous eligible release or the built-in bundle.
-4. If the adapter supports fingerprints, native-build caching or incremental patches, test those paths with the framework’s own file layout and tooling. The built-in binary patch generator accepts compatible Hermes bytecode. An adapter using a different executable format can deliver full files and archives. Keep the scope of mobile app checks separate from server and storage conformance.
+2. Deploy a changed executable and asset to that app's channel. Stage the
+   update through the app SDK, then reload the runtime or cold-launch the same
+   binary and verify the running code and asset.
+3. Disable the release. Check again and verify the loader returns to the
+   previous eligible release or the built-in bundle.
+4. If the adapter supports fingerprints, native-build caching or incremental
+   patches, test those paths with the framework’s own file layout and tooling.
+
+The built-in binary patch generator accepts compatible Hermes bytecode. An
+adapter using a different executable format can deliver full files and
+archives. Keep the scope of mobile app checks separate from server and storage
+conformance.
 
 Use a supported framework's [setup and SDK guides](/docs/get-started/introduction#supported-mobile-frameworks) as a working example.
