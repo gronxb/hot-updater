@@ -2,7 +2,7 @@
   "name": "@hot-updater/mock",
   "private": true,
   "type": "module",
-  "version": "1.2.0-rc.65",
+  "version": "1.2.0-rc.66",
   "description": "In-memory storage and database adapters for Hot Updater",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",

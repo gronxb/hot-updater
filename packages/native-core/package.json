@@ -1,6 +1,6 @@
 {
   "name": "@hot-updater/native-core",
-  "version": "1.2.0-rc.65",
+  "version": "1.2.0-rc.66",
   "description": "Native OTA client for app-owned runtimes on Apple and Android",
   "license": "MIT",
   "repository": "https://github.com/gronxb/hot-updater",

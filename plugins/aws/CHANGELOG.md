@@ -1,5 +1,18 @@
 # @hot-updater/aws
 
+## 1.2.0-rc.66
+
+### Patch Changes
+
+- Updated dependencies [9c01eab]
+- Updated dependencies [819ef19]
+- Updated dependencies [f037f9b]
+- Updated dependencies [ba720fd]
+  - @hot-updater/cli-tools@1.2.0-rc.66
+  - @hot-updater/plugin-core@1.2.0-rc.66
+  - @hot-updater/server@1.2.0-rc.66
+  - @hot-updater/storage-s3@1.2.0-rc.66
+
 ## 1.2.0-rc.65
 
 ### Patch Changes
