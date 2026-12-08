@@ -14,7 +14,8 @@
     "./pods": "./dist/preparePods.js",
     "./fingerprint-sdk": "./dist/fingerprintSdk.js",
     "./artifact": "./dist/artifact.js",
-    "./sandbox": "./dist/sandbox.js"
+    "./sandbox": "./dist/sandbox.js",
+    "./hermes": "./dist/hermes.js"
   },
   "scripts": {
     "test:type": "tsc --noEmit",
