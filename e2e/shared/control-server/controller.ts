@@ -3508,6 +3508,14 @@ export function getHotUpdaterClientRequestHeaders() {
   return headers;
 }
 
+function useFixtureCatalogEncoding(headers: Headers) {
+  // The proxy and readiness probes must observe the same CDN cache entry.
+  // CloudFront partitions catalogs by Accept-Encoding, and Node's default
+  // encoding list for HTTPS can differ from the one sent by a device.
+  headers.set("Accept-Encoding", "gzip");
+  return headers;
+}
+
 function readHotUpdaterEnvValue(
   key: "HOT_UPDATER_API_KEY" | "HOT_UPDATER_ADMIN_TOKEN",
 ) {
@@ -4972,6 +4980,7 @@ export async function handleProxyUpdateRequest(request: Request) {
 
   const headers = new Headers(request.headers);
   headers.delete("host");
+  if (requestKind === "catalog") useFixtureCatalogEncoding(headers);
   const clientApiKey = readHotUpdaterApiKey();
   let clientApiKeyInjected = false;
   if (clientApiKey && !headers.has("x-api-key")) {
@@ -5015,6 +5024,9 @@ export async function handleProxyUpdateRequest(request: Request) {
     clientApiKeyInjected,
     method: request.method,
     source: requestUrl.pathname,
+    status: response.status,
+    conditionalCatalogRequest:
+      requestKind === "catalog" ? headers.has("if-none-match") : undefined,
     target: targetUrl.toString(),
   });
 
@@ -5321,7 +5333,7 @@ async function waitForReleaseCatalogVisibility(args: {
     throwIfAborted(args.signal);
     try {
       const response = await fetch(url, {
-        headers: getHotUpdaterClientRequestHeaders(),
+        headers: useFixtureCatalogEncoding(getHotUpdaterClientRequestHeaders()),
         signal: fetchSignal(UPDATE_CHECK_HTTP_TIMEOUT_MS, args.signal),
       });
       const body = await response.text();
@@ -5806,8 +5818,11 @@ async function seedMissingE2ECohort() {
   return cohort;
 }
 
-async function waitForReleaseCatalogExcludesRelease(args: {
-  catalog: ReleaseCatalogRow;
+export async function waitForReleaseCatalogExcludesRelease(args: {
+  catalog: Pick<
+    ReleaseCatalogRow,
+    "catalog_id" | "fingerprint_hash" | "generation" | "scope_key" | "strategy"
+  >;
   channel: string;
   releaseId: string;
   signal?: AbortSignal;
@@ -5823,7 +5838,7 @@ async function waitForReleaseCatalogExcludesRelease(args: {
     throwIfAborted(args.signal);
     try {
       const response = await fetch(url, {
-        headers: getHotUpdaterClientRequestHeaders(),
+        headers: useFixtureCatalogEncoding(getHotUpdaterClientRequestHeaders()),
         signal: fetchSignal(UPDATE_CHECK_HTTP_TIMEOUT_MS, args.signal),
       });
       const body = await response.text();
@@ -5831,18 +5846,38 @@ async function waitForReleaseCatalogExcludesRelease(args: {
 
       if (response.ok) {
         const payload = JSON.parse(body) as {
+          catalogId?: unknown;
           generation?: unknown;
-          releases?: readonly { releaseId?: unknown }[];
+          releases?: unknown;
+          rollbackReleases?: unknown;
+          scopeKey?: unknown;
         };
-        lastObserved = payload;
-
+        lastObserved = {
+          generation: payload.generation,
+          releaseCount: Array.isArray(payload.releases)
+            ? payload.releases.length
+            : null,
+          rollbackReleaseCount: Array.isArray(payload.rollbackReleases)
+            ? payload.rollbackReleases.length
+            : null,
+        };
         if (
-          !payload.releases?.some(
-            (release) => release.releaseId === args.releaseId,
+          payload.catalogId === args.catalog.catalog_id &&
+          payload.scopeKey === args.catalog.scope_key &&
+          typeof payload.generation === "number" &&
+          Number.isSafeInteger(payload.generation) &&
+          payload.generation >= args.catalog.generation &&
+          Array.isArray(payload.releases) &&
+          Array.isArray(payload.rollbackReleases) &&
+          [...payload.releases, ...payload.rollbackReleases].every(
+            (release: { releaseId?: unknown } | null) =>
+              typeof release?.releaseId === "string" &&
+              release.releaseId !== args.releaseId,
           )
         ) {
           logE2eFixture("Release catalog exclusion ready", {
             channel: args.channel,
+            expectedGeneration: args.catalog.generation,
             observed: lastObserved,
             releaseId: args.releaseId,
             url,
