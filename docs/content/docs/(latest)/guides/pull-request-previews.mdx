@@ -190,6 +190,8 @@ The sandbox build embeds the pull request's channel, `pr-12`, like any native
 build of the pull request. The action deploys the pull request's bundle there,
 and comments an install link and a QR code for each platform.
 
+![The preview action's comment on a pull request: install links for each platform, then a QR code each for Android and iOS](/docs/previews/preview-comment.png)
+
 </Step>
 <Step>
 
@@ -199,6 +201,12 @@ On Android, from the comment's APK download. On a registered iPhone, from the
 build's page in the Console. TestFlight and Google Play internal testing work
 too.
 
+<img
+  src="/docs/previews/console-install-iphone.png"
+  alt="The sandbox build's page in the Console on an iPhone, with Check this iPhone to install it"
+  width="320"
+/>
+
 </Step>
 <Step>
 
@@ -206,6 +214,19 @@ too.
 
 The QR code opens `pr-12` in the sandbox build. It asks, then runs the latest
 bundle there.
+
+<div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+  <img
+    src="/docs/previews/sandbox-open-latest.png"
+    alt="The sandbox build asking Open latest on pr-150? after a scan"
+    width="280"
+  />
+  <img
+    src="/docs/previews/sandbox-ota.png"
+    alt="The pull request's bundle running in the sandbox build, marked OTA, with its release label v5"
+    width="280"
+  />
+</div>
 
 </Step>
 <Step>

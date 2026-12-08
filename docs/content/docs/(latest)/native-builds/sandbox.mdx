@@ -140,6 +140,12 @@ big row to start your app.
 
 ### The screen
 
+<img
+  src="/docs/previews/sandbox-launcher.png"
+  alt="The sandbox build's screen: Open built-in bundle, Scan a channel QR code, Enter a channel, and Dev server"
+  width="280"
+/>
+
 | Part                   | What it does                                                                                                                                 |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Big row                | Starts the bundle the next launch runs, named by the bundle: an update on the default channel isn't the built-in bundle                      |
@@ -265,6 +271,19 @@ intent, or your activity as its component, opens your app.
 
 A bundle deployed before the build was made counts, so a sandbox build another
 pull request made still opens this channel's latest bundle.
+
+<div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+  <img
+    src="/docs/previews/sandbox-open-latest.png"
+    alt="The sandbox build asking Open latest on pr-150? after a scan"
+    width="280"
+  />
+  <img
+    src="/docs/previews/sandbox-ota.png"
+    alt="The pull request's bundle running in the sandbox build, marked OTA, with its release label v5"
+    width="280"
+  />
+</div>
 
 #### Before the build knows your server
 
