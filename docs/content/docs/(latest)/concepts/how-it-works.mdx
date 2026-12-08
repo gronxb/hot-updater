@@ -11,11 +11,13 @@ Supported frameworks share a deployment and delivery protocol. An app uses its r
 A deployment creates a Bundle with one ID. The deployment result, Console,
 and `hot-updater bundle` commands use the same ID.
 
-A Bundle belongs to a channel, platform, and compatibility scope. Supported
-policy edits keep the same ID: app-version range, enabled state, rollout,
-target cohorts, force-update value, and message. Channel, platform, and
-fingerprint targets cannot be changed with a policy edit. Promoting a Bundle
-creates a new ID in the target channel without uploading the same bytes again.
+A Bundle belongs to a channel, platform, and compatibility scope.
+
+| Change | ID |
+| --- | --- |
+| Policy edits: app-version range, enabled state, rollout, target cohorts, force-update value, and message | Keeps the same ID. |
+| Channel, platform, and fingerprint targets | Cannot be changed with a policy edit. |
+| Promoting a Bundle | Creates a new ID in the target channel without uploading the same bytes again. |
 
 ```text
 deploy → ID → bundle show/update/enable/disable/delete/promote
