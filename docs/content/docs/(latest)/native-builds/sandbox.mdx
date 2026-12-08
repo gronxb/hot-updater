@@ -4,6 +4,8 @@ description: "Build a React Native test app that opens pull request bundles thro
 icon: FlaskConical
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
+
 ## What a sandbox build is
 
 A sandbox build is your React Native app, with the same native modules and the same
@@ -12,9 +14,11 @@ open other bundles in it. With
 [pull request previews](/docs/guides/pull-request-previews), they scan each pull
 request's QR code to open its bundle.
 
+<Callout title="React Native only">
 The launcher and QR links are implemented by the React Native SDK. Nitro UI
 supports OTA checks from JavaScript in a regular Release build, including one
 distributed through TestFlight. See [Connect Nitro UI](/docs/get-started/nitro-ui).
+</Callout>
 
 Set `sandbox: true` on a scheme in `hot-updater.config.ts`:
 
@@ -51,10 +55,12 @@ Build it like any other scheme:
 npx hot-updater native-build ios --scheme sandbox
 ```
 
-No project file changes. Any other scheme, and any build from Xcode or Gradle
-directly, doesn't compile the layer, even after a sandbox build in the same
-checkout. Before a build is tracked or uploaded, the CLI reads the artifact and
-refuses one that holds the wrong thing.
+No project file changes.
+
+- Any other scheme, and any build from Xcode or Gradle directly, doesn't
+  compile the layer, even after a sandbox build in the same checkout.
+- Before a build is tracked or uploaded, the CLI reads the artifact and
+  refuses one that holds the wrong thing.
 
 ## What changes in the app
 
@@ -66,10 +72,13 @@ refuses one that holds the wrong thing.
 | First screen    | Before the app's JavaScript         | Before the app's JavaScript            |
 | Install         | TestFlight internal, or a simulator | Direct `.apk`, or internal testing     |
 
+### Android: two apps side by side
+
 On Android, the two install side by side. The suffix goes after
 `defaultConfig`'s suffix and before a flavor's, as in
-`com.example.app.base.sandbox.staging`. What your manifest fixes stays the same in
-both:
+`com.example.app.base.sandbox.staging`.
+
+What your manifest fixes stays the same in both:
 
 - A provider with a hard-coded `android:authorities` stops the second install with
   `INSTALL_FAILED_CONFLICTING_PROVIDER`. Use `${applicationId}` in it.
@@ -78,24 +87,37 @@ both:
 - Firebase needs an Android app for the `.sandbox` ID. Add it to the project and
   download `google-services.json` again.
 
+### iOS: the same app by default
+
 On iOS, with the same bundle identifier, the sandbox build replaces the store
 app on a device. [A separate app](#a-separate-app-on-ios) installs beside it.
 
+### Channel and registry
+
 A sandbox build embeds the project's channel, like any build, or the one
-`native-build --channel` names, and registers on it. The registry records it as a sandbox build
-(`is_sandbox` on its row, which `native-build import` reads from the artifact),
-so the Console tags it **Sandbox** and `native-build find` prints it beside its
-kind.
+`native-build --channel` names, and registers on it.
+
+The registry records it as a sandbox build (`is_sandbox` on its row, which
+`native-build import` reads from the artifact), so the Console tags it
+**Sandbox** and `native-build find` prints it beside its kind.
 
 `native-build find --scheme <scheme>` finds a sandbox scheme's build on any
-channel, by what installs it: the app ID the artifact reports, its URL scheme,
-its kind of artifact, and whether it installs directly (an `.apk`, a simulator
-`.app`, an ad hoc `.ipa`) or through a store (an `.aab`, an App Store `.ipa`).
+channel, by what installs it:
+
+- the app ID the artifact reports;
+- its URL scheme;
+- its kind of artifact;
+- whether it installs directly (an `.apk`, a simulator `.app`, an ad hoc
+  `.ipa`) or through a store (an `.aab`, an App Store `.ipa`).
+
 So a build one pull request made serves every pull request with the same native
 code. With `--json` it adds `sandbox`: the `appId` its links derive from, its
-`urlScheme`, and `channel`, the channel the found build embeds. Use the
-`fingerprint` update strategy for this: under `appVersion`, every build of an
-app version matches, whatever its native code.
+`urlScheme`, and `channel`, the channel the found build embeds.
+
+<Callout type="warn" title="Use the fingerprint strategy">
+Use the `fingerprint` update strategy for this: under `appVersion`, every build
+of an app version matches, whatever its native code.
+</Callout>
 
 Sandbox builds are kept apart from your other builds, so testing builds on a
 sandbox scheme don't touch the base a store install's first OTA
@@ -127,25 +149,34 @@ big row to start your app.
 | Dev server             | The last card. Opens to the hosts you used and a new address, or shows the running one with Help and **Exit**. See [Dev server](#dev-server) |
 | Info                   | The build's version, fingerprint and built-in bundle, what's selected and pending, and **Reset to built-in bundle**                          |
 
-Opening the screen sends your update server nothing. Starting the bundle the
-next launch runs, such as the built-in bundle, is your app's launch: its own
-update check asks for the build's default channel, the one it was built on.
-Scan a pull request's QR code to open that pull request's bundle instead.
-**Reset to built-in bundle**, the built-in bundle and other pull requests'
-links keep working after the build's own channel is deleted.
+Opening the screen sends your update server nothing.
 
-A channel you type starts right
-away and replaces the current bundle. A preview link always asks first, even one you
-paste, and gets the same fingerprint check as a scanned one.
+- Starting the bundle the next launch runs, such as the built-in bundle, is
+  your app's launch: its own update check asks for the build's default
+  channel, the one it was built on.
+- Scan a pull request's QR code to open that pull request's bundle instead.
+- **Reset to built-in bundle**, the built-in bundle and other pull requests'
+  links keep working after the build's own channel is deleted.
 
+A channel you type starts right away and replaces the current bundle. A
+preview link always asks first, even one you paste, and gets the same
+fingerprint check as a scanned one.
+
+<Callout title="iPhone Duo">
 On an unfolded iPhone Duo, Info sits beside Home when the build used Xcode 27.1
 or later. GitHub's `macos-latest` has Xcode 26, so build iOS on
 `runs-on: xcode-27`.
+</Callout>
 
-Shake the device to open the same screen over your running app. It says what's
-running, and **Reload** runs it again. When the next launch would run another
-bundle, the screen says which. The close button returns to your app, as does Back
-on Android.
+#### Over your running app
+
+Shake the device to open the same screen over your running app.
+
+- It says what's running, and **Reload** runs it again.
+- When the next launch would run another bundle, the screen says which.
+- The close button returns to your app, as does Back on Android.
+
+#### After a failed launch
 
 After a launch that failed, a banner says what happened:
 
@@ -157,6 +188,8 @@ After a launch that failed, a banner says what happened:
 
 A bundle that reached its first screen has passed its check, so a later crash doesn't
 roll it back. Opening it runs it again until you switch or reset.
+
+#### How bundles are named
 
 Every row names a bundle by its bundle ID, the ID `hotUpdater.getBundleId()` and
 the Console show. Only a crashed bundle whose release the device no longer knows is
@@ -175,19 +208,18 @@ server:
 - A crash in it never rolls back the current bundle.
 - `hotUpdater.getBundleId()` returns the bundle ID its row shows.
 
-Press and hold a row for **Open latest** on its channel, or to delete it. The
-copies live in the app's cache, so the system may remove them. A row whose copy is
-gone checks its channel instead.
+Press and hold a row for **Open latest** on its channel, or to delete it.
 
+The copies live in the app's cache, so the system may remove them. A row whose
+copy is gone checks its channel instead.
+
+<Callout title="iOS keeps copies only in a separate app">
 On iOS, only a sandbox with its own bundle identifier, ending in `.sandbox`, keeps
 copies, so nothing stays in the store app. With the store app's identifier, every
 row checks its channel. See [A separate app](#a-separate-app-on-ios).
+</Callout>
 
 ### Links
-
-On Android, a notification that opens a bare `getLaunchIntentForPackage` intent looks
-just like the launcher icon, so a cold start shows the screen. An extra on the
-intent, or your activity as its component, opens your app.
 
 A sandbox link looks like this:
 
@@ -195,38 +227,59 @@ A sandbox link looks like this:
 hu-sandbox-com-example-app://hot-updater/preview?channel=staging&fingerprint=<hash>&platform=ios
 ```
 
-`platform` is optional. With it, the other platform's sandbox build says which QR
-code to scan instead of opening the channel.
+- `platform` is optional. With it, the other platform's sandbox build says
+  which QR code to scan instead of opening the channel.
+- The app ID in it is the scheme's `bundleIdentifier` or `packageName`,
+  without the `.sandbox` suffix.
+- It never reaches your app's `Linking`, or the connection options of a scene
+  delegate. On iOS, an app delegate with no scene delegate still finds it in
+  the launch options of `didFinishLaunching`.
 
-It never reaches your app's `Linking`, or the connection options of a scene
-delegate. On iOS, an app delegate with no scene delegate still finds it in the launch
-options of `didFinishLaunching`. The app ID in it is the scheme's `bundleIdentifier`
-or `packageName`, without the `.sandbox` suffix. To use another URL scheme, set
-`sandbox: { urlScheme: "acme-preview" }` on the scheme instead of `sandbox: true`:
-lower case, and none your app registers itself. A build keeps the scheme it was
-built with, so a new one takes effect at the next sandbox build.
 [Pull request previews](/docs/guides/pull-request-previews#open-a-pull-request-in-a-sandbox-build)
 comment one with its QR code for each pull request.
 
+#### Use another URL scheme
+
+Set `sandbox: { urlScheme: "acme-preview" }` on the scheme instead of
+`sandbox: true`: lower case, and none your app registers itself. A build keeps
+the scheme it was built with, so a new one takes effect at the next sandbox
+build.
+
+#### Notifications on Android
+
+On Android, a notification that opens a bare `getLaunchIntentForPackage` intent looks
+just like the launcher icon, so a cold start shows the screen. An extra on the
+intent, or your activity as its component, opens your app.
+
 ### Opening a link
 
-A link from another native build is refused with no request. Otherwise the screen
-asks, naming the channel, because opening one deletes downloaded bundles. Then
-the build asks the server whether the channel has a bundle for it, and stops there
-if it doesn't, with your downloads untouched. That holds for the channel the build
-embeds too: **Reset to built-in bundle** is what runs the built-in bundle. A bundle
-deployed before the build was made counts, so a sandbox build another pull request
-made still opens this channel's latest bundle. If the download fails after that,
-the screen shows what's selected now, the built-in bundle, and offers **Retry**.
+1. A link from another native build is refused with no request.
+2. Otherwise the screen asks, naming the channel, because opening one deletes
+   downloaded bundles.
+3. Then the build asks the server whether the channel has a bundle for it, and
+   stops there if it doesn't, with your downloads untouched. That holds for the
+   channel the build embeds too: **Reset to built-in bundle** is what runs the
+   built-in bundle.
+4. If the download fails after that, the screen shows what's selected now, the
+   built-in bundle, and offers **Retry**.
+
+A bundle deployed before the build was made counts, so a sandbox build another
+pull request made still opens this channel's latest bundle.
+
+#### Before the build knows your server
 
 A sandbox build learns your update server from your app, when a server answers one
-of its update checks. Until then **Enter a channel** stays off, and a link starts
-your app under the screen, so its own check can answer, then asks. An app that
-holds its first check back, such as behind a sign-in or a consent prompt, gets a
-minute, and a host that starts React Native before the screen can hold it gets
-none. Then the screen asks you to open the app. Opening it from there, or **Reload**
-over it, starts it anew, so its check runs again and the link asks over the app.
-The link waits across restarts.
+of its update checks. Until then:
+
+- **Enter a channel** stays off.
+- A link starts your app under the screen, so its own check can answer, then
+  asks.
+- An app that holds its first check back, such as behind a sign-in or a
+  consent prompt, gets a minute, and a host that starts React Native before
+  the screen can hold it gets none. Then the screen asks you to open the app.
+- Opening it from there, or **Reload** over it, starts it anew, so its check
+  runs again and the link asks over the app.
+- The link waits across restarts.
 
 ### Supported hosts
 
@@ -237,13 +290,16 @@ The link waits across restarts.
 
 No other Expo SDK has been tested. Hot Updater needs Expo SDK 55 or later.
 
-On iOS, the screen holds your root view inside a stable container until **Open**,
-so overlays and constraints you add to it stay, and a background color you set on it
-goes on your real root. Code that uses it as a React Native
-root before then starts your app at once, without the screen. On a host with no
-`RCTRootViewFactory`, or one that creates its root another way, the app logs that
-and starts as usual. A background launch that's neither a notification, a
-background fetch nor a registered task starts your app after 2 seconds.
+#### iOS hosts
+
+- The screen holds your root view inside a stable container until **Open**,
+  so overlays and constraints you add to it stay, and a background color you
+  set on it goes on your real root. Code that uses it as a React Native root
+  before then starts your app at once, without the screen.
+- On a host with no `RCTRootViewFactory`, or one that creates its root another
+  way, the app logs that and starts as usual.
+- A background launch that's neither a notification, a background fetch nor a
+  registered task starts your app after 2 seconds.
 
 On iOS, return `HotUpdater.bundleURL()` from your delegate's `bundleURL` each time
 it's called. React Native loads what the delegate returns, so a URL stored before
@@ -255,15 +311,22 @@ one of those: Hot Updater's CLI already refuses `expo-updates`, which does this.
 
 ## Dev server
 
-A sandbox build can run JavaScript from a dev server instead of a bundle. Start
-Metro, open **Dev server** at the end of the first screen, and enter its address,
-such as `192.168.0.2:8081`. It lists addresses you used before and asks each once
-whether it's running. Addresses are entered on the device: a link can't set one.
+A sandbox build can run JavaScript from a dev server instead of a bundle:
+
+1. Start Metro.
+2. Open **Dev server** at the end of the first screen.
+3. Enter its address, such as `192.168.0.2:8081`.
+
+It lists addresses you used before and asks each once whether it's running.
+Addresses are entered on the device: a link can't set one.
 
 The build loads a `dev=false` bundle and reloads when you tap **Reload**, which
-fetches it again. There's no Fast Refresh, dev menu or debugger, and changes don't
-appear until you reload. To change the address, tap **Exit** on the dev server
-row, then open the new one.
+fetches it again.
+
+- There's no Fast Refresh, dev menu or debugger, and changes don't appear
+  until you reload.
+- To change the address, tap **Exit** on the dev server row, then open the
+  new one.
 
 While a dev server runs:
 
@@ -283,49 +346,76 @@ While a dev server runs:
 - A preview link asks first, then exits the dev server and asks again on your
   app's bundle. Switching channels waits for **Exit** the same way.
 
-On Android, the JavaScript and its assets download into the app's files, apart from
-updates, and go when a normal launch starts. Each of these replaces the process. On
-iOS, the JavaScript and its assets load from the server, and each of these reloads
-in place. A launch of the selected bundle in progress stops counting.
+On Android, the JavaScript and its assets download into the app's files, apart
+from updates, and go when a normal launch starts. Each of these replaces the
+process.
 
-The build allows plain http on the device. On Android, a `networkSecurityConfig` of
-your own still wins: the screen says when it blocks the address, and you allow it
-there. On iOS, that's local addresses, with the system's local network prompt, unless your app already sets `NSAllowsLocalNetworking` to false.
+On iOS, the JavaScript and its assets load from the server, and each of these
+reloads in place.
 
-The server must answer `/status` and `/index.bundle`. An Expo server's manifest names
-the entry and its transform instead. On Android it must list its assets too, which Metro does and Re.Pack's dev
-server doesn't, and the screen says so. A host's own native update check, from iOS native code during a session,
+A launch of the selected bundle in progress stops counting.
+
+### Plain http
+
+The build allows plain http on the device.
+
+- On Android, a `networkSecurityConfig` of your own still wins: the screen
+  says when it blocks the address, and you allow it there.
+- On iOS, that's local addresses, with the system's local network prompt,
+  unless your app already sets `NSAllowsLocalNetworking` to false.
+
+### What the server must answer
+
+- The server must answer `/status` and `/index.bundle`. An Expo server's
+  manifest names the entry and its transform instead.
+- On Android it must list its assets too, which Metro does and Re.Pack's dev
+  server doesn't, and the screen says so.
+
+A host's own native update check, from iOS native code during a session,
 isn't kept from your selection: run it before the first screen, as a launch does.
 
 ## Stores
 
 A sandbox build can't reach store review.
 
-**iOS.** The export sets `testFlightInternalTestingOnly`. The CLI checks the flag
-in the `.ipa` before it uploads, and reads `buildAudienceType` afterwards. A build
-that isn't `INTERNAL_ONLY` fails. Internal groups with access to all builds
-receive it, as they do any other build.
+A cached build the store may already hold gets a new number instead of an upload
+the store would refuse. [Pull request previews](/docs/guides/pull-request-previews#install-through-testflight-or-google-play)
+run these uploads from a pull request.
+
+### TestFlight
+
+The export sets `testFlightInternalTestingOnly`.
+
+- The CLI checks the flag in the `.ipa` before it uploads, and reads
+  `buildAudienceType` afterwards. A build that isn't `INTERNAL_ONLY` fails.
+- Internal groups with access to all builds receive it, as they do any other
+  build.
 
 A scheme's own App Store Connect `exportOptionsPlist` that sets
 `testFlightInternalTestingOnly` to `false` is refused. A
 [`release-testing` export](/docs/native-builds/iphone-install) never reaches App
 Store Connect, so it takes no such flag.
 
-`--testflight-group <name>` adds the build to an internal group, and
-`--what-to-test <text>` sets its What to Test, once App Store Connect has processed
-it. A group that isn't internal stops the command before it builds. For a build
-already on TestFlight, `native-build testflight-group <id> <group> --scheme <scheme>`
-adds it to an internal group with no new upload.
+| Option or command                                                 | What it does                                                                                          |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `--testflight-group <name>`                                       | Adds the build to an internal group, once App Store Connect has processed it                          |
+| `--what-to-test <text>`                                           | Sets its What to Test, once App Store Connect has processed it                                        |
+| `native-build testflight-group <id> <group> --scheme <scheme>`    | For a build already on TestFlight, adds it to an internal group with no new upload                     |
 
-**Android.** `--submit play-internal` is the only upload it takes. Google Play
-needs its own app record for the `.sandbox` ID, and a first upload by hand. The
-CLI reads the highest version code Google Play has and builds past it. Play
-Console can still promote an internal build, so keep that in mind when you grant
-access.
+A group that isn't internal stops the command before it builds.
 
-A cached build the store may already hold gets a new number instead of an upload
-the store would refuse. [Pull request previews](/docs/guides/pull-request-previews#install-through-testflight-or-google-play)
-run these uploads from a pull request.
+### Google Play
+
+`--submit play-internal` is the only upload it takes.
+
+- Google Play needs its own app record for the `.sandbox` ID, and a first
+  upload by hand.
+- The CLI reads the highest version code Google Play has and builds past it.
+
+<Callout type="warn">
+Play Console can still promote an internal build, so keep that in mind when you
+grant access.
+</Callout>
 
 ### A separate app on iOS
 
