@@ -24,16 +24,23 @@ backend, use the matching integration below and keep its established tooling.
 | Server plugins          | Server project                     | Add Insights, API keys, or your own tables, APIs and routes to `createHotUpdater`.                                      |
 | Storage adapter         | Deploy job and server              | Upload artifacts and resolve their stored locations for downloads.                                                      |
 
-Pass database and storage adapter objects directly to `createHotUpdater` and
-`defineConfig`. Provider factories such as `dynamoDB(options)` return those
-objects. Capture SDK clients, bindings and credentials when constructing each
-adapter; handlers take only a Web `Request`. List the server's plugins in
-`hot-updater.config.ts` too, as in
-[CLI Configuration](/docs/custom/cli-configuration#mirror-the-server).
+- Pass database and storage adapter objects directly to `createHotUpdater` and
+  `defineConfig`. Provider factories such as `dynamoDB(options)` return those
+  objects.
+- Capture SDK clients, bindings and credentials when constructing each
+  adapter; handlers take only a Web `Request`.
+- List the server's plugins in `hot-updater.config.ts` too, as in
+  [CLI Configuration](/docs/custom/cli-configuration#mirror-the-server).
 
-The mobile app uses the client base URL and a client API key. The CLI connects
-to the separately protected admin base URL. The admin token and provider
-credentials stay in server and deploy environments.
+Who connects where:
+
+| Who        | Connects with                                          |
+| ---------- | ------------------------------------------------------ |
+| Mobile app | The client base URL and a client API key.              |
+| CLI        | The separately protected admin base URL.               |
+
+The admin token and provider credentials stay in server and deploy
+environments.
 
 ## Database adapters
 
@@ -51,22 +58,27 @@ For database tooling outside an ORM, use [SQL schema export](/docs/custom/databa
 
 ## Server frameworks
 
-Mount `handlers.admin` behind your framework's authentication, then mount
-`handlers.client` at the client root. Follow the recipe for
+1. Mount `handlers.admin` behind your framework's authentication.
+2. Mount `handlers.client` at the client root.
+
+Follow the recipe for
 [Hono](/docs/custom/frameworks/hono), [Express](/docs/custom/frameworks/express)
 or [Elysia](/docs/custom/frameworks/elysia). Each recipe shows its framework's
 middleware and mount ordering.
 
-Handlers match paths relative to their mount. For example, mounting the client
-handler at `/hot-updater` exposes `/hot-updater/version`; configure the app's
-`baseURL` as `https://example.com/hot-updater`. The framework owns the external
-prefix.
+Handlers match paths relative to their mount; the framework owns the external
+prefix. For example, mounting the client handler at `/hot-updater` exposes
+`/hot-updater/version`; configure the app's `baseURL` as
+`https://example.com/hot-updater`.
 
 ## Runtime policy
 
-Client routes need exactly one access policy. Add the `apiKeys()` plugin to
-require a client key for Release Catalogs, artifact resolution, Insights
-ingestion and plugin client routes, or explicitly set `clientAccess: "public"`.
+Client routes need exactly one access policy:
+
+- add the `apiKeys()` plugin to require a client key for Release Catalogs,
+  artifact resolution, Insights ingestion and plugin client routes, or
+- explicitly set `clientAccess: "public"`.
+
 `createHotUpdater` refuses a configuration with neither or both.
 
 | Handler           | Routes and access                                                                                                                                                                                                 |
@@ -76,25 +88,23 @@ ingestion and plugin client routes, or explicitly set `clientAccess: "public"`.
 
 The server’s `insights()` plugin receives reports from apps that register
 the [Insights client plugin](/docs/guides/insights#add-the-client-plugin).
-Without the server plugin, the server has no Insights routes, so they answer
-`404`. The client plugin stops reporting for that runtime. A later runtime
-can report once 24 hours have passed since the `404`. Client API keys do not grant admin or
-Insights-query access. See [API keys](/docs/custom/api-key-authentication) for
-bootstrap and rotation, [Server Plugins](/docs/custom/server-plugins) to add
-your own tables and routes, and the
-[repository server contract](/docs/database-adapters/standalone#server-contract)
-for the HTTP operations used by the CLI.
+Without the server plugin:
+
+- the server has no Insights routes, so they answer `404`;
+- the client plugin stops reporting for that runtime;
+- a later runtime can report once 24 hours have passed since the `404`.
+
+Client API keys do not grant admin or Insights-query access.
+
+See also:
+
+- [API keys](/docs/custom/api-key-authentication) for bootstrap and rotation;
+- [Server Plugins](/docs/custom/server-plugins) to add your own tables and
+  routes;
+- the [repository server contract](/docs/database-adapters/standalone#server-contract)
+  for the HTTP operations used by the CLI.
 
 ## Storage adapters
-
-Use one storage adapter in the CLI and the matching runtime implementation as
-the server's `storage`. The URI scheme and bucket/key configuration must agree.
-For example, an `s3Storage` deploy configuration needs `s3Storage` on the server;
-using R2 infrastructure alone does not make `s3://` and `r2://` interchangeable.
-
-Stored URIs use `protocol://bucket/encoded/slash/key`. The adapter owns reads,
-download URLs and exact deletion for its scheme; an HTTP(S) URI it does not own
-can be used directly.
 
 Use [S3](/docs/storage-adapters/aws), [R2](/docs/storage-adapters/cloudflare),
 [Supabase Storage](/docs/storage-adapters/supabase) or
@@ -102,15 +112,36 @@ Use [S3](/docs/storage-adapters/aws), [R2](/docs/storage-adapters/cloudflare),
 the [storage contract](/docs/storage-adapters/custom-storage). Install packages
 used by the deployed server as runtime dependencies.
 
+Use one storage adapter in the CLI and the matching runtime implementation as
+the server's `storage`. The URI scheme and bucket/key configuration must agree.
+
+<Callout type="warn">
+An `s3Storage` deploy configuration needs `s3Storage` on the server; using R2
+infrastructure alone does not make `s3://` and `r2://` interchangeable.
+</Callout>
+
+Stored URIs use `protocol://bucket/encoded/slash/key`. The adapter owns reads,
+download URLs and exact deletion for its scheme; an HTTP(S) URI it does not own
+can be used directly.
+
 ## CLI configuration
 
 After the server and schema are ready, [connect your deployment CLI](/docs/custom/cli-configuration).
-Configure the exact admin mount URL, its authentication headers, the same
-storage location used by the server, and the server's plugins.
+Configure:
+
+- the exact admin mount URL;
+- its authentication headers;
+- the same storage location used by the server;
+- the server's plugins.
 
 ## Deploy and verify
 
 Use your existing hosting process or follow the
 [Docker](/docs/custom/hosting/docker) or [Vercel](/docs/custom/hosting/vercel)
-recipe. Verify that `/version` responds and unauthenticated admin requests are
-rejected. Use the verified client URL and key to connect [React Native](/docs/get-started/app-setup) or [Nitro UI](/docs/get-started/nitro-ui) and test an OTA on that runtime.
+recipe. Then:
+
+1. Verify that `/version` responds and unauthenticated admin requests are
+   rejected.
+2. Use the verified client URL and key to connect
+   [React Native](/docs/get-started/app-setup) or
+   [Nitro UI](/docs/get-started/nitro-ui) and test an OTA on that runtime.
