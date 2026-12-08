@@ -4,17 +4,9 @@ description: "Observe launches, update checks, downloads, and update failures in
 icon: Plug
 ---
 
-## What a client plugin does
+import { Callout } from "fumadocs-ui/components/callout";
 
-A client plugin runs in the app next to the SDK. It is told about the launch
-outcome, each update check, each staged download, and each failed check,
-download, or install. It can send requests to your update server with the
-app's base URL and headers, keep small values on the device, and add an API
-that the app calls on the instance `HotUpdater.init` returns. The built-in
-[Insights](/docs/react-native-api/insights) and
-[Remote Config](/docs/react-native-api/remote-config) plugins use the same
-contract;
-[server plugins](/docs/custom/server-plugins) extend the server side.
+## What a client plugin does
 
 Pass plugins to `plugins` in [`HotUpdater.init`](/docs/react-native-api/init):
 
@@ -24,6 +16,18 @@ export const hotUpdater = HotUpdater.init({
   plugins: [insights(), launchLogger()], // [!code ++]
 });
 ```
+
+A client plugin runs in the app next to the SDK. It is told about the launch
+outcome, each update check, each staged download, and each failed check,
+download, or install. It can:
+
+- send requests to your update server with the app's base URL and headers;
+- keep small values on the device;
+- add an API that the app calls on the instance `HotUpdater.init` returns.
+
+The built-in [Insights](/docs/react-native-api/insights) and
+[Remote Config](/docs/react-native-api/remote-config) plugins use the same
+contract; [server plugins](/docs/custom/server-plugins) extend the server side.
 
 ## Define a plugin
 
@@ -84,12 +88,14 @@ export const launchLogger = () =>
 | `onHttpResponse(response)` | After each catalog or artifact HTTP response, including successful and cached responses. |
 | `onUpdateError(error)`     | When an update check, download, or install fails.                                        |
 
-Hooks for checks, downloads, HTTP responses, and failures always arrive after the
-`onAppReady` of their JavaScript runtime, so a plugin sees the launch first. A
-check that finds nothing calls `onUpdateCheck`; a check that fails calls
-`onUpdateError` instead. `@hot-updater/react-native` exports the event types
-`AppReadyResult`, `UpdateCheckResult`, `BundleDownloadedInfo`, and
-`UpdateError`, and `UpdateHttpResponse`.
+- Hooks for checks, downloads, HTTP responses, and failures always arrive
+  after the `onAppReady` of their JavaScript runtime, so a plugin sees the
+  launch first.
+- A check that finds nothing calls `onUpdateCheck`; a check that fails calls
+  `onUpdateError` instead.
+- `@hot-updater/react-native` exports the event types `AppReadyResult`,
+  `UpdateCheckResult`, `BundleDownloadedInfo`, and `UpdateError`, and
+  `UpdateHttpResponse`.
 
 In these events, `bundleId`, `fromBundleId`, `toBundleId`, and `targetBundleId`
 are artifact IDs: the files a Release ships, which several Releases can share.
@@ -174,13 +180,17 @@ archive was downloaded instead.
 ### `onHttpResponse`
 
 Receives an `UpdateHttpResponse` for every catalog or artifact API response,
-including HTTP 200, 304, and server errors. The event contains `resource`,
-request `path`, `status`, raw text `body`, and `bodyTruncated`. The SDK passes
-an empty body as `""` and an unreadable body as `null`. Request headers and URL
-query parameters are omitted. The Insights plugin bounds stored bodies to
-4 KiB of JSON text, marks truncation, and attaches the latest response to its
-next eligible lifecycle report without sending an extra request. Native file downloads and plugin
-reporting requests do not call this hook.
+including HTTP 200, 304, and server errors.
+
+- The event contains `resource`, request `path`, `status`, raw text `body`,
+  and `bodyTruncated`.
+- The SDK passes an empty body as `""` and an unreadable body as `null`.
+- Request headers and URL query parameters are omitted.
+- Native file downloads and plugin reporting requests do not call this hook.
+
+The Insights plugin bounds stored bodies to 4 KiB of JSON text, marks
+truncation, and attaches the latest response to its next eligible lifecycle
+report without sending an extra request.
 
 ### `onUpdateError`
 
@@ -271,12 +281,17 @@ created with `debug: true`.
 ### Send requests to your server
 
 `context.fetch(path, init)` takes a path relative to the configured `baseURL`
-and a standard `RequestInit`. It resolves a `baseURL` function on each call,
-sends the configured `requestHeaders`, with headers from the `RequestInit`
-taking precedence, and rejects with `Request timed out` once the configured
-`requestTimeout` passes, 5000 ms by default. An absolute URL rejects with a
-`TypeError`. A plugin creates its API in `setup`, from the context, so the API
-always has `fetch`.
+and a standard `RequestInit`. It:
+
+- resolves a `baseURL` function on each call;
+- sends the configured `requestHeaders`, with headers from the `RequestInit`
+  taking precedence;
+- rejects with `Request timed out` once the configured `requestTimeout`
+  passes, 5000 ms by default;
+- rejects an absolute URL with a `TypeError`.
+
+A plugin creates its API in `setup`, from the context, so the API always has
+`fetch`.
 
 A route for the plugin lives in a [server plugin](/docs/custom/server-plugins)
 on the same server. On `handlers.client`, it sits behind the same client-route
@@ -393,9 +408,10 @@ the same server that serves the app's updates.
 `setupClientPlugin` from `@hot-updater/test-utils/client` sets a plugin up
 the way `HotUpdater.init` does, on the plugin host the app runs,
 `createPluginHost` from `@hot-updater/protocol`, against an in-memory device and
-a server your test answers. It loads neither React Native nor a test runner, so
-a spec runs in plain Node under Vitest or Jest when the plugin imports only
-`@hot-updater/protocol`:
+a server your test answers.
+
+It loads neither React Native nor a test runner, so a spec runs in plain Node
+under Vitest or Jest when the plugin imports only `@hot-updater/protocol`:
 
 ```package-install
 npm install @hot-updater/test-utils vitest --save-dev
@@ -464,21 +480,36 @@ The options set up the server and the device:
   A throw or a rejection fails the request the way a network error does, and a
   response slower than `requestTimeout` fails with `Request timed out`.
 - `baseURL`, `requestHeaders`, and `requestTimeout` are the ones `init` takes.
-- The device's values have fixed defaults: `installId`, `platform` (`ios`),
-  `appVersion` (`1.0.0`), `sdkVersion`, `isDebugBuild` (`false`), `bundleId`
-  (what `context.getBundleId()` returns), `minBundleId` (the same as
-  `bundleId`, so the app runs its built-in bundle),
-  `channel` (`production`), `cohort` (`1`), `fingerprintHash` (`null`), and
-  `now` (`Date.now`, so fake timers move it). `installId`, `appVersion`,
-  `bundleId`, `channel`, `cohort`, and `fingerprintHash` also take a function,
-  which the SDK reads each time it needs the value.
 - `storage` takes an earlier runtime's `storage`, to set the plugin up again on
   the same device as a relaunch does, or one you seed from
   `createTestStorage()`.
+- The device's values have fixed defaults:
+
+| Option            | Default                                                                  |
+| ----------------- | ------------------------------------------------------------------------ |
+| `installId`       | A fixed default                                                          |
+| `platform`        | `ios`                                                                    |
+| `appVersion`      | `1.0.0`                                                                  |
+| `sdkVersion`      | A fixed default                                                          |
+| `isDebugBuild`    | `false`                                                                  |
+| `bundleId`        | A fixed default: what `context.getBundleId()` returns                    |
+| `minBundleId`     | The same as `bundleId`, so the app runs its built-in bundle              |
+| `channel`         | `production`                                                             |
+| `cohort`          | `1`                                                                      |
+| `fingerprintHash` | `null`                                                                   |
+| `now`             | `Date.now`, so fake timers move it                                       |
+
+`installId`, `appVersion`, `bundleId`, `channel`, `cohort`, and
+`fingerprintHash` also take a function, which the SDK reads each time it needs
+the value.
 
 `setupClientPlugins(plugins, options)` sets several plugins up together and
-rejects two with one id, as `init` does; its `apis` holds their APIs by id. Before you publish, also run the
-plugin in a release build of an app against a server with its routes.
+rejects two with one id, as `init` does; its `apis` holds their APIs by id.
+
+<Callout>
+Before you publish, also run the plugin in a release build of an app against a
+server with its routes.
+</Callout>
 
 ## Publish the plugin
 

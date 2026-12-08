@@ -53,30 +53,43 @@ when the first React Native content appears. Configure `HotUpdater.init()` at
 module scope to connect update requests and observe or report that native
 launch result.
 
-When a launch of an unverified staging bundle can show UI, Hot Updater persists a
-launch-in-progress record: on Android once a started activity shows a React
-Native view, or when an activity was on screen before React Native loaded; on
-iOS when the app is in the foreground. The first native content appearance
-clears it. If it remains
-on the next cold start, Hot Updater rolls back even when no crash marker was
-written. There is no timeout that interrupts a running JavaScript thread: recovery
-occurs after the app restarts. A user or OS termination before the first render
-also counts as a failed launch, even if the bundle would otherwise have finished
-loading.
-
-Such a launch cannot tell a hang from a user leaving early, so the first one
-leaves the bundle one retry instead of adding it to crash history. The session
-that recovered does not install it again; a later session can. If that launch
-ends before the first render too, or the bundle crashes, it goes into crash
-history.
-
-A launch that never shows UI does not count: an Android headless JS task, such as
-a background push message, or an iOS background launch. The staging bundle stays
-pending until a launch that shows UI verifies it or rolls it back. A crash in such
-a launch still rolls back.
-
+<Callout type="warn">
 This protection requires a native app build containing the updated SDK; an OTA
 bundle alone cannot add it to an already installed native binary.
+</Callout>
+
+### Launches that end before the first render
+
+When a launch of an unverified staging bundle can show UI, Hot Updater persists a
+launch-in-progress record:
+
+- on Android, once a started activity shows a React Native view, or when an
+  activity was on screen before React Native loaded;
+- on iOS, when the app is in the foreground.
+
+The first native content appearance clears it. If it remains on the next cold
+start, Hot Updater rolls back even when no crash marker was written.
+
+- There is no timeout that interrupts a running JavaScript thread: recovery
+  occurs after the app restarts.
+- A user or OS termination before the first render also counts as a failed
+  launch, even if the bundle would otherwise have finished loading.
+
+Such a launch cannot tell a hang from a user leaving early:
+
+| Launch | What happens |
+| --- | --- |
+| The first one that ends before the first render | Leaves the bundle one retry instead of adding it to crash history. The session that recovered does not install it again; a later session can. |
+| The retry also ends before the first render, or the bundle crashes | It goes into crash history. |
+
+### Launches without UI
+
+A launch that never shows UI does not count: an Android headless JS task, such as
+a background push message, or an iOS background launch.
+
+- The staging bundle stays pending until a launch that shows UI verifies it or
+  rolls it back.
+- A crash in such a launch still rolls back.
 
 ## Crashes after the first render
 
@@ -86,22 +99,35 @@ safe. Expo Updates follows the same rule.
 
 Such a crash can still trap users when the bundle crashes inside your update
 flow: its JavaScript never gets far enough to download a fix. Native covers
-that case. When a crash doesn't roll the bundle back, however long after the
-first render it happens, the next launch checks for an update natively in the
-background, without your JavaScript. Whatever it finds applies at the launch
-after that. A crash that rolls back needs no check: the bundle it restores
-already rendered. To recover devices, deploy a fixed
-bundle, or disable the bad Release so the server rolls them back. A device that
-keeps crashing picks it up within two restarts.
+that case:
+
+1. When a crash doesn't roll the bundle back, however long after the first
+   render it happens, the next launch checks for an update natively in the
+   background, without your JavaScript.
+2. Whatever it finds applies at the launch after that.
+
+A crash that rolls back needs no check: the bundle it restores already
+rendered.
+
+<Callout title="Recover devices">
+To recover devices, deploy a fixed bundle, or disable the bad Release so the
+server rolls them back. A device that keeps crashing picks it up within two
+restarts.
+</Callout>
+
+### The native check
 
 The native check repeats your app's last update check that reached your
 server: each check the server answers, from JavaScript or from the native
 `checkForUpdate` of a brownfield app, saves its server, headers, timeout, and
 update strategy on the device. A check that fails keeps the one saved before.
-A device that never checked, for example because the user hasn't accepted your
-privacy terms yet, sends no request. A launch that didn't crash sends
-none either. A launch without UI waits for the next launch that shows UI. A
-debug build never runs this check: a crash there is a development error.
+
+| Situation | Native check |
+| --- | --- |
+| A device that never checked, for example because the user hasn't accepted your privacy terms yet | Sends no request. |
+| A launch that didn't crash | Sends none either. |
+| A launch without UI | Waits for the next launch that shows UI. |
+| A debug build | Never runs this check: a crash there is a development error. |
 
 ## What happens during rollback?
 
@@ -112,6 +138,8 @@ When rollback happens, Hot Updater:
 - falls back to the embedded bundle when there is no stable OTA fallback
 - records the failed bundle in crash history, unless its first unfinished launch
   leaves it one retry
+
+### Observe a rollback
 
 Observe the completed launch through
 [`onNotifyAppReady`](/docs/react-native-api/notifyAppReady) in your `init`
@@ -169,7 +197,10 @@ async function retryFailedBundle() {
 
 ### Crash history blocking
 
-When a bundle crashes during startup, or a second launch of it ends before the first render, Hot Updater adds that exact artifact ID to crash history and blocks it from being applied again. This prevents repeated crash loops from the same broken deployment.
+When a bundle crashes during startup, or a second launch of it ends before the
+first render, Hot Updater adds that exact artifact ID to crash history and
+blocks it from being applied again. This prevents repeated crash loops from the
+same broken deployment.
 
 To deploy a fixed version:
 

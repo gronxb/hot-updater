@@ -1,0 +1,309 @@
+---
+title: "Quick start"
+description: "Set up a React Native app, deploy its first OTA update and roll it back, on one page."
+icon: Zap
+---
+
+import { Step, Steps } from "fumadocs-ui/components/steps";
+import { Tabs, Tab } from "fumadocs-ui/components/tabs";
+
+Six steps take a React Native app from no Hot Updater to a deployed update
+and back. Each command shows what it prints, with example values.
+Run every command from the app's directory, with its package manager.
+
+<Steps>
+<Step>
+
+### Install the CLI
+
+```package-install
+npm install --save-dev hot-updater
+```
+
+That is the only package you install yourself. `init` adds the SDK, the build
+adapter and your provider's package, at the CLI's version.
+
+</Step>
+<Step>
+
+### Run `hot-updater init`
+
+```package-install
+npx hot-updater init
+```
+
+`init` asks for your build adapter and provider, then installs what they need:
+
+```txt
+╭───────────────────────────────────────────────────╮
+│                                                   │
+│                Hot Updater v1.2.0                 │
+│                                                   │
+│   Github: https://github.com/gronxb/hot-updater   │
+│            Give a ⭐️ if you like it!              │
+│                                                   │
+╰───────────────────────────────────────────────────╯
+│
+◇  Select a build adapter
+│  React Native CLI
+│
+◇  Select a provider
+│  Cloudflare D1 + R2 + Worker
+│
+●  .gitignore has been modified to include hot-updater entries
+│
+◇  Installed @hot-updater/react-native
+│
+◇  Installed wrangler, @hot-updater/cloudflare
+```
+
+Your provider then signs you in and asks which account, storage and database
+to use, creating what doesn't exist yet. Its page lists each prompt:
+[Cloudflare](/docs/managed/cloudflare), [Supabase](/docs/managed/supabase),
+[AWS](/docs/managed/aws), [Firebase](/docs/managed/firebase),
+[Vercel](/docs/managed/vercel) or [Azure](/docs/managed/azure).
+Not sure which to pick? [Choose infrastructure](/docs/get-started/choose-provider).
+
+`init` ends by printing the code for your app, already filled in with your
+server URL and API key:
+
+```txt
+◆  Generated '.env.hotupdater' file with Cloudflare settings.
+│
+◆  Generated 'hot-updater.config.ts' file with Cloudflare settings.
+│
+◇  @hot-updater/react-native ───────────────────────────────────────────────╮
+│                                                                           │
+│  // src/hotUpdater.ts                                                     │
+│  import { HotUpdater, insights, remoteConfig } from                       │
+│  "@hot-updater/react-native";                                             │
+│                                                                           │
+│  export const hotUpdater = HotUpdater.init({                              │
+│    baseURL: "https://hot-updater.my-team.workers.dev",                    │
+│    requestHeaders: {                                                      │
+│      "x-api-key": "hu_live_8Kq2vN4xR7tY1mZ3wP6sB9dF",                     │
+│    },                                                                     │
+│    plugins: [insights(), remoteConfig()],                                 │
+│  });                                                                      │
+│                                                                           │
+│  // App.tsx                                                               │
+│  import { hotUpdater } from "./src/hotUpdater";                           │
+│                                                                           │
+│  function App() {                                                         │
+│    return null; // Replace with your app root.                            │
+│  }                                                                        │
+│                                                                           │
+│  // Checks for an update when App mounts. For your own flow, call         │
+│  // hotUpdater.checkForUpdate() instead.                                  │
+│  // Use the updateStrategy hot-updater.config.ts sets.                    │
+│  export default hotUpdater.wrap({ updateStrategy: "fingerprint" })(App);  │
+│                                                                           │
+├───────────────────────────────────────────────────────────────────────────╯
+│
+◇  API key ──────────────────────────╮
+│                                    │
+│  hu_live_8Kq2vN4xR7tY1mZ3wP6sB9dF  │
+│                                    │
+├────────────────────────────────────╯
+│
+│  Store this API key separately in a secure place.
+│
+│  Next step: https://hot-updater.dev/docs/get-started/app-setup
+│
+◆  Done! 🎉
+```
+
+It also wrote these files:
+
+| File | What it is |
+| --- | --- |
+| `hot-updater.config.ts` | Build, storage, database, plugins and update strategy |
+| `fingerprint.json` | The native fingerprint; commit it |
+| `.env.hotupdater` | Provider credentials and the API key; git-ignored, keep it private |
+
+</Step>
+<Step>
+
+### Connect the app
+
+Copy the two files `init` printed: `src/hotUpdater.ts` as it is, and the
+`hotUpdater.wrap(...)` line around your existing root in `App.tsx`. The app
+then checks for an update each time it starts.
+
+Then load the bundle through Hot Updater in Release builds:
+
+<Tabs items={["Expo", "iOS", "Android"]}>
+  <Tab value="Expo">
+
+Add the `@hot-updater/expo` config plugin to `app.json`, as in
+[Build configuration](/docs/get-started/app-setup#build-configuration), then run:
+
+```package-install
+npx expo prebuild
+```
+
+The config plugin makes the native changes for you.
+
+  </Tab>
+  <Tab value="iOS">
+
+In `AppDelegate.swift`, return `HotUpdater.bundleURL()` outside `DEBUG`:
+
+```swift title="ios/<your-app-name>/AppDelegate.swift"
+import HotUpdater
+
+override func bundleURL() -> URL? {
+#if DEBUG
+  RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: "index")
+#else
+  HotUpdater.bundleURL()
+#endif
+}
+```
+
+  </Tab>
+  <Tab value="Android">
+
+In `MainApplication.kt`, pass `HotUpdater.getJSBundleFile()` as the bundle
+file outside debug builds:
+
+```kt title="android/app/src/main/java/com/<your-app-name>/MainApplication.kt"
+import com.hotupdater.HotUpdater
+
+jsBundleFilePath = if (BuildConfig.DEBUG) {
+  null
+} else {
+  HotUpdater.getJSBundleFile(applicationContext)
+},
+```
+
+  </Tab>
+</Tabs>
+
+[Connect React Native](/docs/get-started/app-setup) has the full files for each
+React Native version, Objective-C and Java, and how to check and apply updates
+from your own UI instead of `wrap`.
+
+</Step>
+<Step>
+
+### Check the setup with `doctor`
+
+Pass the server URL `init` printed:
+
+```package-install
+npx hot-updater doctor --server-base-url https://hot-updater.my-team.workers.dev
+```
+
+A working setup prints:
+
+```txt
+┌  Hot Updater doctor
+│
+◆  All checks passed.
+│
+└  Healthy.
+```
+
+Otherwise it lists each issue with the command or edit that resolves it.
+
+</Step>
+<Step>
+
+### Deploy an update
+
+1. Build and install a Release build on a test device. Confirm it shows the
+   built-in screen.
+2. Change some text in the app, then deploy for the same platform:
+
+   ```package-install
+   npx hot-updater deploy -p ios
+   ```
+
+   Use `-p android` for Android. The output ends with the bundle ID:
+
+   ```txt
+   ◇  Deployment ────────────────────────────────────────────╮
+   │                                                         │
+   │  Platform: iOS                                          │
+   │  Channel: production                                    │
+   │  Rollout: 100%                                          │
+   │  Fingerprint: 4f1c9a2e7b3d5f80c6a1e9b2d4f7a3c5e8b0d1f2  │
+   │                                                         │
+   ├─────────────────────────────────────────────────────────╯
+   │
+   ◇  ✅ Build Complete (react-native-cli)
+   │
+   ◇  ✅ Upload Complete (r2Storage) • 100%
+   │
+   ◇  ✅ Update Complete (d1Database)
+   │
+   └  Deployment successful
+   ID     01a0586e-a286-7a74-a959-6d2c770b8793
+   Label  v1
+   ```
+
+3. Fully close the app and open it again. `wrap` downloads the update on that
+   start, and the new text appears on the next one, on the same binary.
+
+</Step>
+<Step>
+
+### Roll it back [#roll-it-back]
+
+Disable the release by its bundle ID or label:
+
+```package-install
+npx hot-updater bundle disable 01a0586e-a286-7a74-a959-6d2c770b8793
+```
+
+```txt
+│  Disable Bundle
+│  ID             01a0586e-a286-7a74-a959-6d2c770b8793
+│  Label          v1
+│  Revision       1
+│  Channel        production
+│  Platform       ios
+│  Target         4f1c9a2e7b3d5f80c6a1e9b2d4f7a3c5e8b0d1f2
+│  Device result  previous compatible enabled bundle or BUILTIN
+│  (device-dependent)
+│
+▲  This is the only enabled bundle for this target. Compatible devices may
+│  fall back to BUILTIN.
+│
+◇  Disable this bundle?
+│  Yes
+Bundle disabled
+ID     01a0586e-a286-7a74-a959-6d2c770b8793
+Label  v1
+```
+
+Restart the app twice again: it returns to its built-in screen.
+[Verify an OTA and rollback](/docs/get-started/test-ota) walks through both on
+a device, with a test channel and an image change.
+
+</Step>
+</Steps>
+
+## Recommended next
+
+Native code changes need a new native build. For later releases, see
+[Deploy](/docs/guides/deploy) and [Rollout & Cohorts](/docs/guides/rollout-cohorts).
+
+<Cards>
+  <Card
+    title="Share secrets with your team"
+    href="/docs/concepts/secrets"
+    description="Keep every credential in one store, so teammates and CI build and deploy without issuing new keys."
+  />
+  <Card
+    title="Deploy the Console"
+    href="/docs/guides/console-deployment"
+    description="Host the Console so your team manages releases, rollouts and Insights in the browser."
+  />
+  <Card
+    title="Upload to TestFlight"
+    href="/docs/native-builds/testflight"
+    description="Sign in once, then build the .ipa and upload it to TestFlight with one command."
+  />
+</Cards>

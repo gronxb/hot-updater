@@ -6,7 +6,10 @@ icon: FileText
 
 ## Overview
 
-Export Hot Updater table schemas as plain SQL files for manual database setup. The command generates the SQL without a database connection, but it loads your server's file or `hot-updater.config.ts` to find the server's plugins.
+Export Hot Updater table schemas as plain SQL files for manual database setup.
+
+The command generates the SQL without a database connection, but it loads your
+server's file or `hot-updater.config.ts` to find the server's plugins.
 
 <Callout>
   For ORM-specific schema generation (Drizzle, Prisma, Kysely), see the
@@ -49,19 +52,25 @@ npx hot-updater db generate --sql sqlite
 
 The SQL holds core's tables and those of the
 [plugins](/docs/custom/server-plugins#create-the-plugins-tables) your server
-runs, such as `insights()` and `apiKeys()`. The command finds the plugin list
-in the file you name that exports the server's `hotUpdater`, then in `plugins`
-of `hot-updater.config.ts` when it lists any, then in `src/hotUpdater.ts` or
-`src/db.ts`:
+runs, such as `insights()` and `apiKeys()`. The command looks for the plugin
+list in this order:
+
+1. the file you name that exports the server's `hotUpdater`;
+2. `plugins` of `hot-updater.config.ts`, when it lists any;
+3. `src/hotUpdater.ts` or `src/db.ts`.
 
 ```bash
 npx hot-updater db generate src/hotUpdater.ts --sql postgresql
 ```
 
 It names the file it read the plugins from. Without one, it says so and
-generates core's tables only. The command imports that file as your server
-does, so a config that opens a database when it is imported, such as a PGlite
-client that creates its data directory, does so here too.
+generates core's tables only.
+
+<Callout type="warn">
+The command imports that file as your server does, so a config that opens a
+database when it is imported, such as a PGlite client that creates its data
+directory, does so here too.
+</Callout>
 
 ## Output
 
@@ -73,9 +82,11 @@ The command generates one file, `hot-updater.sql`: the SQL that
 - The settings table and its schema settings rows, `schema.engine`,
   `schema.core`, and one per plugin, written last
 
-Apply the whole file to a new, empty database. The server checks the settings
-rows before its first read or write, and its handlers answer 503 until they
-exist, so a partly applied file never serves traffic.
+Apply the whole file to a new, empty database.
+
+The server checks the settings rows before its first read or write, and its
+handlers answer 503 until they exist, so a partly applied file never serves
+traffic.
 
 ## Preview before saving
 

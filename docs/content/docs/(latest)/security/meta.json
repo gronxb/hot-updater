@@ -1,9 +1,0 @@
-{
-  "title": "Security",
-  "description": "Protect updates and client access.",
-  "icon": "ShieldCheck",
-  "pages": [
-    "../policy/security",
-    "../guides/bundle-signing"
-  ]
-}

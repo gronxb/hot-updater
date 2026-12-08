@@ -4,6 +4,8 @@ description: "Manage bundles, Insights, and Remote Config locally, or deploy an 
 icon: Terminal
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
+
 ## Manage updates
 
 Use the console for:
@@ -18,10 +20,13 @@ Use the console for:
 
 <video src={"/docs/console/console.mp4"} controls autoPlay loop muted />
 
-`hot-updater console` runs on localhost. For a persistent HTTPS console that
-works without a developer's computer, clone the standalone host and follow
-[Console deployment](/docs/guides/console-deployment). Both use the same
-`@hot-updater/console` package and your existing database and storage.
+| Console | Where it runs |
+| --- | --- |
+| `hot-updater console` | On localhost. |
+| A deployed console | A persistent HTTPS console that works without a developer's computer: clone the standalone host and follow [Console deployment](/docs/guides/console-deployment). |
+
+Both use the same `@hot-updater/console` package and your existing database and
+storage.
 
 ## Configuration (Optional)
 
@@ -49,30 +54,27 @@ export default defineConfig({
 });
 ```
 
+### Plugin pages
+
 The console shows the built-in pages of the
-[server plugins](/docs/custom/server-plugins) that `plugins` lists: the Insights
-pages with `insights()`, and API key management with `apiKeys()`. With a direct
-database adapter, it runs them over that database, as the server does; through
-`standaloneRepository`, it reads the server's Insights overview, events,
-installations, update failures, and retention periods from the admin handler,
-as [Security model](#security-model) describes.
+[server plugins](/docs/custom/server-plugins) that `plugins` lists:
+
+- the Insights pages with `insights()`;
+- API key management with `apiKeys()`.
+
+| Database | How the console reaches them |
+| --- | --- |
+| A direct database adapter | It runs them over that database, as the server does. |
+| `standaloneRepository` | It reads the server's Insights overview, events, installations, update failures, and retention periods from the admin handler, as [Security model](#security-model) describes. |
+
 For a managed provider, `hot-updater init` lists the plugins its server runs
 there: `apiKeys()`, `insights()`, and `remoteConfig()`. Without them, the
-console shows neither Insights nor API keys. A deployed console takes
-the same list as
+console shows neither Insights nor API keys.
+
+A deployed console takes the same list as
 [`plugins` in its configuration](/docs/guides/console-deployment#connect-your-backend).
 
 ## Usage
-
-The Bundles list and its detail sheet show an **ID** that matches
-[`hotUpdater.getBundleId()`](/docs/react-native-api/getBundleId) on the device.
-Promoted updates have their own IDs even when they reuse the same files.
-Each bundle's ID follows its label, such as `v12`, numbered per channel and
-platform, wherever the Console names a bundle: the Bundles list and detail
-sheet, Insights, and a native build's **Served now**. A promotion's toast names
-the label the bundle took in its target channel.
-
-Open a bundle and look under **Metadata → Build adapter** to see which adapter built its artifact. Deploy records the configured adapter’s name in `metadata.build_adapter`, such as `nitro-ui`, `react-native-cli` or a custom name. A promotion reuses the artifact and its recorded adapter. Older artifacts without this field show **Not recorded**.
 
 Start the local console, then open the link it prints:
 
@@ -85,40 +87,87 @@ The link carries a session made for that run, such as
 browser a cookie for the run; the console answers no other browser or
 process.
 
+### Bundle IDs and labels
+
+The Bundles list and its detail sheet show an **ID** that matches
+[`hotUpdater.getBundleId()`](/docs/react-native-api/getBundleId) on the device.
+Promoted updates have their own IDs even when they reuse the same files.
+
+Each bundle's ID follows its label, such as `v12`, numbered per channel and
+platform, wherever the Console names a bundle: the Bundles list and detail
+sheet, Insights, and a native build's **Served now**. A promotion's toast names
+the label the bundle took in its target channel.
+
+### Build adapter
+
+Open a bundle and look under **Metadata → Build adapter** to see which adapter
+built its artifact.
+
+- Deploy records the configured adapter’s name in `metadata.build_adapter`,
+  such as `nitro-ui`, `react-native-cli` or a custom name.
+- A promotion reuses the artifact and its recorded adapter.
+- Older artifacts without this field show **Not recorded**.
+
+### Migration notice
+
 When the database has not run a migration its schema or a configured plugin
 needs, such as after an upgrade or after adding a plugin to `plugins`, the
 Console shows a migration notice instead of its pages, with the settings the
-migration writes, and points to
-[`npx hot-updater doctor`](/docs/guides/doctor#check-the-database-schema).
-Run it where `hot-updater.config.ts` names the database: it names the command
-that migrates it. Run that command, then select **Check again**. For a
-database that a newer Hot Updater migrated, or one Hot Updater can't migrate in
-place, doctor explains what it needs instead.
+migration writes.
+
+1. Run [`npx hot-updater doctor`](/docs/guides/doctor#check-the-database-schema)
+   where `hot-updater.config.ts` names the database: it names the command
+   that migrates it.
+2. Run that command.
+3. Select **Check again**.
+
+For a database that a newer Hot Updater migrated, or one Hot Updater can't
+migrate in place, doctor explains what it needs instead.
 
 ## Security model
 
+### CLI Console
+
 The CLI Console binds to loopback and loads the configured database and storage
-adapters on its server. Each run makes a new session that only the link it
-prints carries, as an HttpOnly, `SameSite=Strict` cookie once opened. Every
-page and server function needs that session, and the console refuses a
-request whose `Host` is not `localhost`, `127.0.0.1`, or `[::1]` on its port,
-so a site that points its name at your machine reaches nothing, and changes
-sent from another origin. With a direct database adapter, it does not call the Hot
-Updater HTTP handlers at all.
+adapters on its server.
+
+- Each run makes a new session that only the link it prints carries, as an
+  HttpOnly, `SameSite=Strict` cookie once opened.
+- Every page and server function needs that session.
+- The console refuses a request whose `Host` is not `localhost`, `127.0.0.1`,
+  or `[::1]` on its port, so a site that points its name at your machine
+  reaches nothing, and changes sent from another origin.
+- With a direct database adapter, it does not call the Hot Updater HTTP
+  handlers at all.
+
+### `standaloneRepository`
 
 When the configured database is `standaloneRepository`, point its `baseUrl` at
 the exact admin root (for example, `https://example.com/hot-updater/admin`) and
-put the admin bearer token in server-side `commonHeaders`. Never expose that
-token to Console browser code or a React Native app.
+put the admin bearer token in server-side `commonHeaders`.
 
-A deployed Console has two independent boundaries: its Console auth adapter
-authenticates browser users, while the framework middleware in front of
-`handlers.admin` authenticates Console-to-server requests. The Console's own
-`/api/*` routes belong to the Console application and are not the Hot Updater
-admin API. Through the standalone repository, the Console reads the server's
-Insights overview, events, installations, update failures, and retention
-periods from the admin handler. App usage, Release health, bundle activity,
-and API key management need a direct database adapter.
+<Callout type="warn">
+Never expose that token to Console browser code or a React Native app.
+</Callout>
+
+### Deployed Console
+
+A deployed Console has two independent boundaries:
+
+| Boundary | Authenticates |
+| --- | --- |
+| Its Console auth adapter | Browser users |
+| The framework middleware in front of `handlers.admin` | Console-to-server requests |
+
+The Console's own `/api/*` routes belong to the Console application and are not
+the Hot Updater admin API.
+
+Through the standalone repository, the Console reads the server's Insights
+overview, events, installations, update failures, and retention periods from
+the admin handler. App usage, Release health, bundle activity, and API key
+management need a direct database adapter.
+
+### Bundle commands
 
 Use Bundle commands for automation and CI scripts:
 
@@ -133,36 +182,44 @@ npx hot-updater bundle update <id> --rollout-cohort-count 500 -y
 npx hot-updater bundle update <id> --target-cohorts qa,dogfood -y
 ```
 
-Each command that takes a bundle `<id>` also takes its label, such as `v12`,
-with `-c <channel>` and `-p <platform>`. `bundle list` prints the label first.
+- Each command that takes a bundle `<id>` also takes its label, such as `v12`,
+  with `-c <channel>` and `-p <platform>`.
+- `bundle list` prints the label first.
+- Add `--json` to `bundle list`, `bundle show`, or `bundle update` when
+  another tool needs raw internal row data.
 
-Add `--json` to `bundle list`, `bundle show`, or `bundle update` when
-another tool needs raw internal row data. Its field names follow the database
-schema rather than the human-readable Bundle terminology: the label is
-`label`, a number, or `null` until the database gives the bundle one.
+`--json` field names follow the database schema rather than the human-readable
+Bundle terminology: the label is `label`, a number, or `null` until the
+database gives the bundle one.
 
 ### Preview and protect automated changes
 
-Before changing delivery policy, read the public Bundle's current `revision`
-with `bundle show <id> --json`. Preview the same policy change without writing:
+1. Before changing delivery policy, read the public Bundle's current
+   `revision` with `bundle show <id> --json`. Preview the same policy change
+   without writing:
 
 ```bash
 npx hot-updater bundle show <id> --json
 npx hot-updater bundle update <id> --rollout-cohort-count 500 --expected-revision <revision> --dry-run --json
 ```
 
-A dry run compiles the proposed Catalog and checks its limits, without asking
-for confirmation. It does not reserve the revision or save the change. After
-reviewing the result, apply the same options with the revision you read:
+2. After reviewing the result, apply the same options with the revision you
+   read:
 
 ```bash
 npx hot-updater bundle update <id> --rollout-cohort-count 500 --expected-revision <revision> --yes --json
 ```
 
+A dry run compiles the proposed Catalog and checks its limits, without asking
+for confirmation. It does not reserve the revision or save the change.
+
 `update`, `enable`, `disable`, and `delete` accept `--expected-revision`. If
-another operator changes that Bundle first, the stale mutation fails. Re-read
-the Bundle and review its policy before retrying; do not remove the revision
-check just to make a retry succeed.
+another operator changes that Bundle first, the stale mutation fails.
+
+<Callout type="warn">
+Re-read the Bundle and review its policy before retrying; do not remove the
+revision check just to make a retry succeed.
+</Callout>
 
 For existing Catalog projection problems, run
 [`doctor`](/docs/guides/doctor#check-release-catalogs). A stale catalog is
@@ -172,12 +229,15 @@ recompiled by the next release change in its scope, such as a deploy or
 ### Advanced artifact diagnostics
 
 Advanced diagnostics shows each bundle's **Artifact ID**: the uploaded files the
-bundle uses. A promoted bundle shares its source's artifact. Deleting the last
-bundle that uses an artifact deletes the artifact's record too, with every
-patch to or from it. A device running that bundle can still reuse unchanged
-local files, but changed files download in full without a Hermes patch from
-that artifact. `bundle delete --json` names the artifact in
-`deletedArtifactId`. The stored files stay until the
+bundle uses. A promoted bundle shares its source's artifact.
+
+- Deleting the last bundle that uses an artifact deletes the artifact's record
+  too, with every patch to or from it.
+- A device running that bundle can still reuse unchanged local files, but
+  changed files download in full without a Hermes patch from that artifact.
+
+`bundle delete --json` names the artifact in `deletedArtifactId`. The stored
+files stay until the
 [Storage Cleanup](/docs/guides/storage-cleanup) workflow previews and deletes
 them.
 
@@ -185,9 +245,11 @@ them.
 
 The Bundles list and detail show lifetime **Downloaded**, **Launched**, and
 **Crashed** installations, with a crash rate, and the detail shows **Download
-failures** with their rate. Open Insights to inspect release health and update
-failures for a selected period, reporting installations, and event history.
-Events are kept for 90 days and daily totals for 13 months.
+failures** with their rate.
+
+Open Insights to inspect release health and update failures for a selected
+period, reporting installations, and event history. Events are kept for 90 days
+and daily totals for 13 months.
 
 Follow the [Insights guide](/docs/guides/insights) to configure reporting,
 identify an installation, verify an applied update, and interpret the counts.
@@ -204,14 +266,17 @@ to read the values in the app.
 
 Disabling a bundle removes it from delivery selection. Affected installations
 move to the previous compatible enabled bundle or to the app's built-in bundle
-when no compatible bundle remains. The result can vary by app version,
-fingerprint, and cohort, so verify the scope shown by the Console before
-confirming.
+when no compatible bundle remains.
 
-Devices receive the rollback on their next update check and apply it through
-the app's download and restart flow. Disabling a bundle does not restart apps
-that are already running it. A rollback creates no bundle, so it takes no
-label.
+<Callout>
+The result can vary by app version, fingerprint, and cohort, so verify the
+scope shown by the Console before confirming.
+</Callout>
+
+- Devices receive the rollback on their next update check and apply it through
+  the app's download and restart flow.
+- Disabling a bundle does not restart apps that are already running it.
+- A rollback creates no bundle, so it takes no label.
 
 <img src={"/docs/console/enabled.png"} />
 
@@ -237,12 +302,18 @@ uploaded artifact:
 npx hot-updater bundle promote <source-id> --target <channel>
 ```
 
-No Storage object is uploaded or copied. The promoted update has a new ID
-and rollout seed, is enabled, starts at a 100% numeric rollout, and has no
-target cohorts. It takes the target channel's next label, and the command
-prints both, such as `Label  production v5 (from staging v12)`. The command
-previews those defaults before confirmation. A `--action move` promotion also
-disables the source bundle atomically.
+No Storage object is uploaded or copied. The promoted update:
+
+- has a new ID and rollout seed;
+- is enabled;
+- starts at a 100% numeric rollout;
+- has no target cohorts;
+- takes the target channel's next label.
+
+The command prints both labels, such as
+`Label  production v5 (from staging v12)`, and previews those defaults before
+confirmation. A `--action move` promotion also disables the source bundle
+atomically.
 
 ## Git URL
 

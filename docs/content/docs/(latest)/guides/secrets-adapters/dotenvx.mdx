@@ -146,8 +146,11 @@ step:
 `.env.hotupdater`, where managed `init` writes your deploy settings, is a
 different file: plaintext, git-ignored, and loaded by the config as it is.
 `dotenvx()` never reads or writes it, and refuses a `path` that names it.
-To keep deploy credentials encrypted too, move them yourself: copy the ones
-the adapters' `secret()`s read into `hot-updater.secrets.env` and encrypt them with
-`npx dotenvx encrypt -f hot-updater.secrets.env`. Leave `.env.hotupdater`
-unencrypted: the CLI's own loader reads it as plain text and can't read an
-encrypted value.
+
+To keep deploy credentials encrypted too, move them yourself:
+
+1. Copy the ones the adapters' `secret()`s read into
+   `hot-updater.secrets.env`.
+2. Encrypt them with `npx dotenvx encrypt -f hot-updater.secrets.env`.
+3. Leave `.env.hotupdater` unencrypted: the CLI's own loader reads it as
+   plain text and can't read an encrypted value.

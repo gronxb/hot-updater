@@ -12,29 +12,31 @@ then connects your deployment CLI and app SDK. For an existing backend, use the
 
 ## Before you start
 
-Use separate server and app workspaces. The CLI requires Node.js 22.23.4+,
-24.22.1+, or 26.12.1+. Prepare an R2 bucket with S3-compatible credentials through your existing
-Cloudflare tooling. An agent can discover or create these resources within
-your setup request. Keep credentials in ignored local configuration.
+- Use separate server and app workspaces.
+- The CLI requires Node.js 22.23.4+, 24.22.1+, or 26.12.1+.
+- Prepare an R2 bucket with S3-compatible credentials through your existing
+  Cloudflare tooling. An agent can discover or create these resources within
+  your setup request.
+- Keep credentials in ignored local configuration.
 
-The examples use Hot Updater 1.2.0-rc.64. Keep your server, CLI and app packages on matching versions.
+Keep your server, CLI and app packages on matching versions.
 
 ## Installation
 
 Install the server dependencies in your server project.
 
 ```package-install
-npm install @hot-updater/server@1.2.0-rc.64 @hot-updater/aws@1.2.0-rc.64 hono @hono/node-server kysely better-sqlite3
+npm install @hot-updater/server @hot-updater/aws hono @hono/node-server kysely better-sqlite3
 ```
 
 ```package-install
-npm install --save-dev hot-updater@1.2.0-rc.64 @types/better-sqlite3 tsx
+npm install --save-dev hot-updater @types/better-sqlite3 tsx
 ```
 
 In the workspace that runs `hot-updater deploy`, install the CLI and the adapters that connect it to this server.
 
 ```package-install
-npm install --save-dev @hot-updater/aws@1.2.0-rc.64 @hot-updater/standalone@1.2.0-rc.64 hot-updater@1.2.0-rc.64
+npm install --save-dev @hot-updater/aws @hot-updater/standalone hot-updater
 ```
 
 ## Database setup
@@ -105,10 +107,13 @@ export const hotUpdater = createHotUpdater({
 Admin routes used by the CLI `standaloneRepository` live on a separate handler;
 mount that handler only behind framework authentication.
 
-Client routes need exactly one access policy: a plugin that authenticates
-clients, such as `apiKeys()`, or `clientAccess: "public"`. `createHotUpdater`
-refuses a configuration with neither or both, so the policy is never selected
-implicitly.
+Client routes need exactly one access policy:
+
+- a plugin that authenticates clients, such as `apiKeys()`, or
+- `clientAccess: "public"`.
+
+`createHotUpdater` refuses a configuration with neither or both, so the policy
+is never selected implicitly.
 
 ## Server setup
 
@@ -143,19 +148,18 @@ serve({ fetch: app.fetch, port: 3000 }, (info) => {
 ## Security settings
 
 The recommended self-hosted setup runs `apiKeys()`, which requires an API key
-for update-check and Insights ingestion routes. Always protect admin routes
-separately before mounting `handlers.admin`.
+for update-check and Insights ingestion routes.
 
-Update-check routes are usually exposed for app clients, but that is a
-deployment choice:
+| Routes | Used by | Protection |
+| --- | --- | --- |
+| `/hot-updater/release-catalogs/*`, `/hot-updater/artifacts/*` | App clients | Usually exposed, but that is a deployment choice. |
+| `/hot-updater/admin/*` | The CLI | Exist only where `handlers.admin` is explicitly mounted. The server example above uses Bearer authentication. |
 
-- `/hot-updater/release-catalogs/*`
-- `/hot-updater/artifacts/*`
+<Callout type="warn">
+Always protect admin routes separately before mounting `handlers.admin`: your
+framework middleware must protect every request before that mount.
+</Callout>
 
-The admin routes under `/hot-updater/admin/*` are used by the CLI. They exist
-only where `handlers.admin` is explicitly mounted, and your framework
-middleware must protect every request before that mount. The server example
-above uses Bearer authentication for `/hot-updater/admin/*`.
 Create `.env.hotupdater` with the storage credentials and admin token used by
 this example. Add this file to `.gitignore`:
 
@@ -176,11 +180,12 @@ npx hot-updater db generate src/hotUpdater.ts --yes
 npx hot-updater db migrate src/hotUpdater.ts
 ```
 
-`db generate` writes the SQL to `hot-updater_migrations/`. `db migrate` creates
-core's tables and the tables of `insights()` and `apiKeys()`, then writes the
-settings rows the server checks before its first request. Until they exist,
-the handlers answer `503`. On a database that already holds bundles, it also
-gives each bundle without a label its label, in the order they were deployed.
+- `db generate` writes the SQL to `hot-updater_migrations/`.
+- `db migrate` creates core's tables and the tables of `insights()` and
+  `apiKeys()`, then writes the settings rows the server checks before its first
+  request. Until they exist, the handlers answer `503`.
+- On a database that already holds bundles, `db migrate` also gives each bundle
+  without a label its label, in the order they were deployed.
 
 Then create the API key for your mobile app through the `apiKeys()` plugin of
 the same `createHotUpdater` configuration:
@@ -189,9 +194,14 @@ the same `createHotUpdater` configuration:
 npx hot-updater api-key create --name "Mobile app" src/hotUpdater.ts
 ```
 
+<Callout type="warn">
 Copy the plaintext API key from the command output now. Hot Updater persists
-only its hash and cannot show the plaintext again. Store the key in your
-app’s build-time configuration and send it in the client’s `x-api-key` header. Keep the admin credential in the deploy environment.
+only its hash and cannot show the plaintext again.
+</Callout>
+
+Store the key in your app’s build-time configuration and send it in the
+client’s `x-api-key` header. Keep the admin credential in the deploy
+environment.
 
 ## Run server
 
@@ -207,10 +217,13 @@ The server runs at `http://localhost:3000/hot-updater`.
 
 Configure your Hot Updater CLI to connect to this self-hosted server.
 
-The deployment configuration mirrors the server: it uses the same storage
-adapter, the server's admin handler through
-`standaloneRepository` as its `database`, and the server's plugins. Its
-`.env.hotupdater` must contain the same `R2_*` storage values and
+The deployment configuration mirrors the server. It uses:
+
+- the same storage adapter;
+- the server's admin handler through `standaloneRepository` as its `database`;
+- the server's plugins.
+
+Its `.env.hotupdater` must contain the same `R2_*` storage values and
 `HOT_UPDATER_ADMIN_TOKEN` as the server, and must also be excluded from Git.
 
 In `hot-updater.config.ts`, spread `...providerSettings` into your existing
@@ -260,11 +273,6 @@ const providerSettings = {
 
 ## Connect the app runtime
 
-Before a release-build OTA test, expose the server through a reachable HTTPS
-endpoint using your existing deployment or HTTPS development endpoint. The
-local HTTP URL above is suitable for server and CLI smoke checks; do not assume
-a mobile release binary permits cleartext HTTP.
-
 Follow the SDK and native loader instructions for [React Native](/docs/get-started/app-setup) or [Nitro UI](/docs/get-started/nitro-ui) using these values.
 
 | Setting         | Value                                                                           |
@@ -274,10 +282,23 @@ Follow the SDK and native loader instructions for [React Native](/docs/get-start
 | Client API key  | The key created by `api-key create` above                                       |
 | CLI/admin URL   | `http://localhost:3000/hot-updater/admin`; keep its bearer token out of the app |
 
-For local connectivity checks, the Android Emulator reaches the host at
-`10.0.2.2` and the iOS Simulator on the same Mac can use `localhost`. This only
-changes host routing; the release-build OTA test uses the HTTPS endpoint.
-The server's `.env.hotupdater` is not loaded into the mobile app automatically.
+<Callout type="warn">
+Before a release-build OTA test, expose the server through a reachable HTTPS
+endpoint using your existing deployment or HTTPS development endpoint. The
+local HTTP URL above is suitable for server and CLI smoke checks; do not assume
+a mobile release binary permits cleartext HTTP.
+</Callout>
+
+For local connectivity checks:
+
+| App runs in | Host address |
+| --- | --- |
+| Android Emulator | `10.0.2.2` |
+| iOS Simulator on the same Mac | `localhost` |
+
+This only changes host routing; the release-build OTA test uses the HTTPS
+endpoint. The server's `.env.hotupdater` is not loaded into the mobile app
+automatically.
 
 ## Unauthenticated alternative
 
@@ -296,8 +317,14 @@ export const hotUpdater = createHotUpdater({
 });
 ```
 
-Remove `apiKeys()` from the deployment configuration’s `plugins` too. Omit `x-api-key` from the app's request headers and skip `api-key create`. This does not make the admin
-handler public; its framework authentication remains required.
+Then:
+
+- remove `apiKeys()` from the deployment configuration’s `plugins` too;
+- omit `x-api-key` from the app's request headers;
+- skip `api-key create`.
+
+This does not make the admin handler public; its framework authentication
+remains required.
 
 ## Verify and deploy
 

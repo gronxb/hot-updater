@@ -1,14 +1,23 @@
 {
-  "title": "Guides",
-  "description": "Operate the Console, troubleshoot updates, secure releases and migrate an existing project.",
+  "title": "Operate",
+  "description": "Run the Console, diagnose updates, secure releases and migrate an existing project.",
   "icon": "Activity",
   "pages": [
     "../guides/console",
-    "../guides/console-deployment",
+    "---Deploy the Console---",
+    "../guides/console-deployment/index",
+    "../guides/console-deployment/cloudflare",
+    "../guides/console-deployment/vercel",
+    "../guides/console-deployment/netlify",
+    "../guides/console-deployment/docker",
+    "---Diagnose---",
     "../guides/doctor",
     "../guides/install-reports",
     "../guides/storage-cleanup",
-    "../security",
+    "---Security---",
+    "../policy/security",
+    "../guides/bundle-signing",
+    "---Migrate---",
     "../guides/upgrade-to-v1"
   ]
 }

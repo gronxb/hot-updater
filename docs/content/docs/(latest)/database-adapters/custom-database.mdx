@@ -4,23 +4,30 @@ description: Run Hot Updater's database on your backend with a SQL executor, a k
 icon: DatabaseZap
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
+import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
+
 ## When to write a database adapter
+
+Write one when no existing adapter reaches your backend:
+
+- Database adapters cover [Supabase](/docs/database-adapters/supabase),
+  [Cloudflare D1](/docs/database-adapters/cloudflare),
+  [Firestore](/docs/database-adapters/firestore) and
+  [DynamoDB](/docs/database-adapters/aws).
+- A [custom server](/docs/custom/overview#database-adapters) can use Kysely,
+  Drizzle, Prisma or MongoDB.
 
 Every Hot Updater database runs on one storage engine. Core (Bundles,
 Releases, Release Catalogs and Channels) and server plugins such as
 `insights()` and `apiKeys()` declare tables and indexes, and the engine turns
-their reads and transactions into a few calls on an adapter. The adapter
-stores rows and reads index ranges with its backend's native features. It knows
-nothing about Bundles, Releases or plugins, so a database adapter is small: the
-`postgres` provider is about 30 lines.
+their reads and transactions into a few calls on an adapter.
 
-Write one when no existing adapter reaches your backend. Database adapters
-cover [Supabase](/docs/database-adapters/supabase),
-[Cloudflare D1](/docs/database-adapters/cloudflare),
-[Firestore](/docs/database-adapters/firestore) and
-[DynamoDB](/docs/database-adapters/aws), and a
-[custom server](/docs/custom/overview#database-adapters) can use Kysely,
-Drizzle, Prisma or MongoDB.
+The adapter stores rows and reads index ranges with its backend's native
+features. It knows nothing about Bundles, Releases or plugins, so a database
+adapter is small: the `postgres` provider is about 30 lines.
+
+The steps:
 
 1. [Choose how to build it](#choose-how-to-build-it): a database that speaks
    PostgreSQL, MySQL or SQLite needs only a SQL executor.
@@ -33,16 +40,18 @@ Drizzle, Prisma or MongoDB.
 ## Install
 
 ```package-install
-npm install @hot-updater/plugin-core@1.2.0-rc.64
-npm install @hot-updater/server@1.2.0-rc.64 @hot-updater/test-utils@1.2.0-rc.64 vitest --save-dev
+npm install @hot-updater/plugin-core
+npm install @hot-updater/server @hot-updater/test-utils vitest --save-dev
 ```
 
-`@hot-updater/plugin-core` exports the adapter contract, the helpers that
-implement it, and the `EngineDatabase` type that a provider returns. A
-published adapter lists it in `peerDependencies`, so the server and the
-adapter share one copy. The tests run the adapter behind
-`@hot-updater/server`. The examples run PostgreSQL through `pg`; install its
-driver and types to follow them, or use your own driver in its place:
+- `@hot-updater/plugin-core` exports the adapter contract, the helpers that
+  implement it, and the `EngineDatabase` type that a provider returns. A
+  published adapter lists it in `peerDependencies`, so the server and the
+  adapter share one copy.
+- The tests run the adapter behind `@hot-updater/server`.
+
+The examples run PostgreSQL through `pg`; install its driver and types to
+follow them, or use your own driver in its place:
 
 ```package-install
 npm install pg
@@ -59,12 +68,13 @@ createHotUpdater, CLI, console
   your backend
 ```
 
-A provider's factory returns an `EngineDatabase`, `{ name, adapter, dispose? }`.
-`hot-updater.config.ts`, the console and `createHotUpdater` all take it as
-`database`. The engine keeps references, cascades, counters and retries itself
-and expresses them as a few guarded ops, so an adapter implements none of
-them. The [database adapter contract](/docs/database-adapters/adapter-contract)
-defines those ops.
+- A provider's factory returns an `EngineDatabase`,
+  `{ name, adapter, dispose? }`. `hot-updater.config.ts`, the console and
+  `createHotUpdater` all take it as `database`.
+- The engine keeps references, cascades, counters and retries itself and
+  expresses them as a few guarded ops, so an adapter implements none of them.
+  The [database adapter contract](/docs/database-adapters/adapter-contract)
+  defines those ops.
 
 ## Choose how to build it
 
@@ -189,17 +199,25 @@ export const migrateMyDatabase = async (
 | `maxOps`                  | The most ops one write accepts (default 1,000); `fits` refuses more                 |
 | `maxParams`               | The most parameters one statement binds; a batch read splits to fit (D1 allows 100) |
 
+#### Drivers without interactive transactions
+
 An executor without interactive transactions, such as D1 or a database RPC,
-provides `batch` instead. Each write is then one atomic batch that records the
-first failed guard in the `_hu_write` table (`WRITE_GUARD_TABLE`) and applies
-its changes only when no guard failed. `migrations.apply` creates that table
-with the others.
+provides `batch` instead.
+
+- Each write is then one atomic batch that records the first failed guard in
+  the `_hu_write` table (`WRITE_GUARD_TABLE`) and applies its changes only when
+  no guard failed.
+- `migrations.apply` creates that table with the others.
+
+#### The tables it creates
 
 `adapter.migrations.apply` creates tables with `createTableStatements(dialect,
-tables, tablePrefix)`: strings with binary collation (`COLLATE "C"` on
-PostgreSQL, `utf8mb4_0900_bin` or `ascii_bin` on MySQL), whole numbers as
-`bigint`, and a table `<table>__<index>` for each index over a multi-valued
-column.
+tables, tablePrefix)`:
+
+- strings with binary collation (`COLLATE "C"` on PostgreSQL,
+  `utf8mb4_0900_bin` or `ascii_bin` on MySQL);
+- whole numbers as `bigint`;
+- a table `<table>__<index>` for each index over a multi-valued column.
 
 ### A key-value store
 
@@ -248,11 +266,16 @@ interface KeyValueStore {
   `code: "42P01"`, as the DynamoDB store does, so the schema fence reports a
   missing schema.
 
-The helper stores a row as one item at `pk = <table>`, and an index in key
-order reads those items. Every other index adds an item per entry in its own
-partition, holding a copy of the row, written in the same write. A unique entry
-is an item that one row at a time may hold. `fits` counts items and bytes
-against `limits`. The
+How the helper lays out items:
+
+- It stores a row as one item at `pk = <table>`, and an index in key order
+  reads those items.
+- Every other index adds an item per entry in its own partition, holding a copy
+  of the row, written in the same write.
+- A unique entry is an item that one row at a time may hold.
+- `fits` counts items and bytes against `limits`.
+
+The
 [DynamoDB store](https://github.com/gronxb/hot-updater/blob/main/plugins/aws/src/dynamoDBStore.ts)
 and the
 [Firestore store](https://github.com/gronxb/hot-updater/blob/main/plugins/firebase/src/firestoreStore.ts)
@@ -264,17 +287,23 @@ are complete implementations. Wrap the adapter as in `myDatabase`, with
 ### The adapter contract directly
 
 A backend with its own transactions and secondary indexes can implement
-`DatabaseAdapter` directly: keep each table's rows by key, create each index
-as declared, and read an index range in `indexOrderColumns` order. The
-[database adapter contract](/docs/database-adapters/adapter-contract) lists
+`DatabaseAdapter` directly:
+
+- keep each table's rows by key;
+- create each index as declared;
+- read an index range in `indexOrderColumns` order.
+
+The [database adapter contract](/docs/database-adapters/adapter-contract) lists
 every rule, and `createMemoryAdapter()` implements them all as the reference.
 The
 [MongoDB adapter](https://github.com/gronxb/hot-updater/blob/main/packages/server/src/adapters/mongodbAdapter.ts)
 is a production one: a collection per table keyed by `_id`, guards as
-conditional updates, and one transaction per write. While you develop, wrap
-your adapter in `verifyAdapter(adapter)`. It fails reads that return rows for
-other keys, rows outside the range or out of order, or more than `limit` rows,
-and writes that touch a row twice or that `fits` refuses.
+conditional updates, and one transaction per write.
+
+While you develop, wrap your adapter in `verifyAdapter(adapter)`. It fails
+reads that return rows for other keys, rows outside the range or out of order,
+or more than `limit` rows, and writes that touch a row twice or that `fits`
+refuses.
 
 ### Document-store adapters
 
@@ -295,39 +324,75 @@ An adapter over an ORM's database, as the Kysely, Drizzle, and Prisma adapters
 are, runs core's SQL through `createSqlAdapter` and gives its database a
 migrator from `@hot-updater/plugin-core`, which its `createMigrator` returns:
 
-- `createEngineSqlMigrator({ executor, adapterName, schema, settings,
-ordered, tablePrefix })` when Hot Updater creates the tables: it applies the
-  generated SQL schema when a settings row is missing or different, as
-  `kyselyAdapter`'s does.
-- `createSettingsMigrator({ executor, adapterName, schema, settings, ordered,
-applyTables, collate })` when the ORM applies the DDL itself, as Drizzle's
-  and Prisma's do. It refuses while a table or index of `schema` is missing,
-  naming each and `applyTables`, the command that applies them. It then sets
-  the collation the ORM cannot declare on each column `collate` selects that
-  lacks it, and writes the settings rows.
+| Migrator | Use it when | What it does |
+| --- | --- | --- |
+| `createEngineSqlMigrator({ executor, adapterName, schema, settings, ordered, tablePrefix })` | Hot Updater creates the tables, as `kyselyAdapter`'s does | Applies the generated SQL schema when a settings row is missing or different |
+| `createSettingsMigrator({ executor, adapterName, schema, settings, ordered, applyTables, collate })` | The ORM applies the DDL itself, as Drizzle's and Prisma's do | Refuses while a table or index of `schema` is missing, naming each and `applyTables`, the command that applies them. It then sets the collation the ORM cannot declare on each column `collate` selects that lacks it, and writes the settings rows. |
 
-Pass `schema`, `settings` and `ordered` from the `target` your
-`createMigrator` receives. Both refuse a v0 database, and a database whose
-`ordered` settings, such as `schema.core`, a newer release recorded. The ORM's own schema generator renders each
-table from `sqlTableShapes` and quotes names with `quoteSql`; see
-[Create the schema](#create-the-schema).
+- Pass `schema`, `settings` and `ordered` from the `target` your
+  `createMigrator` receives.
+- Both refuse a v0 database, and a database whose `ordered` settings, such as
+  `schema.core`, a newer release recorded.
+- The ORM's own schema generator renders each table from `sqlTableShapes` and
+  quotes names with `quoteSql`; see [Create the schema](#create-the-schema).
 
 ## Wrap it as a database
 
 `createEngineDatabase({ name, adapter })` returns the `EngineDatabase` a
-provider's factory returns, as `myDatabase` does. It puts the adapter behind
-the schema fence and forwards the adapter's `dispose`. Add your own `dispose`
-when the factory opens a client. When the adapter has `migrations`, the
-database also carries the migration that `hot-updater db migrate` runs.
+provider's factory returns, as `myDatabase` does.
 
-| Option                 | Meaning                                                                                                                                                                                                                                                                                                                                                            |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `name`                 | Names the database in messages; `createHotUpdater` reports it as `adapterName`                                                                                                                                                                                                                                                                                     |
-| `adapter`              | The `DatabaseAdapter`                                                                                                                                                                                                                                                                                                                                              |
-| `onCachedRoutesChange` | A CDN purge for the cacheable client routes. Core calls it after a committed write that changes a Release Catalog, so the adapter never names a table. `dynamoDB` invalidates CloudFront here.                                                                                                                                                                     |
-| `aggregateBatching`    | For a backend that bills each write: apply the changes of aggregates declared `batched` after their transaction commits, merged into one write per row. `{ windowMs? }`; absent or `false` writes them in each transaction. `dynamoDB` and `firebaseDatabase` pass `{}`. A key-value store keeps the log rows with its other items; on a store with a table per model, create `aggregateBatchingTables` yourself, since `hot-updater db migrate` does not.                                                   |
-| `retry`                | Optional. How a transaction that conflicts with another write runs again: `{ attempts?, baseDelayMs?, maxDelayMs?, onRetry? }`, 8 attempts 5 ms apart at first, doubling to at most 250 ms. An aggregate write that lost to another writer's commit is resent without spending an attempt. A store many writers contend on, such as DynamoDB under a burst of events, can take more attempts; `onRetry(kind, attempt)` observes each rerun, such as for a metric. |
-| `readSettings`         | Optional. How `hot-updater db migrate` reads the stored settings rows, by key. By default the migrator reads the engine's keys through the adapter; an adapter whose v0 database kept other settings rows reads every row itself, so the migrator refuses a v0 database, as the MongoDB adapter does.                                                              |
+- It puts the adapter behind the schema fence and forwards the adapter's
+  `dispose`. Add your own `dispose` when the factory opens a client.
+- When the adapter has `migrations`, the database also carries the migration
+  that `hot-updater db migrate` runs.
+
+| Option                 | Meaning                                                                                                                                                                                         |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                 | Names the database in messages; `createHotUpdater` reports it as `adapterName`                                                                                                                  |
+| `adapter`              | The `DatabaseAdapter`                                                                                                                                                                           |
+| `onCachedRoutesChange` | A CDN purge for the cacheable client routes. Core calls it after a committed write that changes a Release Catalog, so the adapter never names a table. `dynamoDB` invalidates CloudFront here. |
+| `aggregateBatching`    | For a backend that bills each write. `{ windowMs? }`; see below                                                                                                                                 |
+| `retry`                | Optional. How a transaction that conflicts with another write runs again; see below                                                                                                             |
+| `readSettings`         | Optional. How `hot-updater db migrate` reads the stored settings rows, by key; see below                                                                                                        |
+
+<Accordions>
+<Accordion title="aggregateBatching">
+
+For a backend that bills each write: apply the changes of aggregates declared
+`batched` after their transaction commits, merged into one write per row.
+
+- `{ windowMs? }`; absent or `false` writes them in each transaction.
+- `dynamoDB` and `firebaseDatabase` pass `{}`.
+- A key-value store keeps the log rows with its other items; on a store with a
+  table per model, create `aggregateBatchingTables` yourself, since
+  `hot-updater db migrate` does not.
+
+</Accordion>
+<Accordion title="retry">
+
+How a transaction that conflicts with another write runs again:
+`{ attempts?, baseDelayMs?, maxDelayMs?, onRetry? }`.
+
+- By default, 8 attempts 5 ms apart at first, doubling to at most 250 ms.
+- An aggregate write that lost to another writer's commit is resent without
+  spending an attempt.
+- A store many writers contend on, such as DynamoDB under a burst of events,
+  can take more attempts; `onRetry(kind, attempt)` observes each rerun, such as
+  for a metric.
+
+</Accordion>
+<Accordion title="readSettings">
+
+How `hot-updater db migrate` reads the stored settings rows, by key.
+
+By default the migrator reads the engine's keys through the adapter. An
+adapter whose v0 database kept other settings rows reads every row itself, so
+the migrator refuses a v0 database, as the MongoDB adapter does.
+
+</Accordion>
+</Accordions>
+
+### Pass it to the CLI and the server
 
 Pass the database to the CLI and the server, with the same plugins. Partial
 configuration:
@@ -386,84 +451,126 @@ const { result, adapter, engine } = await database.measureReads(() =>
 );
 ```
 
-`adapter` counts what your adapter returned: `get` calls and the keys they
-asked for, and `query` calls and the rows they returned. `engine` counts the
-reads core or a plugin made and the rows they got back, where an aggregate row
-counts once however many shard rows the adapter read. Aggregate batching's
-reads count too: a compaction that runs during the call, since a store bills
-those like any other read. A process's first schema-fence read and its retention passes
-belong to no call and are not counted. Every engine on the database reports to
-the same meter.
+| Count | What it counts |
+| --- | --- |
+| `adapter` | What your adapter returned: `get` calls and the keys they asked for, and `query` calls and the rows they returned |
+| `engine` | The reads core or a plugin made and the rows they got back, where an aggregate row counts once however many shard rows the adapter read |
+
+- Aggregate batching's reads count too: a compaction that runs during the
+  call, since a store bills those like any other read.
+- A process's first schema-fence read and its retention passes belong to no
+  call and are not counted.
+- Every engine on the database reports to the same meter.
+
+### Run the engine without a server
 
 `createEngine(database, { plugins })` runs that storage engine without a
 server: `engine.core` holds core's tables and `engine.database(plugin)` a
 plugin's, behind the plugins' settings rows on a fenced database, as
-`createHotUpdater` runs them. Tooling and tests use it to run a plugin's
-tables on your database, and `createPluginTestHarness` from
-`@hot-updater/test-utils` is built on it. Wrap the adapter in `verifyAdapter`
-to check every call against the contract as it runs.
+`createHotUpdater` runs them.
+
+Tooling and tests use it to run a plugin's tables on your database, and
+`createPluginTestHarness` from `@hot-updater/test-utils` is built on it. Wrap
+the adapter in `verifyAdapter` to check every call against the contract as it
+runs.
 
 ## Create the schema
 
+Pick how your provider creates its schema:
+
+| Approach | Use it when |
+| --- | --- |
+| [Export a migration](#export-a-migration) | The adapter has `migrations` and creates its own tables |
+| [Check in the SQL](#check-in-the-sql) | A SQL provider keeps its schema in the repository |
+| [Migration files](#migration-files) | The provider's schema is applied as migration files |
+
+### Settings rows and the schema fence
+
 Migrations write settings rows to `private_hot_updater_settings` last, after
-every table exists: `schema.engine` (`"1"`), `schema.core` (`"1.0.0"`), and
-`schema.<id>` for each plugin the server runs, holding its `schemaVersion`,
-such as `schema.insights` and `schema.apiKeys`. Before a process's first read
-or write, the schema fence reads core's rows in one batch, and a server reads
-its plugins' rows in another. A
-missing or different row throws `HotUpdaterSchemaMigrationRequiredError`,
-which names the setting, and the server's handlers answer 503. A read that
-fails because the settings table is missing counts as a missing row when the
-error says so: PostgreSQL `42P01` or `42703`, MySQL `ER_NO_SUCH_TABLE` or
-`ER_BAD_FIELD_ERROR`, or a message such as `no such table`. Any other failure,
-such as a refused connection, is thrown as it is.
+every table exists:
+
+| Row | Value |
+| --- | --- |
+| `schema.engine` | `"1"` |
+| `schema.core` | `"1.0.0"` |
+| `schema.<id>`, for each plugin the server runs, such as `schema.insights` and `schema.apiKeys` | Its `schemaVersion` |
+
+Before a process's first read or write, the schema fence reads core's rows in
+one batch, and a server reads its plugins' rows in another.
+
+| Situation | What happens |
+| --- | --- |
+| A row is missing or different | Throws `HotUpdaterSchemaMigrationRequiredError`, which names the setting, and the server's handlers answer 503 |
+| A read fails because the settings table is missing, and the error says so: PostgreSQL `42P01` or `42703`, MySQL `ER_NO_SUCH_TABLE` or `ER_BAD_FIELD_ERROR`, or a message such as `no such table` | Counts as a missing row |
+| Any other failure, such as a refused connection | Thrown as it is |
+
+### Export a migration
 
 Export a migration with your factory, as `migrateMyDatabase` does.
-`migrateCoreSchema(adapter, name, plugins)` passes core's tables and those of
-`plugins` to `adapter.migrations.apply`, then writes their settings rows.
-Running it again changes nothing. Run it from a script, a deploy job or your
-provider's setup command with the plugins the server runs, as
-`migrateDynamoDB` and `migrateFirebaseDatabase` do for their providers.
+
+- `migrateCoreSchema(adapter, name, plugins)` passes core's tables and those of
+  `plugins` to `adapter.migrations.apply`, then writes their settings rows.
+  Running it again changes nothing.
+- Run it from a script, a deploy job or your provider's setup command with the
+  plugins the server runs, as `migrateDynamoDB` and `migrateFirebaseDatabase`
+  do for their providers.
 
 `hot-updater db migrate` runs the same migration from the file that exports the
 server's `hotUpdater`, with the server's `plugins`; see
 [Server Plugins](/docs/custom/server-plugins#create-the-plugins-tables). It
 refuses a database whose adapter has no `migrations`.
 
+### Check in the SQL
+
 A SQL provider can check in its schema instead.
 `generateEngineSql(dialect, schema, settings, { tablePrefix })` from
 `@hot-updater/plugin-core` returns the statements: tables and indexes, then
-the settings rows, in `SETTINGS_TABLE`. Pass `coreSchema` and `coreSettings`
-for core alone, or the `schema` and `settings`
-of `toolingTargetOf(plugins)` for core and those plugins. The `postgres`
-provider generates its checked-in SQL for core, and D1 its Worker migration
-and `sql/bundles.sql` for core and the managed Worker's plugins; a test fails
-when a file differs from the generator. Add
-`createTableStatements(dialect, [WRITE_GUARD_TABLE], tablePrefix)` when the
-executor has `batch`. Use the same `tablePrefix` for schema generation, the
-write guard table, and `createSqlAdapter`. When other tooling creates the
-tables,
+the settings rows, in `SETTINGS_TABLE`.
+
+- Pass `coreSchema` and `coreSettings` for core alone, or the `schema` and
+  `settings` of `toolingTargetOf(plugins)` for core and those plugins.
+- Add `createTableStatements(dialect, [WRITE_GUARD_TABLE], tablePrefix)` when
+  the executor has `batch`.
+- Use the same `tablePrefix` for schema generation, the write guard table, and
+  `createSqlAdapter`.
+
+The `postgres` provider generates its checked-in SQL for core, and D1 its
+Worker migration and `sql/bundles.sql` for core and the managed Worker's
+plugins; a test fails when a file differs from the generator.
+
+When other tooling creates the tables,
 `writeSchemaSettings(adapter, name, settings)` writes only the settings
 rows; that tooling creates `SETTINGS_TABLE` with the rest, and an ORM's schema
 generator renders each table from `sqlTableShapes` and quotes names with
 `quoteSql`.
 
+### Migration files
+
 A provider whose schema is applied as migration files adds
 `generateSchema(version, name, target)` to its database, as `supabaseDatabase`
-and the REST `d1Database` do. `hot-updater db generate` calls it with
-`"latest"` and the server's `target`, `{ schema, settings }`: its
-`toolingTargetOf(plugins)`, or `coreTarget` without plugins. It writes
-the returned `code` to its relative `path`. When the adapter also has
-`migrations`, as D1's does, `hot-updater db migrate` applies the same schema
-directly; without them, as with Supabase, it points to `db generate`.
+and the REST `d1Database` do.
+
+- `hot-updater db generate` calls it with `"latest"` and the server's
+  `target`, `{ schema, settings }`: its `toolingTargetOf(plugins)`, or
+  `coreTarget` without plugins. It writes the returned `code` to its relative
+  `path`.
+- When the adapter also has `migrations`, as D1's does, `hot-updater db
+  migrate` applies the same schema directly; without them, as with Supabase,
+  it points to `db generate`.
+
+#### Columns added to an earlier table
 
 Migration files diff by statement, so a column added to a table an earlier file
 created, such as `releases.label`, needs its own statement:
 `lateColumnStatements(dialect, schema, earlier, { tablePrefix })` returns an
 `ALTER TABLE … ADD COLUMN` for each column a `CREATE TABLE` among the `earlier`
-statements lacks. Put them before the new file's other statements, which
-create the indexes on them, and only in a file that runs once: SQLite has no
+statements lacks.
+
+<Callout type="warn">
+Put them before the new file's other statements, which create the indexes on
+them, and only in a file that runs once: SQLite has no
 `ADD COLUMN IF NOT EXISTS`.
+</Callout>
 
 ## Test the adapter
 
@@ -534,17 +641,32 @@ setupDatabaseAdapterConformanceSuite({
 | `writers`       | Concurrent writers in the contention cases (default 32)                                                                                                                                                                                         |
 | `retention`     | `"prune"` (default) checks the adapter's `prune`. `"ttl"` checks that `prune` is absent and expired rows remain readable until the backend deletes them. Test the provider's TTL settings and expiry fields separately.                         |
 
-The cases cover value round-trips, point reads in key order, each op's guard,
-all-or-nothing writes with a failure at every position, unique indexes and the
-op they name, UTF-8 byte order, cursor paging without gaps or repeats,
-multi-valued indexes, full pages under capped native pages, reads that see the
-write committed just before them, one winner among concurrent writers, no lost
-increments, write-skew rejection, and over-limit writes refused before sending.
-Every call also passes through `verifyAdapter`.
-
 A key-value store takes `nativePageSize` as its page size. Its `maxOps` is the
 number of conformance inserts one write fits: the DynamoDB spec sets 33,
 since an insert there is 3 items and a transaction takes 100.
+
+<Accordions>
+<Accordion title="What the conformance cases cover">
+
+- value round-trips;
+- point reads in key order;
+- each op's guard;
+- all-or-nothing writes with a failure at every position;
+- unique indexes and the op they name;
+- UTF-8 byte order;
+- cursor paging without gaps or repeats;
+- multi-valued indexes;
+- full pages under capped native pages;
+- reads that see the write committed just before them;
+- one winner among concurrent writers;
+- no lost increments;
+- write-skew rejection;
+- over-limit writes refused before sending.
+
+Every call also passes through `verifyAdapter`.
+
+</Accordion>
+</Accordions>
 
 ### Read budgets
 
@@ -596,16 +718,19 @@ setupReleaseLabelEngineTestSuite(backend);
 The suite runs core and the server's `insights()`, `apiKeys()`, and
 `remoteConfig()` on
 `createMeasuredDatabase(adapter, plugins, { now, storage })` from
-`@hot-updater/test-utils`: `createHotUpdater` over
-`meterReads({ name, adapter: verifyAdapter(adapter) })`, so every adapter call
-is checked and measured, without the schema fence. `now` is the plugins'
-clock. It loads `@hot-updater/server`, which your project installs for the
-tests. The suite seeds Bundles, Releases, Channels, an API key,
-Insights events, and Remote Config versions,
-caps native pages at two rows, and checks each API's reads exactly, at the
-adapter and at the engine. For example, the update check is one point read of
-a catalog row, and artifact resolution is one batch read of two Bundles plus
-one patch read.
+`@hot-updater/test-utils`:
+
+- That is `createHotUpdater` over
+  `meterReads({ name, adapter: verifyAdapter(adapter) })`, so every adapter
+  call is checked and measured, without the schema fence.
+- `now` is the plugins' clock.
+- It loads `@hot-updater/server`, which your project installs for the tests.
+
+The suite seeds Bundles, Releases, Channels, an API key, Insights events, and
+Remote Config versions, caps native pages at two rows, and checks each API's
+reads exactly, at the adapter and at the engine. For example, the update check
+is one point read of a catalog row, and artifact resolution is one batch read
+of two Bundles plus one patch read.
 
 | `createAdapter` result | Meaning                                                                                                                                                                                                       |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -690,13 +815,17 @@ setupDatabaseTestSuite({
 | `createHttpClient` | Serves the handlers of `createHotUpdater({ database, storage, plugins, clientAccess: "public" })` with the plugins whose suites `plugins` lists: `startHttpTestServer` on loopback in Node, or `createHandlerHttpTestClient` in a Workers pool |
 | `plugins`          | Optional. Server plugins' suites to run too, such as `insightsTestSuite()` from `@hot-updater/test-utils`: the Insights routes, and with `createModel` its report contract in process                                                          |
 
-The suite sends real requests to the admin API and the client routes. It runs
-core's operations, the Bundle admin API, the Release Catalog contract, and each
-listed plugin's suite. The Release Catalog scenarios pass each catalog they receive
-to the production client selector and carry a simulated device from its
-built-in bundle to OTA A, OTA B, back to A, and back to built-in. Other
-scenarios cover deleted Releases, the native minimum, cohort changes and
-crashed updates.
+The suite sends real requests to the admin API and the client routes. It runs:
+
+- core's operations;
+- the Bundle admin API;
+- the Release Catalog contract;
+- each listed plugin's suite.
+
+The Release Catalog scenarios pass each catalog they receive to the production
+client selector and carry a simulated device from its built-in bundle to OTA A,
+OTA B, back to A, and back to built-in. Other scenarios cover deleted Releases,
+the native minimum, cohort changes and crashed updates.
 
 Run the specs with Vitest:
 
@@ -725,16 +854,19 @@ setupReleaseCatalogTestSuite({
 });
 ```
 
-Start the server on a disposable database, with
-`createReleaseCatalogTestStorage()` from `@hot-updater/test-utils/node` in its
-`storage`. That entry does not load Vitest, so a separate server process can
-import it. Add `clientHeaders` when the server's client routes need a key.
+- Start the server on a disposable database, with
+  `createReleaseCatalogTestStorage()` from `@hot-updater/test-utils/node` in
+  its `storage`. That entry does not load Vitest, so a separate server process
+  can import it.
+- Add `clientHeaders` when the server's client routes need a key.
 
 ## Publish the adapter
 
-Publish the factory and its migration from one package, as `dynamoDB` and
-`migrateDynamoDB` ship together. List `@hot-updater/plugin-core` in
-`peerDependencies`, so the adapter runs on the project's copy of the engine,
-and keep the four suites in your CI. See
-[Test and publish](/docs/plugins/publish) for the package layout,
-naming, and what to document.
+- Publish the factory and its migration from one package, as `dynamoDB` and
+  `migrateDynamoDB` ship together.
+- List `@hot-updater/plugin-core` in `peerDependencies`, so the adapter runs on
+  the project's copy of the engine.
+- Keep the four suites in your CI.
+
+See [Test and publish](/docs/plugins/publish) for the package layout, naming,
+and what to document.

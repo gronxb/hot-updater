@@ -4,10 +4,12 @@ description: Store your Hot Updater bundles in Firebase Cloud Storage.
 icon: firebase
 ---
 
+import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
+
 ## Installation
 
 ```package-install
-npm install @hot-updater/firebase@1.2.0-rc.64 firebase-admin --save-dev
+npm install @hot-updater/firebase firebase-admin --save-dev
 ```
 
 For a deployed server, install these packages as runtime dependencies instead
@@ -16,50 +18,9 @@ of development dependencies.
 ## Setup
 
 For a complete provider deployment, follow the [Firebase setup](/docs/managed/firebase#step-2-configure-firebase).
+
 For an existing bucket or a custom server, use the storage configuration below;
 you do not need to provision the provider's database and server to use this adapter.
-
-## Configuration
-
-```typescript
-import type { AppOptions } from "firebase-admin/app";
-
-interface FirebaseStorageConfig extends AppOptions {
-  storageBucket: string; // Storage bucket name
-  basePath?: string; // Optional base path within bucket
-  cdnUrl?: string; // Optional CDN URL
-  signedUrlExpiresIn?: number; // Default: 3600 seconds
-}
-```
-
-## Environment variables
-
-Use an existing application-default identity when available. Set
-`GOOGLE_APPLICATION_CREDENTIALS` only when you need a private credential file;
-keep the file outside the app bundle and exclude local environment files from
-Git. A Firebase CLI login alone does not necessarily authenticate the local
-Admin SDK.
-
-When `cdnUrl` is omitted, the server needs a service-account identity that can
-sign download URLs as well as read objects. For keyless signing, enable the
-IAM Service Account Credentials API and grant the calling identity
-`iam.serviceAccounts.signBlob` on the signing service account. A local user
-ADC session or bucket access alone does not establish that signing access.
-Follow the [Google Cloud signing setup](https://cloud.google.com/storage/docs/access-control/signing-urls-with-helpers).
-Using the actual server identity, call `getDownloadUrl` for an existing object
-and fetch its returned URL before serving updates.
-
-Keyless signing makes one `signBlob` request per URL, and an update check
-returns a URL for every file of its Bundle. The adapter reuses each object's
-signed URL until half of `signedUrlExpiresIn` has passed, so shared assets are
-signed once per server instance rather than on every check.
-
-```bash title=".env.hotupdater"
-# Optional: a private credential file when existing ADC is unavailable
-# GOOGLE_APPLICATION_CREDENTIALS=/private/path/to/your-service-account-key.json
-FIREBASE_PROJECT_ID=your-project-id
-FIREBASE_STORAGE_BUCKET=your-bucket-name
-```
 
 ## Usage
 
@@ -87,6 +48,69 @@ export default defineConfig({
 });
 ```
 
+## Configuration
+
+`firebaseStorage` takes the Firebase Admin `AppOptions` plus:
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `storageBucket` | Yes | Storage bucket name |
+| `basePath` | No | Base path within the bucket |
+| `cdnUrl` | No | A CDN URL. When set, `getDownloadUrl` returns a CDN URL instead of a Firebase signed URL |
+| `signedUrlExpiresIn` | No | Signed URL lifetime. Default: 3600 seconds |
+
+<Accordions>
+<Accordion title="Type">
+
+```typescript
+import type { AppOptions } from "firebase-admin/app";
+
+interface FirebaseStorageConfig extends AppOptions {
+  storageBucket: string; // Storage bucket name
+  basePath?: string; // Optional base path within bucket
+  cdnUrl?: string; // Optional CDN URL
+  signedUrlExpiresIn?: number; // Default: 3600 seconds
+}
+```
+
+</Accordion>
+</Accordions>
+
+## Environment variables
+
+```bash title=".env.hotupdater"
+# Optional: a private credential file when existing ADC is unavailable
+# GOOGLE_APPLICATION_CREDENTIALS=/private/path/to/your-service-account-key.json
+FIREBASE_PROJECT_ID=your-project-id
+FIREBASE_STORAGE_BUCKET=your-bucket-name
+```
+
+Use an existing application-default identity when available. Set
+`GOOGLE_APPLICATION_CREDENTIALS` only when you need a private credential file;
+keep the file outside the app bundle and exclude local environment files from
+Git.
+
+A Firebase CLI login alone does not necessarily authenticate the local Admin
+SDK.
+
+### Signing download URLs
+
+When `cdnUrl` is omitted, the server needs a service-account identity that can
+sign download URLs as well as read objects. For keyless signing:
+
+1. Enable the IAM Service Account Credentials API.
+2. Grant the calling identity `iam.serviceAccounts.signBlob` on the signing
+   service account. A local user ADC session or bucket access alone does not
+   establish that signing access. Follow the
+   [Google Cloud signing setup](https://cloud.google.com/storage/docs/access-control/signing-urls-with-helpers).
+3. Using the actual server identity, call `getDownloadUrl` for an existing
+   object and fetch its returned URL before serving updates.
+
+Keyless signing makes one `signBlob` request per URL, and an update check
+returns a URL for every file of its Bundle. The adapter reuses each object's
+signed URL until half of `signedUrlExpiresIn` has passed, so shared assets are
+signed once per server instance rather than on every check.
+
 ## Protocol
 
 `gs://bucket/encoded/key`
@@ -96,9 +120,12 @@ For example, `gs://my-bucket/releases/1.0.0/bundle%20ios.zip` is stored in the
 
 ## Capabilities
 
-`firebaseStorage` implements the Web-stream upload and `Response` read contract,
-but the current Firebase Admin implementation buffers each complete upload and
-download in memory. It also implements download URL generation, existence
-checks, exact deletion, listing below a prefix, and deletion of exact keys,
-which `hot-updater storage prune` uses. `getDownloadUrl` returns a CDN URL when `cdnUrl` is
-configured and a Firebase signed URL otherwise.
+`firebaseStorage` implements:
+
+- the Web-stream upload and `Response` read contract, but the current Firebase
+  Admin implementation buffers each complete upload and download in memory;
+- download URL generation: `getDownloadUrl` returns a CDN URL when `cdnUrl` is
+  configured and a Firebase signed URL otherwise;
+- existence checks and exact deletion;
+- listing below a prefix, and deletion of exact keys, which
+  `hot-updater storage prune` uses.

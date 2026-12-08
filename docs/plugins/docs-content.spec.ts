@@ -266,39 +266,50 @@ describe("agent documentation", () => {
 
   it("gives each framework its own sidebar folder and keeps hosting shared", () => {
     const { source } = readDocumentation("content/docs/(latest)");
-    const sections = source.pageTree.children;
+    const sections = source.pageTree.children.filter(
+      (node) => node.type === "folder",
+    );
     const folderPages = (name: string) => {
-      const group = sections.find(
-        (node) => node.type === "folder" && node.name === name,
-      );
+      const group = sections.find((node) => node.name === name);
       if (group?.type !== "folder")
         throw new Error(`Missing ${name} sidebar group`);
       return group;
     };
-    expect(sections[0]?.name).toBe("Get started");
     expect(
-      flattenTree([folderPages("Get started")]).map((page) => page.url),
-    ).toContain("/docs/get-started/first-update");
-    const folders = folderPages("Framework integrations").children;
-    for (const [name, sdk] of [["React Native", "/docs/react-native-api"]]) {
-      const folder = folders.find(
-        (node) => node.type === "folder" && node.name === name,
-      );
-      expect(folder?.type).toBe("folder");
-      if (folder?.type !== "folder") throw new Error(`Missing ${name} folder`);
-      const urls = flattenTree([folder]).map((item) => item.url);
+      flattenTree(source.pageTree.children.slice(0, 3)).map((page) => page.url),
+    ).toEqual([
+      "/docs/get-started/introduction",
+      "/docs/get-started/quick-start",
+      "/docs/get-started/choose-provider",
+    ]);
+    for (const [name, sdk] of [
+      ["React Native", "/docs/get-started/installation"],
+      ["React Native API", "/docs/react-native-api"],
+    ] as const) {
+      const urls = flattenTree([folderPages(name)]).map((item) => item.url);
       expect(urls).toContain(sdk);
-      expect(urls).not.toContain("/docs/get-started/choose-provider");
+      expect(urls).not.toContain("/docs/managed/supabase");
     }
     for (const [section, url] of [
-      ["Infrastructure", "/docs/get-started/choose-provider"],
+      ["Managed providers", "/docs/managed/supabase"],
       ["Plugins", "/docs/guides/insights"],
       ["AI resources", "/docs/guides/ai-agents"],
-      ["Reference", "/docs/concepts/release-catalog-contract"],
+      ["Extend", "/docs/concepts/release-catalog-contract"],
     ] as const) {
       expect(
         flattenTree([folderPages(section)]).map((page) => page.url),
       ).toContain(url);
+    }
+  });
+
+  it("keeps the sidebar one folder deep", () => {
+    const { source } = readDocumentation("content/docs/(latest)");
+    for (const section of source.pageTree.children) {
+      if (section.type !== "folder") continue;
+      for (const child of section.children)
+        expect(child.type, `${section.name} > ${child.name}`).not.toBe(
+          "folder",
+        );
     }
   });
 

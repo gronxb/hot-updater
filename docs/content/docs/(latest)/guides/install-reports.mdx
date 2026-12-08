@@ -6,7 +6,11 @@ icon: Download
 
 ## Show installation progress
 
-Subscribe to `onInstallProgress` while a screen is visible. The SDK samples the native installer during an attempt. A fast install can finish between samples. Use the result of `updateBundle()` to decide when to offer a reload.
+Subscribe to `onInstallProgress` while a screen is visible. The SDK samples the
+native installer during an attempt.
+
+A fast install can finish between samples. Use the result of `updateBundle()`
+to decide when to offer a reload.
 
 | Progress field | Meaning |
 | --- | --- |
@@ -19,7 +23,11 @@ See the [React Native subscription example](/docs/react-native-api/addListener#o
 
 ## Diagnose the last install
 
-`getLastInstallReport()` reads the last finished artifact installation attempt for the app instance. It works offline and across launches. Use the release ID to look up the release in the Console and the bundle ID to identify its artifact.
+`getLastInstallReport()` reads the last finished artifact installation attempt
+for the app instance. It works offline and across launches.
+
+Use the release ID to look up the release in the Console and the bundle ID to
+identify its artifact.
 
 | Report field | Meaning |
 | --- | --- |
@@ -29,7 +37,18 @@ See the [React Native subscription example](/docs/react-native-api/addListener#o
 | `patchFallback`, `transfers` | Whether the installer fell back from a patch and which payloads it attempted. Each entry has a logical `path`, a `method` (`bsdiff`, `file`, or `archive`), an `outcome`, and nullable `downloadedBytes` and `totalBytes`. |
 | `error` | On failure, the installation phase and a machine-readable error code. Include both in a support report. For `NETWORK`, a later retry may succeed. For `SIGNATURE_INVALID`, check the artifact’s signature against the public key in the affected binary. Handle unrecognized codes in a default branch. |
 
-For example, a device can receive a 10,000-byte patch, fail to apply it, then receive a 400,000-byte replacement for the same path. A successful install reports `outcome: "staged"`, `patchFallback: true`, and 410,000 observed bytes. The patch and the replacement appear as separate transfers. A transfer can be `downloading`, `downloaded`, `applied`, or `failed`. A file reused on the device adds no download.
+A transfer can be `downloading`, `downloaded`, `applied`, or `failed`. A file
+reused on the device adds no download.
+
+For example, a device can receive a 10,000-byte patch, fail to apply it, then
+receive a 400,000-byte replacement for the same path. A successful install
+reports:
+
+- `outcome: "staged"`;
+- `patchFallback: true`;
+- 410,000 observed bytes.
+
+The patch and the replacement appear as separate transfers.
 
 ## Handle an up-to-date device
 
@@ -40,6 +59,16 @@ For example, a device can receive a 10,000-byte patch, fail to apply it, then re
 | The catalog check or artifact resolution fails before native staging begins | Handle that operation’s error. The stored report still describes an earlier install, if any. |
 | The client commits a receipt or selects the built-in bundle without staging an artifact | The previous installation report remains available. |
 
-A successful Release check with no selection returns `null`. Handle check errors separately. For example, React Native can call `onError` and then return `null`.
+A successful Release check with no selection returns `null`. Handle check
+errors separately. For example, React Native can call `onError` and then return
+`null`.
 
-Use a JavaScript SDK that exports these methods and rebuild the app to enable native reporting. The same JavaScript can also run on a binary without native install reporting. On that binary `getLastInstallReport()` resolves to `null` and the install subscription produces no samples. A binary with reporting also returns `null` before its first finished installation attempt.
+## Enable native reporting
+
+Use a JavaScript SDK that exports these methods and rebuild the app to enable
+native reporting.
+
+| Binary | `getLastInstallReport()` | Install subscription |
+| --- | --- | --- |
+| Without native install reporting (the same JavaScript can run on it) | Resolves to `null` | Produces no samples |
+| With reporting, before its first finished installation attempt | Returns `null` | |

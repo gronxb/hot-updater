@@ -1,6 +1,0 @@
-{
-  "title": "Console deployment",
-  "description": "Host the console with Nitro",
-  "icon": "Cloud",
-  "pages": ["index", "cloudflare", "vercel", "netlify", "docker"]
-}

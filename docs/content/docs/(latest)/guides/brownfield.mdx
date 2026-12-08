@@ -60,12 +60,15 @@ the Hot Updater steps are the same.
 - Install Hot Updater in the React Native project and connect it to an update
   server, as in [Install packages](/docs/get-started/installation) and
   [Connect your app](/docs/get-started/app-setup#configure-the-update-client).
-  Skip that page's [native code setup](/docs/get-started/app-setup#native-code-setup):
-  this guide replaces it. Keep its JavaScript `HotUpdater.init`, authentication,
-  plugins, and build adapter setup, but skip its JavaScript update button and
-  `wrap` examples: the native code below checks for updates. Give the native
-  `HotUpdaterOptions` the same server URL and client request headers as
-  JavaScript's `HotUpdater.init`.
+  From that page:
+  - Skip its [native code setup](/docs/get-started/app-setup#native-code-setup):
+    this guide replaces it.
+  - Keep its JavaScript `HotUpdater.init`, authentication, plugins, and build
+    adapter setup.
+  - Skip its JavaScript update button and `wrap` examples: the native code
+    below checks for updates.
+  - Give the native `HotUpdaterOptions` the same server URL and client request
+    headers as JavaScript's `HotUpdater.init`.
 
 The examples use these names. Replace them with yours:
 
@@ -78,26 +81,7 @@ The examples use these names. Replace them with yours:
 
 ## Choose an update strategy
 
-[Fingerprint](/docs/guides/update-strategies/fingerprint) suits brownfield apps
-best. Its hash comes from the React Native project, which builds every native
-part the JavaScript bundle depends on, so it changes only when you ship a new
-artifact. Downloaded updates are kept per artifact: a native app release that
-ships the same artifact keeps them, and a new artifact starts from the bundle
-it embeds.
-
-[App Version](/docs/guides/update-strategies/app-version) compares the
-**native app's** version: `CFBundleShortVersionString` of the app on iOS and
-`versionName` of the app on Android. The artifact has no version of its own at
-runtime. With App Version, deploy each update with `--target-app-version` set
-to the native app versions that contain the matching artifact.
-
-The examples below use Fingerprint. For App Version, set `updateStrategy` to
-`"appVersion"` in `hot-updater.config.ts` and change the native
-`HotUpdaterCheckOptions` to `.appVersion` on iOS and
-`HotUpdaterUpdateStrategy.APP_VERSION` on Android. Omit the `fingerprint`
-config below and skip `fingerprint create` in the later steps. If the project
-already has a `fingerprint.json`, delete it before packaging: native builds
-embed a fingerprint whenever that file exists.
+The examples below use [Fingerprint](/docs/guides/update-strategies/fingerprint):
 
 ```ts title="hot-updater.config.ts"
 export default defineConfig({
@@ -122,6 +106,23 @@ The fingerprint skips the `ios/` and `android/` trees by default.
 `extraSources` adds the framework and library module files you write in the
 steps below, and the Xcode project file that defines the framework target's
 build settings.
+
+| Strategy    | In a brownfield app |
+| ----------- | ------------------- |
+| Fingerprint | Suits brownfield apps best. Its hash comes from the React Native project, which builds every native part the JavaScript bundle depends on, so it changes only when you ship a new artifact. Downloaded updates are kept per artifact: a native app release that ships the same artifact keeps them, and a new artifact starts from the bundle it embeds. |
+| [App Version](/docs/guides/update-strategies/app-version) | Compares the **native app's** version: `CFBundleShortVersionString` of the app on iOS and `versionName` of the app on Android. The artifact has no version of its own at runtime. |
+
+### Use App Version instead
+
+- Set `updateStrategy` to `"appVersion"` in `hot-updater.config.ts`.
+- Change the native `HotUpdaterCheckOptions` to `.appVersion` on iOS and
+  `HotUpdaterUpdateStrategy.APP_VERSION` on Android.
+- Omit the `fingerprint` config above and skip `fingerprint create` in the
+  later steps.
+- If the project already has a `fingerprint.json`, delete it before packaging:
+  native builds embed a fingerprint whenever that file exists.
+- Deploy each update with `--target-app-version` set to the native app
+  versions that contain the matching artifact.
 
 ## Connect the iOS framework
 
@@ -245,11 +246,13 @@ private func checkForUpdate(
 - `checkForUpdates` comes from the native app: the framework is built
   separately, so its own `DEBUG` says nothing about the app's build.
 
-Keep React Native Brownfield's default of loading the bundle with the first
-React Native screen. With `preloadBundle: true`, a new update loads while the
-app starts, and closing the app before any React Native screen appears counts
-as an [unfinished launch](/docs/concepts/automatic-rollback), which rolls the
-update back.
+<Callout type="warn" title="Keep the default bundle loading">
+  Keep React Native Brownfield's default of loading the bundle with the first
+  React Native screen. With `preloadBundle: true`, a new update loads while the
+  app starts, and closing the app before any React Native screen appears counts
+  as an [unfinished launch](/docs/concepts/automatic-rollback), which rolls the
+  update back.
+</Callout>
 
 <Callout type="info">
   `internal import` keeps `HotUpdater` out of the framework's public Swift
@@ -266,10 +269,12 @@ update back.
 
 Call the framework's function instead of
 `ReactNativeBrownfield.shared.startReactNative`, and show React Native screens
-once it returns. It sets every option React Native Brownfield reads, so set
-nothing on `ReactNativeBrownfield.shared` after the call. When your first
-screen is native, call it when the user first opens a React Native screen, as
-the SwiftUI example does; later calls return at once.
+once it returns.
+
+- It sets every option React Native Brownfield reads, so set nothing on
+  `ReactNativeBrownfield.shared` after the call.
+- When your first screen is native, call it when the user first opens a React
+  Native screen, as the SwiftUI example does; later calls return at once.
 
 <Tabs items={["SwiftUI", "UIKit"]}>
   <Tab value="SwiftUI">
@@ -588,11 +593,13 @@ class NativeApplication : Application() {
 }
 ```
 
-Hot Updater restarts the app from a process of its own to apply a required
-update or roll back a crashed one, and Android runs `Application.onCreate` in
-every process of the app. Start React Native there only in the main process,
-named `applicationInfo.processName`: the package name unless the manifest's
-`<application>` sets `android:process`.
+<Callout type="warn" title="Start only in the main process">
+  Hot Updater restarts the app from a process of its own to apply a required
+  update or roll back a crashed one, and Android runs `Application.onCreate` in
+  every process of the app. Start React Native there only in the main process,
+  named `applicationInfo.processName`: the package name unless the manifest's
+  `<application>` sets `android:process`.
+</Callout>
 
   </Tab>
 </Tabs>
@@ -607,17 +614,20 @@ Brownfield guide, after `onReady` runs.
 ## Embed the native values
 
 Run the native configuration commands in the React Native project, before you
-package. By default `channel set` updates every `Info.plist` under `ios/` and
-every `AndroidManifest.xml` under `android/`, which includes the framework
-target and the library module. With the fingerprint strategy,
-`fingerprint create` writes `fingerprint.json`, and packaging in Release embeds
-the fingerprint in the framework and the library:
+package:
 
 ```bash
 npx hot-updater channel set production
 # Fingerprint strategy only:
 npx hot-updater fingerprint create
 ```
+
+- By default `channel set` updates every `Info.plist` under `ios/` and every
+  `AndroidManifest.xml` under `android/`, which includes the framework target
+  and the library module.
+- With the fingerprint strategy, `fingerprint create` writes
+  `fingerprint.json`, and packaging in Release embeds the fingerprint in the
+  framework and the library.
 
 If you use [bundle signing](/docs/guides/bundle-signing), export the public key
 the same way:
@@ -627,8 +637,9 @@ npx hot-updater keys export-public
 ```
 
 Check that `ios/BrownfieldLib/Info.plist` has `HOT_UPDATER_CHANNEL` and that
-the library manifest has `com.hotupdater.CHANNEL`. To limit the commands to the
-artifacts, list the files in your config:
+the library manifest has `com.hotupdater.CHANNEL`.
+
+To limit the commands to the artifacts, list the files in your config:
 
 ```ts title="hot-updater.config.ts"
 export default defineConfig({
@@ -674,9 +685,11 @@ val hotUpdater =
     )
 ```
 
-When omitted, `channel` and `publicKey` come, on iOS, from the framework's
-`Info.plist`, then the native app's, and on Android from the merged manifest.
-The fingerprint comes from the artifact's build.
+When omitted:
+
+- `channel` and `publicKey` come, on iOS, from the framework's `Info.plist`,
+  then the native app's, and on Android from the merged manifest.
+- The fingerprint comes from the artifact's build.
 
 Create the instance once, before React Native starts, as the start code does.
 Hot Updater fixes these values when React Native first reads the bundle: an
@@ -715,16 +728,21 @@ npx rock publish-local:aar --module-name brownfieldlib
 
 Add the XCFrameworks and the AAR to the native app as the React Native
 Brownfield guide describes, then build the native app in **Release** for OTA
-verification. In the main runtime examples, the artifact's build configuration
-selects Metro or Hot Updater's bundle; the native app's `checkForUpdates`
-argument controls only the update check. A Release artifact in a Debug native
-app still loads its embedded or downloaded bundle.
+verification.
+
+| Build configuration of | Decides |
+| ---------------------- | ------- |
+| The artifact           | In the main runtime examples, whether React Native loads Metro or Hot Updater's bundle. A Release artifact in a Debug native app still loads its embedded or downloaded bundle. |
+| The native app         | Only the update check, through its `checkForUpdates` argument. |
+
+### When to package again
 
 Package again whenever the React Native project's native code or dependencies
-change. With Fingerprint, each packaged artifact carries the fingerprint of
-the native interface it was built from. Run `fingerprint create` before
-packaging so deploy targets that fingerprint. A new artifact needs a new
-native app release.
+change. A new artifact needs a new native app release.
+
+With Fingerprint, each packaged artifact carries the fingerprint of the native
+interface it was built from. Run `fingerprint create` before packaging so
+deploy targets that fingerprint.
 
 ## Deploy an update
 
@@ -762,48 +780,68 @@ one of these statuses:
   `bundleURL()` or `getJSBundleFile()` is read. One that finishes later
   applies at the next start.
 
-To block React Native until a required update is ready, change the helper
-inside the framework or library to wait or retry before initializing React
-Native, with a limit and a UI for failure or timeout. Calling the public start
-function again only returns the first call's status; it does not check again.
-
-The check request itself is small, but every device that finds a new update
-downloads it. If React Native is not your native app's first screen, start it
-when the user first heads to a React Native screen, not at every launch, so
-users who never open one download nothing, as the SwiftUI and Android
-"Native first screen" examples do. `checkForUpdates` is also where the native
-app can turn the check off, for example from its own remote flag.
-
-React Native runs for the life of the native app's process. Do not call
-`hotUpdater.reload()` in a native app: on Android it restarts the whole native
-app, which opens again at its first native screen.
-
-Keep `HotUpdater.init` in your JavaScript for its plugins, such as
-[Insights](/docs/guides/insights), but do not call `checkForUpdate` or `wrap`'s update
-check there: the native code already checked. The next `HotUpdater.init`
-reports the native update checks, downloads, and errors to its plugins, each
-with the time it happened as `occurredAt`.
-
-The channel comes from the framework's `Info.plist`, the library's manifest,
-or `channel` in `HotUpdaterOptions`. Keep it the same from launch to launch:
-changing it deletes the downloaded bundles. To move a device to another
-channel, pass `channel` in `HotUpdaterCheckOptions`; the switch is saved once
-that channel's update downloads, and `hotUpdater.resetChannel()` switches
-back.
-
 [Automatic rollback](/docs/concepts/automatic-rollback) works as in any app: a
 bundle that crashes before its first React Native screen appears rolls back to
 the previous bundle, or to the one embedded in the artifact.
 
+<Callout type="warn" title="Don't call reload() in a native app">
+  React Native runs for the life of the native app's process. Do not call
+  `hotUpdater.reload()` in a native app: on Android it restarts the whole native
+  app, which opens again at its first native screen.
+</Callout>
+
+### Block until a required update is ready
+
+To block React Native until a required update is ready, change the helper
+inside the framework or library to wait or retry before initializing React
+Native, with a limit and a UI for failure or timeout.
+
+Calling the public start function again only returns the first call's status;
+it does not check again.
+
+### Limit downloads
+
+The check request itself is small, but every device that finds a new update
+downloads it.
+
+- If React Native is not your native app's first screen, start it when the
+  user first heads to a React Native screen, not at every launch, so users who
+  never open one download nothing, as the SwiftUI and Android
+  "Native first screen" examples do.
+- `checkForUpdates` is also where the native app can turn the check off, for
+  example from its own remote flag.
+
+### Keep HotUpdater.init in JavaScript
+
+Keep `HotUpdater.init` in your JavaScript for its plugins, such as
+[Insights](/docs/guides/insights), but do not call `checkForUpdate` or `wrap`'s update
+check there: the native code already checked.
+
+The next `HotUpdater.init` reports the native update checks, downloads, and
+errors to its plugins, each with the time it happened as `occurredAt`.
+
+### Keep the channel stable
+
+The channel comes from the framework's `Info.plist`, the library's manifest,
+or `channel` in `HotUpdaterOptions`. Keep it the same from launch to launch:
+changing it deletes the downloaded bundles.
+
+To move a device to another channel, pass `channel` in
+`HotUpdaterCheckOptions`. The switch is saved once that channel's update
+downloads, and `hotUpdater.resetChannel()` switches back.
+
 ## Verify
 
-Package the artifact before you deploy, and do not package again until you
-have tested the update. Each package embeds a bundle with a new ID from the
-time it was built, and the update check skips updates deployed before that
-time. Rebuilding only the native app is fine. In these steps, restarting means
-fully terminating the native app's process and opening it again. Returning
-from the background or reopening a React Native screen does not run another
-check.
+<Callout type="warn" title="Don't package again while you test">
+  Package the artifact before you deploy, and do not package again until you
+  have tested the update. Each package embeds a bundle with a new ID from the
+  time it was built, and the update check skips updates deployed before that
+  time. Rebuilding only the native app is fine.
+</Callout>
+
+In these steps, restarting means fully terminating the native app's process
+and opening it again. Returning from the background or reopening a React
+Native screen does not run another check.
 
 1. Show the native values in a React Native screen:
 
@@ -840,9 +878,12 @@ check.
 Some native apps host more than one React Native app, each in its own React
 Native runtime with its own JavaScript bundle, such as a main app and a widget
 that ships on its own schedule. Give each one its own `HotUpdaterInstance`
-with a `name`, and Hot Updater updates each one on its own. When one bundle
-shows all your React Native screens, you don't need this: one runtime can
-register several components.
+with a `name`, and Hot Updater updates each one on its own.
+
+<Callout>
+  When one bundle shows all your React Native screens, you don't need this:
+  one runtime can register several components.
+</Callout>
 
 The steps below add a second app, `widget`, from the entry file
 `index.widget.js`. The
@@ -852,9 +893,12 @@ runs this setup.
 ### Name each instance
 
 `name` in `HotUpdaterOptions` keeps an instance's downloads, channel, stored
-values, and crash history apart from every other name's. It is 1 to 32 of
-`a-z`, `0-9`, and `-`; any other name throws. The default is `main`, the
-instance the steps above create. Each named instance needs:
+values, and crash history apart from every other name's.
+
+- It is 1 to 32 of `a-z`, `0-9`, and `-`; any other name throws.
+- The default is `main`, the instance the steps above create.
+
+Each named instance needs:
 
 - **Its own embedded bundle.** Hot Updater finds a runtime's instance by the
   bundle it runs, so a named instance can't share main's:
@@ -885,10 +929,12 @@ instance the steps above create. Each named instance needs:
 
 ### Start each runtime
 
-Create the named instance, check it for an update with the start code's
-`checkForUpdate`, then start its runtime with its bundle. React Native
-Brownfield runs one runtime, so the second one starts without it. Start it
-once main's bundle has loaded: after main's first React Native screen
+1. Create the named instance.
+2. Check it for an update with the start code's `checkForUpdate`.
+3. Start its runtime with its bundle.
+
+React Native Brownfield runs one runtime, so the second one starts without it.
+Start it once main's bundle has loaded: after main's first React Native screen
 appears, or from React Native Brownfield's `onBundleLoaded` callback
 (`OnJSBundleLoaded` on Android).
 
@@ -1123,16 +1169,16 @@ Create `storage` and `database` once, outside the function, as
 
 ## Native API
 
-Each `HotUpdaterInstance` updates one React Native bundle. Create it with the
-same server and headers as that bundle's `HotUpdater.init`: the first
-`HotUpdater.init` after the next launch reports the native checks to its
-plugins.
+Each `HotUpdaterInstance` updates one React Native bundle.
 
-Read the URL and the client key for `HotUpdaterOptions` and `HotUpdater.init`
-from the same build input, as in
-[Supply values to native and OTA builds](/docs/get-started/app-setup#supply-values-to-native-and-ota-builds).
-When they change, package the artifact again: an OTA update changes only the
-JavaScript.
+- Create it with the same server and headers as that bundle's
+  `HotUpdater.init`: the first `HotUpdater.init` after the next launch reports
+  the native checks to its plugins.
+- Read the URL and the client key for `HotUpdaterOptions` and
+  `HotUpdater.init` from the same build input, as in
+  [Supply values to native and OTA builds](/docs/get-started/app-setup#supply-values-to-native-and-ota-builds).
+- When they change, package the artifact again: an OTA update changes only the
+  JavaScript.
 
 | Platform | API                                                                                                                                                   | Use                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1146,9 +1192,16 @@ JavaScript.
 | Android  | `hotUpdater.resetChannel()`, `getChannel()`, `getBundleId()`, `getReleaseLabel()`, `getFingerprintHash()`                                             | As JavaScript's methods of the same names; see below for `getBundleId()`                                                                                                                                                                                                                                                                                                                                                                                   |
 | Android  | `HotUpdater.setReactHost(reactHost)`                                                                                                                  | Gives Hot Updater a host that no `ReactApplication` owns                                                                                                                                                                                                                                                                                                                                                                                                   |
 
+### Native getBundleId()
+
 The native `getBundleId()` returns the ID of the release this launch runs, the ID
-the Console shows: `getMinBundleId()` for the built-in bundle, and the artifact ID
-only for a bundle installed without a release, as in JavaScript. It returns `null`
-(`nil` on iOS) before `bundleURL()` or `getJSBundleFile()` is read. Like
-`getReleaseLabel()`, it changes once a staged update launches, while JavaScript's
-`getBundleId()` names a staged update right away.
+the Console shows, as in JavaScript:
+
+| Running                                  | Returns            |
+| ---------------------------------------- | ------------------ |
+| The built-in bundle                      | `getMinBundleId()` |
+| A bundle installed without a release     | The artifact ID    |
+| Before `bundleURL()` or `getJSBundleFile()` is read | `null` (`nil` on iOS) |
+
+Like `getReleaseLabel()`, it changes once a staged update launches, while
+JavaScript's `getBundleId()` names a staged update right away.

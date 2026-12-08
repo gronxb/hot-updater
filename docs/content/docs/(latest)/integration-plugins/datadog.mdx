@@ -22,11 +22,14 @@ npm install @hot-updater/datadog-plugin @datadog/datadog-ci --save-dev
 
 ## Configure the OTA identity
 
-Each OTA bundle needs its own sourcemap identity. Without a Debug ID, Datadog
-matches on service, version, bundle name, and platform, then picks the highest
-build number. Changing `buildNumber` alone cannot distinguish devices running
-different OTA bundles for the same native version. See
-[Datadog's matching rules](https://docs.datadoghq.com/error_tracking/frontend/mobile/reactnative/#get-deobfuscated-stack-traces).
+Each OTA bundle needs its own sourcemap identity.
+
+- Without a Debug ID, Datadog matches on service, version, bundle name, and
+  platform, then picks the highest build number.
+- Changing `buildNumber` alone cannot distinguish devices running different
+  OTA bundles for the same native version.
+
+See [Datadog's matching rules](https://docs.datadoghq.com/error_tracking/frontend/mobile/reactnative/#get-deobfuscated-stack-traces).
 
 The following recipe uses Datadog's
 [`versionSuffix` option](https://docs.datadoghq.com/real_user_monitoring/application_monitoring/react_native/setup/codepush/#alternatives).
@@ -49,17 +52,23 @@ import { datadogVersionSuffix } from "./datadog-release";
 config.versionSuffix = datadogVersionSuffix;
 ```
 
-Datadog adds the dash, so the runtime reports `1.0.0-ota.20260930.1`. Keep your
-existing SDK service name and use that same service in the upload options
-below. Bundle this shared module into the OTA update; an environment variable
-set only for the deploy process does not configure the running app. If you also
-build a native binary from this source, set `DATADOG_RELEASE_VERSION` to the same
-full version for Datadog's native-build sourcemap upload.
+Datadog adds the dash, so the runtime reports `1.0.0-ota.20260930.1`.
 
-Use a new suffix for every OTA build and retain that build's value when rolling
-back or promoting the same files. This recipe targets native version `1.0.0`;
-if the same OTA can run on other native versions, upload the same map under each
-resulting version or configure
+- Keep your existing SDK service name and use that same service in the upload
+  options below.
+- Bundle this shared module into the OTA update; an environment variable set
+  only for the deploy process does not configure the running app.
+- If you also build a native binary from this source, set
+  `DATADOG_RELEASE_VERSION` to the same full version for Datadog's
+  native-build sourcemap upload.
+
+<Callout type="warn" title="One suffix per OTA build">
+  Use a new suffix for every OTA build and retain that build's value when
+  rolling back or promoting the same files.
+</Callout>
+
+This recipe targets native version `1.0.0`. If the same OTA can run on other
+native versions, upload the same map under each resulting version or configure
 [Datadog Metro Debug IDs](https://docs.datadoghq.com/error_tracking/frontend/mobile/reactnative/#use-datadog-metro-configuration)
 for your build pipeline. `withDatadog` uploads files; it does not inject Debug IDs
 or set the runtime SDK version.

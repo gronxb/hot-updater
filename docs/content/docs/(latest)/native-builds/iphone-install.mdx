@@ -4,6 +4,7 @@ description: "Register iOS devices for ad hoc builds, approve them, and install 
 icon: Smartphone
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
 import { Step, Steps } from "fumadocs-ui/components/steps";
 
 An iPhone or iPad installs an `.ipa` only when its signing profile lists that
@@ -116,17 +117,22 @@ iOS devices · registered 1 with Apple: Kim's iPhone
 ```
 
 Xcode's automatic ad hoc profile lists every device the account has enabled.
-When the exported `.ipa` still lacks an approved device because this Mac kept an
-older profile, the build deletes the app's saved ad hoc profiles, matched by
-team and bundle identifier, and exports once more. A device Apple has enabled that the
-final `.ipa` still lacks fails the build before it is tracked. A device Apple
-refused or has disabled only warns.
 
-Approved devices wait, with one line saying why, when the scheme has no
-`signing.ascApiKey`, pins a provisioning profile, or signs with another Apple
-account than the one the registry first registered with. The registry belongs
-to one Apple account: the first build that registers a device claims it, and a
-build signed by another account registers nothing.
+| Situation                                                                      | What happens                                                                                                         |
+| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| The exported `.ipa` still lacks an approved device because this Mac kept an older profile | The build deletes the app's saved ad hoc profiles, matched by team and bundle identifier, and exports once more. |
+| A device Apple has enabled that the final `.ipa` still lacks                   | The build fails before it is tracked.                                                                                |
+| A device Apple refused or has disabled                                         | It only warns.                                                                                                       |
+
+Approved devices wait, with one line saying why, when the scheme:
+
+- has no `signing.ascApiKey`;
+- pins a provisioning profile;
+- or signs with another Apple account than the one the registry first
+  registered with.
+
+The registry belongs to one Apple account: the first build that registers a
+device claims it, and a build signed by another account registers nothing.
 
 A build that reuses an existing native build registers nothing: devices join an
 `.ipa` only when a new ad hoc build runs. A [CI job](/docs/guides/ci-native-build)
@@ -181,10 +187,16 @@ npx hot-updater native-build devices rename --udid <UDID> --name "Kim's iPhone"
 npx hot-updater native-build devices remove --udid <UDID>
 ```
 
-`list` shows the registry and the Apple account side by side. `rename` renames
-the device in both. `remove` deletes it from the registry and, once you confirm
-(or with `--yes`), disables it at Apple. Disabling affects every app on that
-Apple team, and its slot isn't returned until the membership year renews.
+| Command  | What it does                                                                                                      |
+| -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `list`   | Shows the registry and the Apple account side by side.                                                            |
+| `rename` | Renames the device in both.                                                                                       |
+| `remove` | Deletes it from the registry and, once you confirm (or with `--yes`), disables it at Apple.                       |
+
+<Callout type="warn">
+Disabling affects every app on that Apple team, and its slot isn't returned
+until the membership year renews.
+</Callout>
 
 ## What the build page says
 

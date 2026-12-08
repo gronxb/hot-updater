@@ -7,9 +7,11 @@ icon: drizzle
 ## Before you start
 
 Use this recipe in the server project from the [custom-server quick start](/docs/custom/quick-start)
-or your existing backend. Make the database and storage environment variables
-available to the server and schema commands. The app workspace’s deploy
-configuration is a separate step.
+or your existing backend.
+
+- Make the database and storage environment variables available to the server
+  and schema commands.
+- The app workspace’s deploy configuration is a separate step.
 
 `drizzleAdapter` supports PostgreSQL, MySQL 8.0 or later, and SQLite, through
 these Drizzle drivers:
@@ -20,21 +22,25 @@ these Drizzle drivers:
 | MySQL      | mysql2                                                   |
 | SQLite     | libSQL, better-sqlite3, bun:sqlite                       |
 
+CockroachDB and SQL Server are not supported.
+
+<Callout type="warn">
 Hot Updater runs every write in an interactive transaction. On first use, the
 adapter checks that the driver can run one and throws
 `DrizzleTransactionUnsupportedError` for a driver that cannot, such as Neon
-over HTTP. CockroachDB and SQL Server are not supported.
+over HTTP.
+</Callout>
 
 ## Installation
 
 Install Drizzle ORM and SQLite driver.
 
 ```package-install
-npm install @hot-updater/server@1.2.0-rc.64 @hot-updater/aws@1.2.0-rc.64 drizzle-orm better-sqlite3
+npm install @hot-updater/server @hot-updater/aws drizzle-orm better-sqlite3
 ```
 
 ```package-install
-npm install --save-dev hot-updater@1.2.0-rc.64 drizzle-kit @types/better-sqlite3
+npm install --save-dev hot-updater drizzle-kit @types/better-sqlite3
 ```
 
 For other databases, see [Drizzle's adapter documentation](https://orm.drizzle.team/docs/get-started).
@@ -80,14 +86,20 @@ export const hotUpdater = createHotUpdater({
 });
 ```
 
-`drizzleAdapter` takes `db`, a Drizzle database or a function that returns
-one on first use, and `provider`: `"postgresql"`, `"mysql"` or `"sqlite"`,
-matching the driver. It returns an engine database with the schema generator
-and migrator that `hot-updater db` runs. On
-better-sqlite3 and bun:sqlite, which run synchronously, the adapter runs one
-statement at a time and begins each transaction with `BEGIN IMMEDIATE`.
-`insights()` records app events, and `apiKeys()` protects the client routes
-with the `x-api-key` header.
+`drizzleAdapter` takes:
+
+| Option | Description |
+| --- | --- |
+| `db` | A Drizzle database, or a function that returns one on first use |
+| `provider` | `"postgresql"`, `"mysql"` or `"sqlite"`, matching the driver |
+
+It returns an engine database with the schema generator and migrator that
+`hot-updater db` runs. On better-sqlite3 and bun:sqlite, which run
+synchronously, the adapter runs one statement at a time and begins each
+transaction with `BEGIN IMMEDIATE`.
+
+- `insights()` records app events.
+- `apiKeys()` protects the client routes with the `x-api-key` header.
 
 ## Schema generation
 
@@ -100,8 +112,9 @@ npx hot-updater db generate src/hotUpdater.ts --yes
 
 This command writes `hot-updater-schema.ts` at the project root: every table,
 key and index, and no foreign keys. The tables are core's and those of the
-server's [plugins](/docs/custom/server-plugins#create-the-plugins-tables). The
-file declares what Drizzle Kit reads back from the database, so a second
+server's [plugins](/docs/custom/server-plugins#create-the-plugins-tables).
+
+The file declares what Drizzle Kit reads back from the database, so a second
 `drizzle-kit push` plans nothing. On PostgreSQL that leaves out each string
 column's `COLLATE "C"`, which Drizzle Kit cannot read back:
 `hot-updater db migrate` sets it.
@@ -130,16 +143,25 @@ npx drizzle-kit push
 npx hot-updater db migrate src/hotUpdater.ts --yes
 ```
 
-Drizzle Kit creates the tables. `db migrate` then checks that every table and
-index exists, adds a column Hot Updater added to a table the database already
-has, with its indexes, sets the PostgreSQL collations, and writes the settings
-rows. It names any other table or index that is missing and writes nothing. It also refuses
-a database created by an older Hot Updater schema, or migrated by a newer
-Hot Updater, instead of converting it. The server checks the settings rows
-before its first read or write; until they exist, it throws
-`HotUpdaterSchemaMigrationRequiredError` and its handlers answer 503. A
-running server checks again on its next request. Run all three commands again
-after upgrading Hot Updater.
+Run all three commands again after upgrading Hot Updater.
+
+Drizzle Kit creates the tables. `db migrate` then:
+
+1. checks that every table and index exists;
+2. adds a column Hot Updater added to a table the database already has, with
+   its indexes;
+3. sets the PostgreSQL collations;
+4. writes the settings rows.
+
+It names any other table or index that is missing and writes nothing. It also
+refuses a database created by an older Hot Updater schema, or migrated by a
+newer Hot Updater, instead of converting it.
+
+The server checks the settings rows before its first read or write; until they
+exist, it throws `HotUpdaterSchemaMigrationRequiredError` and its handlers
+answer 503. A running server checks again on its next request.
+
+### MySQL
 
 On MySQL, apply the schema with migration files instead: `drizzle-kit push`
 cannot read MySQL's character sets, so every push would change the columns
@@ -151,16 +173,25 @@ npx drizzle-kit migrate
 npx hot-updater db migrate src/hotUpdater.ts --yes
 ```
 
+### Upgrading a 1.1 database with migration files
+
 When you apply the schema with migration files to a database Hot Updater 1.1
 or earlier created, edit the first migration `drizzle-kit generate` writes
 after upgrading to 1.2 before you migrate. It declares Hot Updater's existing
 tables again, which would rebuild them, or on MySQL stop at the first one that
-exists. Delete each statement on a Hot Updater table or index the database
-already has: its `CREATE`, `ALTER` and `DROP` statements, and on SQLite the
-`__new_<table>` statements that copy it. Also delete each index on a column
-such a table doesn't have yet, such as `releases_byLabel` on
-`releases.label`: `db migrate` adds the column and its index. Keep the rest,
-your own changes included. The next `generate` then has nothing to write.
+exists.
+
+In that migration, delete:
+
+- each statement on a Hot Updater table or index the database already has:
+  its `CREATE`, `ALTER` and `DROP` statements, and on SQLite the
+  `__new_<table>` statements that copy it;
+- each index on a column such a table doesn't have yet, such as
+  `releases_byLabel` on `releases.label`: `db migrate` adds the column and its
+  index.
+
+Keep the rest, your own changes included. The next `generate` then has
+nothing to write.
 
 <Callout>
   Need plain SQL to apply yourself? See [SQL

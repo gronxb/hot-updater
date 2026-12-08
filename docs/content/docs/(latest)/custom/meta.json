@@ -1,12 +1,17 @@
 {
-  "title": "Custom hosting",
+  "title": "Custom server",
   "description": "Build and host your own update server.",
   "icon": "Server",
   "pages": [
     "overview",
     "quick-start",
-    "frameworks",
     "cli-configuration",
-    "hosting"
+    "---Frameworks---",
+    "frameworks/hono",
+    "frameworks/express",
+    "frameworks/elysia",
+    "---Deploy---",
+    "hosting/docker",
+    "hosting/vercel"
   ]
 }

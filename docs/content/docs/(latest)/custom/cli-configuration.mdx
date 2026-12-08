@@ -22,7 +22,7 @@ are built, stored, and tracked, and it mirrors the server:
 Install these CLI and provider packages in the deployment workspace. Match the Hot Updater versions to the CLI already in that workspace.
 
 ```package-install
-npm install --save-dev @hot-updater/aws@1.2.0-rc.64 @hot-updater/standalone@1.2.0-rc.64 hot-updater@1.2.0-rc.64
+npm install --save-dev @hot-updater/aws @hot-updater/standalone hot-updater
 ```
 
 Create `.env.hotupdater` in that project with the server's `R2_*` storage values
@@ -99,6 +99,8 @@ or drops one. The CLI and the Console learn the server's plugins from it:
 With `standaloneRepository`, the server runs each change on its own database,
 with its own plugins.
 
+### Use the server's database directly
+
 When the deployment workspace can reach the server's database, such as a deploy
 job with the database's credentials, set `database` to the server's database
 adapter instead, such as `kyselyAdapter(...)`. The CLI then assembles core over
@@ -127,32 +129,35 @@ generate` for a database migrated from files: the `db` commands load the server 
 
 `secrets` is where the CLI reads the secrets the config names with
 [`secret("<name>")`](/docs/concepts/secrets#name-a-secret): native build
-credentials and adapter credentials alike. It defaults to
-[`localSecrets()`](/docs/guides/secrets-adapters/local-secrets) from
-`hot-updater`, which reads each name from an environment variable, in the
-environment or `.env.hotupdater`, then from a file in your home directory
-that only you can read, where it stores the keys Hot Updater issues. In CI,
-map the CI's secrets to the job's environment, which `localSecrets()` reads first.
-For a team, [`infisical()`](/docs/guides/secrets-adapters/infisical) from
-`hot-updater` keeps them in an Infisical project, on Infisical Cloud or your
-own instance, whatever provider you deploy to.
-AWS Secrets Manager, Google Secret Manager, and Azure Key Vault have adapters
-in their provider packages, [`secretsManager()`](/docs/guides/secrets-adapters/aws-secrets-manager)
-from `@hot-updater/aws`, [`secretManager()`](/docs/guides/secrets-adapters/google-secret-manager)
-from `@hot-updater/firebase`, and [`keyVault()`](/docs/guides/secrets-adapters/azure-key-vault)
-from `@hot-updater/azure`. Any other store is a short adapter you paste,
-such as [dotenvx](/docs/guides/secrets-adapters/dotenvx) or
+credentials and adapter credentials alike.
+
+| Adapter | Package | Where secrets live |
+| --- | --- | --- |
+| [`localSecrets()`](/docs/guides/secrets-adapters/local-secrets) (default) | `hot-updater` | An environment variable, in the environment or `.env.hotupdater`, then a file in your home directory that only you can read, where it stores the keys Hot Updater issues. |
+| [`infisical()`](/docs/guides/secrets-adapters/infisical) | `hot-updater` | For a team: an Infisical project, on Infisical Cloud or your own instance, whatever provider you deploy to. |
+| [`secretsManager()`](/docs/guides/secrets-adapters/aws-secrets-manager) | `@hot-updater/aws` | AWS Secrets Manager. |
+| [`secretManager()`](/docs/guides/secrets-adapters/google-secret-manager) | `@hot-updater/firebase` | Google Secret Manager. |
+| [`keyVault()`](/docs/guides/secrets-adapters/azure-key-vault) | `@hot-updater/azure` | Azure Key Vault. |
+
+In CI, map the CI's secrets to the job's environment, which `localSecrets()`
+reads first. Any other store is a short adapter you paste, such as
+[dotenvx](/docs/guides/secrets-adapters/dotenvx) or
 [Bitwarden](/docs/guides/secrets-adapters/bitwarden):
 [Choose an adapter](/docs/concepts/secrets#choose-an-adapter) compares them.
 
-An adapter reads a `secret()` when it needs the credential, so loading the
-config reads no secret. A name set in the environment wins; the config's
-others come from `secrets` in one call, except with `localSecrets()`, whose
-files hold only the keys Hot Updater stores. The values go only to that
-adapter, never into the CLI's `process.env`, and are masked in the CLI's
-output. Names that change how a process loads code, such as `NODE_OPTIONS`,
-`PATH`, or `LD_PRELOAD`, are refused. `secret()` is for
-`hot-updater.config.ts`: a server passes its own environment's values.
+How the CLI reads them:
+
+- An adapter reads a `secret()` when it needs the credential, so loading the
+  config reads no secret.
+- A name set in the environment wins; the config's others come from `secrets`
+  in one call, except with `localSecrets()`, whose files hold only the keys Hot
+  Updater stores.
+- The values go only to that adapter, never into the CLI's `process.env`, and
+  are masked in the CLI's output.
+- Names that change how a process loads code, such as `NODE_OPTIONS`, `PATH`,
+  or `LD_PRELOAD`, are refused.
+- `secret()` is for `hot-updater.config.ts`: a server passes its own
+  environment's values.
 
 ```typescript title="hot-updater.config.ts (partial)"
 import { s3Storage } from "@hot-updater/aws";
@@ -177,11 +182,13 @@ storing build credentials.
 
 ## Standalone Repository configuration
 
-`baseUrl` is the exact root where the server mounts `handlers.admin`.
-`commonHeaders` must match the authentication middleware on that mount; a
-header's value may be `secret("<name>")`. Keep these values in the CLI's
-environment or secrets store; the mobile app connects to the client root
-with its own API key.
+| Option | Value |
+| --- | --- |
+| `baseUrl` | The exact root where the server mounts `handlers.admin`. |
+| `commonHeaders` | Must match the authentication middleware on that mount; a header's value may be `secret("<name>")`. |
+
+Keep these values in the CLI's environment or secrets store; the mobile app
+connects to the client root with its own API key.
 
 `standaloneRepository` takes only these two options. Its routes are the
 server's admin API, so they cannot be remapped. See the
@@ -191,12 +198,16 @@ for alternate authentication headers.
 ## Server plugins
 
 With `standaloneRepository`, the [server plugins](/docs/custom/server-plugins)
-run only on the server. The Console reads the server's Insights overview,
-events, installations, update failures, and retention periods from its admin
-handler, and edits its Remote Config there, as `hot-updater insights` and
-`hot-updater remote-config` do; App usage, bundle activity, and API key
-management need the server's database adapter as `database`. To
-manage API keys, run `hot-updater api-key` in the server project with the path
+run only on the server.
+
+- The Console reads the server's Insights overview, events, installations,
+  update failures, and retention periods from its admin handler, and edits its
+  Remote Config there, as `hot-updater insights` and
+  `hot-updater remote-config` do.
+- App usage, bundle activity, and API key management need the server's
+  database adapter as `database`.
+
+To manage API keys, run `hot-updater api-key` in the server project with the path
 of the file that creates `hotUpdater`, as in
 [Manage API keys](/docs/custom/api-key-authentication#manage-api-keys).
 
@@ -215,12 +226,13 @@ Run a read-only command from the deployment workspace:
 npx hot-updater bundle list
 ```
 
-A successful list, including an empty list for a new installation, verifies
-the configured admin URL and credentials. A `401` means the CLI header and
-server middleware do not agree. A `503` means the server's database is not
-ready; if it needs migrations, run `hot-updater db migrate` where the server's
-database is configured. A message to upgrade `@hot-updater/server` means the
-server does not speak the admin API protocol this CLI needs. A successful list
-does not verify the mobile client path.
+| Result | Meaning |
+| --- | --- |
+| A successful list, including an empty list for a new installation | The configured admin URL and credentials work. |
+| `401` | The CLI header and server middleware do not agree. |
+| `503` | The server's database is not ready; if it needs migrations, run `hot-updater db migrate` where the server's database is configured. |
+| A message to upgrade `@hot-updater/server` | The server does not speak the admin API protocol this CLI needs. |
+
+A successful list does not verify the mobile client path.
 
 Use the client URL and registered API key to connect [React Native](/docs/get-started/app-setup) or [Nitro UI](/docs/get-started/nitro-ui). Follow the OTA test for that runtime on an installed Release build.

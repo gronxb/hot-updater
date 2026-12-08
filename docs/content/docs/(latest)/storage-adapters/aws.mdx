@@ -4,41 +4,26 @@ description: Store your Hot Updater bundles in AWS S3 or any S3-compatible stora
 icon: aws
 ---
 
+import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
+
 ## Installation
 
 ```package-install
-npm install @hot-updater/aws@1.2.0-rc.64 --save-dev
+npm install @hot-updater/aws --save-dev
 ```
 
 For a custom server, install the runtime dependency in the server project:
 
 ```package-install
-npm install @hot-updater/server@1.2.0-rc.64 @hot-updater/aws@1.2.0-rc.64
+npm install @hot-updater/server @hot-updater/aws
 ```
 
 ## Setup
 
 For a complete provider deployment, follow the [AWS setup](/docs/managed/aws#step-2-configure-aws).
+
 For an existing bucket or a custom server, use the storage configuration below;
 you do not need to provision the provider's database and server to use this adapter.
-
-## Configuration
-
-```typescript
-import type { S3ClientConfig } from "@aws-sdk/client-s3";
-
-interface S3StorageConfig extends S3ClientConfig {
-  bucketName: string; // S3 bucket name
-  basePath?: string; // Optional base path within bucket
-  getDownloadUrl?: (input: { storageUri: string }) => Promise<{ url: string }>;
-}
-```
-
-The inherited AWS SDK options include `region`, `endpoint`, and `credentials`
-(including credential providers and temporary session tokens). If `credentials`
-is omitted, the AWS SDK default credential chain is used. This lets you rely
-on local AWS CLI sessions, `AWS_PROFILE`, shared config files, or other
-standard AWS credential sources.
 
 ## Usage
 
@@ -67,8 +52,41 @@ export default defineConfig({
 
 Use [`r2Storage`](/docs/storage-adapters/cloudflare) for R2, including the
 managed Cloudflare Worker. It records `r2://` locations that the Worker can
-resolve. `s3Storage` always records `s3://` locations, even with an R2 endpoint,
-so it requires a server that registers an `s3` storage adapter.
+resolve.
+
+`s3Storage` always records `s3://` locations, even with an R2 endpoint, so it
+requires a server that registers an `s3` storage adapter.
+
+## Configuration
+
+`s3Storage` takes the AWS SDK's `S3ClientConfig` options plus:
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `bucketName` | Yes | S3 bucket name |
+| `basePath` | No | Base path within the bucket |
+| `getDownloadUrl` | No | Returns another download URL instead of the S3 presigned URL; see [CloudFront delivery](#cloudfront-delivery) |
+| `region`, `endpoint`, `credentials` | No | Inherited AWS SDK options. `credentials` includes credential providers and temporary session tokens |
+
+If `credentials` is omitted, the AWS SDK default credential chain is used.
+This lets you rely on local AWS CLI sessions, `AWS_PROFILE`, shared config
+files, or other standard AWS credential sources.
+
+<Accordions>
+<Accordion title="Type">
+
+```typescript
+import type { S3ClientConfig } from "@aws-sdk/client-s3";
+
+interface S3StorageConfig extends S3ClientConfig {
+  bucketName: string; // S3 bucket name
+  basePath?: string; // Optional base path within bucket
+  getDownloadUrl?: (input: { storageUri: string }) => Promise<{ url: string }>;
+}
+```
+
+</Accordion>
+</Accordions>
 
 ## Protocol
 
@@ -80,10 +98,13 @@ For example, `s3://my-bucket/releases/1.0.0/bundle%20ios.zip` is stored in the
 ## Capabilities
 
 `s3Storage` implements streaming upload, streaming Web-response reads,
-existence checks, exact deletion, and download URLs. A download URL is an S3
-presigned URL that expires in an hour, signed with the adapter's credentials:
-devices download from the bucket, which stays private. Pass `getDownloadUrl`
-to return another URL instead.
+existence checks, exact deletion, and download URLs.
+
+A download URL is an S3 presigned URL that expires in an hour, signed with the
+adapter's credentials: devices download from the bucket, which stays private.
+Pass `getDownloadUrl` to return another URL instead.
+
+### CloudFront delivery
 
 For CloudFront delivery, pass `cloudFrontDownloadUrl(...)` as `getDownloadUrl`:
 
@@ -103,20 +124,29 @@ const storage = s3Storage({
 });
 ```
 
+- Use the CloudFront distribution's artifact domain and public key ID.
+- The SSM parameter stores JSON containing `privateKey`; grant the server role
+  permission to read and decrypt it.
+- These settings and the private key remain on the server.
+- If your secret store is elsewhere, provide
+  `getPrivateKey: async () => privateKeyPem` instead of the two SSM options.
+
+Managed AWS initialization configures its CloudFront delivery path for you.
+
+<Accordions>
+<Accordion title="How the signed URLs are reused">
+
 An update check returns a URL for every file of its Bundle, hundreds for an
 app with many assets. `cloudFrontDownloadUrl` signs one custom policy for an
 artifact's files (`bundles/<artifactId>/*`) and one for the shared,
 content-addressed assets (`assets/*`), and reuses each until half of
-`expiresSeconds` (one year by default) has passed. A URL holder can therefore
-read any shared asset whose SHA-256 name it knows, which no one can list
-without a manifest that names it.
+`expiresSeconds` (one year by default) has passed.
 
-Use the CloudFront distribution's artifact domain and public key ID. The SSM
-parameter stores JSON containing `privateKey`; grant the server role permission
-to read and decrypt it. These settings and the private key remain on the
-server. If your secret store is elsewhere, provide
-`getPrivateKey: async () => privateKeyPem` instead of the two SSM options.
-Managed AWS initialization configures its CloudFront delivery path for you.
+A URL holder can therefore read any shared asset whose SHA-256 name it knows,
+which no one can list without a manifest that names it.
+
+</Accordion>
+</Accordions>
 
 ## Maintenance
 
@@ -124,11 +154,13 @@ Managed AWS initialization configures its CloudFront delivery path for you.
 `hot-updater storage prune`. Follow the [Storage Cleanup](/docs/guides/storage-cleanup)
 guide to remove unreferenced bundle objects and shared assets safely.
 
+<Callout type="warn">
 Use a separate `basePath` for every database or environment that shares a
 bucket. Pruning assumes that the configured database owns every object below
 its storage prefix; without `basePath`, that is the whole bucket. Do not run
 `hot-updater storage prune --yes` while another active Hot Updater database
 uses the same bucket and prefix.
+</Callout>
 
 ## Custom server usage
 

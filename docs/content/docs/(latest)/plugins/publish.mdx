@@ -4,6 +4,8 @@ description: Package an adapter or a plugin for npm, test it with Hot Updater's 
 icon: PackageCheck
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
+
 ## Where adapters and plugins run
 
 An adapter or a plugin is an npm package that exports a factory, such as
@@ -20,12 +22,15 @@ with the official ones.
 | [Server plugin](/docs/custom/server-plugins)                | `plugins` in `createHotUpdater`, where the CLI finds its tables, and in `hot-updater.config.ts` |
 | [Client plugin](/docs/react-native-api/client-plugins)      | `plugins` in `HotUpdater.init`, in the app                                                      |
 
-Storage and database adapters and server plugins run on a
-[custom server](/docs/custom/overview). The managed Cloudflare, Supabase, AWS,
-Firebase, Vercel, and Azure servers are prebuilt with their provider's adapters and
-`plugins` list, so a user of one moves to a custom server to add yours. A
-client plugin runs in any app, but routes it calls on the update server need
-a server plugin on that server. Ship a feature that spans both from
+- **Storage and database adapters and server plugins** run on a
+  [custom server](/docs/custom/overview). The managed Cloudflare, Supabase,
+  AWS, Firebase, Vercel, and Azure servers are prebuilt with their provider's
+  adapters and `plugins` list, so a user of one moves to a custom server to add
+  yours.
+- **A client plugin** runs in any app, but routes it calls on the update server
+  need a server plugin on that server.
+
+Ship a feature that spans both from
 [one package with an entry per side](#ship-both-sides-from-one-package), as
 Hot Updater's own Insights does. The server plugin names the client one in
 [`cli.clientPlugin`](/docs/custom/server-plugins#name-the-apps-client-plugin).
@@ -59,11 +64,12 @@ Hot Updater's own Insights does. The server plugin names the client one in
 - Name an adapter `hot-updater-adapter-<name>` and a plugin
   `hot-updater-plugin-<name>`, or use `@<your-scope>/hot-updater-<name>`. The
   [trademark policy](https://github.com/gronxb/hot-updater/blob/main/TRADEMARK.md)
-  allows these names, paid packages included. Describe the package as an
-  adapter or a plugin for Hot Updater, and keep it from looking official: the
-  `@hot-updater` scope belongs to the project, the Hot Updater logo may only
-  refer to the project, and a hosted service your package connects to uses
-  your own name.
+  allows these names, paid packages included.
+- Describe the package as an adapter or a plugin for Hot Updater, and keep it
+  from looking official:
+  - the `@hot-updater` scope belongs to the project;
+  - the Hot Updater logo may only refer to the project;
+  - a hosted service your package connects to uses your own name.
 - Add the `hot-updater` keyword and `hot-updater-adapter` or
   `hot-updater-plugin`, so npm search finds the package.
 - Publish ES modules with type declarations. The CLI, the Console, and every
@@ -149,18 +155,24 @@ in `devDependencies` for your own tests:
 | Client plugin                           | `@hot-updater/protocol`                                               |
 | Server and client plugin in one package | `@hot-updater/plugin-core` and `@hot-updater/protocol`, both optional |
 
+Set the range to the major version you test against, such as `^1.0.0`, and
+run your tests against each new minor version.
+
 A peer dependency makes your package use the project's copy of each package, the
 one its CLI, server, and Console use. A project gets `@hot-updater/plugin-core`
 through `@hot-updater/server` and `@hot-updater/protocol` through
 `@hot-updater/react-native`, and npm and pnpm resolve your peer dependencies to
-those copies. A second copy breaks at runtime, because Hot Updater checks its
-errors with `instanceof`. A server plugin that catches `DatabaseConstraintError`
-from its own copy misses the one the project's engine throws, and a database
-adapter built on its own copy of `@hot-updater/plugin-core` makes the server
-answer a missing schema with 500 instead of 503.
+those copies.
 
-Set the range to the major version you test against, such as `^1.0.0`, and
-run your tests against each new minor version.
+<Callout type="warn" title="A second copy breaks at runtime">
+Hot Updater checks its errors with `instanceof`:
+
+- A server plugin that catches `DatabaseConstraintError` from its own copy
+  misses the one the project's engine throws.
+- A database adapter built on its own copy of `@hot-updater/plugin-core` makes
+  the server answer a missing schema with 500 instead of 503.
+
+</Callout>
 
 ## Test it
 
@@ -172,17 +184,25 @@ run your tests against each new minor version.
 | Client plugin    | `setupClientPlugin` and `setupClientPlugins` from `@hot-updater/test-utils/client`, in plain Node under Vitest or Jest; see [Test the plugin](/docs/react-native-api/client-plugins#test-the-plugin). Then a release build of an app against a server with its routes |
 
 Add `@hot-updater/test-utils` to `devDependencies` with `vitest` 4, which it
-takes as a peer dependency. Its database suites run your adapter behind
-`@hot-updater/server`, so a database adapter adds that to `devDependencies`
-too. Its `@hot-updater/test-utils/client` entry
-runs client plugins on the plugin host from `@hot-updater/protocol`, so it
-runs in plain Node under Jest as well.
+takes as a peer dependency.
 
-Before a release, install the packed tarball (`npm pack`) in a project and run
-the commands that use the package: `hot-updater deploy` for a storage adapter,
-`hot-updater db migrate` and a deploy for a database adapter, requests to the
-plugin's routes for a server plugin, and a release build of an app for a
-client plugin.
+- Its database suites run your adapter behind `@hot-updater/server`, so a
+  database adapter adds that to `devDependencies` too.
+- Its `@hot-updater/test-utils/client` entry runs client plugins on the plugin
+  host from `@hot-updater/protocol`, so it runs in plain Node under Jest as
+  well.
+
+### Before a release
+
+Install the packed tarball (`npm pack`) in a project and run the commands that
+use the package:
+
+| Package          | Run                                       |
+| ---------------- | ----------------------------------------- |
+| Storage adapter  | `hot-updater deploy`                      |
+| Database adapter | `hot-updater db migrate` and a deploy     |
+| Server plugin    | Requests to the plugin's routes           |
+| Client plugin    | A release build of an app                 |
 
 ## Keep names stable
 

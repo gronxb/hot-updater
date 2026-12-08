@@ -4,17 +4,34 @@ description: "Configure the build adapter, provider and update credentials for a
 icon: Terminal
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
+import { Step, Steps } from "fumadocs-ui/components/steps";
+
 ## Complete the setup
 
-Start in the [React Native app workspace where you installed the SDK](/docs/get-started/installation). Provision an update server or connect an existing one. You will use its base URL and client API key when configuring the app.
+Start in the [React Native app workspace where you installed the SDK](/docs/get-started/installation).
+Provision an update server or connect an existing one.
+
+You will use its base URL and client API key when configuring the app.
 
 ## Provider setup
 
-### Step 1: Install hot-updater
+<Steps>
+<Step>
 
-First [choose infrastructure](/docs/get-started/choose-provider), then [install packages](/docs/get-started/installation) for your React Native project. Install the CLI as a development dependency and the SDK as an app dependency. The CLI uses your build adapter to create the bundle and your provider package to deploy it.
+### Install hot-updater [#step-1-install-hot-updater]
 
-### Step 2: Initialize your provider
+First [choose infrastructure](/docs/get-started/choose-provider), then
+[install packages](/docs/get-started/installation) for your React Native project.
+
+- Install the CLI as a development dependency and the SDK as an app dependency.
+- The CLI uses your build adapter to create the bundle and your provider
+  package to deploy it.
+
+</Step>
+<Step>
+
+### Initialize your provider [#step-2-initialize-your-provider]
 
 Run the interactive initializer after installation:
 
@@ -22,9 +39,12 @@ Run the interactive initializer after installation:
 npx hot-updater init
 ```
 
-Select React Native CLI, Expo (React Native) or Rock (React Native) for your app. To skip the build menu, pass `--build react-native-cli`, `--build expo` or `--build rock`.
+Select React Native CLI, Expo (React Native) or Rock (React Native) for your
+app. To skip the build menu, pass one of:
 
-The `1.2.0-rc.64` CLI pinned in this guide shows React Native CLI as **Bare** in its menu. Use `--build bare` with that release. The current CLI also accepts that alias.
+- `--build react-native-cli`
+- `--build expo`
+- `--build rock`
 
 The provider guide explains access,
 resources, deployment and the exact update server URL:
@@ -36,12 +56,17 @@ resources, deployment and the exact update server URL:
 - [Vercel](/docs/managed/vercel)
 - [Azure](/docs/managed/azure)
 
-If you are assembling your own server, use
-[Custom server quick start](/docs/custom/quick-start). To deploy packaged server
-files through your own tooling, use
-[Infrastructure Templates](/docs/guides/infrastructure-templates).
+Not using a managed provider?
 
-### Step 3: Generated configuration
+- If you are assembling your own server, use
+  [Custom server quick start](/docs/custom/quick-start).
+- To deploy packaged server files through your own tooling, use
+  [Infrastructure Templates](/docs/guides/infrastructure-templates).
+
+</Step>
+<Step>
+
+### Review the generated configuration [#step-3-generated-configuration]
 
 Review the setup result:
 
@@ -53,39 +78,70 @@ Review the setup result:
 | Update server base URL  | The actual deployed endpoint, including a provider base path when required             |
 | Remote resources        | The selected account/project, database and storage match the local config              |
 
+See [What `init` writes](#what-init-writes) below.
+
+</Step>
+<Step>
+
+<a id="step-4-wrap-your-application" />
+
+### Initialize your application [#step-4-initialize-your-application]
+
+[Connect React Native](/docs/get-started/app-setup) shows where to register the
+native loader and configure the SDK with `HotUpdater.init()`.
+
+The returned instance checks for updates from JS and stages the selected release.
+
+</Step>
+</Steps>
+
+## What `init` writes [#what-init-writes]
+
+### Plugins
+
 For every managed provider, `init` imports `apiKeys`, `insights`, and
 `remoteConfig` from `hot-updater/plugins` and writes
 `plugins: [apiKeys(), insights(), remoteConfig()]` into `hot-updater.config.ts`.
-If it cannot safely merge an existing config, it keeps the file and prints the
-imports and settings to add. A later spread or computed property must not
-override the `plugins` list.
+
+- If it cannot safely merge an existing config, it keeps the file and prints
+  the imports and settings to add.
+- A later spread or computed property must not override the `plugins` list.
+
+### Update strategy
 
 A new React Native config uses `updateStrategy: "fingerprint"`, and `init` then writes
-`fingerprint.json`, which native builds embed and `deploy` targets. If it can't
-compute the fingerprint, it prints `npx hot-updater fingerprint create` as the
-next step. An existing config keeps its strategy. To target store versions
-yourself instead, use
-[`appVersion`](/docs/guides/update-strategies/app-version).
+`fingerprint.json`, which native builds embed and `deploy` targets.
+
+- If it can't compute the fingerprint, it prints
+  `npx hot-updater fingerprint create` as the next step.
+- An existing config keeps its strategy.
+- To target store versions yourself instead, use
+  [`appVersion`](/docs/guides/update-strategies/app-version).
+
+### Secrets
 
 `init` also writes `secrets: localSecrets()`, which keeps the CLI's keys on
-this machine only. Working alone, keep it; when teammates or CI must share the
-same keys, switch to a
-[team store](/docs/concepts/secrets#this-machine-or-the-team): `infisical()`
-with any provider, or the store of the cloud you already use.
+this machine only.
+
+- Working alone, keep it.
+- When teammates or CI must share the same keys, switch to a
+  [team store](/docs/concepts/secrets#this-machine-or-the-team): `infisical()`
+  with any provider, or the store of the cloud you already use.
+
+### Client credentials
 
 The server URL and **client** API key connect the app to the server.
+
+<Callout type="warn">
 `.env.hotupdater` is not automatically loaded into the mobile app. Provider,
 service-role and admin credentials remain in the CLI/server environment.
+</Callout>
+
+### Re-running init with another provider
 
 Re-running `init` with another provider preserves unrelated config, prior
 provider variables and existing infrastructure. Keep old resources until
 installed binaries no longer depend on them.
-
-<a id="step-4-wrap-your-application" />
-
-### Step 4: Initialize your application
-
-[Connect React Native](/docs/get-started/app-setup) shows where to register the native loader and configure the SDK with `HotUpdater.init()`. The returned instance checks for updates from JS and stages the selected release.
 
 ## Build configuration
 

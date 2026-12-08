@@ -6,7 +6,11 @@ icon: Rocket
 
 ## What is Hot Updater?
 
-Hot Updater is a self-hosted over-the-air (OTA) update system for mobile frameworks. You deploy JavaScript and assets from the CLI and manage releases in the Console. Each framework provides a build adapter and an SDK that loads compatible updates on iOS and Android. Native code changes require a new app build.
+Hot Updater is a self-hosted over-the-air (OTA) update system for mobile frameworks.
+
+- You deploy JavaScript and assets from the CLI and manage releases in the Console.
+- Each framework provides a build adapter and an SDK that loads compatible updates on iOS and Android.
+- Native code changes require a new app build.
 
 <a id="choose-your-app-runtime" />
 
@@ -26,6 +30,7 @@ Use disjoint channels when incompatible apps share a server. Catalog selection u
 
 | Your task                                             | Start here                                                       |
 | ----------------------------------------------------- | ---------------------------------------------------------------- |
+| Set up an app on one page, from install to deploy     | [Quick start](/docs/get-started/quick-start)                     |
 | Let a coding agent inspect and set up your project    | [Set up with an agent](/docs/guides/ai-agents)                   |
 | Choose a provider or connect custom infrastructure    | [Choose infrastructure](/docs/get-started/choose-provider)       |
 | Connect an app to a server you already operate | [React Native configuration](/docs/get-started/basic-usage) |
@@ -35,7 +40,8 @@ Use disjoint channels when incompatible apps share a server. Catalog selection u
 
 ## Install compatible packages
 
-These v1.2 walkthroughs use the published `1.2.0-rc.64` release candidate. Install the versions shown in the guide for your runtime and commit the lockfile. The CLI and existing SDK packages have a separate `rc` tag; an unqualified install can select an earlier stable version.
+Keep the CLI, SDK and adapter packages on the same version, and commit the
+lockfile.
 
 For an existing v0 app, follow the
 [migration guide](/docs/guides/upgrade-to-v1) before changing the SDK or server.
@@ -44,7 +50,7 @@ For an existing v0 app, follow the
 
 ## What a completed setup looks like
 
-Use [Your first OTA update](/docs/get-started/first-update) to verify that an installed Release build can receive a change and roll it back on the same binary.
+Use the [Quick start](/docs/get-started/quick-start#roll-it-back) to verify that an installed Release build can receive a change and roll it back on the same binary.
 
 <a id="key-features" />
 

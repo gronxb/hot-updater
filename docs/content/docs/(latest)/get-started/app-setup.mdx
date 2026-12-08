@@ -4,6 +4,7 @@ description: "Configure the authenticated update client, build adapter and nativ
 icon: react
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
 import { Tabs, Tab } from "fumadocs-ui/components/tabs";
 
 ## Before connecting
@@ -15,22 +16,42 @@ Use this page after [agent setup](/docs/guides/ai-agents),
 Both setup paths use the same app integration and
 [OTA verification](/docs/get-started/test-ota).
 
-Before editing, have the [required packages](/docs/get-started/installation)
-installed, a deployed update server **base URL**, and its registered **client API
-key** when authentication is enabled. Managed providers require this key.
+Before editing, have:
+
+- the [required packages](/docs/get-started/installation) installed;
+- a deployed update server **base URL**;
+- its registered **client API key** when authentication is enabled. Managed
+  providers require this key.
+
+<Callout type="warn">
 Existing v0 apps must follow [Move from v0 to v1](/docs/guides/upgrade-to-v1)
 for the migration steps.
+</Callout>
+
+The steps on this page:
+
+1. [Configure the update client](#configure-the-update-client)
+2. [Build configuration](#build-configuration)
+3. [Native code setup](#native-code-setup)
+4. [Choose the native test channel](#choose-the-native-test-channel)
+5. [Prepare signing and compatibility](#prepare-signing-and-compatibility)
+6. [Verify the integration](#verify-the-integration)
 
 ## Configure the update client
 
 Use `HotUpdater.init()` and a custom update flow so your app chooses when to
-check, download and restart. Initialization configures the client and handles
-native startup verification; it does **not** check for or download an update.
+check, download and restart.
 
-Call `init` once, at the top level of its own module, outside React
-components. It returns the app's HotUpdater instance; export it, and import it
-wherever the app uses HotUpdater. The SDK handles native launch verification
-internally.
+<Callout>
+Initialization configures the client and handles native startup verification;
+it does **not** check for or download an update.
+</Callout>
+
+- Call `init` once, at the top level of its own module, outside React
+  components.
+- It returns the app's HotUpdater instance; export it, and import it wherever
+  the app uses HotUpdater.
+- The SDK handles native launch verification internally.
 
 ```tsx title="src/hotUpdater.ts"
 import { HotUpdater } from "@hot-updater/react-native";
@@ -102,41 +123,54 @@ export default function App() {
 }
 ```
 
-Export your component normally. You do not need an effect, a readiness flag or
-an `onNotifyAppReady` callback for setup. Each `init` call creates a separate
-instance with its own plugins, so keep the one call in `src/hotUpdater.ts`.
-[Client plugins](/docs/react-native-api/init#use-the-instance-init-returns)
-add their APIs to the same instance.
+### How the example works
 
-The `onError` handler in `init` reports lifecycle and update-check errors.
-The button's `try/catch` handles rejected operations, including download and
-restart failures. Both use a reporter that accepts `unknown` without casting
-or rethrowing callback errors. Connect it to your app's error-reporting service
-as needed.
+- Export your component normally. You do not need an effect, a readiness flag
+  or an `onNotifyAppReady` callback for setup.
+- Each `init` call creates a separate instance with its own plugins, so keep
+  the one call in `src/hotUpdater.ts`.
+  [Client plugins](/docs/react-native-api/init#use-the-instance-init-returns)
+  add their APIs to the same instance.
+- The `onError` handler in `init` reports lifecycle and update-check errors.
+- The button's `try/catch` handles rejected operations, including download and
+  restart failures.
+- Both use a reporter that accepts `unknown` without casting or rethrowing
+  callback errors. Connect it to your app's error-reporting service as needed.
 
+<Callout type="warn">
 If `checkForUpdate` returns `null`, stop the flow. It can mean no update
 was selected or a check error was already reported; do not display "up to date"
 based on that value alone.
+</Callout>
+
+### When the app checks and restarts
 
 The button explicitly applies the update now, so it restarts for both normal
-and required updates. For background downloads or a separate restart prompt,
-see [Control update timing](/docs/guides/custom-update). To check when the app
-starts instead, with an optional loading screen, wrap the root with
-[`hotUpdater.wrap`](/docs/react-native-api/wrap):
-`export default hotUpdater.wrap({ updateStrategy: "fingerprint" })(App)`.
+and required updates.
+
+- For background downloads or a separate restart prompt, see
+  [Control update timing](/docs/guides/custom-update).
+- To check when the app starts instead, with an optional loading screen, wrap
+  the root with [`hotUpdater.wrap`](/docs/react-native-api/wrap):
+  `export default hotUpdater.wrap({ updateStrategy: "fingerprint" })(App)`.
+
+### Server URL, client key and update strategy
 
 Replace the URL and client-key placeholders using your verified provider setup.
 Keep any provider base path; the SDK appends the catalog and artifact routes.
-Use the same `updateStrategy` in `checkForUpdate` and `hot-updater.config.ts`.
-New projects use [`fingerprint`](/docs/guides/update-strategies/fingerprint),
-which `init` writes: an update reaches only builds with the same native
-interface. Choose [`appVersion`](/docs/guides/update-strategies/app-version)
-when you'd rather target store versions yourself with `deploy -t`. A config
-that sets no `updateStrategy` uses `appVersion`.
 
+Use the same `updateStrategy` in `checkForUpdate` and `hot-updater.config.ts`:
+
+| Strategy | When to use it |
+| --- | --- |
+| [`fingerprint`](/docs/guides/update-strategies/fingerprint) | New projects use it; `init` writes it. An update reaches only builds with the same native interface. |
+| [`appVersion`](/docs/guides/update-strategies/app-version) | Choose it when you'd rather target store versions yourself with `deploy -t`. A config that sets no `updateStrategy` uses `appVersion`. |
+
+<Callout type="warn" title="Only the client key goes in the app">
 The client key is intended for the app. Provider tokens, service-role keys,
 admin bearer tokens and signing private keys stay in the deployment environment
 or server. Never substitute one of those credentials for the client key.
+</Callout>
 
 ### Supply values to native and OTA builds
 
@@ -164,13 +198,17 @@ export const hotUpdater = HotUpdater.init({
 ```
 
 For React Native CLI and Rock, use the project's existing build-time
-configuration mechanism. Validate required values in the native and OTA build
-pipelines too. A missing URL or key must not silently disable initialization.
+configuration mechanism.
 
+- Validate required values in the native and OTA build pipelines too.
+- A missing URL or key must not silently disable initialization.
+
+<Callout type="warn">
 If that mechanism inlines values from an env file into the bundle, give it a
 file with only the URL and client key. `.env.hotupdater` holds the CLI's
 provider credentials, such as a Supabase service-role key, which must never
 reach the app.
+</Callout>
 
 ### Reporting and custom update timing
 
@@ -191,10 +229,11 @@ export const hotUpdater = HotUpdater.init({
 });
 ```
 
-The managed servers record these reports; a custom server needs the
-[`insights()` server plugin](/docs/guides/insights#turn-on-the-server-plugin).
-Without the client plugin, the app sends no reports. Native readiness and
-received server reports are separate checks; confirm both after your first OTA.
+- The managed servers record these reports; a custom server needs the
+  [`insights()` server plugin](/docs/guides/insights#turn-on-the-server-plugin).
+- Without the client plugin, the app sends no reports.
+- Native readiness and received server reports are separate checks; confirm
+  both after your first OTA.
 
 Use the [update store](/docs/react-native-api/useHotUpdaterStore) to render
 progress within your own UI. Your update flow can defer reload until navigation
@@ -298,10 +337,12 @@ No additional Babel plugin setup is required.
 
 ## Native code setup
 
-Apply the marked Hot Updater changes to your existing native files. Preserve
-your app's package/module names, registered packages and React Native bootstrap
-code. Use the variant matching your project; do not replace the entire native
-file with a sample application's boilerplate.
+Apply the marked Hot Updater changes to your existing native files.
+
+- Preserve your app's package/module names, registered packages and React
+  Native bootstrap code.
+- Use the variant matching your project; do not replace the entire native file
+  with a sample application's boilerplate.
 
 <Callout type="info">
   For Expo projects, the config plugin applies these native changes during prebuild.
@@ -619,21 +660,26 @@ the native files exist, run:
 npx hot-updater channel set ota-test
 ```
 
-Changing the embedded default channel requires a new native build. See
-[Default Channel Setup](/docs/guides/channel-management) for custom native paths.
-Before a store release, choose the channel that binary should use and rebuild.
+- Changing the embedded default channel requires a new native build.
+- See [Default Channel Setup](/docs/guides/channel-management) for custom
+  native paths.
+- Before a store release, choose the channel that binary should use and
+  rebuild.
 
 ## Prepare signing and compatibility
 
 If this app uses [bundle signing](/docs/guides/bundle-signing), embed the matching
-public key before building. Signing is opt-in; server provisioning alone does
-not enable it. Preserve an existing signing key and its public key.
+public key before building.
 
-For `fingerprint`, commit the `fingerprint.json` init wrote, or run
-`fingerprint create` if it named that as the next step, before the native
-build, which embeds the fingerprint, as the
-[fingerprint workflow](/docs/guides/update-strategies/fingerprint) describes.
-For `appVersion`, record the native app version that the OTA will target.
+- Signing is opt-in; server provisioning alone does not enable it.
+- Preserve an existing signing key and its public key.
+
+Before the native build:
+
+| Strategy | Before the native build |
+| --- | --- |
+| `fingerprint` | Commit the `fingerprint.json` init wrote, or run `fingerprint create` if it named that as the next step. The build embeds the fingerprint, as the [fingerprint workflow](/docs/guides/update-strategies/fingerprint) describes. |
+| `appVersion` | Record the native app version that the OTA will target. |
 
 ## Verify the integration
 
@@ -646,4 +692,7 @@ npx hot-updater doctor --json --server-base-url https://your-update-server-url
 Resolve reported setup issues, then continue to
 [Test an OTA update](/docs/get-started/test-ota). That test builds the native app
 in Release mode and proves that a changed screen and asset reach the device.
+
+<Callout>
 Doctor checks configuration and server version; it does not prove OTA delivery.
+</Callout>

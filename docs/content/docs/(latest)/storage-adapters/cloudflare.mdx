@@ -4,48 +4,30 @@ description: Store your Hot Updater bundles in Cloudflare R2.
 icon: cloudflare
 ---
 
+import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
+
 ## Installation
 
 ```package-install
-npm install @hot-updater/cloudflare@1.2.0-rc.64 --save-dev
+npm install @hot-updater/cloudflare --save-dev
 ```
 
 For a Worker or other custom server, install the runtime dependencies in the
 server project:
 
 ```package-install
-npm install @hot-updater/server@1.2.0-rc.64 @hot-updater/cloudflare@1.2.0-rc.64
+npm install @hot-updater/server @hot-updater/cloudflare
 ```
 
 ## Setup
 
 For a complete provider deployment, follow the [Cloudflare setup](/docs/managed/cloudflare#step-2-configure-cloudflare).
+
 For an existing bucket or a custom server, use the storage configuration below;
 you do not need to provision the provider's database and server to use this adapter.
 
 Create R2 S3-compatible credentials from the Cloudflare R2 API token page or
 follow the [Cloudflare R2 API token guide](https://developers.cloudflare.com/r2/api/tokens/).
-
-## Configuration
-
-```typescript
-import type { S3ClientConfig } from "@aws-sdk/client-s3";
-
-interface R2S3StorageConfig extends S3ClientConfig {
-  accountId: string;
-  bucketName: string;
-  credentials: NonNullable<S3ClientConfig["credentials"]>;
-  basePath?: string;
-}
-```
-
-`r2Storage` requires S3-compatible credentials for its Node.js/CLI transport.
-It accepts the AWS SDK's `endpoint` option and defaults to
-`https://<account-id>.r2.cloudflarestorage.com`. For a bucket restricted to a
-jurisdiction, set its corresponding endpoint; for example,
-`endpoint: "https://<account-id>.eu.r2.cloudflarestorage.com"` for an EU
-bucket. See Cloudflare's [jurisdiction-specific endpoints](https://developers.cloudflare.com/r2/api/tokens/)
-for EU, FedRAMP, and US buckets.
 
 ## Usage
 
@@ -68,13 +50,49 @@ export default defineConfig({
 });
 ```
 
+## Configuration
+
+`r2Storage` takes the AWS SDK's `S3ClientConfig` options plus:
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `accountId` | Yes | Your Cloudflare account ID |
+| `bucketName` | Yes | The R2 bucket |
+| `credentials` | Yes | S3-compatible credentials, which its Node.js/CLI transport requires |
+| `basePath` | No | Base path within the bucket |
+| `endpoint` | No | The AWS SDK's `endpoint` option. Default: `https://<account-id>.r2.cloudflarestorage.com` |
+
+For a bucket restricted to a jurisdiction, set its corresponding endpoint; for
+example, `endpoint: "https://<account-id>.eu.r2.cloudflarestorage.com"` for an
+EU bucket. See Cloudflare's [jurisdiction-specific endpoints](https://developers.cloudflare.com/r2/api/tokens/)
+for EU, FedRAMP, and US buckets.
+
+<Accordions>
+<Accordion title="Type">
+
+```typescript
+import type { S3ClientConfig } from "@aws-sdk/client-s3";
+
+interface R2S3StorageConfig extends S3ClientConfig {
+  accountId: string;
+  bucketName: string;
+  credentials: NonNullable<S3ClientConfig["credentials"]>;
+  basePath?: string;
+}
+```
+
+</Accordion>
+</Accordions>
+
 ## Runtime usage
 
 The root `r2Storage` adapter implements upload, read, download URL,
-existence-check, exact-delete, listing, and batch-delete operations. A download URL is an R2
-presigned URL that expires in an hour, signed with the adapter's S3-compatible
-credentials, so a self-hosted `createHotUpdater` server can take the same
-adapter: devices download from the bucket, which stays private.
+existence-check, exact-delete, listing, and batch-delete operations.
+
+A download URL is an R2 presigned URL that expires in an hour, signed with the
+adapter's S3-compatible credentials. So a self-hosted `createHotUpdater`
+server can take the same adapter: devices download from the bucket, which
+stays private.
 
 ### Cloudflare Worker bindings
 
@@ -103,15 +121,23 @@ export const hotUpdater = createHotUpdater({
 });
 ```
 
-Configure `DB` and `BUCKET` as D1 and R2 bindings, set `BUCKET_NAME` to the
-actual bound bucket name and `ACCOUNT_ID` to your account ID, and store the
-CLI configuration's S3-compatible credentials as the Worker secrets
-`R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`. The Worker reads and writes
-objects through its R2 binding and presigns download URLs with the
-credentials, as the root `r2Storage` does: devices download from the private
-bucket. Without `accountId` and `credentials`, the adapter has no download
-URLs, which a Console that only reads bundles does not need. Use the same
-bucket and optional `basePath` in both configurations.
+Configure the Worker:
+
+| Name | Set it to |
+| --- | --- |
+| `DB` | A D1 binding |
+| `BUCKET` | An R2 binding |
+| `BUCKET_NAME` | The actual bound bucket name |
+| `ACCOUNT_ID` | Your account ID |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Worker secrets holding the CLI configuration's S3-compatible credentials |
+
+The Worker reads and writes objects through its R2 binding and presigns
+download URLs with the credentials, as the root `r2Storage` does: devices
+download from the private bucket.
+
+- Without `accountId` and `credentials`, the adapter has no download URLs,
+  which a Console that only reads bundles does not need.
+- Use the same bucket and optional `basePath` in both configurations.
 
 Mount `hotUpdater.handlers.client` through your
 [server framework](/docs/custom/overview#server-frameworks). Bindings are
@@ -131,6 +157,8 @@ capabilities used by `hot-updater storage prune`. Follow the
 [Storage Cleanup](/docs/guides/storage-cleanup) guide to remove unreferenced
 bundle objects and shared assets safely.
 
+<Callout type="warn">
 Use a separate `basePath` for every database or environment that shares a
 bucket. Pruning assumes that the configured database owns every object below
 its storage prefix; without `basePath`, that is the whole bucket.
+</Callout>

@@ -1,6 +1,0 @@
-{
-  "title": "React Native sourcemap integrations",
-  "description": "Upload React Native OTA sourcemaps to Sentry, Datadog, or BugSnag.",
-  "icon": "Plug",
-  "pages": ["sentry", "datadog", "bugsnag"]
-}

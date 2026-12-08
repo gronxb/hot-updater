@@ -4,15 +4,20 @@ description: The DatabaseAdapter interface every database adapter implements, wi
 icon: FileCode
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
+
 ## The interface
 
 Every database adapter hands Hot Updater's storage engine an object that
-implements `DatabaseAdapter` from `@hot-updater/plugin-core`. The engine
-sends it point reads, index ranges, and guarded writes, and keeps Releases,
-references, counters, and retries itself. `createSqlAdapter` and `createKvAdapter` implement this contract for
-SQL databases and key-value stores; see
-[Create a database adapter](/docs/database-adapters/custom-database) for which
-one fits your backend. This page is the contract that every adapter follows.
+implements `DatabaseAdapter` from `@hot-updater/plugin-core`. This page is the
+contract that every adapter follows.
+
+- The engine sends it point reads, index ranges, and guarded writes, and keeps
+  Releases, references, counters, and retries itself.
+- `createSqlAdapter` and `createKvAdapter` implement this contract for SQL
+  databases and key-value stores; see
+  [Create a database adapter](/docs/database-adapters/custom-database) for
+  which one fits your backend.
 
 ```ts
 interface DatabaseAdapter {
@@ -104,12 +109,14 @@ interface PhysicalIndex {
 | `default`    | A whole number the backend stores when a write leaves the column out; the engine's own columns default to 0 |
 | `multi`      | An array of 1–16 values of `type`, indexable in `eq` only                                                   |
 
-Every table has `_v`, the row version that guards writes. Key and index values
-are strings, numbers or booleans. Rows come back exactly as written: empty,
-long and non-ASCII strings, integers up to `Number.MAX_SAFE_INTEGER`, arrays in
-their order, and nested JSON. `normalizeStoredRow(table, raw, { jsonText })`
-converts what drivers return (int8 as text, `BigInt`, decimals, SQLite 0 and 1,
-JSON as text) to stored values.
+- Every table has `_v`, the row version that guards writes.
+- Key and index values are strings, numbers or booleans.
+- Rows come back exactly as written: empty, long and non-ASCII strings,
+  integers up to `Number.MAX_SAFE_INTEGER`, arrays in their order, and nested
+  JSON.
+- `normalizeStoredRow(table, raw, { jsonText })` converts what drivers return
+  (int8 as text, `BigInt`, decimals, SQLite 0 and 1, JSON as text) to stored
+  values.
 
 ## Retention
 
@@ -117,27 +124,41 @@ A table with `retention` expires a row `ms` after the time in its `column`
 (`expiresAt(table, row)`); a null time never expires. An adapter maps it to
 its backend's cheapest mechanism, one of two:
 
-- **A native TTL.** Stamp the expiry on every item the row writes, index
-  copies and unique entries included, and let the backend delete them.
-  Leave `prune` out. The key-value helper passes `expiresAt` on each `KvOp`
-  it puts or creates, and a `KeyValueStore` maps it: DynamoDB to `_ttl` in
-  epoch seconds, Firestore to an `expireAt` timestamp. The MongoDB adapter
-  stamps `_expireAt`, a Date, under a TTL index.
-- **`prune(table, before, limit)`.** Delete up to `limit` rows whose
-  retention column is at or below `before`, oldest first (ties in any
-  order), with their index entries, and resolve to how many went. Recheck the
-  column as you delete, so a row a concurrent write moved past `before`
-  stays. Walk an index that starts with the column, so a prune reads only
-  the rows it deletes: the SQL core uses the first index or key that starts
-  with it and otherwise creates `<table>__retention` on the column and the
-  key. The server calls it during writes, with no scheduler: the write that
-  takes the lease row in the settings table first runs one pass of up to
-  500 rows a table, due hourly, or a minute later while a pass found a full
-  batch.
+| Mechanism | Use it when |
+| --- | --- |
+| [A native TTL](#native-ttl) | The backend deletes expired items itself. Leave `prune` out. |
+| [`prune(table, before, limit)`](#prune) | The backend has no TTL. |
 
+<Callout>
 The engine never deletes an expired row itself, and until the backend does
 a read may still return one. The conformance suite checks `prune` unless
 you pass `retention: "ttl"`.
+</Callout>
+
+### A native TTL [#native-ttl]
+
+Stamp the expiry on every item the row writes, index copies and unique entries
+included, and let the backend delete them. Leave `prune` out.
+
+- The key-value helper passes `expiresAt` on each `KvOp` it puts or creates,
+  and a `KeyValueStore` maps it: DynamoDB to `_ttl` in epoch seconds,
+  Firestore to an `expireAt` timestamp.
+- The MongoDB adapter stamps `_expireAt`, a Date, under a TTL index.
+
+### `prune(table, before, limit)` [#prune]
+
+Delete up to `limit` rows whose retention column is at or below `before`,
+oldest first (ties in any order), with their index entries, and resolve to how
+many went.
+
+- Recheck the column as you delete, so a row a concurrent write moved past
+  `before` stays.
+- Walk an index that starts with the column, so a prune reads only the rows it
+  deletes: the SQL core uses the first index or key that starts with it and
+  otherwise creates `<table>__retention` on the column and the key.
+- The server calls it during writes, with no scheduler: the write that takes
+  the lease row in the settings table first runs one pass of up to 500 rows a
+  table, due hourly, or a minute later while a pass found a full batch.
 
 ## Point reads
 
@@ -216,12 +237,14 @@ A write is a list of ops, applied atomically:
 | `increment` | the row exists or `init` is given, and its `_v` is `guard.v` when a guard is set | creates a missing row from `init`, then adds `by` to its columns and 1 to `_v` |
 | `check`     | the row's `_v` is `guard.v`                                                      | writes nothing, but conflicts with any concurrent write to the row             |
 
-A write has at most one op per row, and every guard is checked against the
-rows as they were before the write. An insert or patch fails when it would give
-a unique index a second row with the same values. The engine sends deletes
-first, so a later op in the same write can take a unique value that a delete
-frees. `patch` and `delete` carry `previous`, the row as the engine read it,
-for adapters that keep their own index entries.
+- A write has at most one op per row, and every guard is checked against the
+  rows as they were before the write.
+- An insert or patch fails when it would give a unique index a second row with
+  the same values.
+- The engine sends deletes first, so a later op in the same write can take a
+  unique value that a delete frees.
+- `patch` and `delete` carry `previous`, the row as the engine read it, for
+  adapters that keep their own index entries.
 
 `write` resolves to one of three results, and throws only when it cannot tell
 whether the write committed:
@@ -233,11 +256,15 @@ whether the write committed:
 | `{ ok: false, retry: true }` | a transient failure: a deadlock, serialization failure, lock timeout, busy database, or transaction conflict | sends the write again after a backoff                                                                                                                                   |
 | thrown error                 | the outcome is unknown, such as a connection lost during commit                                              | reports `DatabaseAmbiguousCommitError` and never sends the write again                                                                                                  |
 
+### How a `check` holds
+
 A `check` guards a row that the transaction read and does not change, so two
-transactions cannot each change what the other read. The SQL core locks the
-row with `SELECT … FOR UPDATE`; on SQLite, `BEGIN IMMEDIATE` locks the whole
-database. The MongoDB adapter increments a field on the row, so a concurrent
-transaction on it conflicts.
+transactions cannot each change what the other read:
+
+- The SQL core locks the row with `SELECT … FOR UPDATE`; on SQLite,
+  `BEGIN IMMEDIATE` locks the whole database.
+- The MongoDB adapter increments a field on the row, so a concurrent
+  transaction on it conflicts.
 
 ## Write limits
 
@@ -251,44 +278,59 @@ before anything is sent. Return `true` when the backend has no limit.
 `deleteConsumed(table, rows)` is optional. The engine calls it for rows it has
 already recorded as consumed, such as the log rows of
 [batched aggregates](/docs/custom/server-plugins#aggregates) after a compaction
-applied them. Delete the rows as read, with their index entries, without
-guards and not atomically: deleting a row twice, or one already gone, is
-harmless. Implement it when the backend bills a plain batch delete less than a
-transactional one, as the DynamoDB and Firestore stores do. Without it, or when
-it throws, the engine deletes the rows through `write`.
+applied them.
+
+- Delete the rows as read, with their index entries, without guards and not
+  atomically: deleting a row twice, or one already gone, is harmless.
+- Implement it when the backend bills a plain batch delete less than a
+  transactional one, as the DynamoDB and Firestore stores do.
+- Without it, or when it throws, the engine deletes the rows through `write`.
 
 ## Migrations
 
+| Method | Implement it when | Leave it out when |
+| --- | --- | --- |
+| `migrations.apply(tables)` | The adapter creates its tables | Other tooling creates the tables, as Supabase's migrations do for its RPC, which runs no DDL |
+| `migrations.fillIndex(table, index, { dryRun })` | The store keeps an item per row for each index, as the key-value kit does | The store's indexes cover every row by themselves, as SQL and MongoDB do |
+| `migrations.addColumns(table, columns, { dryRun })` | The store's tables have columns, as the SQL kit's do | The store's rows hold any field, as key-value stores and MongoDB do |
+
+### `apply`
+
 `migrations.apply(tables)` creates each table with its indexes. A table that
-exists keeps its rows, so running it twice changes nothing. Only the migration
-tooling calls it: `migrateCoreSchema` and `hot-updater db migrate`. Leave it
-out when other tooling creates the tables, as Supabase's migrations do for its
-RPC, which runs no DDL.
+exists keeps its rows, so running it twice changes nothing.
 
-`migrations.fillIndex(table, index, { dryRun })` is for a store that keeps an
-item per row for each index, as the key-value kit does. Core declares
-`releases.scopes` on a table that servers of an earlier release still write
-after the migration, without that index's items. Each migration calls
-`fillIndex` for it: the method writes the items rows lack and returns how many
-rows lacked one, and with `dryRun` it only counts them. `hot-updater db migrate`
-uses the dry run on a database whose settings already match. A store whose
-indexes cover every row by themselves, as SQL and MongoDB do, leaves it out.
+Only the migration tooling calls it: `migrateCoreSchema` and
+`hot-updater db migrate`.
 
-`migrations.addColumns(table, columns, { dryRun })` is for a store whose
-tables have columns, as the SQL kit's do. Core declares `releases.label` and
-`releases.native_compatibility_key` on a table an earlier release created. Each migration calls `addColumns` for it
-before `apply`, which then creates the indexes on it: the method adds the
-columns the table lacks, nullable, and returns their names, none for a table
-that doesn't exist yet; with `dryRun` it only finds them. `hot-updater db
-migrate` uses the dry run on a database whose settings already match. A store
-whose rows hold any field, as key-value stores and MongoDB do, leaves it out.
+### `fillIndex`
+
+Core declares `releases.scopes` on a table that servers of an earlier release
+still write after the migration, without that index's items. Each migration
+calls `fillIndex` for it:
+
+- the method writes the items rows lack and returns how many rows lacked one;
+- with `dryRun` it only counts them. `hot-updater db migrate` uses the dry run
+  on a database whose settings already match.
+
+### `addColumns`
+
+Core declares `releases.label` and `releases.native_compatibility_key` on a
+table an earlier release created. Each migration calls `addColumns` for it
+before `apply`, which then creates the indexes on it:
+
+- the method adds the columns the table lacks, nullable, and returns their
+  names, none for a table that doesn't exist yet;
+- with `dryRun` it only finds them. `hot-updater db migrate` uses the dry run
+  on a database whose settings already match.
 
 ## Check an adapter
 
-`createMemoryAdapter()` implements every rule on this page and is the
-reference. Wrap your adapter in `verifyAdapter(adapter)` while you develop: it
-fails reads that return rows for other keys, rows outside the range or out of
-order, or more than `limit` rows, and writes that touch a row twice or that
-`fits` refuses. `setupDatabaseAdapterConformanceSuite` from
-`@hot-updater/test-utils` checks the rules case by case; see
-[Adapter conformance](/docs/database-adapters/custom-database#adapter-conformance).
+- `createMemoryAdapter()` implements every rule on this page and is the
+  reference.
+- Wrap your adapter in `verifyAdapter(adapter)` while you develop. It fails
+  reads that return rows for other keys, rows outside the range or out of
+  order, or more than `limit` rows, and writes that touch a row twice or that
+  `fits` refuses.
+- `setupDatabaseAdapterConformanceSuite` from `@hot-updater/test-utils` checks
+  the rules case by case; see
+  [Adapter conformance](/docs/database-adapters/custom-database#adapter-conformance).

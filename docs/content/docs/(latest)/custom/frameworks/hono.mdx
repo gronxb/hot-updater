@@ -14,24 +14,37 @@ npm install hono
 
 ## Setup and security
 
-Set up a [database adapter](/docs/custom/database/drizzle), generate its Hot Updater
-schema, and apply the schema before starting the server. Define the
-server in `src/hotUpdater.ts` with `createHotUpdater`, as in the
-[quick start](/docs/custom/quick-start#define-the-server).
+Before starting the server:
+
+1. Set up a [database adapter](/docs/custom/database/drizzle), generate its
+   Hot Updater schema, and apply the schema.
+2. Define the server in `src/hotUpdater.ts` with `createHotUpdater`, as in the
+   [quick start](/docs/custom/quick-start#define-the-server).
+
+### Routes
 
 The recommended self-hosted setup runs the `apiKeys()` plugin, which requires
 an API key on update-check, Insights ingestion, and plugin client routes.
-Always protect admin routes with framework middleware before mounting the admin
-handler. Update-check routes are usually exposed for app clients, but
-that is a deployment choice:
 
-- Client OTA: `/hot-updater/release-catalogs/*`, `/hot-updater/artifacts/*`
-- Optional public diagnostics: `/hot-updater/version`
-- Protected admin API: `/hot-updater/admin/*`
+| Routes | Role |
+| --- | --- |
+| `/hot-updater/release-catalogs/*`, `/hot-updater/artifacts/*` | Client OTA |
+| `/hot-updater/version` | Optional public diagnostics |
+| `/hot-updater/admin/*` | Protected admin API |
+
+<Callout type="warn">
+Always protect admin routes with framework middleware before mounting the admin handler.
+</Callout>
+
+Update-check routes are usually exposed for app clients, but that is a
+deployment choice.
+
+### Mount the handlers
 
 The handlers are separate by construction. Mounting `handlers.admin` opts the
-server into the admin API; `handlers.client` never serves those routes. This
-example requires a nonempty token before mounting the admin handler:
+server into the admin API; `handlers.client` never serves those routes.
+
+This example requires a nonempty token before mounting the admin handler:
 
 ```typescript title="src/index.ts"
 import { Hono } from "hono";
@@ -67,6 +80,8 @@ Set your auth token in environment variables:
 HOT_UPDATER_ADMIN_TOKEN=your-secret-auth-token
 ```
 
+### Configure the CLI
+
 Configure the CLI to include the auth token when deploying bundles, beside
 the config's storage and plugins; see
 [CLI Configuration](/docs/custom/cli-configuration):
@@ -92,34 +107,57 @@ export default defineConfig({
 
 ## Handler boundaries
 
-With `insights()` in `plugins`, `handlers.client` accepts Insights events and
-`handlers.admin` serves Insights queries; without it, the server has no such
-routes, and they answer `404`. Apps send reports with the
-[Insights client plugin](/docs/guides/insights#add-the-client-plugin).
-[Server plugin](/docs/custom/server-plugins) endpoints mount on the same two
-handlers. The client API key protects catalog reads, artifact resolution,
-Insights ingestion, and plugin client routes; it does not protect or authorize
-the admin handler.
+- With `insights()` in `plugins`, `handlers.client` accepts Insights events and
+  `handlers.admin` serves Insights queries; without it, the server has no such
+  routes, and they answer `404`. Apps send reports with the
+  [Insights client plugin](/docs/guides/insights#add-the-client-plugin).
+- [Server plugin](/docs/custom/server-plugins) endpoints mount on the same two
+  handlers.
+- The client API key protects catalog reads, artifact resolution, Insights
+  ingestion, and plugin client routes; it does not protect or authorize the
+  admin handler.
 
 See the [shared handler boundary](/docs/custom/overview#runtime-policy) for route
 groups and the [repository server contract](/docs/database-adapters/standalone#server-contract)
 for exact management requests. Keep the framework-specific authentication and
 mount ordering shown above.
 
-Before connecting the app, verify that `/hot-updater/version` responds and an
-admin request without the expected token is rejected. Then use
-[CLI configuration](/docs/custom/cli-configuration#verify-the-connection) to
-verify authenticated management access.
+### Verify the server
+
+Before connecting the app:
+
+1. Verify that `/hot-updater/version` responds.
+2. Verify that an admin request without the expected token is rejected.
+3. Use [CLI configuration](/docs/custom/cli-configuration#verify-the-connection)
+   to verify authenticated management access.
 
 <span id="react-native-setup" />
 
 ## Connect an app
 
-[Create a client API key](/docs/custom/api-key-authentication#bootstrap-a-self-hosted-client)
-against the prepared database. Connect [React Native](/docs/get-started/app-setup) or [Nitro UI](/docs/get-started/nitro-ui) with the client root as `baseURL` and send the key through `x-api-key`. Keep the admin token on the server and in the deployment CLI.
+1. [Create a client API key](/docs/custom/api-key-authentication#bootstrap-a-self-hosted-client)
+   against the prepared database.
+2. Connect [React Native](/docs/get-started/app-setup) or
+   [Nitro UI](/docs/get-started/nitro-ui) with the client root as `baseURL` and
+   send the key through `x-api-key`.
 
-For local connectivity checks, `localhost` reaches the host from the iOS
-Simulator on the same Mac and `10.0.2.2` does so from the Android Emulator.
+Keep the admin token on the server and in the deployment CLI.
+
+### Local and release testing
+
+For local connectivity checks, these addresses reach the host:
+
+| App runs in | Host address |
+| --- | --- |
+| iOS Simulator on the same Mac | `localhost` |
+| Android Emulator | `10.0.2.2` |
+
+<Callout type="warn">
 Before a release-build OTA test, expose the server through a reachable HTTPS
 endpoint and use it in the app; changing the host address does not enable
-cleartext HTTP. Run the [React Native OTA test](/docs/get-started/test-ota) or [Nitro UI OTA test](/docs/get-started/nitro/test-ota) against that HTTPS endpoint.
+cleartext HTTP.
+</Callout>
+
+Run the [React Native OTA test](/docs/get-started/test-ota) or
+[Nitro UI OTA test](/docs/get-started/nitro/test-ota) against that HTTPS
+endpoint.

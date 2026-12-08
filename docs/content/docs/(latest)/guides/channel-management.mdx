@@ -15,12 +15,15 @@ The default channel is the release channel embedded in your native app at build 
 - This channel decides where the app checks for updates by default.
 - Changing the default channel requires rebuilding the native app.
 
-Channel names are exact and case-sensitive: `production` and `Production` are
-different channels. The server stores each channel as a persistent row with an
-opaque ID; use its name in app configuration and deployment commands. Setting
-the native default does not create or delete server channel rows. Custom-server
-integrations manage those rows through the
-[admin handler](/docs/custom/overview#runtime-policy).
+About channel names and rows:
+
+- Channel names are exact and case-sensitive: `production` and `Production` are
+  different channels.
+- The server stores each channel as a persistent row with an opaque ID; use its
+  name in app configuration and deployment commands.
+- Setting the native default does not create or delete server channel rows.
+  Custom-server integrations manage those rows through the
+  [admin handler](/docs/custom/overview#runtime-policy).
 
 <Callout type="info">
   To temporarily move a device to another channel without rebuilding, see
@@ -38,6 +41,9 @@ integrations manage those rows through the
     ```package-install
     npx hot-updater channel set <channel>
     ```
+
+    For iOS app extensions or a non-standard project layout, set
+    [custom configuration paths](#custom-configuration-paths) first.
 
     The command updates these native project settings:
 
@@ -94,46 +100,6 @@ integrations manage those rows through the
   </Tab>
 </Tabs>
 
-## Custom Configuration Paths
-
-For projects with non-standard structures or iOS app extensions, you can
-configure custom paths for platform-specific configuration files in your
-`hot-updater.config.ts`:
-
-```typescript title="hot-updater.config.ts"
-import { defineConfig } from "hot-updater";
-
-export default defineConfig({
-  // ... other configurations
-  // [!code ++:15]
-  platform: {
-    ios: {
-      infoPlistPaths: [
-        "ios/YourApp/Info.plist",
-        "ios/YourAppExtension/Info.plist", // Include extension Info.plist
-        "ios/NotificationService/Info.plist",
-      ],
-    },
-    android: {
-      androidManifestPaths: [
-        "android/app/src/main/AndroidManifest.xml",
-        "android/app/src/debug/AndroidManifest.xml", // Include additional manifests
-      ],
-    },
-  },
-});
-```
-
-This is useful when:
-
-- Your iOS project has app extensions such as widgets or notification services
-- You have multiple Android build variants with different manifest paths
-- Your project does not follow the standard React Native file structure
-
-Configure these custom paths before running
-`hot-updater channel set` so all relevant files are updated with the new
-channel.
-
 ### 2. Rebuild the App with the New Channel
 
 After setting the channel, rebuild your app in Release mode. For Nitro UI, follow the [release build steps](/docs/get-started/nitro/test-ota). For React Native, select your adapter:
@@ -189,6 +155,46 @@ npx hot-updater deploy -p <"ios" | "android"> -c "<channel>"
 Replace `<channel>` with your target channel name, for example `dev`, `staging`,
 or `production`.
 
+## Custom Configuration Paths
+
+For projects with non-standard structures or iOS app extensions, you can
+configure custom paths for platform-specific configuration files in your
+`hot-updater.config.ts`:
+
+```typescript title="hot-updater.config.ts"
+import { defineConfig } from "hot-updater";
+
+export default defineConfig({
+  // ... other configurations
+  // [!code ++:15]
+  platform: {
+    ios: {
+      infoPlistPaths: [
+        "ios/YourApp/Info.plist",
+        "ios/YourAppExtension/Info.plist", // Include extension Info.plist
+        "ios/NotificationService/Info.plist",
+      ],
+    },
+    android: {
+      androidManifestPaths: [
+        "android/app/src/main/AndroidManifest.xml",
+        "android/app/src/debug/AndroidManifest.xml", // Include additional manifests
+      ],
+    },
+  },
+});
+```
+
+This is useful when:
+
+- Your iOS project has app extensions such as widgets or notification services
+- You have multiple Android build variants with different manifest paths
+- Your project does not follow the standard React Native file structure
+
+Configure these custom paths before running
+`hot-updater channel set` so all relevant files are updated with the new
+channel.
+
 ## Delete a Channel
 
 Delete a channel with its bundles, such as a closed pull request's channel:
@@ -198,20 +204,23 @@ npx hot-updater channel delete <channel>
 ```
 
 The command disables and deletes each bundle in the channel, then the
-channel. Add `--yes` to skip the confirmation in CI. A channel a native build
-embeds as its default channel is kept, unless `--native-builds` deletes those
-builds too, each with its built-in bundle and its artifact in storage, as
-[`hot-updater native-build delete`](/docs/guides/native-build#delete-a-build)
-deletes one:
+channel. Add `--yes` to skip the confirmation in CI.
+
+| Flag | Effect |
+| --- | --- |
+| `--yes` | Skips the confirmation, as in CI. |
+| none | A channel a native build embeds as its default channel is kept. |
+| `--native-builds` | Deletes those builds too, each with its built-in bundle and its artifact in storage, as [`hot-updater native-build delete`](/docs/guides/native-build#delete-a-build) deletes one. |
+| `--native-builds --keep-sandbox-builds` | The [sandbox builds](/docs/native-builds/sandbox) that embed the channel stay, and so does the channel, which then has no bundles. |
+
+To delete the builds that embed the channel too:
 
 ```package-install
 npx hot-updater channel delete <channel> --native-builds --yes
 ```
 
-With `--keep-sandbox-builds` too, the
-[sandbox builds](/docs/native-builds/sandbox) that embed the channel stay, and
-so does the channel, which then has no bundles. The command succeeds when
-nothing else is left on it:
+To keep sandbox builds, add `--keep-sandbox-builds`. The command succeeds when
+nothing else is left on the channel:
 
 ```package-install
 npx hot-updater channel delete <channel> --native-builds --keep-sandbox-builds --yes

@@ -4,10 +4,12 @@ description: Store your Hot Updater bundles in Supabase Storage buckets.
 icon: supabase
 ---
 
+import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
+
 ## Installation
 
 ```package-install
-npm install @hot-updater/supabase@1.2.0-rc.64 --save-dev
+npm install @hot-updater/supabase --save-dev
 ```
 
 For a deployed server, install the package as a runtime dependency instead
@@ -16,20 +18,9 @@ of a development dependency.
 ## Setup
 
 For a complete provider deployment, follow the [Supabase setup](/docs/managed/supabase#step-2-configure-supabase).
+
 For an existing bucket or a custom server, use the storage configuration below;
 you do not need to provision the provider's database and server to use this adapter.
-
-## Configuration
-
-```typescript
-interface SupabaseStorageConfig {
-  supabaseUrl: string; // Your Supabase project URL
-  supabaseServiceRoleKey: string; // Your Supabase service role or secret key
-  bucketName: string; // Storage bucket name
-  basePath?: string; // Optional base path within bucket
-  signedUrlExpiresIn?: number; // Default: 3600 seconds
-}
-```
 
 ## Usage
 
@@ -49,6 +40,36 @@ export default defineConfig({
 });
 ```
 
+For Supabase Edge Functions, import the same `supabaseStorage` name from
+`@hot-updater/supabase/edge`; that implementation captures the edge-compatible
+client configuration without changing the core contract.
+
+## Configuration
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `supabaseUrl` | Yes | Your Supabase project URL |
+| `supabaseServiceRoleKey` | Yes | Your Supabase service role or secret key |
+| `bucketName` | Yes | Storage bucket name |
+| `basePath` | No | Base path within the bucket |
+| `signedUrlExpiresIn` | No | Signed download URL lifetime. Default: 3600 seconds |
+
+<Accordions>
+<Accordion title="Type">
+
+```typescript
+interface SupabaseStorageConfig {
+  supabaseUrl: string; // Your Supabase project URL
+  supabaseServiceRoleKey: string; // Your Supabase service role or secret key
+  bucketName: string; // Storage bucket name
+  basePath?: string; // Optional base path within bucket
+  signedUrlExpiresIn?: number; // Default: 3600 seconds
+}
+```
+
+</Accordion>
+</Accordions>
+
 ## Protocol
 
 `supabase-storage://bucket/encoded/key`
@@ -59,11 +80,12 @@ For example,
 
 ## Capabilities
 
-`supabaseStorage` passes the upload stream to Supabase, but downloads resolve to
-a complete `Blob` before the adapter constructs its Web `Response`. It also
-implements signed download URL generation, existence checks, exact deletion,
-listing below a prefix, and batched deletion of exact keys, which
-`hot-updater storage prune` uses.
-For Supabase Edge Functions, import the same `supabaseStorage` name from
-`@hot-updater/supabase/edge`; that implementation captures the edge-compatible
-client configuration without changing the core contract.
+`supabaseStorage` implements:
+
+- upload, passing the upload stream to Supabase;
+- download, which resolves to a complete `Blob` before the adapter constructs
+  its Web `Response`;
+- signed download URL generation;
+- existence checks and exact deletion;
+- listing below a prefix, and batched deletion of exact keys, which
+  `hot-updater storage prune` uses.

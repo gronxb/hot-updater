@@ -4,12 +4,16 @@ description: "Ask a coding agent to install Hot Updater, provision infrastructur
 icon: Bot
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
+
 ## Complete setup with your agent
 
 Use your coding agent to discover the app and existing infrastructure, complete
-setup and report observable results. For terminal setup, use
-[Set up manually](/docs/get-started/basic-usage). For a v0 app, follow
-[Move from v0 to v1](/docs/guides/upgrade-to-v1) instead of a new-project setup.
+setup and report observable results.
+
+- For terminal setup, use [Set up manually](/docs/get-started/basic-usage).
+- For a v0 app, follow [Move from v0 to v1](/docs/guides/upgrade-to-v1)
+  instead of a new-project setup.
 
 ## Attach the Skill
 
@@ -21,8 +25,10 @@ npx skills@latest add hot-updater/skills
 ```
 
 The skill gives the agent the workflow. Setup requires a compatible CLI and
-access to your provider account. The request below authorizes package installation;
-the agent verifies the CLI's version and commands before provisioning.
+access to your provider account.
+
+The request below authorizes package installation; the agent verifies the
+CLI's version and commands before provisioning.
 
 ## Ask With `$hot-updater`
 
@@ -33,18 +39,23 @@ $hot-updater Install Hot Updater and set up this app, including its infrastructu
 Use this app's runtime SDK. Verify OTA and rollback in a native Release build on a dedicated test channel.
 ```
 
-The agent can leave the provider choice until after discovery. It reuses suitable
-existing resources and creates missing projects, databases, buckets and services
-when its tools and access permit it. If a choice remains unresolved, use
-[Choose infrastructure](/docs/get-started/choose-provider).
+The prompt only needs to specify the desired app behavior and outcome:
 
-For a Nitro UI app, select `--build nitro-ui` in the infrastructure setup command. Complete the runtime patch and native host registration in [Connect Nitro UI](/docs/get-started/nitro-ui).
+- The agent can leave the provider choice until after discovery. If a choice
+  remains unresolved, use [Choose infrastructure](/docs/get-started/choose-provider).
+- It reuses suitable existing resources and creates missing projects,
+  databases, buckets and services when its tools and access permit it.
+- The skill and generated [infrastructure instructions](/docs/guides/agent-infrastructure)
+  carry the discovery, provisioning and verification steps.
+- The shared [installation contract](/docs/get-started/installation) includes
+  the CLI, SDK, selected build/provider packages and helper runtime
+  prerequisites.
 
-The shared [installation contract](/docs/get-started/installation) includes the
-CLI, SDK, selected build/provider packages and helper runtime prerequisites.
-The skill and generated [infrastructure instructions](/docs/guides/agent-infrastructure)
-carry the discovery, provisioning and verification steps; the prompt only needs
-to specify the desired app behavior and outcome.
+<Callout title="Nitro UI">
+For a Nitro UI app, select `--build nitro-ui` in the infrastructure setup
+command. Complete the runtime patch and native host registration in
+[Connect Nitro UI](/docs/get-started/nitro-ui).
+</Callout>
 
 ## What the agent should complete
 
@@ -56,26 +67,40 @@ to specify the desired app behavior and outcome.
 | Test OTA | Release binary, deployment ID, visible change after launch and rollback result |
 | Hand off | Integration files, location of the client credential, and outstanding checks. Include Insights reports for React Native apps with the Insights client plugin. |
 
-The agent uses [doctor's scoped checks](/docs/guides/doctor#verify-infrastructure-scaffolding)
-as completion gates: `scaffold` after filling deployment inputs, then
-`infrastructure` after deployment. Both target the exact generated directory.
-Each must exit with code 0 and return `success: true` for the requested scope;
-failed or blocked checks require repair and a rerun. The agent verifies these
-capabilities in the installed CLI's help before provisioning. If they are
-unavailable, it identifies the compatible CLI upgrade needed and reports
-verification as incomplete.
+### Completion gates
 
-Doctor observes the files and server directly; an agent-written checklist does
-not supply a pass. Its `notChecked` field identifies remaining provider, storage,
-artifact and app checks. The agent completes the applicable checks separately
-and reports any outstanding work.
+The agent uses [doctor's scoped checks](/docs/guides/doctor#verify-infrastructure-scaffolding)
+as completion gates. Both target the exact generated directory:
+
+1. `scaffold` after filling deployment inputs.
+2. `infrastructure` after deployment.
+
+- Each must exit with code 0 and return `success: true` for the requested
+  scope; failed or blocked checks require repair and a rerun.
+- The agent verifies these capabilities in the installed CLI's help before
+  provisioning. If they are unavailable, it identifies the compatible CLI
+  upgrade needed and reports verification as incomplete.
+- Doctor observes the files and server directly; an agent-written checklist
+  does not supply a pass.
+- Its `notChecked` field identifies remaining provider, storage, artifact and
+  app checks. The agent completes the applicable checks separately and reports
+  any outstanding work.
+
+### Verify on the runtime
 
 Follow the integration and verification path for the runtime:
 
 - [React Native](/docs/get-started/app-setup) configures the returned SDK instance in JS. Verify its [check, apply and rollback flow](/docs/get-started/test-ota).
 - [Nitro UI](/docs/get-started/nitro-ui) registers the client in the native host. Verify the [JS-triggered install and cold launch](/docs/get-started/nitro-ui#verify-the-next-launch). Imported images and fonts are packaged with the native binary.
 
-Record the server base URL, how the client API key is provided, and which Release app and channel received the published update. If only infrastructure was provisioned, record the remaining app integration and device tests.
+Record:
+
+- the server base URL;
+- how the client API key is provided;
+- which Release app and channel received the published update.
+
+If only infrastructure was provisioned, record the remaining app integration
+and device tests.
 
 ## Safety Rules
 
@@ -110,8 +135,9 @@ $hot-updater Inspect this bundle ID and its affected scope, then disable it and 
 $hot-updater Run doctor for this project's configured server and fix local setup issues.
 ```
 
-Use [Doctor](/docs/guides/doctor) for structured `--json` diagnostics. Its
-`auto`, `command` and `blocked` labels describe repair prerequisites; the agent
-can continue an authorized infrastructure repair when the necessary access is
-available. Bundle IDs drive normal operations; artifact IDs are for advanced
-storage and native crash diagnostics.
+- Use [Doctor](/docs/guides/doctor) for structured `--json` diagnostics. Its
+  `auto`, `command` and `blocked` labels describe repair prerequisites; the
+  agent can continue an authorized infrastructure repair when the necessary
+  access is available.
+- Bundle IDs drive normal operations; artifact IDs are for advanced storage and
+  native crash diagnostics.
