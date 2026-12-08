@@ -7,17 +7,22 @@ icon: mongodb
 ## Before you start
 
 Use this recipe in the server project from the [custom-server quick start](/docs/custom/quick-start)
-or your existing backend. Make the database and storage environment variables
-available to the server and schema commands. The app workspace’s deploy
-configuration is a separate step.
+or your existing backend.
 
+- Make the database and storage environment variables available to the server
+  and schema commands.
+- The app workspace’s deploy configuration is a separate step.
+
+<Callout type="warn">
 Run MongoDB as a replica set or sharded cluster. Hot Updater runs every write
 in a transaction so that each change commits atomically, and a standalone
 MongoDB server cannot run them: its first write fails with
 `MongoTransactionUnsupportedError`. There is no option to write without
-transactions. For local development, a single-node replica set is enough:
-start `mongod` with `--replSet rs0`, then run `rs.initiate()` once in
-`mongosh`.
+transactions.
+</Callout>
+
+For local development, a single-node replica set is enough: start `mongod`
+with `--replSet rs0`, then run `rs.initiate()` once in `mongosh`.
 
 ## Installation
 
@@ -73,12 +78,21 @@ export const hotUpdater = createHotUpdater({
 });
 ```
 
-`mongoAdapter({ client })` takes only the client. It returns an engine database
-with the migrator that `hot-updater db migrate` runs. Each Hot Updater table is
-a collection whose documents use the row's key as `_id`, and each index is
-created as declared. Guarded changes are conditional on a document's version,
-and write conflicts are retried. `insights()` records app events, and
-`apiKeys()` protects the client routes with the `x-api-key` header.
+`mongoAdapter({ client })` takes only the client:
+
+| Option | Description |
+| --- | --- |
+| `client` | The `MongoClient`; Hot Updater uses its default database |
+
+It returns an engine database with the migrator that `hot-updater db migrate`
+runs.
+
+- Each Hot Updater table is a collection whose documents use the row's key as
+  `_id`, and each index is created as declared.
+- Guarded changes are conditional on a document's version, and write conflicts
+  are retried.
+- `insights()` records app events, and `apiKeys()` protects the client routes
+  with the `x-api-key` header.
 
 ## Schema generation
 
@@ -89,11 +103,14 @@ npx hot-updater db migrate src/hotUpdater.ts
 ```
 
 This command targets `src/hotUpdater.ts`, creates the collections and indexes
-of core and of the server's [plugins](/docs/custom/server-plugins#create-the-plugins-tables), then writes the
-schema settings. It does nothing when
-the settings are current; run it again after upgrading Hot Updater. It
-refuses a database created by an older Hot Updater schema instead of
-converting it. `hot-updater db generate` does not apply to MongoDB.
+of core and of the server's [plugins](/docs/custom/server-plugins#create-the-plugins-tables),
+then writes the schema settings.
+
+- It does nothing when the settings are current; run it again after upgrading
+  Hot Updater.
+- It refuses a database created by an older Hot Updater schema instead of
+  converting it.
+- `hot-updater db generate` does not apply to MongoDB.
 
 The server checks the settings before its first read or write. Until they
 exist, it throws `HotUpdaterSchemaMigrationRequiredError` and its handlers

@@ -4,6 +4,8 @@ description: Store your Hot Updater bundles in Azure Blob Storage.
 icon: Cloud
 ---
 
+import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
+
 ## Installation
 
 ```package-install
@@ -18,48 +20,14 @@ a development dependency.
 ## Setup
 
 For a complete provider deployment, follow the [Azure setup](/docs/managed/azure#step-2-configure-azure).
+
 For an existing storage account or a custom server, use the storage
 configuration below; you do not need to provision the provider's database and
-server to use this adapter. Create the container first: the adapter does not
-create it.
+server to use this adapter.
 
-## Configuration
-
-```typescript
-import type { TokenCredential } from "@azure/core-auth";
-import type { StorageSharedKeyCredential } from "@azure/storage-blob";
-
-type AzureBlobStorageConfig = (
-  | { connectionString: string }
-  | {
-      accountUrl: string; // https://<account>.blob.core.windows.net
-      credential: StorageSharedKeyCredential | TokenCredential;
-    }
-) & {
-  containerName: string; // The Blob container that keeps the bundles
-  basePath?: string; // Optional base path within the container
-  getDownloadUrl?: StorageAdapter["getDownloadUrl"]; // Optional, such as a CDN's URL
-};
-```
-
-Without `getDownloadUrl`, devices download each bundle through a read-only SAS
-URL that expires after an hour. The adapter signs it with the account key when
-the connection has one: a connection string, or a `StorageSharedKeyCredential`.
-With a Microsoft Entra `TokenCredential`, such as `DefaultAzureCredential` from
-`@azure/identity`, it signs with a user delegation key, which needs the
-identity's Storage Blob Delegator role besides read and write access to the
-container's blobs. A SAS connection string can upload, but it cannot sign
-download URLs: pass `getDownloadUrl` with one.
-
-## Environment variables
-
-```bash title=".env.hotupdater"
-HOT_UPDATER_AZURE_STORAGE_CONNECTION_STRING=DefaultEndpointsProtocol=https;AccountName=...
-```
-
-Read the connection string with
-`az storage account show-connection-string --name <account> --resource-group <group>`.
-Keep it out of the app bundle and exclude local environment files from Git.
+<Callout type="warn">
+Create the container first: the adapter does not create it.
+</Callout>
 
 ## Usage
 
@@ -81,6 +49,61 @@ export default defineConfig({
   }), // [!code ++]
 });
 ```
+
+## Configuration
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `connectionString` | One of these two | The storage account's connection string |
+| `accountUrl` and `credential` | One of these two | `https://<account>.blob.core.windows.net` with a `StorageSharedKeyCredential` or a `TokenCredential` |
+| `containerName` | Yes | The Blob container that keeps the bundles |
+| `basePath` | No | Base path within the container |
+| `getDownloadUrl` | No | Returns another download URL, such as a CDN's |
+
+<Accordions>
+<Accordion title="Type">
+
+```typescript
+import type { TokenCredential } from "@azure/core-auth";
+import type { StorageSharedKeyCredential } from "@azure/storage-blob";
+
+type AzureBlobStorageConfig = (
+  | { connectionString: string }
+  | {
+      accountUrl: string; // https://<account>.blob.core.windows.net
+      credential: StorageSharedKeyCredential | TokenCredential;
+    }
+) & {
+  containerName: string; // The Blob container that keeps the bundles
+  basePath?: string; // Optional base path within the container
+  getDownloadUrl?: StorageAdapter["getDownloadUrl"]; // Optional, such as a CDN's URL
+};
+```
+
+</Accordion>
+</Accordions>
+
+### Download URLs
+
+Without `getDownloadUrl`, devices download each bundle through a read-only SAS
+URL that expires after an hour. How the adapter signs it depends on the
+connection:
+
+| Connection | Signing |
+| --- | --- |
+| A connection string, or a `StorageSharedKeyCredential` | Signs with the account key |
+| A Microsoft Entra `TokenCredential`, such as `DefaultAzureCredential` from `@azure/identity` | Signs with a user delegation key, which needs the identity's Storage Blob Delegator role besides read and write access to the container's blobs |
+| A SAS connection string | Can upload, but cannot sign download URLs: pass `getDownloadUrl` with one |
+
+## Environment variables
+
+```bash title=".env.hotupdater"
+HOT_UPDATER_AZURE_STORAGE_CONNECTION_STRING=DefaultEndpointsProtocol=https;AccountName=...
+```
+
+Read the connection string with
+`az storage account show-connection-string --name <account> --resource-group <group>`.
+Keep it out of the app bundle and exclude local environment files from Git.
 
 ## Protocol
 

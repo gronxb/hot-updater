@@ -4,6 +4,9 @@ description: Store your Hot Updater bundles in a Neon Object Storage bucket, nex
 icon: HardDrive
 ---
 
+import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
+import { Step, Steps } from "fumadocs-ui/components/steps";
+
 ## Installation
 
 ```package-install
@@ -15,6 +18,9 @@ of a development dependency.
 
 ## Setup
 
+<Steps>
+<Step>
+
 Create a bucket on a branch of your Neon project. A private bucket works,
 because devices download from presigned URLs:
 
@@ -22,44 +28,33 @@ because devices download from presigned URLs:
 neon buckets create hot-updater-bundles --access-level private
 ```
 
-Then write the branch's storage and Postgres variables to `.env.hotupdater`,
-and add that file to `.gitignore`:
+</Step>
+<Step>
+
+Write the branch's storage and Postgres variables to `.env.hotupdater`, and add
+that file to `.gitignore`:
 
 ```bash
 neon env pull --file .env.hotupdater -s object-storage,postgres
 ```
 
-The command writes `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`,
-`AWS_SECRET_ACCESS_KEY`, and `AWS_REGION` for the bucket, and `DATABASE_URL`
-for the branch's database. `secret()` in the config reads the credentials
-and `DATABASE_URL` from that file; copy the endpoint and region into the
-config.
+</Step>
+</Steps>
 
-## Configuration
+The command writes:
 
-```typescript
-import type { S3ClientConfig } from "@aws-sdk/client-s3";
+| Variable | For |
+| --- | --- |
+| `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` | The bucket |
+| `DATABASE_URL` | The branch's database |
 
-interface NeonStorageConfig
-  extends Omit<S3ClientConfig, "credentials" | "endpoint" | "forcePathStyle"> {
-  endpoint: string; // The branch's storage endpoint (AWS_ENDPOINT_URL_S3)
-  bucketName: string; // The bucket on that branch
-  credentials: { accessKeyId: string; secretAccessKey: string };
-  basePath?: string; // Optional base path within the bucket
-  signedUrlExpiresIn?: number; // Download URLs, at most 604800 (7 days). Default: 3600 seconds
-}
-```
-
-`endpoint` is the branch's host only, such as
-`https://br-xxx.storage.c-5.us-east-2.aws.neon.tech`. Pass the bucket as
-`bucketName`, not in the endpoint's path. The adapter always uses path-style
-requests, the only style Neon serves. `region` defaults to `us-east-1`, and
-Neon accepts a signature for any region.
+`secret()` in the config reads the credentials and `DATABASE_URL` from that
+file; copy the endpoint and region into the config.
 
 ## Usage
 
 `@hot-updater/neon` also exports [`postgres`](/docs/database-adapters/postgres),
-so one package covers both the bundles and their metadata:
+so one package covers both the bundles and their metadata.
 
 In `hot-updater.config.ts`, spread `...providerSettings` into your existing
 `defineConfig` call. Keep the app's `build`, `updateStrategy` and secrets adapter.
@@ -95,21 +90,60 @@ server file once:
 npx hot-updater db migrate src/hotUpdater.ts
 ```
 
+## Configuration
+
+`neonStorage` takes the AWS SDK's `S3ClientConfig` options, except
+`credentials`, `endpoint` and `forcePathStyle`, plus:
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `endpoint` | Yes | The branch's storage endpoint (`AWS_ENDPOINT_URL_S3`): its host only, such as `https://br-xxx.storage.c-5.us-east-2.aws.neon.tech` |
+| `bucketName` | Yes | The bucket on that branch. Pass it here, not in the endpoint's path |
+| `credentials` | Yes | `{ accessKeyId, secretAccessKey }` |
+| `basePath` | No | Base path within the bucket |
+| `signedUrlExpiresIn` | No | Download URL lifetime, at most 604800 (7 days). Default: 3600 seconds |
+| `region` | No | Default: `us-east-1`. Neon accepts a signature for any region |
+
+The adapter always uses path-style requests, the only style Neon serves.
+
+<Accordions>
+<Accordion title="Type">
+
+```typescript
+import type { S3ClientConfig } from "@aws-sdk/client-s3";
+
+interface NeonStorageConfig
+  extends Omit<S3ClientConfig, "credentials" | "endpoint" | "forcePathStyle"> {
+  endpoint: string; // The branch's storage endpoint (AWS_ENDPOINT_URL_S3)
+  bucketName: string; // The bucket on that branch
+  credentials: { accessKeyId: string; secretAccessKey: string };
+  basePath?: string; // Optional base path within the bucket
+  signedUrlExpiresIn?: number; // Download URLs, at most 604800 (7 days). Default: 3600 seconds
+}
+```
+
+</Accordion>
+</Accordions>
+
 ## Protocol
 
 `neon://bucket/encoded/key`
 
 For example, `neon://hot-updater-bundles/releases/1.0.0/bundle%20ios.zip` is
 stored in the `storageUri` field. Keys retain their slash hierarchy and encode
-each segment. The URI names the bucket and not the branch, so a child branch
-resolves the URIs it inherits against its own copy of the bucket.
+each segment.
+
+The URI names the bucket and not the branch, so a child branch resolves the
+URIs it inherits against its own copy of the bucket.
 
 ## Capabilities
 
 `neonStorage` implements upload, read, download URL, existence-check,
-exact-delete, listing, and batch-delete operations. Uploads above 5 MB go up
-in parts. A download URL is a presigned URL on the branch's endpoint that
-expires after `signedUrlExpiresIn`, so the bucket can stay private.
+exact-delete, listing, and batch-delete operations.
+
+- Uploads above 5 MB go up in parts.
+- A download URL is a presigned URL on the branch's endpoint that expires
+  after `signedUrlExpiresIn`, so the bucket can stay private.
 
 ## Branches
 
@@ -125,9 +159,11 @@ by `hot-updater storage prune`. Follow the
 [Storage Cleanup](/docs/guides/storage-cleanup) guide to remove unreferenced
 bundle objects and shared assets safely.
 
+<Callout type="warn">
 Use a separate `basePath` for every database that shares a bucket. Pruning
 assumes that the configured database owns every object below its storage
 prefix.
+</Callout>
 
 ## Custom server usage
 
