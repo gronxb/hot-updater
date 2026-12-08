@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - next
   workflow_dispatch:
 
 permissions:
@@ -33,24 +32,6 @@ jobs:
               echo "enabled=true" >> "${GITHUB_OUTPUT}"
               echo "publish=pnpm publish:all" >> "${GITHUB_OUTPUT}"
               echo "title=chore: update versions" >> "${GITHUB_OUTPUT}"
-              ;;
-            next)
-              if [[ ! -f .changeset/pre.json ]]; then
-                echo "enabled=false" >> "${GITHUB_OUTPUT}"
-                echo "Skipping next release before prerelease mode is entered."
-                exit 0
-              fi
-
-              prerelease_mode="$(jq -r '.mode' .changeset/pre.json)"
-              if [[ "${prerelease_mode}" != "pre" ]]; then
-                echo "enabled=false" >> "${GITHUB_OUTPUT}"
-                echo "Skipping next release in Changesets mode: ${prerelease_mode}"
-                exit 0
-              fi
-
-              echo "enabled=true" >> "${GITHUB_OUTPUT}"
-              echo "publish=pnpm publish:rc" >> "${GITHUB_OUTPUT}"
-              echo "title=chore: update 1.2 RC versions" >> "${GITHUB_OUTPUT}"
               ;;
             *)
               echo "Unsupported release branch: ${GITHUB_REF_NAME}" >&2
