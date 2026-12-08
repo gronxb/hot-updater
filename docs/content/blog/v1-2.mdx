@@ -295,8 +295,9 @@ const label = hotUpdater.getReleaseLabel(); // 12, or null for the built-in bund
 
    A server of your own runs `npx hot-updater db migrate src/hotUpdater.ts`.
 3. Expo projects need SDK 55 or later.
-4. React Native CLI projects: import `reactNativeCli()` from
-   `@hot-updater/react-native/adapter`. `@hot-updater/bare` still works.
+4. React Native CLI projects: `@hot-updater/bare` is deprecated. Import
+   `reactNativeCli()` from `@hot-updater/react-native/adapter` in place of
+   `bare()`, then uninstall `@hot-updater/bare`.
 5. KMS and remote bundle signing (`awsKmsSigning`, `googleCloudKmsSigning`,
    `remoteSigning`) are removed. Use `signing: secret("bundle-signing-key")`.
    If you have the PEM, `secrets put bundle-signing-key <key.pem>` keeps the
