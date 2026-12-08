@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createCli } from "./cli.mjs";
+import { createCli, credentialMasks } from "./cli.mjs";
 import { findNativeBuild } from "./nativeBuild.mjs";
 
 const DOWNLOAD_URL = "https://storage.example.com/app.apk?sig=secret";
@@ -80,5 +80,39 @@ describe("createCli", () => {
 
     expect(found.downloadUrl).toBe(DOWNLOAD_URL);
     expect(write.mock.calls.join("")).not.toContain(DOWNLOAD_URL);
+  });
+});
+
+describe("credentialMasks", () => {
+  it("masks credential variables and the secret fields of JSON credentials, leaving identifiers and other variables", () => {
+    expect(
+      credentialMasks({
+        HOT_UPDATER_ANDROID_KEYSTORE_PASSWORD: "store-pass",
+        HOT_UPDATER_ASC_KEY:
+          "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----",
+        HOT_UPDATER_RELEASE_KEYSTORE: JSON.stringify({
+          keystore: "a2V5c3RvcmU=",
+          storePassword: "json-pass",
+          keyAlias: "release",
+          keyPassword: "json-key-pass",
+        }),
+        HOT_UPDATER_CHANNEL: "production",
+        PATH: "/bin",
+      }).sort(),
+    ).toEqual(
+      [
+        "store-pass",
+        "AAAA",
+        JSON.stringify({
+          keystore: "a2V5c3RvcmU=",
+          storePassword: "json-pass",
+          keyAlias: "release",
+          keyPassword: "json-key-pass",
+        }),
+        "a2V5c3RvcmU=",
+        "json-pass",
+        "json-key-pass",
+      ].sort(),
+    );
   });
 });

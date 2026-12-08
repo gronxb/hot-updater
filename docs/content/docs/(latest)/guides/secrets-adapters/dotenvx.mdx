@@ -132,13 +132,9 @@ as the GitHub Actions secret `DOTENV_PRIVATE_KEY`, and set it on the build
 step:
 
 ```yaml title=".github/workflows/native-release.yml (partial)"
-- uses: gronxb/hot-updater/actions/native-build@v1.2.0
+- run: npx hot-updater native-build ios --scheme release --submit testflight
   env:
     DOTENV_PRIVATE_KEY: ${{ secrets.DOTENV_PRIVATE_KEY }}
-  with:
-    platform: ios
-    scheme: release
-    submit: testflight
 ```
 
 ## Deploy credentials

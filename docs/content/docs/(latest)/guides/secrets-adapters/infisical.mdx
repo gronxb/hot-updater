@@ -124,13 +124,9 @@ permissions:
   id-token: write
 
 # ...in the job, after npm ci:
-- uses: gronxb/hot-updater/actions/native-build@v1.2.0
+- run: npx hot-updater native-build ios --scheme release --submit testflight
   env:
     INFISICAL_MACHINE_IDENTITY_ID: ${{ vars.INFISICAL_MACHINE_IDENTITY_ID }}
-  with:
-    platform: ios
-    scheme: release
-    submit: testflight
 ```
 
 A pull request from a fork gets no ID token, so it can't sign in.
@@ -142,14 +138,10 @@ the CI secrets `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID` and
 `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`, and set them on the build step:
 
 ```yaml title=".github/workflows/native-release.yml (partial)"
-- uses: gronxb/hot-updater/actions/native-build@v1.2.0
+- run: npx hot-updater native-build android --scheme release --submit play-internal
   env:
     INFISICAL_UNIVERSAL_AUTH_CLIENT_ID: ${{ secrets.INFISICAL_UNIVERSAL_AUTH_CLIENT_ID }}
     INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET: ${{ secrets.INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET }}
-  with:
-    platform: android
-    scheme: release
-    submit: play-internal
 ```
 
 [Build and upload from CI](/docs/guides/ci-native-build#read-secrets-from-a-secrets-store)

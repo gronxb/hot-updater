@@ -1,6 +1,5 @@
 // @ts-check
 
-import { runNativeBuild } from "../../native-build/src/nativeBuild.mjs";
 import { parseJsonOutput, reportBuildLogs } from "../../shared/cli.mjs";
 import {
   deployBundle,
@@ -13,6 +12,7 @@ import {
   runJson,
   STORES,
   nativeBuildVersionLabel,
+  runNativeBuild,
 } from "../../shared/nativeBuild.mjs";
 import {
   nativeBuildInstallUrl,
