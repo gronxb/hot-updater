@@ -9,11 +9,14 @@ import { Callout } from "fumadocs-ui/components/callout";
 ## What the move means for installed apps
 
 A native build runs one update library, so `expo-updates` and Hot Updater can't
-share a build. The Hot Updater CLI stops on project commands, `init` included,
-while `expo-updates` is installed, and asks you to remove it, so that comes first.
-The move goes through a new native build, which you release through the stores.
-Hot Updater needs Expo SDK 55 or later, so a project on an earlier SDK upgrades
-first.
+share a build:
+
+- The Hot Updater CLI stops on project commands, `init` included, while
+  `expo-updates` is installed, and asks you to remove it, so that comes first.
+- The move goes through a new native build, which you release through the
+  stores.
+- Hot Updater needs Expo SDK 55 or later, so a project on an earlier SDK
+  upgrades first.
 
 <Callout type="warn">
   Users on a build with `expo-updates` get no Hot Updater OTA until they update
@@ -88,11 +91,13 @@ your app config:
 
 ## Plan code signing
 
-An `expo-updates` code signing certificate can't be imported. `expo-updates`
-checks updates against the certificate in `updates.codeSigningCertificate`, and
-Hot Updater checks bundles against a public key embedded in the native build.
-An OTA can't add that key to an installed build, so signing starts with a new
-native build.
+An `expo-updates` code signing certificate can't be imported:
+
+- `expo-updates` checks updates against the certificate in
+  `updates.codeSigningCertificate`.
+- Hot Updater checks bundles against a public key embedded in the native build.
+  An OTA can't add that key to an installed build, so signing starts with a new
+  native build.
 
 If you sign updates, set this up before the first native build:
 
@@ -113,8 +118,11 @@ If you sign updates, set this up before the first native build:
    the private key out of native build inputs and build environment variables.
 4. Release the native build, then deploy signed bundles to it.
 
-A build without the matching public key rejects signed bundles, so adding
-signing after the first release takes another store release.
+<Callout type="warn">
+  A build without the matching public key rejects signed bundles, so adding
+  signing after the first release takes another store release.
+</Callout>
+
 [Bundle Signing](/docs/guides/bundle-signing#expo) covers the
 details.
 
@@ -256,30 +264,38 @@ export async function runUpdateFlow() {
 To check at launch, as `expo-updates` does by default, wrap the root with
 [`hotUpdater.wrap`](/docs/react-native-api/wrap) instead.
 
-Native builds and OTA bundles both read these variables. `hot-updater deploy`
-bundles where it runs, so set them there too, and not only in your native
-build's environment. `.env.hotupdater` holds the CLI's credentials and doesn't
-reach the app; see
-[Supply values to native and OTA builds](/docs/get-started/app-setup#supply-values-to-native-and-ota-builds).
+<Callout title="Set the variables where you deploy">
+  Native builds and OTA bundles both read these variables. `hot-updater deploy`
+  bundles where it runs, so set them there too, and not only in your native
+  build's environment. `.env.hotupdater` holds the CLI's credentials and doesn't
+  reach the app; see
+  [Supply values to native and OTA builds](/docs/get-started/app-setup#supply-values-to-native-and-ota-builds).
+</Callout>
 
 ### 6. Test on a separate channel
 
-Set the config plugin's `channel` to a test channel, such as `ota-test`, run
-prebuild again, and follow [Test an OTA update](/docs/get-started/test-ota) with a
-Release build to see an update reach a device. Run `npx hot-updater doctor` too.
-Set `channel` back to your release channel before the store build.
+1. Set the config plugin's `channel` to a test channel, such as `ota-test`,
+   and run prebuild again.
+2. Follow [Test an OTA update](/docs/get-started/test-ota) with a Release build
+   to see an update reach a device.
+3. Run `npx hot-updater doctor` too.
+4. Set `channel` back to your release channel before the store build.
 
 ### 7. Release the first native build
 
-With the `fingerprint` strategy, run `npx hot-updater fingerprint create` and
-commit `fingerprint.json` first. Raise the version or build number, then build
-and submit with the [commands above](#map-the-commands), or with the tools you
-use today.
+1. With the `fingerprint` strategy, run `npx hot-updater fingerprint create`
+   and commit `fingerprint.json` first.
+2. Raise the version or build number.
+3. Build and submit with the [commands above](#map-the-commands), or with the
+   tools you use today.
 
-Deploy bundles after this build. A bundle deployed before it is older than the
-JavaScript built into the app, so the build doesn't select it. A user who
-installs the build starts on that built-in JavaScript, and later checks reach
-your Hot Updater server.
+<Callout type="warn" title="Deploy bundles after this build">
+  A bundle deployed before it is older than the JavaScript built into the app,
+  so the build doesn't select it.
+</Callout>
+
+A user who installs the build starts on that built-in JavaScript, and later
+checks reach your Hot Updater server.
 
 ## Run both until the old builds are gone
 
