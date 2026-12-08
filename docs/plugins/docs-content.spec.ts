@@ -275,10 +275,13 @@ describe("agent documentation", () => {
         throw new Error(`Missing ${name} sidebar group`);
       return group;
     };
-    expect(sections[0]?.name).toBe("Get started");
     expect(
-      flattenTree([folderPages("Get started")]).map((page) => page.url),
-    ).toContain("/docs/get-started/first-update");
+      flattenTree(source.pageTree.children.slice(0, 3)).map((page) => page.url),
+    ).toEqual([
+      "/docs/get-started/introduction",
+      "/docs/get-started/first-update",
+      "/docs/get-started/choose-provider",
+    ]);
     for (const [name, sdk] of [
       ["React Native", "/docs/get-started/installation"],
       ["React Native API", "/docs/react-native-api"],
@@ -291,7 +294,7 @@ describe("agent documentation", () => {
       ["Managed providers", "/docs/managed/supabase"],
       ["Plugins", "/docs/guides/insights"],
       ["AI resources", "/docs/guides/ai-agents"],
-      ["Reference", "/docs/concepts/release-catalog-contract"],
+      ["Extend", "/docs/concepts/release-catalog-contract"],
     ] as const) {
       expect(
         flattenTree([folderPages(section)]).map((page) => page.url),
