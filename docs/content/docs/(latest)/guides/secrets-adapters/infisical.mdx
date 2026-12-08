@@ -36,13 +36,11 @@ export default defineConfig({
 
 `projectId` is the only option you need. The others are optional:
 
-- `environment`: the environment's slug, `"prod"` by default.
-- `path`: a folder that must exist, `"/"` by default. Give each app its own
-  folder when apps share a project and environment, so their keys, such as
-  `release-keystore`, don't overwrite each other.
-- `siteUrl`: `https://eu.infisical.com` for EU Cloud, or your own instance's
-  URL. Without it, `INFISICAL_DOMAIN` (or `INFISICAL_API_URL`), as the
-  Infisical CLI reads it, then Infisical Cloud's US region.
+| Option        | Default                                                                                          | What it does                                                                                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `environment` | `"prod"`                                                                                         | The environment's slug                                                                                                                                        |
+| `path`        | `"/"`                                                                                            | A folder that must exist. Give each app its own folder when apps share a project and environment, so their keys, such as `release-keystore`, don't overwrite each other |
+| `siteUrl`     | `INFISICAL_DOMAIN` (or `INFISICAL_API_URL`), as the Infisical CLI reads it, then Infisical Cloud's US region | `https://eu.infisical.com` for EU Cloud, or your own instance's URL                                                                                          |
 
 Credentials never go in the config: `infisical()` signs in from the
 environment or `.env.hotupdater`.
