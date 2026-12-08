@@ -282,22 +282,29 @@ const label = hotUpdater.getReleaseLabel(); // 12, or null for the built-in bund
 
 ## Upgrading from v1.1
 
-1. Update the CLI, the SDK and your provider packages to v1.2 together.
-2. If `hot-updater init` set up your server, run it again. It migrates the
-   database and redeploys the server:
+1. Update the CLI, the SDK and your provider packages to v1.2 together, on
+   every machine and CI job.
+2. Migrate the database and redeploy the server together. If
+   `hot-updater init` set up your server, run it again:
 
    ```package-install
    npx hot-updater init --provider <provider> --from-env-file .env.hotupdater
    ```
 
-3. React Native CLI projects: import `reactNativeCli()` from
+   A server of your own runs `npx hot-updater db migrate src/hotUpdater.ts`.
+3. Expo projects need SDK 55 or later.
+4. React Native CLI projects: import `reactNativeCli()` from
    `@hot-updater/react-native/adapter`. `@hot-updater/bare` still works.
-4. KMS or remote bundle signing (`awsKmsSigning`, `googleCloudKmsSigning`,
-   `remoteSigning`) is removed. Move the key into your secrets store with
-   `secrets put bundle-signing-key <key.pem>` and use
-   `signing: secret("bundle-signing-key")`. The public key stays the same.
-   `{ enabled: true, privateKeyPath }` still works.
-5. Run `npx hot-updater doctor`. It tells you what's left, and how to fix it.
+5. KMS and remote bundle signing (`awsKmsSigning`, `googleCloudKmsSigning`,
+   `remoteSigning`) are removed. Use `signing: secret("bundle-signing-key")`.
+   If you have the PEM, `secrets put bundle-signing-key <key.pem>` keeps the
+   key your apps trust. A KMS key can't be exported, so
+   `secrets issue bundle-signing-key` makes a new one, and apps need a new
+   native build before they accept its bundles.
+6. `keys generate`, `doctor --fix`, `build:*` and `run:*` are gone. Use
+   `secrets issue bundle-signing-key`, the command `doctor` names, and
+   `native-build`.
+7. Run `npx hot-updater doctor`. It tells you what's left.
 
 ## Thank you
 
