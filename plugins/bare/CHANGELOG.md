@@ -1,5 +1,48 @@
 # @hot-updater/bare
 
+## 1.2.0
+
+### Minor Changes
+
+- e95931e: `@hot-updater/bare` is deprecated. React Native CLI projects build with `reactNativeCli()` from `@hot-updater/react-native/adapter`, which the app's SDK package already installs, and `init` writes it. `bare()` still works; `doctor` warns `BUILD_ADAPTER_BARE_DEPRECATED` while a config uses it and names the replacement. `@hot-updater/expo` no longer depends on `@hot-updater/bare`: it carries its own copy of the Hermes compile step, so an Expo project no longer installs it.
+
+### Patch Changes
+
+- b70e4ef: Ship a runtime-independent native OTA client and a Nitro UI JavaScript SDK. Import `HotUpdater` from `@hot-updater/nitro-ui` in the app and `nitroUI()` from `@hot-updater/nitro-ui/adapter` in the deployment config. React Native CLI projects can configure `reactNativeCli()` from `@hot-updater/react-native/adapter`.
+
+  Nitro UI projects can build, import, and track native preview and release artifacts using app version or native fingerprint targeting.
+
+  New OTA deployments record the build adapter name in bundle metadata. The Console shows which adapter produced a bundle, including after promotion to another channel.
+
+  Nitro UI apps can configure Insights, Remote Config and custom client plugins with `HotUpdater.init({ plugins })`. The SDK reports native checks, downloads, verification failures and launch transitions, and persists each plugin’s storage across app launches.
+
+- a699856: fix(android-helper): Windows Android native builds record the channel and app version they embed, and build where long paths broke them.
+  - aapt2.exe ends its lines with CRLF, so the built artifact's `versionName` and `com.hotupdater.CHANNEL` read as unknown and the build was recorded on `production` with no native app version. The reader now accepts CRLF, and a meta-data name it can't read counts as unknown, never as no channel. A native build now records the channel the artifact embeds, with or without `--channel`, and never the project's: one no reader can read fails the build before anything is cached or recorded.
+  - `gradlew.bat` runs by its path, so a Windows machine with `NoDefaultCurrentDirectoryInExePath` set finds it.
+  - Windows builds pass `-DCMAKE_OBJECT_PATH_MAX=250` through an init script to every module's CMake whose own arguments don't set it. CMake then hashes the long part of React Native's codegen object paths, which ninja 1.10.2 in the SDK's CMake 3.22.1 can't reach past 260 characters.
+  - A bundle command that fails, such as `expo export:embed`, now reports its exit code or signal (an NTSTATUS such as 0xC0000005 in hex), its error lines and the command to run for its full output, instead of only its stderr. deploy prints a failed task's error once.
+
+- Updated dependencies [819ef19]
+- Updated dependencies [657a6a0]
+- Updated dependencies [ba720fd]
+- Updated dependencies [13cb1ee]
+- Updated dependencies [ad99046]
+- Updated dependencies [7709b2b]
+- Updated dependencies [b03f1be]
+- Updated dependencies [d4341b4]
+- Updated dependencies [a823198]
+- Updated dependencies [ed37acf]
+- Updated dependencies [b70e4ef]
+- Updated dependencies [c01ee70]
+- Updated dependencies [e833260]
+- Updated dependencies [97f063d]
+- Updated dependencies [20006f2]
+- Updated dependencies [f424a4e]
+- Updated dependencies [3d95e55]
+- Updated dependencies [211e584]
+- Updated dependencies [8e77373]
+  - @hot-updater/protocol@1.2.0
+
 ## 1.2.0-rc.65
 
 ### Patch Changes

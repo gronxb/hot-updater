@@ -1,5 +1,112 @@
 # @hot-updater/rnef
 
+## 1.2.0
+
+### Minor Changes
+
+- 819ef19: Let mobile framework SDKs and build adapters describe how to configure the app, check its native loader, compute fingerprints and prepare native builds. The CLI uses these capabilities for custom adapters and keeps compatibility with previously published adapters and recorded fingerprints.
+
+  New adapters can declare the executable entry in their OTA manifest and native artifact. Patch generation, server delivery and native loading use that entry. Older manifests retain their original file-selection behavior.
+
+  Insights names its framework-independent client entry. Existing SDK imports continue to work. Client plugin authors can import their test harness from `@hot-updater/test-utils/client`; the existing `/react-native` entry remains available.
+
+### Patch Changes
+
+- 9c01eab: Read build-adapter declarations from each package's root `metadata.json` instead of a custom `package.json` field. The CLI uses the packaged JSON without requiring a new package export. Existing adapter names and fingerprint fallbacks still work, and native build and runtime dependency wiring is unchanged.
+- a699856: fix(android-helper): Windows Android native builds record the channel and app version they embed, and build where long paths broke them.
+  - aapt2.exe ends its lines with CRLF, so the built artifact's `versionName` and `com.hotupdater.CHANNEL` read as unknown and the build was recorded on `production` with no native app version. The reader now accepts CRLF, and a meta-data name it can't read counts as unknown, never as no channel. A native build now records the channel the artifact embeds, with or without `--channel`, and never the project's: one no reader can read fails the build before anything is cached or recorded.
+  - `gradlew.bat` runs by its path, so a Windows machine with `NoDefaultCurrentDirectoryInExePath` set finds it.
+  - Windows builds pass `-DCMAKE_OBJECT_PATH_MAX=250` through an init script to every module's CMake whose own arguments don't set it. CMake then hashes the long part of React Native's codegen object paths, which ninja 1.10.2 in the SDK's CMake 3.22.1 can't reach past 260 characters.
+  - A bundle command that fails, such as `expo export:embed`, now reports its exit code or signal (an NTSTATUS such as 0xC0000005 in hex), its error lines and the command to run for its full output, instead of only its stderr. deploy prints a failed task's error once.
+
+- Updated dependencies [9c01eab]
+- Updated dependencies [819ef19]
+- Updated dependencies [f037f9b]
+- Updated dependencies [ba720fd]
+- Updated dependencies [39021d1]
+- Updated dependencies [b54eddc]
+- Updated dependencies [51c4afb]
+- Updated dependencies [24fc70c]
+- Updated dependencies [dd7db4b]
+- Updated dependencies [6276804]
+- Updated dependencies [610f038]
+- Updated dependencies [d7f02a6]
+- Updated dependencies [21cf534]
+- Updated dependencies [13cb1ee]
+- Updated dependencies [3c00e7a]
+- Updated dependencies [8c675a2]
+- Updated dependencies [dbf78b0]
+- Updated dependencies [dbf78b0]
+- Updated dependencies [ad99046]
+- Updated dependencies [43605fd]
+- Updated dependencies [28dfe97]
+- Updated dependencies [e97d063]
+- Updated dependencies [36e1f23]
+- Updated dependencies [c7c9ec0]
+- Updated dependencies [84b21f0]
+- Updated dependencies [0050ff3]
+- Updated dependencies [1e72e05]
+- Updated dependencies [acd3794]
+- Updated dependencies [a8da20c]
+- Updated dependencies [42f5b23]
+- Updated dependencies [a5daa89]
+- Updated dependencies [709997a]
+- Updated dependencies [8a440e3]
+- Updated dependencies [6b45f64]
+- Updated dependencies [2e3f250]
+- Updated dependencies [6b45f64]
+- Updated dependencies [ef2db86]
+- Updated dependencies [e7ae1dc]
+- Updated dependencies [b03f1be]
+- Updated dependencies [6d1b8f8]
+- Updated dependencies [1ad0ebe]
+- Updated dependencies [5d4d977]
+- Updated dependencies [69225c7]
+- Updated dependencies [89cd5ce]
+- Updated dependencies [d840def]
+- Updated dependencies [f5cffc0]
+- Updated dependencies [08aee10]
+- Updated dependencies [d4341b4]
+- Updated dependencies [79c81f6]
+- Updated dependencies [21cfeec]
+- Updated dependencies [4d8e0d2]
+- Updated dependencies [a823198]
+- Updated dependencies [1e85609]
+- Updated dependencies [ed37acf]
+- Updated dependencies [b70e4ef]
+- Updated dependencies [a2d057c]
+- Updated dependencies [0d8a448]
+- Updated dependencies [41444fa]
+- Updated dependencies [6b45f64]
+- Updated dependencies [b78660b]
+- Updated dependencies [4c10736]
+- Updated dependencies [effac38]
+- Updated dependencies [29bc1e6]
+- Updated dependencies [e9edd9f]
+- Updated dependencies [f3989de]
+- Updated dependencies [12ff126]
+- Updated dependencies [fd2aa7e]
+- Updated dependencies [e833260]
+- Updated dependencies [4e4ddfb]
+- Updated dependencies [97f063d]
+- Updated dependencies [20006f2]
+- Updated dependencies [c0e1572]
+- Updated dependencies [f1f0d01]
+- Updated dependencies [211e584]
+- Updated dependencies [f35618e]
+- Updated dependencies [c463534]
+- Updated dependencies [5427f56]
+- Updated dependencies [f017e61]
+- Updated dependencies [cc31804]
+- Updated dependencies [5e7a045]
+- Updated dependencies [2fd1c83]
+- Updated dependencies [ef790db]
+- Updated dependencies [5358377]
+- Updated dependencies [a699856]
+- Updated dependencies [a402c84]
+  - @hot-updater/cli-tools@1.2.0
+  - @hot-updater/plugin-core@1.2.0
+
 ## 1.2.0-rc.65
 
 ### Patch Changes

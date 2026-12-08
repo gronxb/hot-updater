@@ -1,5 +1,36 @@
 # @hot-updater/plugin-remote-config
 
+## 1.2.0
+
+### Patch Changes
+
+- 819ef19: Let mobile framework SDKs and build adapters describe how to configure the app, check its native loader, compute fingerprints and prepare native builds. The CLI uses these capabilities for custom adapters and keeps compatibility with previously published adapters and recorded fingerprints.
+
+  New adapters can declare the executable entry in their OTA manifest and native artifact. Patch generation, server delivery and native loading use that entry. Older manifests retain their original file-selection behavior.
+
+  Insights names its framework-independent client entry. Existing SDK imports continue to work. Client plugin authors can import their test harness from `@hot-updater/test-utils/client`; the existing `/react-native` entry remains available.
+
+- Updated dependencies [819ef19]
+- Updated dependencies [657a6a0]
+- Updated dependencies [ba720fd]
+- Updated dependencies [13cb1ee]
+- Updated dependencies [ad99046]
+- Updated dependencies [7709b2b]
+- Updated dependencies [b03f1be]
+- Updated dependencies [d4341b4]
+- Updated dependencies [a823198]
+- Updated dependencies [ed37acf]
+- Updated dependencies [b70e4ef]
+- Updated dependencies [c01ee70]
+- Updated dependencies [e833260]
+- Updated dependencies [97f063d]
+- Updated dependencies [20006f2]
+- Updated dependencies [f424a4e]
+- Updated dependencies [3d95e55]
+- Updated dependencies [211e584]
+- Updated dependencies [8e77373]
+  - @hot-updater/protocol@1.2.0
+
 ## 1.2.0-rc.65
 
 ### Patch Changes

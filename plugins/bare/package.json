@@ -1,7 +1,7 @@
 {
   "name": "@hot-updater/bare",
   "type": "module",
-  "version": "1.2.0-rc.65",
+  "version": "1.2.0",
   "description": "Deprecated: use reactNativeCli() from @hot-updater/react-native/adapter.",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",

@@ -1,5 +1,65 @@
 # @hot-updater/datadog-plugin
 
+## 1.2.0
+
+### Patch Changes
+
+- Updated dependencies [819ef19]
+- Updated dependencies [657a6a0]
+- Updated dependencies [ba720fd]
+- Updated dependencies [39021d1]
+- Updated dependencies [b54eddc]
+- Updated dependencies [51c4afb]
+- Updated dependencies [24fc70c]
+- Updated dependencies [610f038]
+- Updated dependencies [21cf534]
+- Updated dependencies [13cb1ee]
+- Updated dependencies [8c675a2]
+- Updated dependencies [ad99046]
+- Updated dependencies [43605fd]
+- Updated dependencies [28dfe97]
+- Updated dependencies [36e1f23]
+- Updated dependencies [84b21f0]
+- Updated dependencies [0050ff3]
+- Updated dependencies [1e72e05]
+- Updated dependencies [42f5b23]
+- Updated dependencies [7709b2b]
+- Updated dependencies [6b45f64]
+- Updated dependencies [6b45f64]
+- Updated dependencies [ef2db86]
+- Updated dependencies [b03f1be]
+- Updated dependencies [6d1b8f8]
+- Updated dependencies [1ad0ebe]
+- Updated dependencies [89cd5ce]
+- Updated dependencies [08aee10]
+- Updated dependencies [d4341b4]
+- Updated dependencies [79c81f6]
+- Updated dependencies [4d8e0d2]
+- Updated dependencies [a823198]
+- Updated dependencies [1e85609]
+- Updated dependencies [ed37acf]
+- Updated dependencies [b70e4ef]
+- Updated dependencies [0d8a448]
+- Updated dependencies [6b45f64]
+- Updated dependencies [c01ee70]
+- Updated dependencies [e833260]
+- Updated dependencies [4e4ddfb]
+- Updated dependencies [97f063d]
+- Updated dependencies [20006f2]
+- Updated dependencies [f424a4e]
+- Updated dependencies [3d95e55]
+- Updated dependencies [f1f0d01]
+- Updated dependencies [211e584]
+- Updated dependencies [f35618e]
+- Updated dependencies [8e77373]
+- Updated dependencies [c463534]
+- Updated dependencies [f017e61]
+- Updated dependencies [5e7a045]
+- Updated dependencies [2fd1c83]
+- Updated dependencies [5358377]
+  - @hot-updater/plugin-core@1.2.0
+  - @hot-updater/protocol@1.2.0
+
 ## 1.2.0-rc.65
 
 ### Patch Changes
