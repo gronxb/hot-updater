@@ -33,6 +33,8 @@ export const docs = defineDocs({
       description: "string > 0",
       icon: "string > 0",
       "version?": "string",
+      // Reachable by URL, but left out of navigation, search and llms.txt.
+      "unlisted?": "boolean",
     }),
   },
 });
