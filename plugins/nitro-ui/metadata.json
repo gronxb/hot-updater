@@ -7,7 +7,8 @@
     "id": "nitro-ui",
     "label": "Nitro UI",
     "entry": "./adapter",
-    "factory": "nitroUI"
+    "factory": "nitroUI",
+    "hidden": true
   },
   "runtime": {
     "id": "nitro-ui",

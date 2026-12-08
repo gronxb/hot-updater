@@ -4,7 +4,6 @@
   "description": "Install the SDK, connect the native loader and verify an update for your mobile framework.",
   "defaultOpen": true,
   "pages": [
-    "../get-started/react-native",
-    "../get-started/nitro"
+    "../get-started/react-native"
   ]
 }

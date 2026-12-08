@@ -3,7 +3,14 @@ import { createFromSource } from "fumadocs-core/search/server";
 
 import { source } from "@/lib/source";
 
-export const { staticGET: GET } = createFromSource(source, {
+// Unlisted pages stay reachable by URL but out of search.
+const listedSource = {
+  ...source,
+  getPages: (language?: string) =>
+    source.getPages(language).filter((page) => page.data.unlisted !== true),
+};
+
+export const { staticGET: GET } = createFromSource(listedSource, {
   async buildIndex(page) {
     const sourceData = page.data.structuredData;
     const structuredData = (

@@ -280,10 +280,7 @@ describe("agent documentation", () => {
       flattenTree([folderPages("Get started")]).map((page) => page.url),
     ).toContain("/docs/get-started/first-update");
     const folders = folderPages("Framework integrations").children;
-    for (const [name, sdk] of [
-      ["React Native", "/docs/react-native-api"],
-      ["Nitro UI", "/docs/nitro-ui-api"],
-    ]) {
+    for (const [name, sdk] of [["React Native", "/docs/react-native-api"]]) {
       const folder = folders.find(
         (node) => node.type === "folder" && node.name === name,
       );
@@ -317,6 +314,7 @@ describe("agent documentation", () => {
         steps: ["installation", "basic-usage", "app-setup", "test-ota"],
         sdk: "@hot-updater/react-native",
         otherSdk: "@hot-updater/nitro-ui",
+        listed: true,
       },
       {
         steps: [
@@ -327,10 +325,13 @@ describe("agent documentation", () => {
         ],
         sdk: "@hot-updater/nitro-ui",
         otherSdk: "@hot-updater/react-native",
+        // Nitro UI's guides stay unlisted until its SDK is released.
+        listed: false,
       },
     ];
-    for (const { steps, sdk, otherSdk } of journeys) {
-      expect(entryLinks).toContain(start + steps[0]);
+    for (const { steps, sdk, otherSdk, listed } of journeys) {
+      if (listed) expect(entryLinks).toContain(start + steps[0]);
+      else expect(entryLinks).not.toContain(start + steps[0]);
       expect(read(steps[0]!).markdown).toContain(sdk);
       for (const [index, step] of steps.entries()) {
         const page = read(step);
