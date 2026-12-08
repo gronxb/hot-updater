@@ -19,24 +19,24 @@ then connects your deployment CLI and app SDK. For an existing backend, use the
   your setup request.
 - Keep credentials in ignored local configuration.
 
-The examples use Hot Updater 1.2.0-rc.64. Keep your server, CLI and app packages on matching versions.
+Keep your server, CLI and app packages on matching versions.
 
 ## Installation
 
 Install the server dependencies in your server project.
 
 ```package-install
-npm install @hot-updater/server@1.2.0-rc.64 @hot-updater/aws@1.2.0-rc.64 hono @hono/node-server kysely better-sqlite3
+npm install @hot-updater/server @hot-updater/aws hono @hono/node-server kysely better-sqlite3
 ```
 
 ```package-install
-npm install --save-dev hot-updater@1.2.0-rc.64 @types/better-sqlite3 tsx
+npm install --save-dev hot-updater @types/better-sqlite3 tsx
 ```
 
 In the workspace that runs `hot-updater deploy`, install the CLI and the adapters that connect it to this server.
 
 ```package-install
-npm install --save-dev @hot-updater/aws@1.2.0-rc.64 @hot-updater/standalone@1.2.0-rc.64 hot-updater@1.2.0-rc.64
+npm install --save-dev @hot-updater/aws @hot-updater/standalone hot-updater
 ```
 
 ## Database setup
