@@ -132,6 +132,22 @@ The CLI manages the builds it tracks:
 | `native-build devices list` | Lists, approves, renames and removes the iPhones ad hoc builds are signed for |
 | `native-build delete <id>` | Deletes a build and its file |
 
+### Bundle diffing from a build you already shipped
+
+A store build that Hot Updater didn't make still gets small updates. Import its
+`.ipa`, `.aab` or `.apk`, and the CLI reads the built-in bundle, the app
+version and the fingerprint from it, then registers it as a patch base:
+
+```package-install
+npx hot-updater native-build import ./app-release.aab
+```
+
+From the next `deploy`, a device that still runs that build's built-in bundle
+downloads a [bsdiff patch](/docs/guides/bundle-diffing) against it instead of
+the whole bundle. That holds for a build made by another build service, by
+another CI, or by an earlier version of your pipeline. `--dry-run` reads and
+checks the artifact and records nothing.
+
 A build's page in the Console also makes a signed download link that works for
 30 days without a Console sign-in, for a QR code on a test phone or a `curl` in
 a script.
@@ -424,8 +440,19 @@ console.log("Release:", label === null ? "built-in" : `v${label}`);
    npx hot-updater init --provider <provider> --from-env-file .env.hotupdater
    ```
 
-4. Run `npx hot-updater doctor`. Each issue it reports names the command or the
-   edit that resolves it.
+4. If the config signs bundles with `awsKmsSigning`, `googleCloudKmsSigning` or
+   `remoteSigning`, move the key to the secrets store: `deploy` refuses those
+   adapters, which v1.2 removes. `signing: { enabled: true, privateKeyPath }`
+   keeps working, and
+   `npx hot-updater secrets put bundle-signing-key <key.pem>` moves the PEM into
+   the store with the same public key, so shipped apps keep accepting bundles:
+
+   ```ts title="hot-updater.config.ts (partial)"
+   signing: secret("bundle-signing-key"),
+   ```
+
+5. Run `npx hot-updater doctor`. Each issue it reports names the command or the
+   edit that resolves it. `doctor` only reports now: `--fix` is removed.
 
 ## Thank you
 
