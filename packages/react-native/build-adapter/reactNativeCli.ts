@@ -12,6 +12,7 @@ import {
 } from "@hot-updater-internal/react-native-tools/fingerprint";
 import { assertReactNativeSdkEmbedsFingerprint } from "@hot-updater-internal/react-native-tools/fingerprint-sdk";
 import { expoGeneratedProject } from "@hot-updater-internal/react-native-tools/generated-project";
+import { compileHermes } from "@hot-updater-internal/react-native-tools/hermes";
 import { reactNativeRuntimeCapabilities } from "@hot-updater-internal/react-native-tools/runtime";
 import { runtimeGuideForBuild } from "@hot-updater/cli-tools/build-adapter";
 import {
@@ -27,8 +28,6 @@ import type {
 } from "@hot-updater/plugin-core";
 import { execa } from "execa";
 import { uuidv7 } from "uuidv7";
-
-import { compileHermes } from "./hermes";
 
 /** Doctor and custom build adapters can reuse the React Native SDK's runtime checks. */
 export const reactNativeRuntime = {

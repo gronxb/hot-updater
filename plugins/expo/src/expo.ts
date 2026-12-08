@@ -10,9 +10,9 @@ import { diagnoseExpoSdk } from "@hot-updater-internal/react-native-tools/expo-s
 import { reactNativeLinkedInputs } from "@hot-updater-internal/react-native-tools/fingerprint";
 import { assertReactNativeSdkEmbedsFingerprint } from "@hot-updater-internal/react-native-tools/fingerprint-sdk";
 import { expoGeneratedProject } from "@hot-updater-internal/react-native-tools/generated-project";
+import { compileHermes } from "@hot-updater-internal/react-native-tools/hermes";
 import { reactNativeRuntimeCapabilities } from "@hot-updater-internal/react-native-tools/runtime";
 import { expoSandbox } from "@hot-updater-internal/react-native-tools/sandbox";
-import { compileHermes } from "@hot-updater/bare";
 import {
   assertSupportedExpoSdk,
   commandFailedError,

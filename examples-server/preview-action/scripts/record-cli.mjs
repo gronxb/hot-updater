@@ -1,4 +1,4 @@
-// Runs the CLI given as arguments, as the native build action's `cli` input,
+// Runs the CLI given as arguments, as the preview action's `cli` input,
 // and appends everything it prints to PROOF_LOG, which the proof checks:
 // the action itself never needs an output for the CLI's errors. With
 // PROOF_COMMANDS, it appends the command's words after the CLI's file too.

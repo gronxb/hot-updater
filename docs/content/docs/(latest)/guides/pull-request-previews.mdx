@@ -106,7 +106,7 @@ Use the app’s own Xcode scheme (the Nitro UI template names it `NitroUI`) in
 project’s secrets adapter.
 
 ```yaml
-- uses: gronxb/hot-updater/actions/preview@v1.2.0
+- uses: hot-updater/actions/preview@v1.2.0
   env:
     # Supply the credentials used by your configured adapters and signing setup.
     # For example, for a Cloudflare D1 adapter with this environment variable:
@@ -402,7 +402,7 @@ jobs:
       - run: npm ci
       # Action revision for the Hot Updater CLI used by this workflow.
       - id: preview
-        uses: gronxb/hot-updater/actions/preview@v1.2.0
+        uses: hot-updater/actions/preview@v1.2.0
         env:
           HOT_UPDATER_RELEASE_KEYSTORE: ${{ secrets.HOT_UPDATER_RELEASE_KEYSTORE }}
           HOT_UPDATER_BUNDLE_SIGNING_KEY: ${{ secrets.HOT_UPDATER_BUNDLE_SIGNING_KEY }}
@@ -434,7 +434,7 @@ jobs:
           working-directory: . # the Gemfile's directory
       - run: npm ci
       - id: preview
-        uses: gronxb/hot-updater/actions/preview@v1.2.0
+        uses: hot-updater/actions/preview@v1.2.0
         env:
           HOT_UPDATER_ASC_API_KEY: ${{ secrets.HOT_UPDATER_ASC_API_KEY }}
           HOT_UPDATER_BUNDLE_SIGNING_KEY: ${{ secrets.HOT_UPDATER_BUNDLE_SIGNING_KEY }}
@@ -469,7 +469,7 @@ jobs:
           working-directory: . # the Gemfile's directory
       - run: npm ci
       - id: preview
-        uses: gronxb/hot-updater/actions/preview@v1.2.0
+        uses: hot-updater/actions/preview@v1.2.0
         env:
           HOT_UPDATER_ASC_API_KEY: ${{ secrets.HOT_UPDATER_ASC_API_KEY }}
           HOT_UPDATER_BUNDLE_SIGNING_KEY: ${{ secrets.HOT_UPDATER_BUNDLE_SIGNING_KEY }}
@@ -499,7 +499,7 @@ jobs:
           cache: npm
       - run: npm ci
       - id: preview
-        uses: gronxb/hot-updater/actions/preview@v1.2.0
+        uses: hot-updater/actions/preview@v1.2.0
         env:
           HOT_UPDATER_BUNDLE_SIGNING_KEY: ${{ secrets.HOT_UPDATER_BUNDLE_SIGNING_KEY }}
           # ...and the deploy variables your config reads with secret()
@@ -520,7 +520,7 @@ jobs:
     if: ${{ !cancelled() && github.event.action != 'closed' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: gronxb/hot-updater/actions/preview@v1.2.0
+      - uses: hot-updater/actions/preview@v1.2.0
         with:
           console-url: ${{ vars.CONSOLE_URL }}
           mode: comment
@@ -543,7 +543,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - uses: gronxb/hot-updater/actions/preview@v1.2.0
+      - uses: hot-updater/actions/preview@v1.2.0
         env:
           HOT_UPDATER_BUNDLE_SIGNING_KEY: ${{ secrets.HOT_UPDATER_BUNDLE_SIGNING_KEY }}
           # ...and the deploy variables your config reads with secret()
@@ -681,7 +681,7 @@ project, and pass its command. With pnpm:
       # ...setup-java or setup-ruby
       - run: pnpm install --frozen-lockfile
       - id: preview
-        uses: gronxb/hot-updater/actions/preview@v1.2.0
+        uses: hot-updater/actions/preview@v1.2.0
         env:
           # ...the variables above
         with:
@@ -775,7 +775,7 @@ In the `android` job:
 
 ```yaml
       - id: preview
-        uses: gronxb/hot-updater/actions/preview@v1.2.0
+        uses: hot-updater/actions/preview@v1.2.0
         env:
           HOT_UPDATER_RELEASE_KEYSTORE: ${{ secrets.HOT_UPDATER_RELEASE_KEYSTORE }}
           HOT_UPDATER_PLAY_SERVICE_ACCOUNT: ${{ secrets.HOT_UPDATER_PLAY_SERVICE_ACCOUNT }}
@@ -792,7 +792,7 @@ In the `ios-adhoc` job:
 
 ```yaml
       - id: preview
-        uses: gronxb/hot-updater/actions/preview@v1.2.0
+        uses: hot-updater/actions/preview@v1.2.0
         env:
           HOT_UPDATER_ASC_API_KEY: ${{ secrets.HOT_UPDATER_ASC_API_KEY }}
           # ...the variables above
@@ -1111,7 +1111,7 @@ variables as the action:
 
 ```yaml
       - id: preview
-        uses: gronxb/hot-updater/actions/preview@v1.2.0
+        uses: hot-updater/actions/preview@v1.2.0
         env:
           # ...the variables above
         with:

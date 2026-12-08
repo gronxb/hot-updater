@@ -2975,7 +2975,7 @@ describe("doctor", () => {
     mockLoadConfig.mockResolvedValue(
       createConfig({
         updateStrategy: "appVersion",
-        build: async () => ({ build: vi.fn(), name: "bare" }),
+        build: async () => ({ build: vi.fn(), name: "react-native-cli" }),
       }),
     );
     await writeFile(path.join(cwd, "fingerprint.json"), "{}");

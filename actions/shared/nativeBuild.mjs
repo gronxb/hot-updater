@@ -1,10 +1,10 @@
 // @ts-check
 
-import { parseJsonOutput } from "./cli.mjs";
+import { parseJsonOutput, reportBuildLogs } from "./cli.mjs";
 
 /**
- * What the actions that choose between a native build and a bundle share:
- * their inputs, the registry lookup, and the deploy, over the project's CLI.
+ * What the preview action reads and runs over the project's CLI: the
+ * registry lookup, the native build, and the deploy.
  *
  * @typedef {"android" | "ios"} Platform
  *
@@ -266,4 +266,68 @@ export const deployBundle = async (
     id: release.id,
     label: typeof release.label === "number" ? release.label : null,
   };
+};
+
+/**
+ * @typedef {object} NativeBuildInputs
+ * @property {Platform} platform
+ * @property {string} scheme
+ * @property {"testflight" | "play-internal" | "play-closed" | "play-open" | "play-production" | null} submit
+ * @property {boolean} [noCache] Builds even when a build could be reused.
+ * @property {string[]} [extraArgs] More `native-build` arguments.
+ *
+ * @typedef {object} NativeBuildJson What `native-build <platform> --json` prints last.
+ * @property {{ platform: Platform, scheme: string, artifactPath: string, artifactKind: string, minBundleId: string, channel: string, fingerprintHash: string | null, appVersion: string | null }} build
+ * @property {{ id: string, submitted_to?: StoreStatus["destination"] | null } | null} nativeBuild
+ * @property {{ skipped: "debug" | "dry-run" | null }} registration Why the build has no record.
+ * @property {{ destination: string | null, skipped: "dry-run" | "already-submitted" | null, existing: { destination?: StoreStatus["destination"], version: string | null, source: "recorded" | "store" } | null, store?: StoreStatus | null }} submission
+ *   The store the build went to, the store's build that kept it from uploading,
+ *   and what the store says of the build this run submitted.
+ */
+
+/**
+ * The `native-build <platform>` arguments of `inputs`.
+ *
+ * @param {NativeBuildInputs} inputs
+ */
+export const buildArgs = (inputs) => [
+  "native-build",
+  inputs.platform,
+  "--scheme",
+  inputs.scheme,
+  ...(inputs.submit ? ["--submit", inputs.submit] : []),
+  ...(inputs.noCache ? ["--no-cache"] : []),
+  ...(inputs.extraArgs ?? []),
+  "--json",
+];
+
+/**
+ * Builds, tracks, and submits as the inputs ask. A build that fails sets its
+ * logs as the `buildLogOutput` output.
+ *
+ * @param {{ cli: import("./cli.mjs").Cli, buildLogs: import("./cli.mjs").BuildLogs, setOutput: (name: string, value: string) => void, log: { info: (message: string) => void, notice: (message: string) => void } }} deps
+ * @param {NativeBuildInputs} inputs
+ * @param {{ buildLogOutput?: string }} [options]
+ * @returns {Promise<NativeBuildJson>}
+ */
+export const runNativeBuild = async (
+  deps,
+  inputs,
+  { buildLogOutput = "build-log" } = {},
+) => {
+  const args = buildArgs(inputs);
+  const since = Date.now();
+  const { code, stdout } = await deps.cli(args, { capture: true });
+  if (code !== 0) {
+    reportBuildLogs(deps, buildLogOutput, since);
+    throw new Error(
+      `hot-updater ${args.join(" ")} exited with ${code}: its output above says why.`,
+    );
+  }
+  const result = /** @type {NativeBuildJson} */ (parseJsonOutput(stdout));
+  // Every build is tracked but a Debug one, which has no built-in bundle.
+  if (result.nativeBuild === null && result.registration?.skipped !== "debug") {
+    throw new Error(`native-build ${inputs.platform} tracked no native build.`);
+  }
+  return result;
 };

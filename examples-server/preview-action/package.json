@@ -1,7 +1,7 @@
 {
   "name": "@examples-server/preview-action",
   "private": true,
-  "description": "The Postgres and MinIO backend, Console, and app configs the preview and native build actions' CI proofs, and the iOS CLI build job, run the examples on",
+  "description": "The Postgres and MinIO backend, Console, and app configs the preview action's CI proofs, and the iOS CLI build job, run the examples on",
   "engines": {
     "node": "^22.23.4 || ^24.22.1 || >=26.12.1"
   },

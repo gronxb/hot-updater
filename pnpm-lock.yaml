@@ -2627,9 +2627,6 @@ importers:
       '@babel/types':
         specifier: 7.26.0
         version: 7.26.0
-      '@hot-updater/bare':
-        specifier: workspace:*
-        version: link:../bare
       '@hot-updater/cli-tools':
         specifier: workspace:*
         version: link:../../packages/cli-tools
@@ -9966,6 +9963,7 @@ packages:
   '@sentry/cli@2.46.0':
     resolution: {integrity: sha512-nqoPl7UCr446QFkylrsRrUXF51x8Z9dGquyf4jaQU+OzbOJMqclnYEvU6iwbwvaw3tu/2DnoZE/Og+Nq1h63sA==}
     engines: {node: '>= 10'}
+    deprecated: Use the sentry package instead.
     hasBin: true
 
   '@shadcn/lint@0.1.1':

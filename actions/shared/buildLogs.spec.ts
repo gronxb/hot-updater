@@ -68,21 +68,10 @@ const stepsAfterRun = (action: string) =>
 
 describe.each([
   [
-    "native-build",
-    ["build-log"],
-    () => "hot-updater-build-log-${{ inputs.platform }}-${{ inputs.scheme }}",
-  ],
-  [
     "preview",
     ["ios-build-log", "android-build-log"],
     (output: string) =>
       `hot-updater-preview-build-log-${output.replace("-build-log", "")}`,
-  ],
-  [
-    "release",
-    ["ios-build-log", "android-build-log"],
-    (output: string) =>
-      `hot-updater-release-build-log-${output.replace("-build-log", "")}`,
   ],
 ])("%s action.yml", (name, outputs, artifactName) => {
   it("uploads each failed build's log as an artifact, with a pinned upload-artifact", async () => {

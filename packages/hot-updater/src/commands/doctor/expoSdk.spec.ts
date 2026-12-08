@@ -72,7 +72,9 @@ describe("diagnoseBuildAdapter", () => {
 
   it("leaves another build adapter's Expo dependency alone", async () => {
     write("package.json", { dependencies: { expo: "~52.0.49" } });
-    expect(await diagnoseBuildAdapter(config("bare"), root)).toEqual([]);
+    expect(
+      await diagnoseBuildAdapter(config("react-native-cli"), root),
+    ).toEqual([]);
   });
 
   it("reads the installed SDK over a range that allows it", async () => {
@@ -91,6 +93,22 @@ describe("diagnoseBuildAdapter", () => {
 
   it("leaves another build adapter's Expo dependency alone", async () => {
     write("package.json", { dependencies: { expo: "~52.0.49" } });
-    expect(await diagnoseBuildAdapter(config("bare"), root)).toEqual([]);
+    expect(
+      await diagnoseBuildAdapter(config("react-native-cli"), root),
+    ).toEqual([]);
+  });
+});
+
+describe("diagnoseBuildAdapter on bare()", () => {
+  it("names reactNativeCli() as the replacement", async () => {
+    expect(await diagnoseBuildAdapter(config("bare"), root)).toEqual([
+      expect.objectContaining({
+        type: "warning",
+        code: "BUILD_ADAPTER_BARE_DEPRECATED",
+        resolution: expect.stringContaining(
+          '`reactNativeCli()` from "@hot-updater/react-native/adapter"',
+        ),
+      }),
+    ]);
   });
 });

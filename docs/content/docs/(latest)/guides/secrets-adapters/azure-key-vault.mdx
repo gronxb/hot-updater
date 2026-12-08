@@ -149,11 +149,7 @@ permissions:
     client-id: ${{ vars.AZURE_CLIENT_ID }}
     tenant-id: ${{ vars.AZURE_TENANT_ID }}
     subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-- uses: gronxb/hot-updater/actions/native-build@v1.2.0
-  with:
-    platform: ios
-    scheme: release
-    submit: testflight
+- run: npx hot-updater native-build ios --scheme release --submit testflight
 ```
 
 Keep the app registration away from pull request workflows that run

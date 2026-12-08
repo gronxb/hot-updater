@@ -10,7 +10,9 @@ const mocks = vi.hoisted(() => ({
   execa: vi.fn(),
 }));
 
-vi.mock("@hot-updater/bare", () => ({ compileHermes: mocks.compileHermes }));
+vi.mock("@hot-updater-internal/react-native-tools/hermes", () => ({
+  compileHermes: mocks.compileHermes,
+}));
 vi.mock("execa", async (importOriginal) => ({
   ...(await importOriginal<typeof import("execa")>()),
   execa: mocks.execa,
