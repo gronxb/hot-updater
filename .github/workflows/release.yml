@@ -62,6 +62,7 @@ jobs:
           pnpm build
 
       - name: Create and publish versions
+        id: changesets
         if: steps.release-lane.outputs.enabled == 'true'
         # Pinned from changesets/action@v2 to avoid mutable release action
         # code running with repository write access.
@@ -71,3 +72,11 @@ jobs:
           pr-title: ${{ steps.release-lane.outputs.title }}
           publish-script: ${{ steps.release-lane.outputs.publish }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # hot-updater/actions takes no key from this repository, so whoever
+      # released publishes the preview action with their own sign-in.
+      - name: Remind to publish the preview action
+        if: steps.changesets.outputs.published == 'true'
+        run: |
+          version="$(node -p 'require("./packages/hot-updater/package.json").version')"
+          echo "::notice::Publish the preview action: bash scripts/release/publish-actions.sh ${version}"
