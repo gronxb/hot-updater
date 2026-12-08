@@ -5,11 +5,9 @@ date: "2026-12-09"
 author: "gronxb"
 ---
 
-Hot Updater v1.2 is out. Until now, Hot Updater shipped the JavaScript half of
-a React Native app, and the native half came from somewhere else. v1.2 builds
-that native half too. One CLI and one server now build the app, record each
-build, put it in testers' hands, upload it to the stores and ship its OTA
-updates.
+Hot Updater v1.2 is out. Until now, Hot Updater shipped your app's JavaScript.
+Now it builds the native app too: one CLI builds it, uploads it to TestFlight
+or Google Play, puts it on testers' phones, and ships its OTA updates.
 
 <video
   src="/blog/v1-2/overview.mp4"
@@ -21,33 +19,23 @@ updates.
   aria-label="A tour of Hot Updater v1.2: uploading to TestFlight from the terminal, sharing one vault of keys with a team, and previewing a pull request in a sandbox build"
 />
 
-The video shows the three workflows this post walks through:
+- [TestFlight and Google Play from the terminal](#testflight-and-google-play-from-the-terminal)
+- [Smaller first updates](#smaller-first-updates)
+- [One vault for the whole team](#one-vault-for-the-whole-team)
+- [Preview every pull request](#preview-every-pull-request)
+- [Release from CI](#release-from-ci)
+- [Release labels](#release-labels)
+- [Upgrading from v1.1](#upgrading-from-v11)
 
-1. **[From the terminal to TestFlight](#from-the-terminal-to-testflight)**:
-   sign in once, then one command builds, records and uploads the app.
-2. **[One vault for the whole team](#one-vault-for-the-whole-team)**: store
-   keys, signing keys and adapter credentials once. You, your teammates and CI
-   build, sign and deploy from the same vault.
-3. **[Preview every pull request](#preview-every-pull-request)**: install one
-   sandbox build, then scan a pull request's QR code to run its bundle.
+## TestFlight and Google Play from the terminal
 
-[Release from CI](#release-from-ci), [release labels](#release-labels) and
-[more](#also-in-v12) round out the release. New to Hot Updater?
-[Start here](/docs/get-started/introduction). Upgrading from v1.1? Read
-[Upgrading from v1.1](#upgrading-from-v11) first.
-
-## From the terminal to TestFlight
-
-A native build starts from a scheme in `hot-updater.config.ts`. A scheme names
-the app and how to sign it. Signing keys are never file paths or passwords in
-the config: `secret()` names a key in your
-[secrets store](#one-vault-for-the-whole-team).
+Add a scheme to `hot-updater.config.ts`. Keys are never paths or passwords in
+the config: `secret()` names them.
 
 ```ts title="hot-updater.config.ts (partial)"
 import { defineConfig, secret } from "hot-updater";
 
 export default defineConfig({
-  // build, storage, database and plugins stay as they are
   nativeBuild: {
     ios: {
       release: {
@@ -66,112 +54,62 @@ export default defineConfig({
 });
 ```
 
-For iOS, sign in once with your Apple Account. Hot Updater creates an App
-Store Connect API key and stores it as `asc-api-key`. After that, one command
-builds the `.ipa`, records it and uploads it to TestFlight:
+iOS: sign in once, then upload.
 
 ```package-install
 npx hot-updater apple login
 npx hot-updater testflight
 ```
 
-For Android, store the Play service account key and your upload keystore once,
-check Play access with `doctor`, then build the `.aab` and release it to the
-internal track:
+Android: store the Play key and the upload keystore once, then upload.
 
 ```package-install
 npx hot-updater secrets put play-service-account ~/Downloads/key.json
 npx hot-updater secrets put android-keystore ./upload.jks
-npx hot-updater doctor
 npx hot-updater google-play upload
 ```
 
-Google Play goes beyond the internal track. `--submit` also takes
-`play-closed`, `play-open` and `play-production`, and `--rollout` starts a
-staged rollout. Run it again with `--rollout 100` to finish it:
+Production and staged rollouts work too:
 
 ```package-install
 npx hot-updater native-build android --scheme release --submit play-production --rollout 10
 ```
 
-`testflight` and `google-play upload` are shortcuts for
-`native-build ios --submit testflight` and
-`native-build android --submit play-internal`. Before the build starts, the
-CLI checks that it can reach your server and storage and, for Google Play, the
-key, the keystore and Play access, and lists every missing item at once. A
-typo in the config fails in seconds instead of after a long build.
-`--dry-run` builds without recording or submitting anything.
+Before building, the CLI checks your server, storage and store access, so a
+typo fails in seconds, not after a long build. See
+[TestFlight](/docs/native-builds/testflight) and
+[Google Play](/docs/native-builds/google-play).
 
-### Every build is tracked
+## Smaller first updates
 
-Every build but a Debug one is recorded in your server's database, with its
-artifact in your storage. That record does three jobs:
+Every build the CLI makes is recorded on your server with the JavaScript bundle
+it shipped with. So the first OTA update a fresh install downloads is a small
+[bsdiff patch](/docs/guides/bundle-diffing) against that bundle, not the whole
+bundle.
 
-- **It is the base for the first OTA update.** The build keeps the JavaScript
-  bundle it shipped with, so a fresh install's first update downloads a small
-  patch instead of the whole bundle.
-- **It is something testers install.** The Console's **Native builds** page
-  lists each build with an install link. An Android phone installs the `.apk`
-  from the link. An iPhone your team has
-  [registered](/docs/native-builds/iphone-install) installs an ad hoc `.ipa`:
-  testers add their device in the Console, a maintainer approves it, and the
-  next build signs it in. The Console never holds an Apple key. Only the CLI
-  talks to Apple.
-- **It is reused.** A build whose inputs haven't changed is copied from
-  storage instead of built again.
-
-The CLI manages the builds it tracks:
-
-| Command | What it does |
-| --- | --- |
-| `native-build find -p ios` | Finds the newest build this project would match; `--store-status` asks the store what it is doing |
-| `native-build install <id> --open pr-12` | Installs a build on a booted Simulator or a connected Android device, and opens a channel in a sandbox build |
-| `native-build download <id>` | Downloads a build's file |
-| `native-build import app.ipa` | Tracks an `.ipa`, `.aab`, `.apk` or Simulator app built somewhere else, so later updates patch from its bundle |
-| `native-build mark <id>` | Marks the build the store sells, so a fresh install's first update stays a small patch however many builds follow |
-| `native-build devices list` | Lists, approves, renames and removes the iPhones ad hoc builds are signed for |
-| `native-build delete <id>` | Deletes a build and its file |
-
-### Bundle diffing from a build you already shipped
-
-A store build that Hot Updater didn't make still gets small updates. Import its
-`.ipa`, `.aab` or `.apk`, and the CLI reads the built-in bundle, the app
-version and the fingerprint from it, then registers it as a patch base:
+Already on the store with a build made elsewhere? Import it, and it gets the
+same patches:
 
 ```package-install
 npx hot-updater native-build import ./app-release.aab
 ```
 
-From the next `deploy`, a device that still runs that build's built-in bundle
-downloads a [bsdiff patch](/docs/guides/bundle-diffing) against it instead of
-the whole bundle. That holds for a build made by another build service, by
-another CI, or by an earlier version of your pipeline. `--dry-run` reads and
-checks the artifact and records nothing.
-
-A build's page in the Console also makes a signed download link that works for
-30 days without a Console sign-in, for a QR code on a test phone or a `curl` in
-a script.
-
-The [TestFlight](/docs/native-builds/testflight) and
-[Google Play](/docs/native-builds/google-play) guides walk through each step,
-and [Native builds](/docs/native-builds) covers the rest.
+Recorded builds also show up in the Console's **Native builds** page with an
+install link. Android installs the `.apk`. A registered iPhone installs an ad
+hoc `.ipa`. See [Native builds](/docs/native-builds).
 
 ## One vault for the whole team
 
-Native builds need keys: an App Store Connect API key, a Play service account,
-an upload keystore and, if you sign bundles, a bundle signing key. Your storage
-and database adapters need credentials too. v1.2 keeps all of them in one
-place, the config's `secrets` adapter. The config only names them:
+App Store keys, the Play key, keystores, the bundle signing key and your
+storage and database credentials all live in one place: the `secrets` adapter.
+The config only names them.
 
 ```ts title="hot-updater.config.ts"
 import { d1Database, r2Storage } from "@hot-updater/cloudflare";
-import { reactNativeCli } from "@hot-updater/react-native/adapter";
 import { defineConfig, infisical, secret } from "hot-updater";
 
 export default defineConfig({
-  // The team's vault: every secret() below is read from it.
   secrets: infisical({ projectId: "<project-id>" }),
-  build: reactNativeCli(),
   storage: r2Storage({
     bucketName: "bundles",
     accountId: "<account-id>",
@@ -186,85 +124,54 @@ export default defineConfig({
     cloudflareApiToken: secret("HOT_UPDATER_CLOUDFLARE_API_TOKEN"),
   }),
   signing: secret("bundle-signing-key"),
-  nativeBuild: {
-    // the schemes above, signed with secret("asc-api-key") and
-    // secret("android-keystore")
-  },
+  // build, nativeBuild...
 });
 ```
 
-`hot-updater init` starts every project with `localSecrets()`, which keeps
-keys on your machine. Switch `secrets` to a team store, and the same commands
-work for everyone who can open it:
+With a team store, everyone works from the same keys:
 
-- **You** run `apple login` once. The key it creates goes into the vault.
-- **A teammate** with only the repository and access to the vault runs
-  `testflight`. It finds `asc-api-key` already stored and creates nothing.
-- **CI** runs `deploy`. It reads the bundle signing key and the Cloudflare
-  token from the same vault, so the job needs only a way to open it.
+- **You** run `apple login` once. The key goes into the vault.
+- **A teammate** runs `testflight`. The key is already there.
+- **CI** runs `deploy`. It reads the signing key and the Cloudflare token from
+  the vault.
 
-On GitHub Actions, Infisical opens with the job's OIDC token, so the
-repository stores no key at all:
+On GitHub Actions, the job opens Infisical with its OIDC token. The repository
+stores no keys:
 
 ```yaml title=".github/workflows/deploy.yml (partial)"
 permissions:
-  contents: read
   id-token: write
 
 steps:
-  # ...checkout, setup-node, npm ci
   - run: npx hot-updater deploy -p ios -c production
     env:
       INFISICAL_MACHINE_IDENTITY_ID: ${{ vars.INFISICAL_MACHINE_IDENTITY_ID }}
 ```
 
-```txt
-Deployment successful
-ID     01a2561f-a2fb-78a5-8742-fd23475fc24e
-Label  v13
-```
-
-An existing project moves in with two commands. `secrets import` copies the
-credentials `.env.hotupdater` holds into the vault.
-`secrets issue bundle-signing-key` creates a bundle signing key there and adds
-`signing: secret("bundle-signing-key")` to a config that has no `signing`:
+Moving an existing project in:
 
 ```package-install
 npx hot-updater secrets import
 npx hot-updater secrets issue bundle-signing-key
 ```
 
-`secrets pull` goes the other way and writes the deploy credentials from the
-vault into a local env file, for a tool that reads only files.
-
-[Infisical](/docs/guides/secrets-adapters/infisical) is built in and works with
-every provider.
-[AWS Secrets Manager](/docs/guides/secrets-adapters/aws-secrets-manager),
-[Google Secret Manager](/docs/guides/secrets-adapters/google-secret-manager)
-and [Azure Key Vault](/docs/guides/secrets-adapters/azure-key-vault) ship with
-their provider packages.
-[1Password](/docs/guides/secrets-adapters/1password),
-[Bitwarden](/docs/guides/secrets-adapters/bitwarden) and
-[dotenvx](/docs/guides/secrets-adapters/dotenvx) are short adapters you paste
-from the docs. See [Secrets](/docs/concepts/secrets).
+Infisical is built in. AWS Secrets Manager, Google Secret Manager and Azure
+Key Vault come with their provider packages. 1Password, Bitwarden and dotenvx
+are short adapters you paste from the docs. `init` starts you on
+`localSecrets()`, which keeps keys on your machine. See
+[Secrets](/docs/concepts/secrets).
 
 ## Preview every pull request
 
-A pull request is easiest to review on a phone. The
-[preview action](/docs/guides/pull-request-previews) gives each one something
-testers can run, and a **sandbox build** makes that one install for every pull
-request that shares its native code.
-
-Add a scheme with `sandbox: true`. Hot Updater builds your app with a small
-launcher on top. It has the same native modules and the same
-[fingerprint](/docs/guides/update-strategies/fingerprint) as your app:
+Testers install one **sandbox build**, then open any pull request by scanning
+a QR code. Add a scheme with `sandbox: true`:
 
 ```ts title="hot-updater.config.ts (partial)"
 nativeBuild: {
   android: {
     sandbox: {
       packageName: "com.example.app",
-      aab: false, // an .apk that testers install from a link
+      aab: false,
       signing: { keystore: secret("android-keystore") },
       sandbox: true,
     },
@@ -273,7 +180,7 @@ nativeBuild: {
     sandbox: {
       bundleIdentifier: "com.example.app",
       scheme: "ExampleApp",
-      exportOptionsPlist: "./ios/ExportOptions.plist", // registered iPhones
+      exportOptionsPlist: "./ios/ExportOptions.plist",
       signing: { ascApiKey: secret("asc-api-key") },
       sandbox: true,
     },
@@ -281,31 +188,23 @@ nativeBuild: {
 },
 ```
 
-Then add the preview action to a pull request workflow. Each platform runs in
-its own job. This is the Android one:
+Then run the preview action on pull requests:
 
 ```yaml title=".github/workflows/preview.yml (partial)"
 - uses: gronxb/hot-updater/actions/preview@v1.2.0
-  env:
-    HOT_UPDATER_ANDROID_KEYSTORE: ${{ secrets.HOT_UPDATER_ANDROID_KEYSTORE }}
-    HOT_UPDATER_BUNDLE_SIGNING_KEY: ${{ secrets.HOT_UPDATER_BUNDLE_SIGNING_KEY }}
-    # ...and the deploy variables your config reads with secret()
   with:
     console-url: ${{ vars.CONSOLE_URL }}
     platforms: android
     android-scheme: sandbox
 ```
 
-[Add the workflow](/docs/guides/pull-request-previews#add-the-workflow) has the
-whole file, with the iPhone and Simulator jobs. On each push, the action
-deploys the pull request's bundle to its own channel, `pr-<number>`. It builds
-a sandbox build only when no build has the pull request's fingerprint yet.
-Then it comments:
+On each push, it deploys the pull request's bundle to `pr-<number>` and
+comments an install link and a QR code:
 
 ![The preview action's comment on a pull request: install links for each platform, then a QR code each for Android and iOS](/docs/previews/preview-comment.png)
 
-A tester installs the sandbox build once: on Android from the comment's APK
-link, and on a registered iPhone from the build's page in the Console:
+Install the sandbox build once. Android installs from the APK link. A
+registered iPhone installs from the Console:
 
 <img
   src="/docs/previews/console-install-iphone.png"
@@ -313,9 +212,8 @@ link, and on a registered iPhone from the build's page in the Console:
   width="320"
 />
 
-The sandbox build opens on its launcher. **Scan a channel QR code** reads the
-pull request's QR code from the comment, asks before it opens the channel, and
-runs the pull request's latest bundle, downloaded from your own server:
+Then scan the QR code. The sandbox build asks, and runs the pull request's
+bundle:
 
 <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
   <img
@@ -335,134 +233,77 @@ runs the pull request's latest bundle, downloaded from your own server:
   />
 </div>
 
-The next pull request with the same native code reuses that sandbox build:
-testers scan its QR code, with no new install. A pull request that changes only
-JavaScript keeps its fingerprint, so the action deploys its bundle and builds
-nothing. Closing a pull request deletes its bundles and keeps the sandbox build
-for the next one. See [Sandbox builds](/docs/native-builds/sandbox).
-
-A sandbox build also runs JavaScript straight from Metro: open **Dev server** on
-its launcher and enter your machine's address, such as `192.168.0.2:8081`. One
-install covers day-to-day development and every pull request. The preview
-action can also send a sandbox build through TestFlight or Google Play internal
-testing with `ios-submit: testflight` and `android-submit: play-internal`.
-
-Without a sandbox scheme, the action builds a Release app with the pull
-request's channel built in and comments an install link instead. See
-[Regular preview builds](/docs/guides/pull-request-previews#regular-preview-builds).
+Pull requests with the same native code share one sandbox build, so the next
+one is just a scan. A JavaScript-only pull request builds nothing. The sandbox
+build also runs your Metro dev server. See
+[Pull request previews](/docs/guides/pull-request-previews) for the whole
+workflow.
 
 ## Release from CI
 
-The [release action](/docs/guides/release-from-ci) is the one step a push to
-your release branch needs. On each platform, it looks for a store build with
-the project's fingerprint:
-
-- If a store build has the same fingerprint, the push changed only
-  JavaScript, so it runs `deploy` and ships an OTA update.
-- If none does, the native code changed, so it runs `native-build --submit`
-  and sends a new build to the store.
+The [release action](/docs/guides/release-from-ci) decides for you. If a store
+build already has this commit's fingerprint, it deploys an OTA update. If not,
+it builds and submits a new store build.
 
 ```yaml title=".github/workflows/release.yml (partial)"
 - uses: gronxb/hot-updater/actions/release@v1.2.0
-  env:
-    HOT_UPDATER_ASC_API_KEY: ${{ secrets.HOT_UPDATER_ASC_API_KEY }}
-    # ...and the deploy variables your config reads
   with:
     platforms: ios
     ios-scheme: release
     channel: production
 ```
 
-You don't decide by hand which kind of release a commit needs. For jobs that
-only build, the [native-build action](/docs/guides/ci-native-build) runs the
-same commands you run locally. CI never signs in to an Apple or Google account.
-
 ## Release labels
 
-Every bundle now gets a label, such as `v12`, numbered per channel and
-platform. The Console, the CLI and Insights show it beside the ID, and every
-`bundle` command takes a label where it takes an ID:
+Every bundle gets a short label like `v12`, per channel and platform. The
+Console and the CLI show it, and `bundle` commands take it:
 
 ```bash
 npx hot-updater bundle show v12 -c production -p ios
 ```
 
-In the app, [`getReleaseLabel()`](/docs/react-native-api/getReleaseLabel)
-returns the number of the bundle that is running, so a settings screen or a
-support log can show `v12` instead of a long ID:
+The app can show it too:
 
 ```ts
-import { hotUpdater } from "./hotUpdater";
-
-const label = hotUpdater.getReleaseLabel();
-console.log("Release:", label === null ? "built-in" : `v${label}`);
+const label = hotUpdater.getReleaseLabel(); // 12, or null for the built-in bundle
 ```
 
 ## Also in v1.2
 
-- **Faster launch and installs**: the SDK does less work before your
-  JavaScript runs, and Android applies a bsdiff patch about three times as
-  fast. An update check made as the app returns from the background no longer
-  times out.
-- **Delete a channel**: `channel delete pr-12 --native-builds` removes a
-  channel, its bundles and, with the flag, the builds that embed it. See
-  [Delete a channel](/docs/guides/channel-management#delete-a-channel).
-- **Fingerprint by default**: `hot-updater init` now writes
-  `updateStrategy: "fingerprint"` for new projects. Existing configs keep
-  their strategy.
-- **Quick start**: a [new page](/docs/get-started/quick-start) goes from setup
-  to a deployed update and a rollback in six steps.
-- **Install progress and reports**: subscribe to `onInstallProgress` to show a
-  download bar. When an install fails,
-  [`getLastInstallReport()`](/docs/react-native-api/getLastInstallReport)
-  returns the phase that failed and an error code. It works offline and after
-  a restart. See
-  [Install progress and reports](/docs/guides/install-reports).
-- **Move from expo-updates**: a [migration guide](/docs/guides/migrate-from-expo-updates)
-  maps each `expo-updates` API and config key to Hot Updater and walks through
-  the cutover. Hot Updater now requires Expo SDK 55 or later.
-- **Cloudflare with Alchemy**: a [recipe](/docs/guides/cloudflare-alchemy)
-  declares the R2 bucket, D1 database and Worker in TypeScript.
-- **Doctor**: `hot-updater doctor` checks more of the project, including
-  credentials, Play access and the database schema. Each issue names the
-  command that fixes it.
+- **Faster launch and installs.** Android applies patches about three times
+  faster.
+- **[Install reports](/docs/guides/install-reports).** `onInstallProgress` for
+  a progress bar, and `getLastInstallReport()` for why an install failed.
+- **[Moving from expo-updates](/docs/guides/migrate-from-expo-updates).** A
+  step-by-step guide. Expo SDK 55 or later is now required.
+- **Build management.** `native-build find`, `install`, `download`, `mark` and
+  `delete`, plus `channel delete` for closed pull requests.
+- **`doctor`** checks credentials, store access and the database schema.
 
 ## Upgrading from v1.1
 
 1. Update the CLI, the SDK and your provider packages to v1.2 together.
-2. For React Native CLI projects, the build adapter now comes from the SDK:
-   import `reactNativeCli()` from `@hot-updater/react-native/adapter`.
-   `@hot-updater/bare` still works for existing configs.
-3. If `hot-updater init` created your deployment, run it again with the inputs
-   it saved. It migrates the database and redeploys the server:
+2. If `hot-updater init` set up your server, run it again. It migrates the
+   database and redeploys the server:
 
    ```package-install
    npx hot-updater init --provider <provider> --from-env-file .env.hotupdater
    ```
 
-4. If the config signs bundles with `awsKmsSigning`, `googleCloudKmsSigning` or
-   `remoteSigning`, move the key to the secrets store: `deploy` refuses those
-   adapters, which v1.2 removes. `signing: { enabled: true, privateKeyPath }`
-   keeps working, and
-   `npx hot-updater secrets put bundle-signing-key <key.pem>` moves the PEM into
-   the store with the same public key, so shipped apps keep accepting bundles:
-
-   ```ts title="hot-updater.config.ts (partial)"
-   signing: secret("bundle-signing-key"),
-   ```
-
-5. Run `npx hot-updater doctor`. Each issue it reports names the command or the
-   edit that resolves it. `doctor` only reports now: `--fix` is removed.
+3. React Native CLI projects: import `reactNativeCli()` from
+   `@hot-updater/react-native/adapter`. `@hot-updater/bare` still works.
+4. KMS or remote bundle signing (`awsKmsSigning`, `googleCloudKmsSigning`,
+   `remoteSigning`) is removed. Move the key into your secrets store with
+   `secrets put bundle-signing-key <key.pem>` and use
+   `signing: secret("bundle-signing-key")`. The public key stays the same.
+   `{ enabled: true, privateKeyPath }` still works.
+5. Run `npx hot-updater doctor`. It tells you what's left, and how to fix it.
 
 ## Thank you
 
-Thanks to everyone who tested the release candidates on real apps, filed
-issues and sent pull requests. If Hot Updater saves your team time, you can
-[sponsor the project on GitHub](https://github.com/sponsors/gronxb).
+Thanks to everyone who tested the release candidates, filed issues and sent
+pull requests. If Hot Updater saves your team time, you can
+[sponsor the project](https://github.com/sponsors/gronxb).
 
-## Get started
-
-[Install the packages](/docs/get-started/installation), then follow
-[Start here](/docs/get-started/introduction). To build your first tracked app,
-read [Native builds](/docs/native-builds). The code is on
-[GitHub](https://github.com/gronxb/hot-updater).
+[Get started](/docs/get-started/introduction) ·
+[GitHub](https://github.com/gronxb/hot-updater)
