@@ -590,7 +590,7 @@ or by a server of an earlier release still running after the migration.
 | --- | --- |
 | `RELEASE_LABELS_MISSING` | Bundles have no label. |
 | `RELEASE_CATALOGS_WITHOUT_LABELS` | A catalog differs from its releases only by their labels, which apps read. |
-| `RELEASE_LABELS_UNCHECKED` | The check couldn't run, such as against a self-hosted server older than the CLI, or a database a 1.2 prerelease migrated, which lacks the label column: doctor then names the repair that adds it. |
+| `RELEASE_LABELS_UNCHECKED` | The check couldn't run, such as against a self-hosted server older than the CLI, or a database without the label column: doctor then names the repair that adds it. |
 
 `npx hot-updater db migrate`, run in this project without a server file,
 labels those bundles in the order they were created and rebuilds those

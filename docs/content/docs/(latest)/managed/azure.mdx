@@ -33,11 +33,10 @@ resources through its available provider tools.
 ## Step 1: Install required packages
 
 Install the CLI and provider adapter in the workspace where you run deployments.
-These commands use Hot Updater 1.2.0-rc.64. For another 1.2 release,
-match the adapter version to the installed CLI.
+Keep the adapter on the same version as the CLI.
 
 ```package-install
-npm install --save-dev --save-exact hot-updater@1.2.0-rc.64 @hot-updater/azure@1.2.0-rc.64
+npm install --save-dev --save-exact hot-updater @hot-updater/azure
 ```
 
 An agent can perform these steps after inspecting the app's package manager

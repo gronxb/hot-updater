@@ -10,13 +10,10 @@ import { Tabs, Tab } from "fumadocs-ui/components/tabs";
 
 ## Use compatible packages
 
-This React Native walkthrough uses Hot Updater **1.2.0-rc.64**.
-
-- Use exact versions for the CLI, SDK and official adapter packages, and
+- Keep the CLI, SDK and official adapter packages on the same version, and
   commit the lockfile.
-- Install your provider and build adapter before running `init`: it installs
-  missing packages by name, so an unqualified install during this release
-  candidate can pull an earlier version.
+- Install your provider and build adapter before running `init`, so it
+  doesn't install them for you at another version.
 
 <Callout type="warn">
   For an existing v0 installation, start with [Move from v0 to
@@ -48,11 +45,11 @@ then perform the installation below with the project's package manager.
 From the React Native app workspace:
 
 ```package-install
-npm install --save-exact @hot-updater/react-native@1.2.0-rc.64
+npm install --save-exact @hot-updater/react-native
 ```
 
 ```package-install
-npm install --save-dev --save-exact hot-updater@1.2.0-rc.64
+npm install --save-dev --save-exact hot-updater
 ```
 
 </Step>
@@ -71,7 +68,7 @@ The React Native SDK includes the adapter at `@hot-updater/react-native/adapter`
   <Tab value="Expo (React Native)">
 
 ```package-install
-npm install --save-dev --save-exact @hot-updater/expo@1.2.0-rc.64
+npm install --save-dev --save-exact @hot-updater/expo
 ```
 
 `@hot-updater/expo` needs Expo SDK 55 or later. Keep
@@ -83,7 +80,7 @@ build and native config plugins; configure it during
   <Tab value="Rock (React Native)">
 
 ```package-install
-npm install --save-dev --save-exact @hot-updater/rock@1.2.0-rc.64
+npm install --save-dev --save-exact @hot-updater/rock
 ```
 
   </Tab>
@@ -100,42 +97,42 @@ For a managed provider, install the package for your selected infrastructure:
   <Tab value="Cloudflare">
 
 ```package-install
-npm install --save-dev --save-exact @hot-updater/cloudflare@1.2.0-rc.64
+npm install --save-dev --save-exact @hot-updater/cloudflare
 ```
 
   </Tab>
   <Tab value="Supabase">
 
 ```package-install
-npm install --save-dev --save-exact @hot-updater/supabase@1.2.0-rc.64
+npm install --save-dev --save-exact @hot-updater/supabase
 ```
 
   </Tab>
   <Tab value="AWS">
 
 ```package-install
-npm install --save-dev --save-exact @hot-updater/aws@1.2.0-rc.64
+npm install --save-dev --save-exact @hot-updater/aws
 ```
 
   </Tab>
   <Tab value="Firebase">
 
 ```package-install
-npm install --save-dev --save-exact @hot-updater/firebase@1.2.0-rc.64
+npm install --save-dev --save-exact @hot-updater/firebase
 ```
 
   </Tab>
   <Tab value="Vercel">
 
 ```package-install
-npm install --save-dev --save-exact @hot-updater/vercel@1.2.0-rc.64
+npm install --save-dev --save-exact @hot-updater/vercel
 ```
 
   </Tab>
   <Tab value="Azure">
 
 ```package-install
-npm install --save-dev --save-exact @hot-updater/azure@1.2.0-rc.64
+npm install --save-dev --save-exact @hot-updater/azure
 ```
 
   </Tab>
