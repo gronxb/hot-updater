@@ -4,6 +4,8 @@ description: "Store the Play service account key and the upload keystore once, t
 icon: Play
 ---
 
+import { Callout } from "fumadocs-ui/components/callout";
+
 ## Set up Google Play
 
 Store two files once, check Play access, then upload:
@@ -27,14 +29,18 @@ npx hot-updater google-play upload
    that the file is a service account key (`google-services.json` is not),
    stores it through the config's `secrets` adapter, and reads it back.
 
-When Google Cloud refuses to create the key, an organization policy forbids
-keys. Organizations enforce two constraints for it:
-`iam.disableServiceAccountKeyCreation`, and the managed
-`iam.managed.disableServiceAccountKeyCreation`, which fails with
-`CUSTOM_ORG_POLICY_VIOLATION`. Turning off only the first is not enough. With
-the Organization Policy Administrator role (`roles/orgpolicy.policyAdmin`) on
-the organization, turn both off for that project only, or use a project
-outside the organization:
+#### When Google Cloud refuses to create the key
+
+An organization policy forbids keys. Organizations enforce two constraints for
+it:
+
+- `iam.disableServiceAccountKeyCreation`;
+- the managed `iam.managed.disableServiceAccountKeyCreation`, which fails with
+  `CUSTOM_ORG_POLICY_VIOLATION`.
+
+Turning off only the first is not enough. With the Organization Policy
+Administrator role (`roles/orgpolicy.policyAdmin`) on the organization, turn
+both off for that project only, or use a project outside the organization:
 
 ```bash
 gcloud resource-manager org-policies disable-enforce iam.disableServiceAccountKeyCreation --project=<project>
@@ -58,39 +64,47 @@ In Play Console, open **Users and permissions** and invite the key's
 tracks**. Set it under App permissions, not account-wide. `hot-updater doctor`
 prints the email and a link that opens the invite with it filled in.
 
+<Callout type="warn" title="A new app's first .aab">
 A new app takes its first `.aab` only in Play Console: create the app there
 and upload one `.aab` by hand. Until then, the access check reports
 `✗ App in Play   upload the first .aab in Play Console`.
+</Callout>
 
 ### Store the upload keystore
 
 `secrets put android-keystore <file>` stores the keystore Google Play knows as
-the app's upload key, a `.jks`, `.keystore`, or `.p12` file. At a terminal it
-asks for the keystore's password, three tries, picks its alias when it holds
-one key, and tries that password for the key before asking for the key's own.
-Without a terminal, pass `--key-alias` and set
-`HOT_UPDATER_ANDROID_KEYSTORE_PASSWORD` and `HOT_UPDATER_ANDROID_KEY_PASSWORD`.
+the app's upload key, a `.jks`, `.keystore`, or `.p12` file. A scheme signs
+with it through `signing: { keystore: secret("android-keystore") }`.
+
+| Where it runs  | How it gets the passwords and alias                                                                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| At a terminal  | It asks for the keystore's password, three tries, picks its alias when it holds one key, and tries that password for the key before asking for the key's own.     |
+| No terminal    | Pass `--key-alias` and set `HOT_UPDATER_ANDROID_KEYSTORE_PASSWORD` and `HOT_UPDATER_ANDROID_KEY_PASSWORD`.                                                          |
+
 Either way, before it stores anything, it signs an empty file with the JDK's
 `jarsigner`, as Gradle signs, so a key password that doesn't unlock the key
-fails here, not at a build's last step. A PKCS12 keystore has one password:
-when only the store password unlocks the key, a terminal offers to store it as
-the key password, and CI stops. `hot-updater doctor` runs the same check on a
-stored keystore. A scheme signs with it through
-`signing: { keystore: secret("android-keystore") }`.
+fails here, not at a build's last step. `hot-updater doctor` runs the same
+check on a stored keystore.
 
+A PKCS12 keystore has one password: when only the store password unlocks the
+key, a terminal offers to store it as the key password, and CI stops.
+
+<Callout title="An app with no upload yet">
 Google Play keeps the key of an app's first upload. For an app that has never
 uploaded an `.aab`,
 [`secrets issue android-keystore`](/docs/concepts/secrets#create-an-android-upload-key)
 creates a new upload key instead.
+</Callout>
 
 ### Check Play access
 
 `hot-updater doctor` shows a Google Play row when `play-service-account`
-resolves: for each package a release `nativeBuild.android` scheme builds, it
+resolves. For each package a release `nativeBuild.android` scheme builds, it
 opens an edit and deletes it, changing nothing, and names the invite or the
-first upload when the key can't reach the app. `google-play upload` and
-`native-build android --submit play-internal` run the same check before they
-build.
+first upload when the key can't reach the app.
+
+`google-play upload` and `native-build android --submit play-internal` run the
+same check before they build.
 
 ## Upload to Google Play
 
@@ -102,31 +116,47 @@ npx hot-updater google-play upload
 ```
 
 It is the shortcut for `native-build android --scheme <scheme> --submit
-play-internal`, which runs the same build. It builds the one
-`nativeBuild.android` scheme whose build Google Play takes, skipping `.apk`
-(`aab: false`), `Debug`, and [sandbox](/docs/native-builds/sandbox) schemes, and
-says which; with several, it asks which
-one at a terminal, and in CI or without a terminal it stops and lists them. It
-takes only `--scheme`: for `--json`, `--output-path`, or `--dry-run`, run the
-full command:
+play-internal`, which runs the same build. It takes only `--scheme`: for
+`--json`, `--output-path`, or `--dry-run`, run the full command:
 
 ```package-install
 npx hot-updater native-build android --scheme release --submit play-internal
 ```
 
+### Which scheme it builds
+
+Without `--scheme`, it builds the one `nativeBuild.android` scheme whose build
+Google Play takes:
+
+| Situation                                 | What happens                     |
+| ----------------------------------------- | -------------------------------- |
+| One scheme fits                           | It builds that scheme.           |
+| Several schemes fit                       | It asks which one at a terminal. |
+| Several fit, in CI or without a terminal  | It stops and lists them.         |
+
+It skips `.apk` (`aab: false`), `Debug`, and
+[sandbox](/docs/native-builds/sandbox) schemes, and says which.
+
+### The service account key
+
 The upload authenticates with the `secrets` adapter's `play-service-account`, the
 JSON key file of a Google Cloud service account.
 `HOT_UPDATER_PLAY_SERVICE_ACCOUNT_PATH` (or
 `HOT_UPDATER_PLAY_SERVICE_ACCOUNT_JSON`, the file's contents) overrides it.
-The CLI resolves it before the build adapter's prebuild (such as
-`expo prebuild`) and the build, so a missing one fails before either runs, and
-keeps it in memory: it writes the service account to no file.
 
-Before the prebuild, the CLI checks everything the upload needs: the
-`play-service-account` key, the upload keystore the scheme's
-`signing.keystore` names, and, with the key, Play access, by opening an edit
-of the app and deleting it. When anything is missing it lists every item,
-then exits without building:
+- The CLI resolves it before the build adapter's prebuild (such as
+  `expo prebuild`) and the build, so a missing one fails before either runs.
+- It keeps it in memory: it writes the service account to no file.
+
+### Checks before the build
+
+Before the prebuild, the CLI checks everything the upload needs:
+
+- the `play-service-account` key;
+- the upload keystore the scheme's `signing.keystore` names;
+- with the key, Play access, by opening an edit of the app and deleting it.
+
+When anything is missing it lists every item, then exits without building:
 
 ```txt
 Google Play isn't ready for com.example.app:
@@ -141,11 +171,14 @@ A `--dry-run` builds anyway and fails at the end with the same lines. The
 CLI never creates a key or a keystore on its own: [Set up Google
 Play](#set-up-google-play) stores both once.
 
-Before the prebuild, the CLI also refuses a scheme whose build Google Play
-would not take as a release: an `.apk` scheme (`aab: false`) and a variant whose name
-ends in `Debug`. Before it uploads, it refuses an `.aab` signed with the Android
-debug keystore, as a release build type left on `signingConfigs.debug` is: set
-the scheme's `signing.keystore`, or a release signing config in Gradle.
+The CLI also refuses builds Google Play would not take as a release:
+
+| When                | It refuses                                                                                                                                                                   |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Before the prebuild | An `.apk` scheme (`aab: false`) and a variant whose name ends in `Debug`.                                                                                                    |
+| Before it uploads   | An `.aab` signed with the Android debug keystore, as a release build type left on `signingConfigs.debug` is: set the scheme's `signing.keystore`, or a release signing config in Gradle. |
+
+### What happens after the build
 
 After the build is tracked, the CLI:
 
@@ -160,30 +193,37 @@ Create the app in Play Console and upload its first `.aab` there by hand:
 Google takes a new app's first `.aab` only in Play Console, and the API
 releases the builds after it.
 
+<Callout type="warn" title="Raise the version code every time">
 Google Play takes each version code once: raise `versionCode` for every build
-you upload. On an app Play Console has not published yet, Google Play takes
-only draft releases, so the release is a draft that you roll out in
-Play Console. When the app's state requires it, the CLI commits without
-sending the changes for review, and you send them for review in Play Console.
-When an upload fails, the build stays at its output path, and nothing is
-recorded. Once Google Play takes the bundle, the CLI records it on the tracked
-build, and the Console's [Native builds](/docs/guides/native-build#native-builds-in-the-console) tab
-shows its selected track with its version name and code, such as
-`1.7.0 (66)`. A version code Google Play already has is skipped with
-`Already on Google Play internal testing` and its version, such as
-`1.7.0 (66)`; see [Reuse a build](/docs/guides/native-build#reuse-a-build).
+you upload.
+</Callout>
+
+| Situation                                      | What happens                                                                                                                                                                                                      |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Google Play takes the bundle                   | The CLI records it on the tracked build, and the Console's [Native builds](/docs/guides/native-build#native-builds-in-the-console) tab shows its selected track with its version name and code, such as `1.7.0 (66)`. |
+| An app Play Console has not published yet      | Google Play takes only draft releases, so the release is a draft that you roll out in Play Console.                                                                                                               |
+| The app's state requires it                    | The CLI commits without sending the changes for review, and you send them for review in Play Console.                                                                                                             |
+| The upload fails                               | The build stays at its output path, and nothing is recorded.                                                                                                                                                      |
+| Google Play already has the version code       | Skipped with `Already on Google Play internal testing` and its version, such as `1.7.0 (66)`; see [Reuse a build](/docs/guides/native-build#reuse-a-build).                                                     |
+
 [Build and upload from CI](/docs/guides/ci-native-build) uploads from a CI job
 with the stored service account.
 
 ## Tracks and staged rollout
 
 For a normal scheme, choose `--submit play-internal`, `play-closed`,
-`play-open`, or `play-production`. Closed and Open testing use the Play API's
-`alpha` and `beta` tracks. Production requires the service account's
-**Release to production** permission.
+`play-open`, or `play-production`:
 
-A staged production rollout requires an existing production release: Play supports
-staged rollouts only for app updates.
+| `--submit`        | Play track                                                                    |
+| ----------------- | ----------------------------------------------------------------------------- |
+| `play-internal`   | Internal testing                                                              |
+| `play-closed`     | Closed testing, the Play API's `alpha` track                                  |
+| `play-open`       | Open testing, the Play API's `beta` track                                     |
+| `play-production` | Production; requires the service account's **Release to production** permission |
+
+Sandbox schemes can submit only to internal testing.
+
+### Staged rollout
 
 ```bash
 npx hot-updater native-build android --scheme release --submit play-production --rollout 10
@@ -191,15 +231,24 @@ npx hot-updater native-build android --scheme release --submit play-production -
 
 `--rollout` takes an integer from 1 to 100 (default 100). Below 100 it starts
 an `inProgress` release with that user fraction; 100 completes the release.
-Internal testing does not support staged rollout. Draft apps still get draft
-releases. If Play saves changes without review, send them for review in Play
-Console.
+
+- A staged production rollout requires an existing production release: Play
+  supports staged rollouts only for app updates.
+- Internal testing does not support staged rollout.
+- Draft apps still get draft releases.
+- If Play saves changes without review, send them for review in Play Console.
+- Actions have no rollout input; use the CLI for staged rollout.
+
+### Move a build to another track
 
 A build with a recorded Play submission can go to another track without
-uploading its artifact again. Without that record, the CLI uploads the artifact
-and refuses a version code Play already holds. A rerun on the same track skips
-unless `--rollout` is explicit: `--rollout 50` sets 50%, and `--rollout 100`
-completes it. Requests for a lower track also skip and keep the recorded track.
-Tracks rank internal, closed, open, then production. Play Console can also promote
-builds. Sandbox schemes can submit only to internal testing. Actions have no
-rollout input; use the CLI for staged rollout.
+uploading its artifact again. Tracks rank internal, closed, open, then
+production.
+
+| Request                                | What happens                                                                         |
+| -------------------------------------- | ------------------------------------------------------------------------------------ |
+| No recorded Play submission            | The CLI uploads the artifact and refuses a version code Play already holds.          |
+| A rerun on the same track              | Skips unless `--rollout` is explicit: `--rollout 50` sets 50%, and `--rollout 100` completes it. |
+| A lower track                          | Also skips and keeps the recorded track.                                             |
+
+Play Console can also promote builds.
