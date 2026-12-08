@@ -285,7 +285,7 @@ describe("agent documentation", () => {
     for (const [name, sdk] of [
       ["React Native", "/docs/get-started/installation"],
       ["React Native API", "/docs/react-native-api"],
-    ]) {
+    ] as const) {
       const urls = flattenTree([folderPages(name)]).map((item) => item.url);
       expect(urls).toContain(sdk);
       expect(urls).not.toContain("/docs/managed/supabase");
