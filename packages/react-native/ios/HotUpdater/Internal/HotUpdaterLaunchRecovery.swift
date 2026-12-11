@@ -1423,10 +1423,15 @@ enum HotUpdaterJSStackOwner {
     /// instance that claims it, else main for a development server URL or a
     /// file under `mainRoots` (main's storage and the app bundle), else nil.
     /// A bundle built elsewhere keeps the path it was compiled at in its
-    /// frames, which names no instance on the device.
-    static func frameOwner(bundleURL: URL, named: String?, mainRoots: [String]) -> String? {
+    /// frames, which names no instance on the device. A bundle more than one
+    /// named instance claims (`isShared`) is nobody's, even inside the app
+    /// bundle, so it can't charge main.
+    static func frameOwner(bundleURL: URL, named: String?, isShared: Bool = false, mainRoots: [String]) -> String? {
         if let named {
             return named
+        }
+        if isShared {
+            return nil
         }
         guard bundleURL.isFileURL else {
             return HotUpdaterInstanceEnvironment.mainName
@@ -1443,8 +1448,23 @@ enum HotUpdaterJSStackOwner {
     /// more than one instance. A frame `resolve` gives no name for, such as
     /// one in a bundle built elsewhere, belongs to no instance.
     static func owner(of stack: Any?, resolve: (URL) -> String?) -> String? {
-        let names = Set(bundleURLs(in: stack).compactMap(resolve))
-        return names.count == 1 ? names.first : nil
+        ownerAndURL(of: stack, resolve: resolve)?.name
+    }
+
+    /// `owner(of:resolve:)` with the bundle location of the first frame that
+    /// resolved to it, so a frame before it that names nobody can't stand in
+    /// for the owner's own bundle.
+    static func ownerAndURL(of stack: Any?, resolve: (URL) -> String?) -> (name: String, bundleURL: URL)? {
+        var first: (name: String, bundleURL: URL)?
+        var names = Set<String>()
+        for url in bundleURLs(in: stack) {
+            guard let name = resolve(url) else { continue }
+            names.insert(name)
+            if first == nil {
+                first = (name, url)
+            }
+        }
+        return names.count == 1 ? first : nil
     }
 }
 

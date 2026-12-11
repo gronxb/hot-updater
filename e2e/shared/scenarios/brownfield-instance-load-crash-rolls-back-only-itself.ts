@@ -97,7 +97,7 @@ export const brownfieldInstanceLoadCrashRollsBackOnlyItselfScenario: ScenarioDef
         { bundleId: "$mainBundleId", verificationPending: true },
       );
       // The widget's next start runs the bundle that throws as it loads.
-      await app.reload("relaunch to run the widget load-crash bundle");
+      await app.launch("launch the widget load-crash bundle", { expectCrash: true });
       await app.control(
         "wait widget crash marker",
         "/e2e/jobs/wait-for-crash-marker",
