@@ -648,6 +648,7 @@ describe("E2E scenario contract", () => {
       "brownfield-instances-update-independently",
       "brownfield-instance-rollback-isolated",
       "brownfield-instance-crash-rolls-back-only-itself",
+      "brownfield-instance-load-crash-rolls-back-only-itself",
     ]);
   });
 
@@ -656,6 +657,7 @@ describe("E2E scenario contract", () => {
       "brownfield-instances-update-independently",
       "brownfield-instance-rollback-isolated",
       "brownfield-instance-crash-rolls-back-only-itself",
+      "brownfield-instance-load-crash-rolls-back-only-itself",
     ];
     for (const scenarioName of scenarioNames) {
       const calls = await recordScenarioCalls(scenarioName);

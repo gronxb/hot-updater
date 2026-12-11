@@ -8,11 +8,15 @@
  */
 
 import { AppRegistry } from 'react-native';
-import { WidgetApp } from './src/widgetApp';
-import { maybeCrashForE2E } from './src/widgetApp/patchSurface';
 
 // A widget crash bundle throws while this runtime loads, before its first
-// content, so the fatal belongs to the widget alone.
+// content, so the fatal belongs to the widget alone. The guard runs before the
+// widget's app is required, so a `crash-at-load` bundle throws before this
+// runtime's HotUpdater module exists.
+const { maybeCrashForE2E } = require('./src/widgetApp/patchSurface');
+
 maybeCrashForE2E();
+
+const { WidgetApp } = require('./src/widgetApp');
 
 AppRegistry.registerComponent('HotUpdaterWidget', () => WidgetApp);

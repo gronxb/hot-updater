@@ -37,5 +37,6 @@
   "brownfield-native-minor-update",
   "brownfield-instances-update-independently",
   "brownfield-instance-rollback-isolated",
-  "brownfield-instance-crash-rolls-back-only-itself"
+  "brownfield-instance-crash-rolls-back-only-itself",
+  "brownfield-instance-load-crash-rolls-back-only-itself"
 ]

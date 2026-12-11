@@ -2,7 +2,7 @@
 
 The runner uses `e2e@0.26.0`, `@e2e-dev/mobile@0.13.0`, and
 `agent-device@0.21.44` to execute the 44 scenarios in
-[`../scenario-names.json`](../scenario-names.json), or the 37 of the
+[`../scenario-names.json`](../scenario-names.json), or the 38 of the
 brownfield target in
 [`../brownfield-scenario-names.json`](../brownfield-scenario-names.json). The shared control server
 prepares OTA fixtures and verifies native recovery and Console Insights.

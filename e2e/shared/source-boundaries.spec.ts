@@ -32,6 +32,7 @@ const controlServerPath = path.join(sharedDir, "control-server/controller.ts");
 const expectedScenarioModuleFiles = [
   "asset-heavy-ota-uses-archive.ts",
   "brownfield-instance-crash-rolls-back-only-itself.ts",
+  "brownfield-instance-load-crash-rolls-back-only-itself.ts",
   "brownfield-instance-rollback-isolated.ts",
   "brownfield-instances-update-independently.ts",
   "brownfield-native-minor-update.ts",
