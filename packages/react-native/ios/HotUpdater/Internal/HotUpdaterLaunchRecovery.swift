@@ -1419,11 +1419,31 @@ enum HotUpdaterJSStackOwner {
         return url
     }
 
+    /// The instance one frame's bundle belongs to: `named`, the named
+    /// instance that claims it, else main for a development server URL or a
+    /// file under `mainRoots` (main's storage and the app bundle), else nil.
+    /// A bundle built elsewhere keeps the path it was compiled at in its
+    /// frames, which names no instance on the device.
+    static func frameOwner(bundleURL: URL, named: String?, mainRoots: [String]) -> String? {
+        if let named {
+            return named
+        }
+        guard bundleURL.isFileURL else {
+            return HotUpdaterInstanceEnvironment.mainName
+        }
+        let path = HotUpdaterInstanceRouter.comparableKey(bundleURL)
+        let isMains = mainRoots.contains { root in
+            path.hasPrefix(HotUpdaterInstanceRouter.comparableKey(URL(fileURLWithPath: root, isDirectory: true)) + "/")
+        }
+        return isMains ? HotUpdaterInstanceEnvironment.mainName : nil
+    }
+
     /// The one instance every frame with a bundle location belongs to, by
     /// `resolve` (the C2 router); nil when no frame has one or they name
-    /// more than one instance.
-    static func owner(of stack: Any?, resolve: (URL) -> String) -> String? {
-        let names = Set(bundleURLs(in: stack).map(resolve))
+    /// more than one instance. A frame `resolve` gives no name for, such as
+    /// one in a bundle built elsewhere, belongs to no instance.
+    static func owner(of stack: Any?, resolve: (URL) -> String?) -> String? {
+        let names = Set(bundleURLs(in: stack).compactMap(resolve))
         return names.count == 1 ? names.first : nil
     }
 }

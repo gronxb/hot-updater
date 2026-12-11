@@ -35,9 +35,17 @@ final class HotUpdaterInstanceRouter {
 
     /// The name whose bundle `bundleURL` is, among `candidates`, or main.
     func resolve(bundleURL: URL?, candidates: [String], documentsPath: String) -> String {
+        matchedName(bundleURL: bundleURL, candidates: candidates, documentsPath: documentsPath)
+            ?? HotUpdaterInstanceEnvironment.mainName
+    }
+
+    /// The named instance whose bundle `bundleURL` is, among `candidates`, or
+    /// nil when none claims it: a URL no instance matches, or that two
+    /// instances handed out. `resolve` takes nil as main's.
+    func matchedName(bundleURL: URL?, candidates: [String], documentsPath: String) -> String? {
         let mainName = HotUpdaterInstanceEnvironment.mainName
         guard let bundleURL else {
-            return mainName
+            return nil
         }
         let names = candidates.filter { $0 != mainName }.sorted()
         let key = Self.comparableKey(bundleURL)
@@ -51,11 +59,11 @@ final class HotUpdaterInstanceRouter {
             return handedOut[0]
         }
         if handedOut.count > 1 {
-            return mainName
+            return nil
         }
 
         guard bundleURL.isFileURL else {
-            return mainName
+            return nil
         }
         let path = Self.comparablePath(bundleURL)
         return names.first { name in
@@ -68,7 +76,7 @@ final class HotUpdaterInstanceRouter {
             ))
             // With the trailing slash, `app` never claims `app-2`'s files.
             return path.hasPrefix(root + "/")
-        } ?? mainName
+        }
     }
 
     /// File URLs compare by their resolved path, since React Native may hold
