@@ -480,6 +480,42 @@ struct HotUpdaterLaunchRecoveryTests {
         #expect(next[Self.widget]?.launchedBundleId == "widget-stable")
     }
 
+    @Test
+    func aFatalInMainsSelectedFrameworkLeavesTheWidgetUpdatePending() throws {
+        let scene = try Scene()
+        defer { scene.cleanUp() }
+        let coordinator = scene.launch().coordinator
+        let framework = "/app/Host.app/Frameworks"
+        let bundle = URL(fileURLWithPath: framework + "/Example.framework/main.jsbundle")
+        coordinator.startMonitoring(name: Self.main, bundleId: nil, shouldRollback: false, launchURL: bundle)
+        #expect(coordinator.arm(name: Self.widget))
+
+        let router = HotUpdaterInstanceRouter()
+        func resolve(_ url: URL) -> String? {
+            let match = router.match(bundleURL: url, candidates: [Self.widget], documentsPath: scene.documents.path)
+            return HotUpdaterJSStackOwner.frameOwner(
+                bundleURL: url,
+                named: match.name,
+                isShared: match == .shared,
+                mainRoots: [scene.documents.path, "/app/Host.app"],
+                excludedRoots: [framework],
+                mainLaunchURL: coordinator.mainLaunchURL
+            )
+        }
+        let stack = HotUpdaterJSStackOwner.ownerAndURL(of: [["file": bundle.path]], resolve: resolve)
+        let owner = HotUpdaterRecoveryCoordinator.fatalOwner(
+            module: nil, stack: stack.map { ($0.name, $0.bundleURL) },
+            claim: coordinator.attributedOwner, inference: coordinator.inferredFatalOwner
+        )
+        #expect(owner?.name == Self.main)
+        coordinator.chargeFatal(owner: owner?.name, runtimeBundleURL: owner?.runtimeBundleURL)
+        #expect(scene.nextLaunch()[Self.widget]?.launchedBundleId == "widget-next")
+
+        // A URL handed to both runtimes cannot identify which one failed.
+        router.record(launchURL: bundle, name: Self.widget)
+        #expect(resolve(bundle) == nil)
+    }
+
     /// A brownfield framework embeds its own `main.jsbundle` inside the app
     /// bundle. Until its named instance records that URL, a crash in it is
     /// nobody's, not main's, so the named launch is still charged. Once the

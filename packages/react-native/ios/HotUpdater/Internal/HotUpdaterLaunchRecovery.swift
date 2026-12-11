@@ -258,6 +258,10 @@ final class HotUpdaterRecoveryCoordinator {
         launches.values.contains { !$0.isMain }
     }
 
+    var mainLaunchURL: URL? {
+        withLock { launches[HotUpdaterInstanceEnvironment.mainName]?.launchURL }
+    }
+
     func launch(named name: String) -> Launch? {
         withLock { launches[name] }
     }
@@ -1426,28 +1430,27 @@ enum HotUpdaterJSStackOwner {
     /// frames, which names no instance on the device. A bundle more than one
     /// named instance claims (`isShared`) is nobody's, even inside the app
     /// bundle, so it can't charge main. A file under `excludedRoots` (the
-    /// app's embedded frameworks) is nobody's unless a named instance claims
-    /// it: a brownfield framework embeds its own `main.jsbundle`, and a crash
-    /// in it before its instance records that URL is not main's.
+    /// app's embedded frameworks) needs an explicit match: main can also
+    /// select a framework's embedded bundle.
     static func frameOwner(
         bundleURL: URL,
         named: String?,
         isShared: Bool = false,
         mainRoots: [String],
-        excludedRoots: [String] = []
+        excludedRoots: [String] = [],
+        mainLaunchURL: URL? = nil
     ) -> String? {
-        if let named {
-            return named
+        if isShared { return nil }
+        let key = HotUpdaterInstanceRouter.comparableKey(bundleURL)
+        if let mainLaunchURL, key == HotUpdaterInstanceRouter.comparableKey(mainLaunchURL) {
+            return named == nil ? HotUpdaterInstanceEnvironment.mainName : nil
         }
-        if isShared {
-            return nil
-        }
+        if let named { return named }
         guard bundleURL.isFileURL else {
             return HotUpdaterInstanceEnvironment.mainName
         }
-        let path = HotUpdaterInstanceRouter.comparableKey(bundleURL)
         let isUnder: (String) -> Bool = { root in
-            path.hasPrefix(HotUpdaterInstanceRouter.comparableKey(URL(fileURLWithPath: root, isDirectory: true)) + "/")
+            key.hasPrefix(HotUpdaterInstanceRouter.comparableKey(URL(fileURLWithPath: root, isDirectory: true)) + "/")
         }
         if excludedRoots.contains(where: isUnder) {
             return nil

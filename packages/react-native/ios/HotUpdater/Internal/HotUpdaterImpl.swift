@@ -1337,6 +1337,7 @@ final class HotUpdaterRecoveryHub: NSObject {
         attribution: HotUpdaterRecoveryCoordinator.FatalAttribution
     )? {
         let module = hotUpdaterRuntimeImpl().map { ($0.environment.name, hotUpdaterRuntimeBundleURL()) }
+        let mainLaunchURL = coordinator.mainLaunchURL
         let mainRoots = [FileManagerService().documentsPath(), Bundle.main.bundlePath]
         let excludedRoots = [Bundle.main.privateFrameworksPath].compactMap { $0 }
         let stackOwner = HotUpdaterJSStackOwner.ownerAndURL(of: stack, resolve: {
@@ -1346,7 +1347,8 @@ final class HotUpdaterRecoveryHub: NSObject {
                 named: match.name,
                 isShared: match == .shared,
                 mainRoots: mainRoots,
-                excludedRoots: excludedRoots
+                excludedRoots: excludedRoots,
+                mainLaunchURL: mainLaunchURL
             )
         }).map { (name: $0.name, runtimeBundleURL: Optional($0.bundleURL)) }
         return HotUpdaterRecoveryCoordinator.fatalOwner(
