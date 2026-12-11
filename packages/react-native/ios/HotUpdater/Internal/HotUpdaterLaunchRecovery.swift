@@ -1425,8 +1425,17 @@ enum HotUpdaterJSStackOwner {
     /// A bundle built elsewhere keeps the path it was compiled at in its
     /// frames, which names no instance on the device. A bundle more than one
     /// named instance claims (`isShared`) is nobody's, even inside the app
-    /// bundle, so it can't charge main.
-    static func frameOwner(bundleURL: URL, named: String?, isShared: Bool = false, mainRoots: [String]) -> String? {
+    /// bundle, so it can't charge main. A file under `excludedRoots` (the
+    /// app's embedded frameworks) is nobody's unless a named instance claims
+    /// it: a brownfield framework embeds its own `main.jsbundle`, and a crash
+    /// in it before its instance records that URL is not main's.
+    static func frameOwner(
+        bundleURL: URL,
+        named: String?,
+        isShared: Bool = false,
+        mainRoots: [String],
+        excludedRoots: [String] = []
+    ) -> String? {
         if let named {
             return named
         }
@@ -1437,10 +1446,13 @@ enum HotUpdaterJSStackOwner {
             return HotUpdaterInstanceEnvironment.mainName
         }
         let path = HotUpdaterInstanceRouter.comparableKey(bundleURL)
-        let isMains = mainRoots.contains { root in
+        let isUnder: (String) -> Bool = { root in
             path.hasPrefix(HotUpdaterInstanceRouter.comparableKey(URL(fileURLWithPath: root, isDirectory: true)) + "/")
         }
-        return isMains ? HotUpdaterInstanceEnvironment.mainName : nil
+        if excludedRoots.contains(where: isUnder) {
+            return nil
+        }
+        return mainRoots.contains(where: isUnder) ? HotUpdaterInstanceEnvironment.mainName : nil
     }
 
     /// The one instance every frame with a bundle location belongs to, by

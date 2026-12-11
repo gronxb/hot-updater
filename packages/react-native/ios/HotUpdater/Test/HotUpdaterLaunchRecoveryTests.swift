@@ -480,6 +480,51 @@ struct HotUpdaterLaunchRecoveryTests {
         #expect(next[Self.widget]?.launchedBundleId == "widget-stable")
     }
 
+    /// A brownfield framework embeds its own `main.jsbundle` inside the app
+    /// bundle. Until its named instance records that URL, a crash in it is
+    /// nobody's, not main's, so the named launch is still charged. Once the
+    /// instance records it, the instance owns it.
+    @Test
+    func anEmbeddedFrameworkBundleIsNotMains() throws {
+        let scene = try Scene()
+        defer { scene.cleanUp() }
+        let process = scene.launch()
+        #expect(process.coordinator.arm(name: Self.widget))
+        let mainRoots = [scene.documents.path, "/app/Host.app"]
+        let excludedRoots = ["/app/Host.app/Frameworks"]
+        let embedded = URL(fileURLWithPath: "/app/Host.app/Frameworks/Widget.framework/main.jsbundle")
+        let frames = [["methodName": "render", "lineNumber": 820, "column": 19, "file": embedded.path]]
+        let router = HotUpdaterInstanceRouter()
+        let resolve: (URL) -> String? = {
+            HotUpdaterJSStackOwner.frameOwner(
+                bundleURL: $0,
+                named: router.matchedName(bundleURL: $0, candidates: [Self.widget], documentsPath: scene.documents.path),
+                mainRoots: mainRoots,
+                excludedRoots: excludedRoots
+            )
+        }
+
+        // The app's own embedded bundle is still main's.
+        #expect(resolve(URL(fileURLWithPath: "/app/Host.app/main.jsbundle")) == Self.main)
+        let stackOwner = HotUpdaterJSStackOwner.owner(of: frames, resolve: resolve)
+        #expect(stackOwner == nil)
+        let owner = HotUpdaterRecoveryCoordinator.fatalOwner(
+            module: nil,
+            stack: stackOwner.map { ($0, nil) },
+            claim: nil,
+            inference: { nil }
+        )
+        #expect(owner == nil)
+
+        process.coordinator.chargeFatal(owner: owner?.name)
+
+        #expect(process.sink.attribution == HotUpdaterRecoveryCoordinator.unattributed)
+        #expect(scene.nextLaunch()[Self.widget]?.launchedBundleId == "widget-stable")
+
+        router.record(launchURL: embedded, name: Self.widget)
+        #expect(resolve(embedded) == Self.widget)
+    }
+
     /// The owner's URL is the one of the frame that named it: a frame in a
     /// bundle built elsewhere before it must not stand in, or the owner's
     /// current launch looks like an earlier runtime's and nothing rolls back.
