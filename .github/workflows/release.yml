@@ -30,8 +30,14 @@ jobs:
           case "${GITHUB_REF_NAME}" in
             main)
               echo "enabled=true" >> "${GITHUB_OUTPUT}"
-              echo "publish=pnpm publish:all" >> "${GITHUB_OUTPUT}"
               echo "title=chore: update versions" >> "${GITHUB_OUTPUT}"
+              if [[ "$(jq -r .version packages/hot-updater/package.json)" == "1.2.1" ]]; then
+                echo "publish=pnpm publish:all --tag patch-1-2" >> "${GITHUB_OUTPUT}"
+                echo "create-github-releases=false" >> "${GITHUB_OUTPUT}"
+              else
+                echo "publish=pnpm publish:all" >> "${GITHUB_OUTPUT}"
+                echo "create-github-releases=true" >> "${GITHUB_OUTPUT}"
+              fi
               ;;
             *)
               echo "Unsupported release branch: ${GITHUB_REF_NAME}" >&2
@@ -71,6 +77,7 @@ jobs:
           commit-message: ${{ steps.release-lane.outputs.title }}
           pr-title: ${{ steps.release-lane.outputs.title }}
           publish-script: ${{ steps.release-lane.outputs.publish }}
+          create-github-releases: ${{ steps.release-lane.outputs.create-github-releases }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       # hot-updater/actions takes no key from this repository, so whoever
