@@ -1,5 +1,15 @@
 # @hot-updater/react-native
 
+## 1.1.27
+
+### Patch Changes
+
+- 81d80da: Enable recovery from bundle-loading errors in named Android brownfield React hosts. Call `HotUpdater.installReactHostExceptionHandler(host, bundleFile)` before starting the host, passing the bundle selected by the named instance's `getJSBundleFile()`. A failure before the Hot Updater module is created can then roll back that instance's bundle.
+- 81d80da: Fix iOS crash recovery for a named instance whose bundle throws as it loads, before its HotUpdater module exists. A fatal whose JavaScript stack points at a bundle built elsewhere was blamed on the main instance, so the named instance's bad bundle was never rolled back. Such a fatal is now treated as unattributed and counts against every launch that has not been verified yet.
+- @hot-updater/protocol@1.1.27
+  - @hot-updater/plugin-insights@1.1.27
+  - @hot-updater/plugin-remote-config@1.1.27
+
 ## 1.1.26
 
 ### Patch Changes

@@ -1,5 +1,13 @@
 # @hot-updater/neon
 
+## 1.1.27
+
+### Patch Changes
+
+- @hot-updater/plugin-core@1.1.27
+  - @hot-updater/postgres@1.1.27
+  - @hot-updater/storage-s3@1.1.27
+
 ## 1.1.26
 
 ### Patch Changes
