@@ -2,7 +2,7 @@
   "name": "@hot-updater/nitro-ui",
   "private": true,
   "type": "module",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "nitroUI": {
     "android": {
       "activityInitializer": "com.margelo.nitro.hotupdater.HotUpdaterActivityInitializer"
