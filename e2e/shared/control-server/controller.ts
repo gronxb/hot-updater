@@ -169,6 +169,9 @@ type JobResult = Record<string, unknown>;
 
 // "slow-start" holds JavaScript before the first render, then renders: a healthy
 // bundle that a user can leave before it shows anything.
+// "crash-at-load" throws as the entry loads, on every run of the bundle, before
+// the bundle creates its HotUpdater module: nothing in the fatal names its
+// instance, and a built-in bundle never has the guard.
 // "crash-after-content" renders, fails its own JavaScript update check (over
 // `fetch` and XMLHttpRequest, the SDK's Android transport), and
 // throws a fatal long after its first content, once main's launch monitoring
@@ -176,6 +179,7 @@ type JobResult = Record<string, unknown>;
 type DeployMode =
   | "crash"
   | "crash-after-content"
+  | "crash-at-load"
   | "hang"
   | "reset"
   | "slow-start";
@@ -1564,7 +1568,13 @@ async function renderAppScenario({
           : [];
 
   const crashGuardSource =
-    mode !== "reset"
+    mode === "crash-at-load"
+      ? [
+          CRASH_GUARD_START,
+          '  throw new Error("hot-updater e2e crash bundle");',
+          `  ${CRASH_GUARD_END}`,
+        ].join("\n")
+      : mode !== "reset"
       ? [
           CRASH_GUARD_START,
           `  const E2E_SAFE_BUNDLE_IDS = new Set(${JSON.stringify(safeBundleIds, null, 2)});`,

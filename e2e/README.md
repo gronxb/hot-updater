@@ -227,14 +227,15 @@ JavaScript, and the two of the native check after a crash past main's launch
 monitoring, plus the two brownfield-only
 scenarios of the native update check (`HotUpdaterInstance`), a required update
 staged before React Native starts and a minor one that applies at the next
-start, and three that run a second instance. `/e2e/jobs/enable-widget` turns
+start, and four that run a second instance. `/e2e/jobs/enable-widget` turns
 on `widget`, a second React Native runtime under the example with its own
 embedded bundle (`examples/v0.85.0/index.widget.js`) on its own channel,
 `widget`. As the guide's start does, the host checks for the widget's update
 natively before its runtime starts (`/e2e/jobs/wait-for-native-check` with
 `instance: "widget"` waits on the reported status); the widget's JavaScript
 only calls `HotUpdater.init`. The instances update independently, the
-widget's rollback leaves main on its OTA, and the widget's crash rolls back
+widget's rollback leaves main on its OTA, and the widget's crash, whether it
+throws at first render or as its entry loads (`crash-at-load`), rolls back
 only the widget. A deploy,
 store wait, or store assertion with `instance: "widget"` works on the
 widget's bundle and its store under `hot-updater-instances/widget`.

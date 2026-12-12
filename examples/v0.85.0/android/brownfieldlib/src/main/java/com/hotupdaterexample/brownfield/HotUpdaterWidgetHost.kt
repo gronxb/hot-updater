@@ -141,6 +141,8 @@ object HotUpdaterWidgetHost {
             )
         val componentFactory = ComponentFactory()
         DefaultComponentsRegistry.register(componentFactory)
-        return ReactHostImpl(application, delegate, componentFactory, false, false)
+        return ReactHostImpl(application, delegate, componentFactory, false, false).also { host ->
+            HotUpdater.installReactHostExceptionHandler(host, bundleFile)
+        }
     }
 }

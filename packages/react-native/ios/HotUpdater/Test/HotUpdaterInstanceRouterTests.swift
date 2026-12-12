@@ -105,6 +105,41 @@ struct HotUpdaterInstanceRouterTests {
     }
 
     @Test
+    func noMatchedNameForURLsNoNamedInstanceClaims() {
+        let router = HotUpdaterInstanceRouter()
+        let shared = file("/app/Frameworks/Shared.framework/main.jsbundle")
+        router.record(launchURL: shared, name: "widget")
+        router.record(launchURL: shared, name: "checkout")
+        let candidates = ["main", "widget", "checkout"]
+
+        for url: URL? in [
+            nil,
+            URL(string: "http://localhost:8081/index.bundle?platform=ios&dev=true")!,
+            // A bundle built elsewhere, outside every candidate's storage root.
+            file("/path/to/build/index.ios.bundle"),
+            // Two names handed it out, so neither claims it.
+            shared,
+        ] {
+            #expect(router.matchedName(bundleURL: url, candidates: candidates, documentsPath: documents) == nil)
+            #expect(router.resolve(bundleURL: url, candidates: candidates, documentsPath: documents) == "main")
+        }
+    }
+
+    @Test
+    func matchedNameIsTheNamedInstanceThatClaimsTheURL() {
+        let router = HotUpdaterInstanceRouter()
+        let embedded = file("/app/Frameworks/Widget.framework/main.jsbundle")
+        router.record(launchURL: embedded, name: "widget")
+
+        #expect(router.matchedName(bundleURL: embedded, candidates: ["main", "widget"], documentsPath: documents) == "widget")
+        #expect(router.matchedName(
+            bundleURL: file("/app/Documents/hot-updater-instances/checkout/bundle-store/0195/index.ios.bundle"),
+            candidates: ["main", "widget", "checkout"],
+            documentsPath: documents
+        ) == "checkout")
+    }
+
+    @Test
     func aNameWithoutAnImplNeverMatches() {
         let router = HotUpdaterInstanceRouter()
         let embedded = file("/app/Frameworks/Widget.framework/main.jsbundle")

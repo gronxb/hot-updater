@@ -511,7 +511,13 @@ app.post("/e2e/jobs/deploy-bundle", async (c) => {
     instance?: unknown;
     marker?: string;
     message?: string;
-    mode?: "crash" | "crash-after-content" | "hang" | "reset" | "slow-start";
+    mode?:
+      | "crash"
+      | "crash-after-content"
+      | "crash-at-load"
+      | "hang"
+      | "reset"
+      | "slow-start";
     patchMaxBaseBundles?: number;
     rollout?: number;
     safeBundleIds?: string[];
@@ -534,13 +540,14 @@ app.post("/e2e/jobs/deploy-bundle", async (c) => {
     payload.mode !== "reset" &&
     payload.mode !== "crash" &&
     payload.mode !== "crash-after-content" &&
+    payload.mode !== "crash-at-load" &&
     payload.mode !== "hang" &&
     payload.mode !== "slow-start"
   ) {
     return c.json(
       {
         error:
-          "mode must be reset, crash, crash-after-content, hang, or slow-start",
+          "mode must be reset, crash, crash-after-content, crash-at-load, hang, or slow-start",
       },
       400,
     );

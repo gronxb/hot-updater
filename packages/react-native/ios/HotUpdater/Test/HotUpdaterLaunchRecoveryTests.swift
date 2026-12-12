@@ -421,6 +421,219 @@ struct HotUpdaterLaunchRecoveryTests {
         #expect(HotUpdaterJSStackOwner.owner(of: NSNull(), resolve: resolve) == nil)
     }
 
+    /// A bundle built elsewhere keeps the path it was compiled at in its
+    /// frames, so no instance claims them, and main must not take the fatal.
+    @Test
+    func aStackInABundleBuiltElsewhereIsNobodys() {
+        let documents = "/app/Documents"
+        let mainRoots = [documents, "/app/Host.app"]
+        let built = "/path/to/build/index.ios.bundle"
+        let frames: [[String: Any]] = [
+            ["methodName": "render", "lineNumber": 820, "column": 19, "file": built],
+            ["methodName": "runApplication", "lineNumber": 24661, "column": 21, "file": built],
+        ]
+        let resolve: (URL) -> String? = {
+            HotUpdaterJSStackOwner.frameOwner(bundleURL: $0, named: nil, mainRoots: mainRoots)
+        }
+
+        #expect(HotUpdaterJSStackOwner.owner(of: frames, resolve: resolve) == nil)
+        // Main's own storage, the app bundle and a development server are main's.
+        for main in [
+            URL(fileURLWithPath: "\(documents)/bundle-store/0199-main/index.ios.bundle"),
+            URL(fileURLWithPath: "/app/Host.app/main.jsbundle"),
+            URL(string: "http://localhost:8081/index.bundle")!,
+        ] {
+            #expect(resolve(main) == Self.main)
+        }
+        // A named instance that claims the URL owns it wherever it is.
+        #expect(HotUpdaterJSStackOwner.frameOwner(
+            bundleURL: URL(fileURLWithPath: built),
+            named: Self.widget,
+            mainRoots: mainRoots
+        ) == Self.widget)
+    }
+
+    /// With no owner from its stack either, the fatal is unattributed and
+    /// charges the named launch instead of disarming it as main's.
+    @Test
+    func aStackNobodyOwnsLeavesTheNamedLaunchCharged() throws {
+        let scene = try Scene()
+        defer { scene.cleanUp() }
+        let process = scene.launch()
+        #expect(process.coordinator.arm(name: Self.widget))
+        let frames = [["methodName": "render", "lineNumber": 820, "column": 19, "file": "/path/to/build/index.ios.bundle"]]
+        let stackOwner = HotUpdaterJSStackOwner.owner(of: frames, resolve: {
+            HotUpdaterJSStackOwner.frameOwner(bundleURL: $0, named: nil, mainRoots: ["/app/Documents"])
+        })
+        let owner = HotUpdaterRecoveryCoordinator.fatalOwner(
+            module: nil,
+            stack: stackOwner.map { ($0, nil) },
+            claim: nil,
+            inference: { nil }
+        )
+        #expect(owner == nil)
+
+        process.coordinator.chargeFatal(owner: owner?.name)
+
+        #expect(process.sink.attribution == HotUpdaterRecoveryCoordinator.unattributed)
+        let next = scene.nextLaunch()
+        #expect(next[Self.widget]?.launchedBundleId == "widget-stable")
+    }
+
+    @Test
+    func aFatalInMainsSelectedFrameworkLeavesTheWidgetUpdatePending() throws {
+        let scene = try Scene()
+        defer { scene.cleanUp() }
+        let coordinator = scene.launch().coordinator
+        let framework = "/app/Host.app/Frameworks"
+        let bundle = URL(fileURLWithPath: framework + "/Example.framework/main.jsbundle")
+        coordinator.startMonitoring(name: Self.main, bundleId: nil, shouldRollback: false, launchURL: bundle)
+        #expect(coordinator.arm(name: Self.widget))
+
+        let router = HotUpdaterInstanceRouter()
+        func resolve(_ url: URL) -> String? {
+            let match = router.match(bundleURL: url, candidates: [Self.widget], documentsPath: scene.documents.path)
+            return HotUpdaterJSStackOwner.frameOwner(
+                bundleURL: url,
+                named: match.name,
+                isShared: match == .shared,
+                mainRoots: [scene.documents.path, "/app/Host.app"],
+                excludedRoots: [framework],
+                mainLaunchURL: coordinator.mainLaunchURL
+            )
+        }
+        let stack = HotUpdaterJSStackOwner.ownerAndURL(of: [["file": bundle.path]], resolve: resolve)
+        let owner = HotUpdaterRecoveryCoordinator.fatalOwner(
+            module: nil, stack: stack.map { ($0.name, $0.bundleURL) },
+            claim: coordinator.attributedOwner, inference: coordinator.inferredFatalOwner
+        )
+        #expect(owner?.name == Self.main)
+        coordinator.chargeFatal(owner: owner?.name, runtimeBundleURL: owner?.runtimeBundleURL)
+        #expect(scene.nextLaunch()[Self.widget]?.launchedBundleId == "widget-next")
+
+        // A URL handed to both runtimes cannot identify which one failed.
+        router.record(launchURL: bundle, name: Self.widget)
+        #expect(resolve(bundle) == nil)
+    }
+
+    /// A brownfield framework embeds its own `main.jsbundle` inside the app
+    /// bundle. Until its named instance records that URL, a crash in it is
+    /// nobody's, not main's, so the named launch is still charged. Once the
+    /// instance records it, the instance owns it.
+    @Test
+    func anEmbeddedFrameworkBundleIsNotMains() throws {
+        let scene = try Scene()
+        defer { scene.cleanUp() }
+        let process = scene.launch()
+        #expect(process.coordinator.arm(name: Self.widget))
+        let mainRoots = [scene.documents.path, "/app/Host.app"]
+        let excludedRoots = ["/app/Host.app/Frameworks"]
+        let embedded = URL(fileURLWithPath: "/app/Host.app/Frameworks/Widget.framework/main.jsbundle")
+        let frames = [["methodName": "render", "lineNumber": 820, "column": 19, "file": embedded.path]]
+        let router = HotUpdaterInstanceRouter()
+        let resolve: (URL) -> String? = {
+            HotUpdaterJSStackOwner.frameOwner(
+                bundleURL: $0,
+                named: router.matchedName(bundleURL: $0, candidates: [Self.widget], documentsPath: scene.documents.path),
+                mainRoots: mainRoots,
+                excludedRoots: excludedRoots
+            )
+        }
+
+        // The app's own embedded bundle is still main's.
+        #expect(resolve(URL(fileURLWithPath: "/app/Host.app/main.jsbundle")) == Self.main)
+        let stackOwner = HotUpdaterJSStackOwner.owner(of: frames, resolve: resolve)
+        #expect(stackOwner == nil)
+        let owner = HotUpdaterRecoveryCoordinator.fatalOwner(
+            module: nil,
+            stack: stackOwner.map { ($0, nil) },
+            claim: nil,
+            inference: { nil }
+        )
+        #expect(owner == nil)
+
+        process.coordinator.chargeFatal(owner: owner?.name)
+
+        #expect(process.sink.attribution == HotUpdaterRecoveryCoordinator.unattributed)
+        #expect(scene.nextLaunch()[Self.widget]?.launchedBundleId == "widget-stable")
+
+        router.record(launchURL: embedded, name: Self.widget)
+        #expect(resolve(embedded) == Self.widget)
+    }
+
+    /// The owner's URL is the one of the frame that named it: a frame in a
+    /// bundle built elsewhere before it must not stand in, or the owner's
+    /// current launch looks like an earlier runtime's and nothing rolls back.
+    @Test
+    func theStackOwnersURLComesFromTheFrameThatNamedIt() throws {
+        let scene = try Scene()
+        defer { scene.cleanUp() }
+        let process = scene.launch()
+        #expect(process.coordinator.arm(name: Self.widget))
+        let widgetURL = try #require(scene.launchURL(Self.widget, bundleId: "widget-next"))
+        let frames = [
+            ["methodName": "render", "lineNumber": 820, "column": 19, "file": "/path/to/build/index.ios.bundle"],
+            ["methodName": "render", "lineNumber": 1, "column": 2, "file": widgetURL.absoluteString],
+        ]
+        let router = HotUpdaterInstanceRouter()
+        router.record(launchURL: widgetURL, name: Self.widget)
+        let stackOwner = try #require(HotUpdaterJSStackOwner.ownerAndURL(of: frames, resolve: {
+            HotUpdaterJSStackOwner.frameOwner(
+                bundleURL: $0,
+                named: router.matchedName(bundleURL: $0, candidates: [Self.widget], documentsPath: scene.documents.path),
+                mainRoots: [scene.documents.path]
+            )
+        }))
+        #expect(stackOwner.name == Self.widget)
+        #expect(HotUpdaterInstanceRouter.comparableKey(stackOwner.bundleURL) == HotUpdaterInstanceRouter.comparableKey(widgetURL))
+
+        let owner = try #require(HotUpdaterRecoveryCoordinator.fatalOwner(
+            module: nil,
+            stack: (stackOwner.name, stackOwner.bundleURL),
+            claim: nil,
+            inference: { nil }
+        ))
+        process.coordinator.chargeFatal(owner: owner.name, runtimeBundleURL: owner.runtimeBundleURL)
+
+        #expect(process.sink.attribution != HotUpdaterRecoveryCoordinator.unattributed)
+        let next = scene.nextLaunch()
+        #expect(next[Self.widget]?.launchedBundleId == "widget-stable")
+        #expect(next[Self.main]?.launchedBundleId == "main-next")
+    }
+
+    /// A bundle two named instances both handed out, such as one embedded in
+    /// a framework they share, is nobody's, even inside the app bundle: it
+    /// must not read as main's and roll back a healthy main OTA.
+    @Test
+    func aBundleSharedByNamedInstancesIsNotMains() {
+        let router = HotUpdaterInstanceRouter()
+        let documents = "/app/Documents"
+        let shared = URL(fileURLWithPath: "/app/Host.app/Frameworks/Shared.framework/main.jsbundle")
+        router.record(launchURL: shared, name: Self.widget)
+        router.record(launchURL: shared, name: "checkout")
+        let candidates = [Self.main, Self.widget, "checkout"]
+        let mainRoots = [documents, "/app/Host.app"]
+
+        let match = router.match(bundleURL: shared, candidates: candidates, documentsPath: documents)
+        #expect(match == .shared)
+        #expect(HotUpdaterJSStackOwner.frameOwner(
+            bundleURL: shared,
+            named: match.name,
+            isShared: match == .shared,
+            mainRoots: mainRoots
+        ) == nil)
+        // Without the claim, the same app bundle file is main's.
+        let unclaimed = URL(fileURLWithPath: "/app/Host.app/main.jsbundle")
+        let unclaimedMatch = router.match(bundleURL: unclaimed, candidates: candidates, documentsPath: documents)
+        #expect(unclaimedMatch == .none)
+        #expect(HotUpdaterJSStackOwner.frameOwner(
+            bundleURL: unclaimed,
+            named: unclaimedMatch.name,
+            isShared: unclaimedMatch == .shared,
+            mainRoots: mainRoots
+        ) == Self.main)
+    }
+
     /// A fatal of another instance can arrive before an earlier fatal's
     /// handler returns. Releasing the earlier claim leaves the later one in
     /// place; releasing the later one starts again every launch either
