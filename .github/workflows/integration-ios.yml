@@ -131,10 +131,13 @@ jobs:
       - name: Install CocoaPods
         run: gem install cocoapods -v 1.17.0
 
-      - name: Pack @hot-updater/react-native
+      - name: Pack @hot-updater/react-native and its workspace dependencies
         run: |
           pnpm nx run @hot-updater/react-native:build
           pnpm --dir packages/react-native pack --pack-destination "$RUNNER_TEMP"
+          pnpm --dir packages/protocol pack --pack-destination "$RUNNER_TEMP"
+          pnpm --dir plugins/insights pack --pack-destination "$RUNNER_TEMP"
+          pnpm --dir plugins/remote-config pack --pack-destination "$RUNNER_TEMP"
 
       - name: Create app
         working-directory: ${{ runner.temp }}
@@ -142,7 +145,11 @@ jobs:
           npx -y @react-native-community/cli@20.2.0 init DynamicApp --version 0.88.0 --skip-install --skip-git-init --pm npm
           cd DynamicApp
           npm install
-          npm install "$RUNNER_TEMP"/hot-updater-react-native-*.tgz
+          npm install \
+            "$RUNNER_TEMP"/hot-updater-react-native-*.tgz \
+            "$RUNNER_TEMP"/hot-updater-protocol-*.tgz \
+            "$RUNNER_TEMP"/hot-updater-plugin-insights-*.tgz \
+            "$RUNNER_TEMP"/hot-updater-plugin-remote-config-*.tgz
 
       - name: Build iOS
         working-directory: ${{ runner.temp }}/DynamicApp/ios

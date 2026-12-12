@@ -311,6 +311,10 @@ final class HotUpdaterRecoveryCoordinator {
         launches.values.contains { !$0.isMain }
     }
 
+    var mainLaunchURL: URL? {
+        withLock { launches[HotUpdaterInstanceEnvironment.mainName]?.launchURL }
+    }
+
     func launch(named name: String) -> Launch? {
         withLock { launches[name] }
     }
@@ -1472,12 +1476,63 @@ enum HotUpdaterJSStackOwner {
         return url
     }
 
+    /// The instance one frame's bundle belongs to: `named`, the named
+    /// instance that claims it, else main for a development server URL or a
+    /// file under `mainRoots` (main's storage and the app bundle), else nil.
+    /// A bundle built elsewhere keeps the path it was compiled at in its
+    /// frames, which names no instance on the device. A bundle more than one
+    /// named instance claims (`isShared`) is nobody's, even inside the app
+    /// bundle, so it can't charge main. A file under `excludedRoots` (the
+    /// app's embedded frameworks) needs an explicit match: main can also
+    /// select a framework's embedded bundle.
+    static func frameOwner(
+        bundleURL: URL,
+        named: String?,
+        isShared: Bool = false,
+        mainRoots: [String],
+        excludedRoots: [String] = [],
+        mainLaunchURL: URL? = nil
+    ) -> String? {
+        if isShared { return nil }
+        let key = HotUpdaterInstanceRouter.comparableKey(bundleURL)
+        if let mainLaunchURL, key == HotUpdaterInstanceRouter.comparableKey(mainLaunchURL) {
+            return named == nil ? HotUpdaterInstanceEnvironment.mainName : nil
+        }
+        if let named { return named }
+        guard bundleURL.isFileURL else {
+            return HotUpdaterInstanceEnvironment.mainName
+        }
+        let isUnder: (String) -> Bool = { root in
+            key.hasPrefix(HotUpdaterInstanceRouter.comparableKey(URL(fileURLWithPath: root, isDirectory: true)) + "/")
+        }
+        if excludedRoots.contains(where: isUnder) {
+            return nil
+        }
+        return mainRoots.contains(where: isUnder) ? HotUpdaterInstanceEnvironment.mainName : nil
+    }
+
     /// The one instance every frame with a bundle location belongs to, by
     /// `resolve` (the C2 router); nil when no frame has one or they name
-    /// more than one instance.
-    static func owner(of stack: Any?, resolve: (URL) -> String) -> String? {
-        let names = Set(bundleURLs(in: stack).map(resolve))
-        return names.count == 1 ? names.first : nil
+    /// more than one instance. A frame `resolve` gives no name for, such as
+    /// one in a bundle built elsewhere, belongs to no instance.
+    static func owner(of stack: Any?, resolve: (URL) -> String?) -> String? {
+        ownerAndURL(of: stack, resolve: resolve)?.name
+    }
+
+    /// `owner(of:resolve:)` with the bundle location of the first frame that
+    /// resolved to it, so a frame before it that names nobody can't stand in
+    /// for the owner's own bundle.
+    static func ownerAndURL(of stack: Any?, resolve: (URL) -> String?) -> (name: String, bundleURL: URL)? {
+        var first: (name: String, bundleURL: URL)?
+        var names = Set<String>()
+        for url in bundleURLs(in: stack) {
+            guard let name = resolve(url) else { continue }
+            names.insert(name)
+            if first == nil {
+                first = (name, url)
+            }
+        }
+        return names.count == 1 ? first : nil
     }
 }
 

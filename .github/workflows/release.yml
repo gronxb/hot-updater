@@ -16,11 +16,15 @@ concurrency: ${{ github.workflow }}-${{ github.ref }}
 jobs:
   release:
     name: Release
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/v1.1' && github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repo
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+
+      - name: Check maintenance release version
+        if: github.ref_name == 'v1.1'
+        run: test "$(jq -r .version packages/hot-updater/package.json)" = "1.1.27"
 
       - name: Setup pnpm
         uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa
@@ -47,5 +51,6 @@ jobs:
         with:
           commit-message: "chore: update versions"
           pr-title: "chore: update versions"
-          publish-script: pnpm publish:all
+          publish-script: ${{ github.ref_name == 'v1.1' && 'pnpm publish:all --tag patch-1-1' || 'pnpm publish:all' }}
+          create-github-releases: ${{ github.ref_name != 'v1.1' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}

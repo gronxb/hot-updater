@@ -41,7 +41,10 @@ internal object JavaScriptExceptionHooks {
         patchReactHost(reactHost)
     }
 
-    private fun patchReactHost(reactHost: ReactHost) {
+    fun patchReactHost(
+        reactHost: ReactHost,
+        bundleFile: String? = null,
+    ) {
         val reactHostDelegate =
             HotUpdaterRecoveryManager.findField(reactHost.javaClass, "mReactHostDelegate")?.let { field ->
                 field.isAccessible = true
@@ -70,7 +73,7 @@ internal object JavaScriptExceptionHooks {
             exceptionHandlerField.set(reactHostDelegate) { exception: Exception ->
                 // The host still holds the runtime that failed: it tears it down after the delegate.
                 val runtime = runCatching { reactHost.currentReactContext }.getOrNull()
-                val sourceURL = runCatching { runtime?.sourceURL }.getOrNull()
+                val sourceURL = runCatching { runtime?.sourceURL }.getOrNull()?.takeIf { it.isNotEmpty() } ?: bundleFile
                 val outcome = HotUpdaterRecoveryManager.handleJavaScriptError(exception, sourceURL, runtime)
                 if (!outcome.recovered) {
                     previousHandler?.invoke(exception) ?: throw exception
