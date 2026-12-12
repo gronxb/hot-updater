@@ -175,6 +175,19 @@ public final class HotUpdaterNativeUpdateBridge: NSObject {
         return impls[name] ?? sharedImpl
     }
 
+    /// Whether a named instance's bundle `bundleURL` is, none's, or more than
+    /// one's. `impl(forBundleURL:)` takes the latter two as main's.
+    static func namedMatch(forBundleURL bundleURL: URL?) -> HotUpdaterInstanceRouter.Match {
+        lock.lock()
+        let impls = namedImpls
+        lock.unlock()
+        return router.match(
+            bundleURL: bundleURL,
+            candidates: Array(impls.keys),
+            documentsPath: FileManagerService().documentsPath()
+        )
+    }
+
     /// One checker per impl, so its gate serializes every native check of
     /// that instance name.
     static func checker(impl: HotUpdaterImpl) -> NativeUpdateChecker {
