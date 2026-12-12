@@ -133,6 +133,18 @@ class HotUpdater {
         }
 
         /**
+         * Hooks a named instance's host before it starts so errors during
+         * bundle loading reach recovery even before its native module exists.
+         * Pass the bundle selected by that instance's [HotUpdaterInstance.getJSBundleFile].
+         */
+        fun installReactHostExceptionHandler(
+            reactHost: ReactHost,
+            bundleFile: String,
+        ) {
+            JavaScriptExceptionHooks.patchReactHost(reactHost, bundleFile)
+        }
+
+        /**
          * Clears the ReactHost instance (New Architecture).
          */
         fun clearReactHost() {
