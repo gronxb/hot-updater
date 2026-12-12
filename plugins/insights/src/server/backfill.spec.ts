@@ -29,7 +29,10 @@ const release = "00000000-0000-7000-8000-000000009980";
 const serve = <T>(
   store: KeyValueStore,
   plugin: AnyHotUpdaterPlugin,
-  { batched = true }: { readonly batched?: boolean } = {},
+  {
+    batched = true,
+    now = Date.now,
+  }: { readonly batched?: boolean; readonly now?: () => number } = {},
 ): T => {
   const engine = createEngine(
     createEngineDatabase({
@@ -40,7 +43,6 @@ const serve = <T>(
     }),
     { plugins: [plugin] },
   );
-  const now = Date.now;
   return (
     plugin.init({ db: engine.database(plugin), core: {}, now } as never) as {
       readonly api: T;
@@ -91,6 +93,20 @@ const settle = async <T>(promise: Promise<T>): Promise<T> => {
   while (!settled) await vi.advanceTimersByTimeAsync(1_000);
   return promise;
 };
+
+it("moves artifact-keyed events when the clock advances between reads", async () => {
+  const store = createMemoryKeyValueStore();
+  const base = await seed(store, 1, { batched: false });
+  let clock = base + HOUR;
+  const api = serve<InsightsApi>(store, insights(), {
+    batched: false,
+    now: () => clock++,
+  });
+
+  await expect(api.backfillReleaseRefs()).resolves.toEqual({ events: 1 });
+  await expect(launches(api, base)).resolves.toBe(1);
+  await expect(api.backfillReleaseRefs()).resolves.toEqual({ events: 0 });
+});
 
 describe("backfillReleaseRefs on a store with a write-capacity cap", () => {
   // The waits after a busy refusal run on faked timers; Date stays real.
