@@ -1,5 +1,14 @@
 # @hot-updater/azure
 
+## 1.2.1
+
+### Patch Changes
+
+- @hot-updater/server@1.2.1
+  - @hot-updater/cli-tools@1.2.1
+  - @hot-updater/protocol@1.2.1
+  - @hot-updater/plugin-core@1.2.1
+
 ## 1.2.0
 
 ### Minor Changes

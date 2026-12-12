@@ -1,5 +1,13 @@
 # @hot-updater/apple-helper
 
+## 1.2.1
+
+### Patch Changes
+
+- @hot-updater/cli-tools@1.2.1
+  - @hot-updater/protocol@1.2.1
+  - @hot-updater/plugin-core@1.2.1
+
 ## 1.2.0
 
 ### Minor Changes

@@ -1,7 +1,7 @@
 {
   "name": "@hot-updater/storage-s3",
   "type": "module",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "S3-compatible storage adapter utilities for Hot Updater",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",
