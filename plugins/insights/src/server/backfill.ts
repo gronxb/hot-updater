@@ -96,7 +96,8 @@ export const backfillReleaseRefs = async (
   { rawDays }: InsightsRetention,
   { dryRun = false }: { readonly dryRun?: boolean } = {},
 ): Promise<ReleaseRefBackfill> => {
-  const today = now() - (now() % DAY_MS);
+  const timestamp = now();
+  const today = timestamp - (timestamp % DAY_MS);
   let events = 0;
   let size = BATCH;
   // The last wait after a busy refusal since the last commit; 0 after one.
