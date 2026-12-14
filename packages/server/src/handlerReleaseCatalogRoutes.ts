@@ -202,22 +202,35 @@ export const createReleaseCatalogRouteHandlers = (): Record<
     }
     if (cached !== undefined) cache.delete(scopeKey);
     const pending = inFlight.get(scopeKey);
-    if (pending !== undefined) return pending;
-
-    const next = load().then((row) => {
-      cache.set(scopeKey, {
-        row,
-        expiresAt: Date.now() + ORIGIN_CACHE_TTL_MS,
-      });
-      if (cache.size > ORIGIN_CACHE_MAX_ENTRIES) evict(row !== null);
-      return row;
+    if (pending === undefined) return startLoad(scopeKey, load);
+    return pending.catch(() => {
+      // Cloudflare Workers rejects a promise awaited outside the request
+      // that created it once that request ends, as when its client
+      // disconnects, and that request never reaches its `finally`. Read once
+      // more, sharing the read another waiting request may already have
+      // started.
+      if (inFlight.get(scopeKey) === pending) inFlight.delete(scopeKey);
+      return inFlight.get(scopeKey) ?? startLoad(scopeKey, load);
     });
+  };
+  const startLoad = (
+    scopeKey: string,
+    load: () => Promise<ParsedReleaseCatalogRow | null>,
+  ): Promise<ParsedReleaseCatalogRow | null> => {
+    const next: Promise<ParsedReleaseCatalogRow | null> = load()
+      .then((row) => {
+        cache.set(scopeKey, {
+          row,
+          expiresAt: Date.now() + ORIGIN_CACHE_TTL_MS,
+        });
+        if (cache.size > ORIGIN_CACHE_MAX_ENTRIES) evict(row !== null);
+        return row;
+      })
+      .finally(() => {
+        if (inFlight.get(scopeKey) === next) inFlight.delete(scopeKey);
+      });
     inFlight.set(scopeKey, next);
-    try {
-      return await next;
-    } finally {
-      inFlight.delete(scopeKey);
-    }
+    return next;
   };
   const loadCatalog = async (
     core: HandlerAPI["core"],

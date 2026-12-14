@@ -164,6 +164,41 @@ describe("schema fence", () => {
     expect(calls.gets).toBe(3);
   });
 
+  it("checks once more for callers whose shared check was rejected", async () => {
+    const memory = createMemoryAdapter();
+    await migrateSchema(memory, "memory", [], settings);
+    const { adapter, calls } = counted(memory);
+    let rejected = false;
+    const fenced = withSchemaFence(
+      {
+        ...adapter,
+        // The first read, the check's, is rejected, as Cloudflare Workers
+        // rejects it for every request but the one that started it.
+        get: (table, keys) => {
+          if (rejected) return adapter.get(table, keys);
+          rejected = true;
+          calls.gets += 1;
+          return Promise.reject(new Error("The check's request ended."));
+        },
+      },
+      "memory",
+      settings,
+    );
+
+    const results = await Promise.allSettled(
+      Array.from({ length: 3 }, () => fenced.get(SETTINGS_TABLE, [["x"]])),
+    );
+
+    expect(results.map(({ status }) => status)).toEqual([
+      "rejected",
+      "fulfilled",
+      "fulfilled",
+    ]);
+    // the rejected check, one check shared by both waiting callers, then
+    // their two reads
+    expect(calls.gets).toBe(4);
+  });
+
   it("lists core's and the plugins' settings in one read when a plugin fence wraps core's", async () => {
     const memory = createMemoryAdapter();
     await migrateSchema(memory, "memory", [], {

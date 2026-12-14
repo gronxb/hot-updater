@@ -308,17 +308,30 @@ export const withSchemaFence = (
           expected: { ...inner.expected, ...expected },
         };
   let ready: Promise<void> | undefined;
-  const fence = () => {
-    ready ??= checkSchemaFence(
+  const start = () => {
+    const started: Promise<void> = checkSchemaFence(
       settings.adapter,
       adapterName,
       settings.expected,
       fix,
     ).catch((error: unknown) => {
-      ready = undefined;
+      if (ready === started) ready = undefined;
       throw error;
     });
-    return ready;
+    ready = started;
+    return started;
+  };
+  const fence = (): Promise<void> => {
+    const shared = ready;
+    if (shared === undefined) return start();
+    return shared.catch(() => {
+      // Cloudflare Workers rejects a promise awaited outside the request
+      // that created it once that request ends, as when its client
+      // disconnects, and the check's own `catch` never runs there. Check
+      // once more, sharing the check another caller may already have started.
+      if (ready === shared) ready = undefined;
+      return ready ?? start();
+    });
   };
   return {
     ...adapter,
