@@ -1,5 +1,17 @@
 # @hot-updater/server
 
+## 1.1.28
+
+### Patch Changes
+
+- 8a458b2: On Cloudflare Workers, a client that disconnects mid-request no longer makes later requests in the same isolate fail with 500 or 503. When a shared Release Catalog read, schema check, Remote Config read, Drizzle first use, or aggregate batching check or compaction fails for a request that was waiting on it, that request now runs it once more instead of returning the error.
+- Updated dependencies [8a458b2]
+  - @hot-updater/plugin-core@1.1.28
+  - @hot-updater/plugin-remote-config@1.1.28
+  - @hot-updater/plugin-api-keys@1.1.28
+  - @hot-updater/plugin-insights@1.1.28
+  - @hot-updater/protocol@1.1.28
+
 ## 1.1.27
 
 ### Patch Changes

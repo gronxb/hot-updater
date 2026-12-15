@@ -237,6 +237,32 @@ describe("drizzleAdapter drivers", () => {
     await core.listChannels();
     expect(resolved).toBe(1);
   });
+  it("resolves once more for callers whose shared first use was rejected", async () => {
+    const { db, close } = await backends.sqlite();
+    let resolved = 0;
+    const executor = drizzleExecutor(async () => {
+      resolved += 1;
+      // The first use is rejected, as Cloudflare Workers rejects it for
+      // every request but the one that started it.
+      if (resolved === 1) throw new Error("The first use's request ended.");
+      return db;
+    }, "sqlite");
+
+    const results = await Promise.allSettled(
+      Array.from({ length: 3 }, () =>
+        executor.execute({ sql: "select 1", params: [] }),
+      ),
+    );
+
+    expect(results.map(({ status }) => status)).toEqual([
+      "rejected",
+      "fulfilled",
+      "fulfilled",
+    ]);
+    // the rejected first use, then one shared by both waiting callers
+    expect(resolved).toBe(2);
+    await close();
+  });
 });
 
 describe("drizzleAdapter schema and migrations", () => {

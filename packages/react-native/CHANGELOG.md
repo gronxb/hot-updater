@@ -1,5 +1,14 @@
 # @hot-updater/react-native
 
+## 1.1.28
+
+### Patch Changes
+
+- Updated dependencies [8a458b2]
+  - @hot-updater/plugin-remote-config@1.1.28
+  - @hot-updater/plugin-insights@1.1.28
+  - @hot-updater/protocol@1.1.28
+
 ## 1.1.27
 
 ### Patch Changes

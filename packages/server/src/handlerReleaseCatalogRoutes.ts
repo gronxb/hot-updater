@@ -167,28 +167,41 @@ export const createReleaseCatalogRouteHandlers = (): Record<
     }
     if (cached !== undefined) cache.delete(key);
     const pending = inFlight.get(key);
-    if (pending !== undefined) return pending;
-
-    const next = load().then((catalog) => {
-      if (catalog !== null) {
-        cache.set(key, {
-          catalog,
-          expiresAt: Date.now() + ORIGIN_CACHE_TTL_MS,
-        });
-        while (cache.size > ORIGIN_CACHE_MAX_ENTRIES) {
-          const oldestKey = cache.keys().next().value as string | undefined;
-          if (oldestKey === undefined) break;
-          cache.delete(oldestKey);
-        }
-      }
-      return catalog;
+    if (pending === undefined) return startLoad(key, load);
+    return pending.catch(() => {
+      // Cloudflare Workers rejects a promise awaited outside the request
+      // that created it once that request ends, as when its client
+      // disconnects, and that request never reaches its `finally`. Read once
+      // more, sharing the read another waiting request may already have
+      // started.
+      if (inFlight.get(key) === pending) inFlight.delete(key);
+      return inFlight.get(key) ?? startLoad(key, load);
     });
+  };
+  const startLoad = (
+    key: string,
+    load: () => Promise<ReleaseCatalog | null>,
+  ): Promise<ReleaseCatalog | null> => {
+    const next: Promise<ReleaseCatalog | null> = load()
+      .then((catalog) => {
+        if (catalog !== null) {
+          cache.set(key, {
+            catalog,
+            expiresAt: Date.now() + ORIGIN_CACHE_TTL_MS,
+          });
+          while (cache.size > ORIGIN_CACHE_MAX_ENTRIES) {
+            const oldestKey = cache.keys().next().value as string | undefined;
+            if (oldestKey === undefined) break;
+            cache.delete(oldestKey);
+          }
+        }
+        return catalog;
+      })
+      .finally(() => {
+        if (inFlight.get(key) === next) inFlight.delete(key);
+      });
     inFlight.set(key, next);
-    try {
-      return await next;
-    } finally {
-      inFlight.delete(key);
-    }
+    return next;
   };
 
   return {

@@ -1,5 +1,11 @@
 # @hot-updater/plugin-insights
 
+## 1.1.28
+
+### Patch Changes
+
+- @hot-updater/protocol@1.1.28
+
 ## 1.1.27
 
 ### Patch Changes
