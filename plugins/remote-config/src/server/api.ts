@@ -184,7 +184,19 @@ export const createRemoteConfigApi = ({
     if (cached !== null && cached.expiresAt > now()) {
       return Promise.resolve(cached.active);
     }
-    if (loading !== null) return loading;
+    const shared = loading;
+    if (shared === null) return startRead();
+    return shared.catch(() => {
+      // Cloudflare Workers rejects a promise awaited outside the request
+      // that created it once that request ends, as when its client
+      // disconnects, and that request never reaches its `finally`. Read once
+      // more, sharing the read another fetch may already have started.
+      if (loading === shared) loading = null;
+      return loading ?? startRead();
+    });
+  };
+
+  const startRead = (): Promise<RemoteConfigActive> => {
     const started = generation;
     const read: Promise<RemoteConfigActive> = readActive()
       .then((active) => {

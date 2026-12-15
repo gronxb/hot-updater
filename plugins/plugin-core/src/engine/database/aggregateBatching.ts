@@ -756,30 +756,70 @@ export const createAggregateBatches = ({
     }
   };
 
+  /**
+   * Cloudflare Workers rejects a promise awaited outside the request that
+   * created it once that request ends, as when its client disconnects, and
+   * that request never reaches its `finally`. A caller that waited on
+   * another's run and got an error clears it and runs once more, sharing the
+   * run another waiting caller may already have started.
+   */
+  const shareRun = <T>(
+    current: () => Promise<T> | undefined,
+    clear: (run: Promise<T>) => void,
+    start: () => Promise<T>,
+  ): Promise<T> => {
+    const shared = current();
+    if (shared === undefined) return start();
+    return shared.catch(() => {
+      clear(shared);
+      return current() ?? start();
+    });
+  };
+
   /** One compaction at a time in this process; never rejects. */
   const compact = (force: boolean, groups: number): Promise<void> =>
-    (compacting ??= run(force, groups)
-      .catch(warn("compaction"))
-      .finally(() => {
-        compacting = undefined;
-      }));
+    shareRun(
+      () => compacting,
+      (run) => {
+        if (compacting === run) compacting = undefined;
+      },
+      () => {
+        const started: Promise<void> = run(force, groups)
+          .catch(warn("compaction"))
+          .finally(() => {
+            if (compacting === started) compacting = undefined;
+          });
+        compacting = started;
+        return started;
+      },
+    );
 
   let checking: Promise<boolean> | undefined;
   /** Whether any log row waits; reads at once share one check. */
-  const hasPending = () =>
-    (checking ??= Promise.all(
-      LOG_TABLES.map((name, shard) =>
-        engine.reads.findMany(name, {
-          index: "oldest",
-          limit: 1,
-          ...past(shard),
-        }),
-      ),
-    )
-      .then((pages) => pages.some((page) => page.rows.length > 0))
-      .finally(() => {
-        checking = undefined;
-      }));
+  const hasPending = (): Promise<boolean> =>
+    shareRun(
+      () => checking,
+      (run) => {
+        if (checking === run) checking = undefined;
+      },
+      () => {
+        const started: Promise<boolean> = Promise.all(
+          LOG_TABLES.map((name, shard) =>
+            engine.reads.findMany(name, {
+              index: "oldest",
+              limit: 1,
+              ...past(shard),
+            }),
+          ),
+        )
+          .then((pages) => pages.some((page) => page.rows.length > 0))
+          .finally(() => {
+            if (checking === started) checking = undefined;
+          });
+        checking = started;
+        return started;
+      },
+    );
 
   /** Takes a committed transaction's changes; never rejects, since the transaction already committed. */
   const committed = async (changes: Changes) => {
