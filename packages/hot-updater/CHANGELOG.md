@@ -1,5 +1,19 @@
 # hot-updater
 
+## 1.2.2
+
+### Patch Changes
+
+- Updated dependencies [1a83853]
+  - @hot-updater/server@1.2.2
+  - @hot-updater/plugin-core@1.2.2
+  - @hot-updater/cli-tools@1.2.2
+  - @hot-updater/console@1.2.2
+  - @hot-updater/android-helper@1.2.2
+  - @hot-updater/apple-helper@1.2.2
+  - @hot-updater/bsdiff@1.2.2
+  - @hot-updater/protocol@1.2.2
+
 ## 1.2.1
 
 ### Patch Changes

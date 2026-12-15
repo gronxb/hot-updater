@@ -1,5 +1,13 @@
 # @hot-updater/expo
 
+## 1.2.2
+
+### Patch Changes
+
+- Updated dependencies [1a83853]
+  - @hot-updater/plugin-core@1.2.2
+  - @hot-updater/cli-tools@1.2.2
+
 ## 1.2.1
 
 ### Patch Changes
