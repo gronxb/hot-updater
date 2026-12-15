@@ -1,5 +1,7 @@
 # @hot-updater/plugin-api-keys
 
+## 1.1.28
+
 ## 1.1.27
 
 ## 1.1.26
