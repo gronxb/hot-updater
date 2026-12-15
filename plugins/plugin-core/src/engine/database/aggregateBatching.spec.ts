@@ -507,6 +507,46 @@ describe("aggregate batching", () => {
     expect(await snapshot(log.db)).toEqual(await snapshot(reference.db));
   });
 
+  it("checks once more for reads whose shared pending-log check was rejected", async () => {
+    const log = await setup({ batching: { windowMs: 60_000 } });
+    await open(log.db, "i1", "A");
+    await open(log.db, "i2", "B");
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    let rejected = false;
+    const reader = await setup({
+      adapter: {
+        ...log.memory,
+        // The first check's read is rejected, as Cloudflare Workers rejects
+        // it for every request but the one that started it.
+        query: (target, request) => {
+          if (rejected || !target.name.startsWith("aggregate_log_")) {
+            return log.memory.query(target, request);
+          }
+          rejected = true;
+          return Promise.reject(new Error("The check's request ended."));
+        },
+      },
+      batching: { windowMs: 60_000 },
+    });
+
+    const reads = await Promise.all(
+      Array.from({ length: 3 }, () =>
+        reader.db.findAggregates("distribution", {
+          index: "byRelease",
+          where: { release: "B" },
+          limit: 10,
+        }),
+      ),
+    );
+
+    // The read whose check was rejected serves stored aggregates; the
+    // others check once more and compact.
+    expect(reads.slice(1).map(({ rows }) => rows)).toEqual([
+      [{ release: "B", installations: 1 }],
+      [{ release: "B", installations: 1 }],
+    ]);
+  });
+
   it("leaves a log row naming an aggregate it lacks for a process that has it", async () => {
     const shared = createMemoryAdapter();
     await shared.migrations?.apply(batched.tables);
