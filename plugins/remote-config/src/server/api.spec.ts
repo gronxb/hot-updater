@@ -216,6 +216,47 @@ describe("remoteConfig() API", () => {
     });
   });
 
+  it("reads once more for fetches whose shared read was rejected", async () => {
+    const { db } = await createPluginTestHarness(remoteConfig());
+    let failNext = false;
+    let reads = 0;
+    // Rejects the next read of the active row, once, as Cloudflare Workers
+    // rejects it for every fetch but the one that started it.
+    const flaky = new Proxy(db, {
+      get: (target, key) =>
+        key === "findOne"
+          ? async (...args: Parameters<typeof db.findOne>) => {
+              reads += 1;
+              if (failNext) {
+                failNext = false;
+                throw new Error("The read's request ended.");
+              }
+              return target.findOne(...args);
+            }
+          : Reflect.get(target, key),
+    });
+    const api = createRemoteConfigApi({ db: flaky, now: () => 1_000 });
+    await api.publish({ template: greeting("Hi"), baseVersion: 0 });
+    failNext = true;
+    reads = 0;
+
+    const results = await Promise.allSettled([
+      api.resolve({ platform: "ios" }),
+      api.resolve({ platform: "ios" }),
+      api.resolve({ platform: "ios" }),
+    ]);
+    const served = {
+      status: "fulfilled",
+      value: { version: 1, values: { greeting: "Hi from iOS" } },
+    };
+    expect(results).toEqual([
+      { status: "rejected", reason: new Error("The read's request ended.") },
+      served,
+      served,
+    ]);
+    expect(reads).toBe(2);
+  });
+
   it("never caches a template a fetch read before a publish on this server", async () => {
     const { db } = await createPluginTestHarness(remoteConfig());
     let release: (() => void) | null = null;

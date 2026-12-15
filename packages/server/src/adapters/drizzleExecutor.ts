@@ -102,8 +102,21 @@ export const drizzleExecutor = (
   const isSync = (runner: DrizzleRunner) =>
     dialect === "sqlite" && runner.resultKind === "sync";
   let ready: Promise<DrizzleRunner> | undefined;
-  const resolve = () => {
-    ready ??= (async () => {
+  const resolve = (): Promise<DrizzleRunner> => {
+    const shared = ready;
+    if (shared === undefined) return start();
+    return shared.catch(() => {
+      // Cloudflare Workers rejects a promise awaited outside the request
+      // that created it once that request ends, as when its client
+      // disconnects, and the first use's own `catch` never runs there.
+      // Resolve once more, sharing what another caller may already have
+      // started.
+      if (ready === shared) ready = undefined;
+      return ready ?? start();
+    });
+  };
+  const start = () => {
+    const started: Promise<DrizzleRunner> = (async () => {
       const database = (await (typeof source === "function"
         ? (source as () => unknown)()
         : source)) as DrizzleRunner;
@@ -126,10 +139,11 @@ export const drizzleExecutor = (
       return runner;
     })();
     // A failed check runs again next time.
-    ready.catch(() => {
-      ready = undefined;
+    started.catch(() => {
+      if (ready === started) ready = undefined;
     });
-    return ready;
+    ready = started;
+    return started;
   };
   // Sync drivers share one connection: nothing may interleave a transaction.
   let queue: Promise<unknown> = Promise.resolve();

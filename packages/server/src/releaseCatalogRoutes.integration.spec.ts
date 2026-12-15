@@ -272,6 +272,42 @@ describe("Release catalog routes", () => {
     expect(catalogReads()).toBe(1);
   });
 
+  it("reads a catalog once more for requests whose shared read was rejected", async () => {
+    const database = await createCatalogDatabase();
+    const read = database.adapter.get.bind(database.adapter);
+    let catalogReads = 0;
+    // The first catalog read is rejected, as Cloudflare Workers rejects it
+    // for every request but the one that started it.
+    vi.spyOn(database.adapter, "get").mockImplementation((table, keys) => {
+      if (table.name !== "release_catalogs") return read(table, keys);
+      catalogReads += 1;
+      return catalogReads === 1
+        ? Promise.reject(new Error("The read's request ended."))
+        : read(table, keys);
+    });
+    const hotUpdater = createHotUpdater({
+      database,
+      storage: createReleaseCatalogTestStorage(),
+      clientAccess: "public",
+    });
+    const url =
+      `https://updates.example.com/release-catalogs/app-version/` +
+      `ios/${channelKey}/1.5.0`;
+
+    const responses = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        hotUpdater.handlers.client(new Request(url)),
+      ),
+    );
+
+    expect(responses.map(({ status }) => status)).toEqual([
+      500,
+      ...Array.from({ length: 19 }, () => 200),
+    ]);
+    // the rejected read, then one read shared by the 19 waiting requests
+    expect(catalogReads).toBe(2);
+  });
+
   it("never lets scopes without a catalog evict a scope's catalog from the memo", async () => {
     const database = await createCatalogDatabase();
     const get = vi.spyOn(database.adapter, "get");
