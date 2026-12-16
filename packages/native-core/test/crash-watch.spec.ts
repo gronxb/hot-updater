@@ -94,6 +94,22 @@ describe
       expect(readFileSync(candidate, "utf8")).toBe("new");
     });
 
+    it("keeps the crash marker when a recoverable signal races with a concurrent uncaught crash", () => {
+      const candidate = path.join(work, "concurrent-candidate.json");
+      const marker = path.join(work, "concurrent-marker.json");
+      const payload = { bundleId: "concurrent", shouldRollback: true };
+      writeFileSync(candidate, JSON.stringify(payload));
+      const result = spawnSync(
+        executable,
+        ["handled-concurrent-uncaught", candidate, marker],
+        { cwd: work },
+      );
+      expect(result.error).toBeUndefined();
+      expect(result.status).toBe(0);
+      expect(existsSync(marker)).toBe(true);
+      expect(JSON.parse(readFileSync(marker, "utf8"))).toEqual(payload);
+    });
+
     it.each(["ambiguous", "handoff"])(
       "attributes a fatal only to a sole foreground client (%s)",
       (mode) => {

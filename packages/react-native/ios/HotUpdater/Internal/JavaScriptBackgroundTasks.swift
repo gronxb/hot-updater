@@ -9,10 +9,15 @@ import Foundation
 final class JavaScriptBackgroundTasks {
     static let shared = JavaScriptBackgroundTasks(execution: SystemBackgroundExecution())
 
+    private enum Entry {
+        case pending
+        case active(BackgroundExecutionToken)
+    }
+
     private let execution: BackgroundExecution
     private let lock = NSLock()
     private var nextIdentifier = 1
-    private var tokens: [Int: BackgroundExecutionToken] = [:]
+    private var tokens: [Int: Entry] = [:]
 
     init(execution: BackgroundExecution) {
         self.execution = execution
@@ -23,14 +28,23 @@ final class JavaScriptBackgroundTasks {
         lock.lock()
         let identifier = nextIdentifier
         nextIdentifier += 1
+        tokens[identifier] = .pending
         lock.unlock()
         // The system ends the time itself once it expires.
         let token = execution.begin(name: "HotUpdater update request") { [weak self] in
             self?.forget(identifier)
         }
+        var expiredBeforeStart = false
         lock.lock()
-        tokens[identifier] = token
+        if case .pending = tokens[identifier] {
+            tokens[identifier] = .active(token)
+        } else {
+            expiredBeforeStart = true
+        }
         lock.unlock()
+        if expiredBeforeStart {
+            token.end()
+        }
         return identifier
     }
 
@@ -44,6 +58,12 @@ final class JavaScriptBackgroundTasks {
     private func forget(_ identifier: Int) -> BackgroundExecutionToken? {
         lock.lock()
         defer { lock.unlock() }
-        return tokens.removeValue(forKey: identifier)
+        guard let entry = tokens.removeValue(forKey: identifier) else {
+            return nil
+        }
+        if case .active(let token) = entry {
+            return token
+        }
+        return nil
     }
 }

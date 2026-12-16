@@ -236,6 +236,49 @@ export async function processStartTime(pid: number): Promise<string> {
   return `posix:${Date.UTC(year!, month, day!, hours!, minutes!, seconds!)}`;
 }
 
+async function isSafePosixStateRoot(dir: string): Promise<boolean> {
+  if (process.platform === "win32") return true;
+  const uid = process.getuid?.();
+  if (uid === undefined) return true;
+  try {
+    const resolved = await fs.realpath(dir);
+    let current = resolved;
+    for (;;) {
+      const stat = await fs.lstat(current);
+      if (!stat.isDirectory()) return false;
+      if (stat.uid !== 0 && stat.uid !== uid) return false;
+      const groupOrWorldWritable = (stat.mode & 0o022) !== 0;
+      const sticky = (stat.mode & 0o1000) !== 0;
+      if (groupOrWorldWritable && !sticky) return false;
+      const parent = path.dirname(current);
+      if (parent === current) break;
+      current = parent;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function resolveDaemonStateRoot(
+  env: NodeJS.ProcessEnv,
+): Promise<string> {
+  if (process.platform === "win32") return os.tmpdir();
+  const candidates = [env.TMPDIR, os.tmpdir(), "/tmp"].filter(
+    (value): value is string => Boolean(value?.trim()),
+  );
+  for (const candidate of candidates) {
+    if (await isSafePosixStateRoot(candidate)) {
+      return await fs.realpath(candidate);
+    }
+  }
+  const home = env.HOME?.trim() || os.homedir();
+  const fallback = path.join(home, ".hot-updater-agent-device");
+  await fs.mkdir(fallback, { recursive: true, mode: 0o700 });
+  await fs.chmod(fallback, 0o700);
+  return await fs.realpath(fallback);
+}
+
 export async function startOwnedAgentDeviceDaemon(
   env: NodeJS.ProcessEnv,
   signal: AbortSignal,
@@ -244,16 +287,24 @@ export async function startOwnedAgentDeviceDaemon(
   const installation = await resolvePinnedAgentDevice();
   await guardLegacyXCTestState(env);
   signal.throwIfAborted();
+  const stateRoot = await resolveDaemonStateRoot(env);
   const stateDir = await fs.mkdtemp(
-    path.join(os.tmpdir(), "hot-updater-agent-device-"),
+    path.join(stateRoot, "hot-updater-agent-device-"),
   );
   await fs.chmod(stateDir, 0o700);
   const daemonEnv = privateDaemonEnvironment(env, stateDir);
-  const child = spawn(process.execPath, [installation.launcher], {
-    env: daemonEnv,
-    detached: true,
-    stdio: "ignore",
-  });
+  const startupStderrPath = path.join(stateDir, "startup.stderr");
+  const stderrHandle = await fs.open(startupStderrPath, "w", 0o600);
+  let child: ChildProcess;
+  try {
+    child = spawn(process.execPath, [installation.launcher], {
+      env: daemonEnv,
+      detached: true,
+      stdio: ["ignore", "ignore", stderrHandle.fd],
+    });
+  } finally {
+    await stderrHandle.close();
+  }
   let spawnError: Error | undefined;
   child.on("error", (error) => {
     spawnError = error;
@@ -264,8 +315,25 @@ export async function startOwnedAgentDeviceDaemon(
     const deadline = Date.now() + startupTimeoutMs;
     for (;;) {
       signal.throwIfAborted();
-      if (spawnError || hasExited(child) || !child.pid)
-        throw new Error("Owned agent-device daemon exited during startup");
+      if (spawnError || hasExited(child) || !child.pid) {
+        const stderrText = await fs
+          .readFile(startupStderrPath, "utf8")
+          .then((text) => text.trim())
+          .catch(() => "");
+        const details = [
+          spawnError ? `spawnError=${spawnError.message}` : null,
+          child.exitCode !== null ? `exitCode=${child.exitCode}` : null,
+          child.signalCode ? `signal=${child.signalCode}` : null,
+          stderrText ? `stderr=${stderrText.slice(0, 1000)}` : null,
+        ]
+          .filter(Boolean)
+          .join(", ");
+        throw new Error(
+          details
+            ? `Owned agent-device daemon exited during startup (${details})`
+            : "Owned agent-device daemon exited during startup",
+        );
+      }
       let raw: string | undefined;
       try {
         raw = await fs.readFile(registrationPath, "utf8");

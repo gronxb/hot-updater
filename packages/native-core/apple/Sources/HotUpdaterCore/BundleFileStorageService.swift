@@ -1193,6 +1193,12 @@ class BundleFileStorageService: BundleStorageService {
     }
 
     private func getActiveBundleId() -> String? {
+        releaseStateLock.lock()
+        defer { releaseStateLock.unlock() }
+        return getActiveBundleIdLocked()
+    }
+
+    private func getActiveBundleIdLocked() -> String? {
         guard let metadata = loadMetadataOrNull() else { return nil }
         if let cachedBundleId = getCachedBundleId(),
            cachedBundleId == metadata.stagingBundleId || cachedBundleId == metadata.stableBundleId {
@@ -1224,7 +1230,10 @@ class BundleFileStorageService: BundleStorageService {
     }
 
     private func getActiveBundleMetadataSnapshot() -> ActiveBundleMetadataSnapshot? {
-        guard let activeBundleId = getActiveBundleId(),
+        releaseStateLock.lock()
+        defer { releaseStateLock.unlock() }
+
+        guard let activeBundleId = getActiveBundleIdLocked(),
               case .success(let storeDir) = bundleStoreDir() else {
             clearActiveBundleMetadataSnapshot()
             return nil
@@ -2248,6 +2257,12 @@ class BundleFileStorageService: BundleStorageService {
     }
 
     private func cleanupOldBundles(bundleIdsToKeep: [String]) -> Result<Void, Error> {
+        releaseStateLock.lock()
+        defer { releaseStateLock.unlock() }
+        return cleanupOldBundlesLocked(bundleIdsToKeep: bundleIdsToKeep)
+    }
+
+    private func cleanupOldBundlesLocked(bundleIdsToKeep: [String]) -> Result<Void, Error> {
         let storeDirResult = bundleStoreDir()
 
         guard case .success(let storeDir) = storeDirResult else {
@@ -2275,7 +2290,10 @@ class BundleFileStorageService: BundleStorageService {
         // The bundle this process runs stays too: its JavaScript still loads
         // its files after a channel reset or built-in commit, until the next
         // launch removes it.
-        let bundleIdsToKeepSet = Set(bundleIdsToKeep).union(bundlesInUseUntilNextLaunch(in: storeDir))
+        var inUse = Set<String>()
+        if let runningBundleId { inUse.insert(runningBundleId) }
+        if let retained = retainedBundleId(in: storeDir) { inUse.insert(retained) }
+        let bundleIdsToKeepSet = Set(bundleIdsToKeep).union(inUse)
 
         bundles.forEach { bundlePath in
             let bundleName = (bundlePath as NSString).lastPathComponent
@@ -2312,9 +2330,11 @@ class BundleFileStorageService: BundleStorageService {
     /// promoted its bundle. Keep the current selections as well as the
     /// original install's base and target.
     func cleanupAfterInstall(keeping bundleIds: [String]) -> Result<Void, Error> {
+        releaseStateLock.lock()
+        defer { releaseStateLock.unlock() }
         let metadata = loadMetadataOrNull()
         let selected = [metadata?.stagingBundleId, metadata?.stableBundleId].compactMap { $0 }
-        return cleanupOldBundles(bundleIdsToKeep: bundleIds + selected)
+        return cleanupOldBundlesLocked(bundleIdsToKeep: bundleIds + selected)
     }
 
     private func scheduleCleanupOldBundles(bundleIdsToKeep: [String]) {
@@ -2492,6 +2512,8 @@ class BundleFileStorageService: BundleStorageService {
     }
 
     func peekLaunchBundleId() -> String? {
+        releaseStateLock.lock()
+        defer { releaseStateLock.unlock() }
         // Reads the store without bundleStoreDir(), which creates it.
         let storeDir = instance.bundleStorePath(documentsPath: fileSystem.documentsPath())
         let metadataFile = URL(fileURLWithPath: storeDir).appendingPathComponent(BundleMetadata.metadataFilename)
@@ -2514,6 +2536,10 @@ class BundleFileStorageService: BundleStorageService {
     func settlePreviousLaunch(pendingRecovery: () -> PendingCrashRecovery?) {
         settleLock.lock()
         defer { settleLock.unlock() }
+        settlePreviousLaunchLocked(pendingRecovery: pendingRecovery)
+    }
+
+    private func settlePreviousLaunchLocked(pendingRecovery: () -> PendingCrashRecovery?) {
         guard !hasSettledPreviousLaunch else { return }
         hasSettledPreviousLaunch = true
         // Cleared before the rollbacks below, so the launch reports their RECOVERED.
@@ -2585,6 +2611,7 @@ class BundleFileStorageService: BundleStorageService {
     func prepareLaunch(bundle: Bundle, pendingRecovery: PendingCrashRecovery?, embedded: URL?) -> LaunchSelection {
         builtInAssetResolver.use(bundle: bundle, embedded: embedded)
         loadOrCreateInstallIdentity()
+        settleLock.lock()
         if hasPreparedLaunch {
             // A later launch in this process, after a reset or a reload.
             releaseStateLock.lock()
@@ -2592,9 +2619,14 @@ class BundleFileStorageService: BundleStorageService {
             releaseStateLock.unlock()
             applyPendingRecoveryIfNeeded(pendingRecovery)
         } else {
-            settlePreviousLaunch { pendingRecovery }
+            let settledNow = !hasSettledPreviousLaunch
+            settlePreviousLaunchLocked { pendingRecovery }
+            if !settledNow, pendingRecovery != nil {
+                applyPendingRecoveryIfNeeded(pendingRecovery)
+            }
+            hasPreparedLaunch = true
         }
-        hasPreparedLaunch = true
+        settleLock.unlock()
         // Select and retain the file in one critical section. An install
         // cleanup or built-in commit can run before the runtime opens it.
         releaseStateLock.lock()
@@ -2680,12 +2712,12 @@ class BundleFileStorageService: BundleStorageService {
             }
         }
         let completion: (Result<UpdateDelivery, Error>) -> Void = { result in
-            defer { backgroundTime.end() }
             self.installs.finish(result)
             if case .failure(let error) = result,
                (error as? UpdateFailureError)?.rejectsArtifact == true {
                 self.recordRejectedBundle(bundleId)
             }
+            backgroundTime.end()
             completion(result)
         }
 
@@ -3968,7 +4000,9 @@ class BundleFileStorageService: BundleStorageService {
     private func removeDownloadedBundles(in storeDir: String) throws {
         var firstError: Error?
         for item in try fileSystem.contentsOfDirectory(atPath: storeDir) {
-            if protectedBundleStoreEntries.contains(item) {
+            if protectedBundleStoreEntries.contains(item)
+                || item.hasSuffix(".install-backup")
+                || item.hasSuffix(".tmp") {
                 continue
             }
             do {
@@ -3983,6 +4017,12 @@ class BundleFileStorageService: BundleStorageService {
                     try fileSystem.removeItem(atPath: bundlePath)
                 }
             } catch {
+                let nsError = error as NSError
+                let isNotFound = (nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileNoSuchFileError)
+                    || (nsError.domain == NSPOSIXErrorDomain && nsError.code == Int(ENOENT))
+                if isNotFound {
+                    continue
+                }
                 NSLog("[BundleStorage] Failed to remove bundle store entry \(item): \(error)")
                 firstError = firstError ?? error
             }

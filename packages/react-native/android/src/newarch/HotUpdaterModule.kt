@@ -39,19 +39,42 @@ class HotUpdaterModule internal constructor(
 
     override fun initialize() {
         super.initialize()
+        synchronized(lifecycleLock) {
+            if (invalidated) return
+        }
         // Each runtime has its own module, so this reaches a named instance's
         // runtime, whose host the app doesn't expose, and main's, whose root
         // views are looked for too; main's errors are left alone.
-        registeredInstanceName = HotUpdaterRecoveryManager.registerRuntime(mReactApplicationContext)
+        val name = HotUpdaterRecoveryManager.registerRuntime(mReactApplicationContext)
+        val shouldUnregister =
+            synchronized(lifecycleLock) {
+                if (invalidated) {
+                    true
+                } else {
+                    registeredInstanceName = name
+                    false
+                }
+            }
+        if (shouldUnregister) {
+            HotUpdaterRecoveryManager.unregisterRuntime(mReactApplicationContext, name)
+        }
     }
+
+    // Guards [registeredInstanceName] and [invalidated] across initialize() and invalidate().
+    private val lifecycleLock = Any()
+    private var invalidated = false
 
     // The named instance whose runtime this module registered; the runtime,
     // whichever instance's, is unregistered when it is torn down.
     private var registeredInstanceName: String? = null
 
     private fun unregisterRuntime() {
-        HotUpdaterRecoveryManager.unregisterRuntime(mReactApplicationContext, registeredInstanceName)
-        registeredInstanceName = null
+        val name =
+            synchronized(lifecycleLock) {
+                invalidated = true
+                registeredInstanceName.also { registeredInstanceName = null }
+            }
+        HotUpdaterRecoveryManager.unregisterRuntime(mReactApplicationContext, name)
     }
 
     override fun invalidate() {

@@ -30,6 +30,12 @@ final class RuntimeConfiguration {
         return storedBuildFingerprintHash
     }
 
+    func snapshot() -> (overrides: Overrides, bundle: Bundle, buildFingerprintHash: String?) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (storedOverrides, storedBundle, storedBuildFingerprintHash)
+    }
+
     init(bundle: Bundle = .main, overrides: Overrides = Overrides()) {
         storedBundle = bundle
         storedOverrides = overrides

@@ -126,10 +126,11 @@ public class SignatureVerifier {
      * @return Public key PEM string or nil if not configured
      */
     static func getPublicKeyFromConfig(_ config: RuntimeConfiguration = .shared) -> String? {
-        if let override = config.overrides.publicKey, !override.isEmpty {
+        let snapshot = config.snapshot()
+        if let override = snapshot.overrides.publicKey, !override.isEmpty {
             return override
         }
-        guard let publicKeyPEM = config.infoValue(forKey: "HOT_UPDATER_PUBLIC_KEY") else {
+        guard let publicKeyPEM = RuntimeConfiguration.infoValue(forKey: "HOT_UPDATER_PUBLIC_KEY", bundle: snapshot.bundle) else {
             NSLog("[SignatureVerifier] HOT_UPDATER_PUBLIC_KEY not found in Info.plist")
             return nil
         }

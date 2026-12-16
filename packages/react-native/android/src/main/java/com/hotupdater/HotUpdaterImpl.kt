@@ -9,6 +9,8 @@ import android.os.Process
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
 
@@ -60,6 +62,11 @@ class HotUpdaterImpl {
     // of it, so a check never reads metadata the launch is still selecting from,
     // and with a channel reset or built-in commit, which delete downloaded bundles.
     private val launchPreparationLock = Any()
+
+    // Serializes bundle mutations (updateBundle, resetChannel, built-in commit)
+    // so channel preference updates cannot interleave with a reset and resets
+    // never hold launchPreparationLock while waiting for an active download.
+    private val bundleMutationMutex = Mutex()
 
     /**
      * Primary constructor with dependency injection (for testing)
@@ -333,29 +340,30 @@ class HotUpdaterImpl {
         fileResolver: ArtifactFileResolver? = null,
         nativeCompatibilityKey: String? = null,
         progressCallback: (UpdateProgressPayload) -> Unit,
-    ): UpdateBundleResult {
-        val result =
-            bundleStorage.updateBundle(
-                bundleId = bundleId,
-                manifestUrl = manifestUrl,
-                manifestFileHash = manifestFileHash,
-                assets = assets,
-                archiveUrl = archiveUrl,
-                fileResolver = fileResolver,
-                selection = selection,
-                nativeCompatibilityKey = nativeCompatibilityKey,
-                progressCallback = progressCallback,
-            )
+    ): UpdateBundleResult =
+        bundleMutationMutex.withLock {
+            val result =
+                bundleStorage.updateBundle(
+                    bundleId = bundleId,
+                    manifestUrl = manifestUrl,
+                    manifestFileHash = manifestFileHash,
+                    assets = assets,
+                    archiveUrl = archiveUrl,
+                    fileResolver = fileResolver,
+                    selection = selection,
+                    nativeCompatibilityKey = nativeCompatibilityKey,
+                    progressCallback = progressCallback,
+                )
 
-        if (!channel.isNullOrEmpty()) {
-            if (channel == getDefaultChannel()) {
-                preferences.setItem(CHANNEL_STORAGE_KEY, null)
-            } else {
-                preferences.setItem(CHANNEL_STORAGE_KEY, channel)
+            if (!channel.isNullOrEmpty()) {
+                if (channel == getDefaultChannel()) {
+                    preferences.setItem(CHANNEL_STORAGE_KEY, null)
+                } else {
+                    preferences.setItem(CHANNEL_STORAGE_KEY, channel)
+                }
             }
+            result
         }
-        return result
-    }
 
     /**
      * Restarts the app process so the next launch loads the current bundle.
@@ -464,13 +472,15 @@ class HotUpdaterImpl {
         // selects a bundle the commit is about to delete, and its next read picks
         // the built-in bundle. The storage commit runs on another IO thread, so
         // blocking this one cannot deadlock.
-        return withContext(Dispatchers.IO) {
-            synchronized(launchPreparationLock) {
-                val committed = runBlocking { bundleStorage.commitReleaseSelection(selection) }
-                if (committed) {
-                    currentLaunchSelection = null
+        return bundleMutationMutex.withLock {
+            withContext(Dispatchers.IO) {
+                synchronized(launchPreparationLock) {
+                    val committed = runBlocking { bundleStorage.commitReleaseSelection(selection) }
+                    if (committed) {
+                        currentLaunchSelection = null
+                    }
+                    committed
                 }
-                committed
             }
         }
     }
@@ -620,17 +630,19 @@ class HotUpdaterImpl {
     }
 
     suspend fun resetChannel(): Boolean =
-        withContext(Dispatchers.IO) {
-            // Under the launch lock, so React Native never selects a bundle the
-            // reset is about to delete. The storage reset runs on another IO
-            // thread, so blocking this one cannot deadlock.
-            synchronized(launchPreparationLock) {
-                val success = runBlocking { bundleStorage.resetChannel() }
-                if (success) {
-                    preferences.setItem(CHANNEL_STORAGE_KEY, null)
-                    currentLaunchSelection = null
+        bundleMutationMutex.withLock {
+            withContext(Dispatchers.IO) {
+                // Under the launch lock, so React Native never selects a bundle the
+                // reset is about to delete. The storage reset runs on another IO
+                // thread, so blocking this one cannot deadlock.
+                synchronized(launchPreparationLock) {
+                    val success = runBlocking { bundleStorage.resetChannel() }
+                    if (success) {
+                        preferences.setItem(CHANNEL_STORAGE_KEY, null)
+                        currentLaunchSelection = null
+                    }
+                    success
                 }
-                success
             }
         }
 
@@ -639,24 +651,26 @@ class HotUpdaterImpl {
      * current, as [resetChannel] does; false for a stale one.
      */
     internal suspend fun resetChannelIfSelectionCurrent(guard: ReleaseSelectionGuard): Boolean =
-        withContext(Dispatchers.IO) {
-            synchronized(launchPreparationLock) {
-                val success =
-                    runBlocking {
-                        bundleStorage.resetChannelIfSelectionCurrent(
-                            catalogId = guard.catalogId,
-                            scopeKey = guard.scopeKey,
-                            generation = guard.generation,
-                            catalogHash = guard.catalogHash,
-                            channel = guard.channel,
-                            selectionContextHash = guard.selectionContextHash,
-                        )
+        bundleMutationMutex.withLock {
+            withContext(Dispatchers.IO) {
+                synchronized(launchPreparationLock) {
+                    val success =
+                        runBlocking {
+                            bundleStorage.resetChannelIfSelectionCurrent(
+                                catalogId = guard.catalogId,
+                                scopeKey = guard.scopeKey,
+                                generation = guard.generation,
+                                catalogHash = guard.catalogHash,
+                                channel = guard.channel,
+                                selectionContextHash = guard.selectionContextHash,
+                            )
+                        }
+                    if (success) {
+                        preferences.setItem(CHANNEL_STORAGE_KEY, null)
+                        currentLaunchSelection = null
                     }
-                if (success) {
-                    preferences.setItem(CHANNEL_STORAGE_KEY, null)
-                    currentLaunchSelection = null
+                    success
                 }
-                success
             }
         }
 

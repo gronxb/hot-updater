@@ -318,4 +318,32 @@ describe("private agent-device daemon", () => {
       await fs.rm(daemon.stateDir, { recursive: true, force: true });
     }
   }, 30_000);
+
+  it("falls back from a group-writable TMPDIR so the pinned daemon still starts", async () => {
+    if (process.platform === "win32") return;
+    const unsafeParent = await fs.mkdtemp(
+      path.join(os.tmpdir(), "hot-updater-unsafe-tmp-"),
+    );
+    const unsafeTmp = path.join(unsafeParent, "tmp");
+    try {
+      await fs.mkdir(unsafeTmp, { mode: 0o755 });
+      await fs.chmod(unsafeParent, 0o775);
+      const daemon = await startOwnedAgentDeviceDaemon(
+        {
+          ...process.env,
+          TMPDIR: unsafeTmp,
+        },
+        new AbortController().signal,
+      );
+      try {
+        expect(daemon.stateDir.startsWith(unsafeParent)).toBe(false);
+        const response = await fetch(`${daemon.baseUrl}/health`);
+        expect(response.ok).toBe(true);
+      } finally {
+        await daemon.stop();
+      }
+    } finally {
+      await fs.rm(unsafeParent, { recursive: true, force: true });
+    }
+  }, 30_000);
 });
