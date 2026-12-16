@@ -758,6 +758,80 @@ const nativeCompatibilityKeySelectionCases = (
   };
 });
 
+// A disabled active release rolls the device back only to an older release its
+// cohort is eligible for; one it isn't eligible for would stop being current on
+// the next check and roll it back again.
+const rollbackCohortSelectionCases = (
+  [
+    {
+      name: "a rollback past an older release the cohort is not eligible for",
+      pool: [{}, { rolloutCohortCount: 0, targetCohorts: ["dogfood"] }],
+      cohort: "133",
+    },
+    {
+      name: "a rollback to an older release that targets the cohort",
+      pool: [{}, { rolloutCohortCount: 0, targetCohorts: ["dogfood"] }],
+      cohort: "dogfood",
+    },
+    {
+      name: "a rollback to the built-in bundle when no older release is eligible",
+      pool: [{ rolloutCohortCount: 0, targetCohorts: ["dogfood"] }],
+      cohort: "133",
+    },
+  ] as const
+).map(({ name, pool: overrides, cohort }) => {
+  // Oldest first, so a later position is a newer release.
+  const pool = overrides.map((override, position) => {
+    const releaseIndex = 10 + position * 2;
+    return descriptor(releaseIndex, {
+      releaseId: releaseIdOf(releaseIndex),
+      bundleId: bundleIdOf(releaseIndex + 1000),
+      ...override,
+    });
+  });
+  const newestFirst = pool.map((_, position) => position).reverse();
+  const catalog: ReleaseCatalog = {
+    catalogHash: `sha256:${"b".repeat(64)}`,
+    catalogId: "catalog-1",
+    fallbackPolicy: "BUILTIN_IF_ACTIVE_INELIGIBLE",
+    generation: 1,
+    releases: newestFirst.map((position) => pool[position]!),
+    rollbackReleases: newestFirst.map((position) => pool[position]!),
+    schemaVersion: 1,
+    scopeKey: "v1:app-version:ios:cHJvZHVjdGlvbg",
+  };
+  // The active release is newer than every release left in the catalog: it
+  // was disabled.
+  const activeIndex = 10 + pool.length * 2;
+  const input: ReleaseSelectionInput = {
+    activeReleaseId: releaseIdOf(activeIndex),
+    builtInBundleId: bundleIdOf(1),
+    cohort,
+    crashedBundleIds: [],
+    currentBundleId: bundleIdOf(activeIndex + 1000),
+    minBundleId: bundleIdOf(1),
+  };
+  const desired = selectDesiredRelease(catalog, input);
+  return {
+    name,
+    pool,
+    releases: newestFirst,
+    rollbackReleases: newestFirst,
+    fallbackPolicy: catalog.fallbackPolicy,
+    input,
+    desired:
+      desired === null
+        ? null
+        : {
+            bundleId: desired.bundleId,
+            kind: desired.kind,
+            releaseId: desired.releaseId,
+            shouldForceUpdate: desired.shouldForceUpdate,
+            status: desired.status,
+          },
+  };
+});
+
 const authorizeRandom = createRandom(1528);
 const chance = (probability: number) => authorizeRandom() < probability;
 const oneOf = <T>(values: readonly T[]): T =>
@@ -851,6 +925,7 @@ describe("release selection conformance fixture", () => {
       selectDesiredRelease: [
         ...selectionCases,
         ...nativeCompatibilityKeySelectionCases,
+        ...rollbackCohortSelectionCases,
       ],
       authorizeReleaseTransition: authorizeCases,
     };
