@@ -415,7 +415,10 @@ class HotUpdaterImplTest {
         @Suppress("UNCHECKED_CAST")
         val instance = allocateInstance.invoke(unsafe, T::class.java) as T
         // Field initializers don't run without the constructor.
-        if (instance is HotUpdaterImpl) setField(instance, "launchPreparationLock", Any())
+        if (instance is HotUpdaterImpl) {
+            setField(instance, "launchPreparationLock", Any())
+            setField(instance, "bundleMutationMutex", kotlinx.coroutines.sync.Mutex())
+        }
         return instance
     }
 }

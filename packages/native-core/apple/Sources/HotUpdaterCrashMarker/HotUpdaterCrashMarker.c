@@ -29,6 +29,7 @@ static pthread_mutex_t registration = PTHREAD_MUTEX_INITIALIZER;
 static pthread_once_t installation = PTHREAD_ONCE_INIT;
 _Static_assert(ATOMIC_POINTER_LOCK_FREE == 2, "Fatal signal handling needs lock-free state");
 static _Atomic(struct watch *) observed;
+static _Atomic(int) permanent_publish;
 static struct sigaction previous[NSIG];
 
 #if defined(__ANDROID__) || defined(HU_CRASH_WATCH_TEST_ANDROID)
@@ -93,12 +94,16 @@ static const char *publish(void) {
     return created;
 }
 
-void hu_crash_watch_uncaught(void) { (void)publish(); }
+void hu_crash_watch_uncaught(void) {
+    atomic_store_explicit(&permanent_publish, 1, memory_order_seq_cst);
+    (void)publish();
+}
 
 // Observe an actual subsequent default delivery after a prior handler returns.
 static void observe_default(int number, siginfo_t *info, void *context) {
     (void)info;
     (void)context;
+    atomic_store_explicit(&permanent_publish, 1, memory_order_seq_cst);
     (void)publish();
     struct sigaction action = {0};
     action.sa_handler = SIG_DFL;
@@ -111,15 +116,18 @@ static void handle(int number, siginfo_t *info, void *context) {
     const char *created = publish();
     const struct sigaction *old = &previous[number];
     if (old->sa_handler == SIG_DFL) {
+        atomic_store_explicit(&permanent_publish, 1, memory_order_seq_cst);
         sigaction(number, old, NULL);
         raise(number);
     } else if (old->sa_handler != SIG_IGN) {
         if (old->sa_flags & SA_SIGINFO) old->sa_sigaction(number, info, context);
         else old->sa_handler(number);
         // A handler can consume a hardware signal, even with SA_RESETHAND.
-        // Undo this observation if it returns. If it restored the default,
-        // a queued re-raise (or a new fault) must still terminate normally
-        // and publish its own marker for that actual fatal delivery.
+        // Undo this observation if it returns, unless a concurrent terminal
+        // failure (uncaught exception or default-handled signal) already
+        // claimed the marker. If it restored the default, a queued re-raise
+        // (or a new fault) must still terminate normally and publish its own
+        // marker for that actual fatal delivery.
         int saved_errno = errno;
         struct sigaction current;
         if (sigaction(number, NULL, &current) == 0 && current.sa_handler == SIG_DFL) {
@@ -127,7 +135,12 @@ static void handle(int number, siginfo_t *info, void *context) {
             current.sa_flags |= SA_SIGINFO | SA_ONSTACK | SA_RESETHAND;
             sigaction(number, &current, NULL);
         }
-        if (created) unlink(created);
+        if (created && !atomic_load_explicit(&permanent_publish, memory_order_seq_cst)) {
+            unlink(created);
+            if (atomic_load_explicit(&permanent_publish, memory_order_seq_cst)) {
+                (void)publish();
+            }
+        }
         errno = saved_errno;
     }
 }
@@ -196,6 +209,7 @@ static void set_armed(int id, int enabled) {
         }
     }
     // A process-wide failure cannot identify which of two active clients failed.
+    if (enabled) atomic_store_explicit(&permanent_publish, 0, memory_order_seq_cst);
     atomic_store_explicit(&observed, armed_count == 1 ? current : NULL, memory_order_release);
     pthread_mutex_unlock(&registration);
 }

@@ -67,9 +67,12 @@ internal class HotUpdaterHeldContent(
             val owner = resolve(content.rootTag) ?: return@forEach
             val instanceName = owner.instanceName
             val generation = owner.boundTo(content.generations)[instanceName]
-            val alreadyCredited = instanceName == HotUpdaterInstanceEnvironment.MAIN_NAME && content.creditedToMain
-            synchronized(this) { held.remove(content) }
-            if (generation != null && !alreadyCredited) credit(instanceName, generation)
+            val shouldCredit =
+                synchronized(this) {
+                    if (!held.remove(content)) return@synchronized false
+                    !(instanceName == HotUpdaterInstanceEnvironment.MAIN_NAME && content.creditedToMain)
+                }
+            if (generation != null && shouldCredit) credit(instanceName, generation)
         }
     }
 

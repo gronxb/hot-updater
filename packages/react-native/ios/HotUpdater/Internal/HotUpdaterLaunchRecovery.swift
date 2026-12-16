@@ -198,10 +198,12 @@ final class HotUpdaterRecoveryCoordinator {
     /// First content no runtime claims yet, held while a named launch's
     /// runtime may still turn out to be its own.
     private var heldContent: [HeldContent] = []
+    private var nextHeldContentId = 0
     /// Seconds, monotonic.
     private let now: () -> TimeInterval
 
     private struct HeldContent {
+        let id: Int
         weak var view: AnyObject?
         let heldAt: TimeInterval
         /// Each instance's launch when the content appeared: content of an
@@ -468,7 +470,10 @@ final class HotUpdaterRecoveryCoordinator {
     func holdUnclaimedContent(_ view: AnyObject) -> Bool {
         withLock {
             guard hasUnresolvedNamedLaunch else { return false }
-            heldContent.append(HeldContent(view: view, heldAt: now(), generations: currentGenerations))
+            nextHeldContentId += 1
+            heldContent.append(
+                HeldContent(id: nextHeldContentId, view: view, heldAt: now(), generations: currentGenerations)
+            )
             return true
         }
     }
@@ -487,7 +492,28 @@ final class HotUpdaterRecoveryCoordinator {
         runtimeBundleURL: (AnyObject) -> URL? = { _ in nil },
         runtimeGeneration: (AnyObject) -> Int? = { _ in nil }
     ) -> [(launch: Launch, generation: Int)] {
-        withLock {
+        let snapshot: [(id: Int, view: AnyObject)] = withLock {
+            guard !heldContent.isEmpty else { return [] }
+            return heldContent.compactMap { entry in
+                entry.view.map { (id: entry.id, view: $0) }
+            }
+        }
+
+        // Resolve view ownership outside coordinator.lock: owner/runtime lookup
+        // acquires HotUpdaterNativeUpdateBridge.lock, which can itself call into
+        // coordinator.register(...) on another thread.
+        var resolved: [Int: (name: String, bundleURL: URL?, generation: Int?)] = [:]
+        for item in snapshot {
+            if let name = owner(item.view) {
+                resolved[item.id] = (
+                    name: name,
+                    bundleURL: runtimeBundleURL(item.view),
+                    generation: runtimeGeneration(item.view)
+                )
+            }
+        }
+
+        return withLock {
             guard !heldContent.isEmpty else { return [] }
             var verified: [(launch: Launch, generation: Int)] = []
             var kept: [HeldContent] = []
@@ -496,14 +522,14 @@ final class HotUpdaterRecoveryCoordinator {
             let mainName = HotUpdaterInstanceEnvironment.mainName
             let currentTime = self.now()
             for var held in heldContent {
-                if let view = held.view, let name = owner(view) {
+                if let match = resolved[held.id] {
                     // The launch its runtime was recorded for, else the one
                     // current when the content appeared.
-                    if let generation = runtimeGeneration(view) ?? held.generations[name],
+                    if let generation = match.generation ?? held.generations[match.name],
                        let launch = contentAppeared(
-                           owner: name,
+                           owner: match.name,
                            generation: generation,
-                           runtimeBundleURL: runtimeBundleURL(view)
+                           runtimeBundleURL: match.bundleURL
                        ) {
                         verified.append(launch)
                     }
@@ -805,7 +831,12 @@ final class HotUpdaterRecoveryCoordinator {
     ///
     /// `runtimeGeneration`, the launch the failing runtime was recorded for,
     /// tells a runtime of an earlier launch apart even with the same bundle.
-    func chargeFatal(owner: String?, runtimeBundleURL: URL? = nil, runtimeGeneration: Int? = nil) -> Int? {
+    func chargeFatal(
+        owner: String?,
+        runtimeBundleURL: URL? = nil,
+        runtimeGeneration: Int? = nil,
+        awaitingFatal: Bool = false
+    ) -> Int? {
         charging {
             guard let owner, let launch = launches[owner] else {
                 chargeUnattributedCrash()
@@ -822,7 +853,8 @@ final class HotUpdaterRecoveryCoordinator {
             // generation; for an earlier runtime of this instance, by the
             // bundle it ran when both are known.
             let urlKey = runtimeBundleURL.map(HotUpdaterInstanceRouter.comparableKey)
-            if let index = activeClaims.firstIndex(where: { claim in
+            if !awaitingFatal,
+               let index = activeClaims.firstIndex(where: { claim in
                 guard claim.awaitingFatalSince != nil else { return false }
                 if claim.isEarlierRuntime {
                     return !isCurrent
@@ -834,31 +866,35 @@ final class HotUpdaterRecoveryCoordinator {
                 activeClaims[index].awaitingFatalSince = nil
                 return activeClaims[index].id
             }
-            guard isCurrent else {
-                return attributeToEarlierRuntime(owner: owner, urlKey: urlKey)
+            let claim: Int?
+            if !isCurrent {
+                claim = attributeToEarlierRuntime(owner: owner, urlKey: urlKey)
+            } else if runtimeBundleURL == nil, attributedName == owner, attributedGeneration != launch.generation {
+                // The claimed crash going on, after its instance started a later
+                // launch: still the earlier launch's.
+                claim = attributeToEarlierRuntime(owner: owner, urlKey: nil)
+            } else {
+                // Its slot asks for rollback, then the crash is published as its,
+                // then the marker file is written: a signal at any point writes
+                // its slot alone (unless every slot is taken).
+                if launch.isMonitoring {
+                    prepareCharge(launch)
+                }
+                // Without a slot nothing native writes its marker: it is written
+                // before the attribution, which then stops every other slot.
+                let markerFirst = launch.isMonitoring && launch.slot == nil
+                if markerFirst {
+                    writeMarker(launch)
+                }
+                claim = attribute(to: owner)
+                // Main's marker is written after its watch ended too, without
+                // rollback.
+                if launch.recordsCrashes, !markerFirst {
+                    writeMarker(launch)
+                }
             }
-            // The claimed crash going on, after its instance started a later
-            // launch: still the earlier launch's.
-            if runtimeBundleURL == nil, attributedName == owner, attributedGeneration != launch.generation {
-                return attributeToEarlierRuntime(owner: owner, urlKey: nil)
-            }
-            // Its slot asks for rollback, then the crash is published as its,
-            // then the marker file is written: a signal at any point writes
-            // its slot alone (unless every slot is taken).
-            if launch.isMonitoring {
-                prepareCharge(launch)
-            }
-            // Without a slot nothing native writes its marker: it is written
-            // before the attribution, which then stops every other slot.
-            let markerFirst = launch.isMonitoring && launch.slot == nil
-            if markerFirst {
-                writeMarker(launch)
-            }
-            let claim = attribute(to: owner)
-            // Main's marker is written after its watch ended too, without
-            // rollback.
-            if launch.recordsCrashes, !markerFirst {
-                writeMarker(launch)
+            if awaitingFatal, let claim, let index = activeClaims.firstIndex(where: { $0.id == claim }) {
+                activeClaims[index].awaitingFatalSince = now()
             }
             return claim
         }
@@ -871,13 +907,12 @@ final class HotUpdaterRecoveryCoordinator {
     /// after `loadFailureClaimBound` (`releaseExpiredLoadFailureClaims`).
     @discardableResult
     func chargeLoadFailure(owner: String, runtimeBundleURL: URL? = nil, runtimeGeneration: Int? = nil) -> Int? {
-        let claim = chargeFatal(owner: owner, runtimeBundleURL: runtimeBundleURL, runtimeGeneration: runtimeGeneration)
-        withLock {
-            if let claim, let index = activeClaims.firstIndex(where: { $0.id == claim }) {
-                activeClaims[index].awaitingFatalSince = now()
-            }
-        }
-        return claim
+        chargeFatal(
+            owner: owner,
+            runtimeBundleURL: runtimeBundleURL,
+            runtimeGeneration: runtimeGeneration,
+            awaitingFatal: true
+        )
     }
 
     /// Releases the load failures' claims whose fatal hasn't come within
@@ -1140,12 +1175,20 @@ final class HotUpdaterRecoveryCoordinator {
     /// current launch, whose own runtime may still render or fail before it
     /// has a module.
     func runtimeResolved(name: String, runtimeBundleURL: URL? = nil) {
+        _ = resolveRuntimeGeneration(name: name, runtimeBundleURL: runtimeBundleURL)
+    }
+
+    /// Atomically marks `name`'s current launch as having a resolved runtime
+    /// (when `runtimeBundleURL` belongs to it) and returns its generation.
+    @discardableResult
+    func resolveRuntimeGeneration(name: String, runtimeBundleURL: URL? = nil) -> Int? {
         withLock {
             guard let launch = launches[name],
                   isCurrentRuntime(of: launch, runtimeBundleURL: runtimeBundleURL) else {
-                return
+                return nil
             }
             launch.hasResolvedRuntime = true
+            return launch.generation
         }
     }
 

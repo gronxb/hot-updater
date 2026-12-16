@@ -157,6 +157,7 @@ private class RuntimeUpdateHost(
     private lateinit var recovery: PostCrashUpdateCheck
 
     private companion object {
+        const val RECOVERY_REQUEST_KEY = "hot-updater/runtime-recovery-request"
         const val RECOVERY_STRATEGY_KEY = "hot-updater/runtime-recovery-strategy"
         const val RECOVERY_SERVER_KEY = "hot-updater/runtime-recovery-server"
 
@@ -177,52 +178,79 @@ private class RuntimeUpdateHost(
                 isRestartProcess = { false },
                 pendingBuild = floor,
                 readRequest = {
-                    val value = getStorageItem(RECOVERY_STRATEGY_KEY)
-                    HotUpdaterUpdateStrategy.values().find { it.value == value }?.let { strategy ->
-                        val nativeCompatibilityKey = recoveryNativeCompatibilityKey()
-                        // The server a JavaScript check named, such as HotUpdater.init's, is kept
-                        // with its headers and wins; a host without a server has only that one.
-                        recoveryServer()?.let { (baseURL, headers, timeout) ->
-                            NativeCheckRequest(
-                                baseURL,
-                                strategy,
-                                headers,
-                                requestTimeoutMillis = timeout ?: options.requestTimeoutMillis,
-                                nativeCompatibilityKey = nativeCompatibilityKey,
-                            )
-                        } ?: options.baseURL.takeIf { it.isNotEmpty() }?.let {
-                            NativeCheckRequest(options, HotUpdaterCheckOptions(strategy, nativeCompatibilityKey = nativeCompatibilityKey))
-                        }
-                    }
+                    readAtomicRecoveryRequest(options) ?: readLegacyRecoveryRequest(options)
                 },
             )
     }
 
-    override fun recordRecoveryRequest(request: NativeCheckRequest) {
-        setStorageItem(RECOVERY_STRATEGY_KEY, request.updateStrategy.value)
-        setStorageItem(
-            RECOVERY_COMPATIBILITY_STORAGE_KEY,
-            request.nativeCompatibilityKey?.let {
-                org.json
-                    .JSONObject()
-                    .put("build", floor)
-                    .put("nativeCompatibilityKey", it)
-                    .toString()
-            },
-        )
-        if (request.baseURL == options.baseURL) {
-            setStorageItem(RECOVERY_SERVER_KEY, null)
-            return
+    private fun readAtomicRecoveryRequest(options: HotUpdaterOptions): NativeCheckRequest? =
+        runCatching {
+            val raw = getStorageItem(RECOVERY_REQUEST_KEY) ?: return null
+            val json = org.json.JSONObject(raw)
+            val strategy =
+                HotUpdaterUpdateStrategy.values().find { it.value == json.optString("updateStrategy") }
+                    ?: return null
+            val nativeCompatibilityKey =
+                json
+                    .optString("nativeCompatibilityKey")
+                    .takeIf { it.isNotEmpty() && json.optString("build") == floor }
+            val server = json.optJSONObject("server")
+            if (server != null) {
+                val headersObj = server.optJSONObject("requestHeaders")
+                val headers = headersObj?.keys()?.asSequence()?.associateWith { headersObj.getString(it) } ?: emptyMap()
+                val timeout = server.optLong("requestTimeoutMillis").takeIf { it > 0 }
+                NativeCheckRequest(
+                    server.getString("baseURL"),
+                    strategy,
+                    headers,
+                    requestTimeoutMillis = timeout ?: options.requestTimeoutMillis,
+                    nativeCompatibilityKey = nativeCompatibilityKey,
+                )
+            } else {
+                options.baseURL.takeIf { it.isNotEmpty() }?.let {
+                    NativeCheckRequest(options, HotUpdaterCheckOptions(strategy, nativeCompatibilityKey = nativeCompatibilityKey))
+                }
+            }
+        }.getOrNull()
+
+    private fun readLegacyRecoveryRequest(options: HotUpdaterOptions): NativeCheckRequest? {
+        val value = getStorageItem(RECOVERY_STRATEGY_KEY)
+        return HotUpdaterUpdateStrategy.values().find { it.value == value }?.let { strategy ->
+            val nativeCompatibilityKey = recoveryNativeCompatibilityKey()
+            // The server a JavaScript check named, such as HotUpdater.init's, is kept
+            // with its headers and wins; a host without a server has only that one.
+            recoveryServer()?.let { (baseURL, headers, timeout) ->
+                NativeCheckRequest(
+                    baseURL,
+                    strategy,
+                    headers,
+                    requestTimeoutMillis = timeout ?: options.requestTimeoutMillis,
+                    nativeCompatibilityKey = nativeCompatibilityKey,
+                )
+            } ?: options.baseURL.takeIf { it.isNotEmpty() }?.let {
+                NativeCheckRequest(options, HotUpdaterCheckOptions(strategy, nativeCompatibilityKey = nativeCompatibilityKey))
+            }
         }
-        setStorageItem(
-            RECOVERY_SERVER_KEY,
+    }
+
+    override fun recordRecoveryRequest(request: NativeCheckRequest) {
+        val payload =
             org.json
                 .JSONObject()
-                .put("baseURL", request.baseURL)
-                .put("requestHeaders", org.json.JSONObject(request.requestHeaders))
-                .put("requestTimeoutMillis", request.requestTimeoutMillis)
-                .toString(),
-        )
+                .put("updateStrategy", request.updateStrategy.value)
+                .put("build", floor)
+        request.nativeCompatibilityKey?.let { payload.put("nativeCompatibilityKey", it) }
+        if (request.baseURL != options.baseURL) {
+            payload.put(
+                "server",
+                org.json
+                    .JSONObject()
+                    .put("baseURL", request.baseURL)
+                    .put("requestHeaders", org.json.JSONObject(request.requestHeaders))
+                    .put("requestTimeoutMillis", request.requestTimeoutMillis),
+            )
+        }
+        setStorageItem(RECOVERY_REQUEST_KEY, payload.toString())
     }
 
     private fun recoveryNativeCompatibilityKey(): String? =

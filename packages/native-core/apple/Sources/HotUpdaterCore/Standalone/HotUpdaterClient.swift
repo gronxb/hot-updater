@@ -118,6 +118,7 @@ private final class RuntimeUpdateHost: QueuedNativeUpdateHost {
     private let crashWatch: RuntimeCrashMonitor
     private var recovery: HotUpdaterPostCrashUpdateCheck?
 
+    private static let recoveryRequestKey = "hot-updater/runtime-recovery-request"
     private static let recoveryStrategyKey = "hot-updater/runtime-recovery-strategy"
     private static let recoveryServerKey = "hot-updater/runtime-recovery-server"
     /// The native target of the last check, with the build it ran on: only
@@ -137,6 +138,33 @@ private final class RuntimeUpdateHost: QueuedNativeUpdateHost {
             pendingBuild: minBundleId,
             whenShown: { $0() },
             readRequest: { [pluginStorage, minBundleId] in
+                if let raw = pluginStorage.getItem(Self.recoveryRequestKey)?.data(using: .utf8),
+                   let json = try? JSONSerialization.jsonObject(with: raw) as? [String: Any],
+                   let strategyName = json["updateStrategy"] as? String {
+                    let strategy: RuntimeUpdateStrategy
+                    switch strategyName {
+                    case "appVersion": strategy = .appVersion
+                    case "fingerprint": strategy = .fingerprint
+                    default: return nil
+                    }
+                    let nativeCompatibilityKey: String? =
+                        (json["build"] as? String) == minBundleId
+                            ? (json["nativeCompatibilityKey"] as? String)
+                            : nil
+                    if let server = json["server"] as? [String: Any],
+                       let baseURL = server["baseURL"] as? String {
+                        return NativeCheckRequest(
+                            baseURL: baseURL,
+                            updateStrategy: strategy,
+                            requestHeaders: server["requestHeaders"] as? [String: String] ?? [:],
+                            requestTimeout: server["requestTimeout"] as? TimeInterval ?? options.requestTimeout,
+                            nativeCompatibilityKey: nativeCompatibilityKey
+                        )
+                    }
+                    if options.baseURL.isEmpty { return nil }
+                    return NativeCheckRequest(options, HotUpdaterCheckOptions(updateStrategy: strategy, nativeCompatibilityKey: nativeCompatibilityKey))
+                }
+
                 let nativeCompatibilityKey = pluginStorage.getItem(Self.recoveryCompatibilityStorageKey)
                     .flatMap { $0.data(using: .utf8) }
                     .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }
@@ -169,22 +197,22 @@ private final class RuntimeUpdateHost: QueuedNativeUpdateHost {
     }
 
     func recordRecoveryRequest(_ request: NativeCheckRequest) {
-        setStorageItem(Self.recoveryStrategyKey, value: request.updateStrategy.name)
-        let nativeCompatibilityKey = request.nativeCompatibilityKey
-            .flatMap { try? JSONSerialization.data(withJSONObject: ["build": minBundleId, "nativeCompatibilityKey": $0]) }
-            .map { String(decoding: $0, as: UTF8.self) }
-        setStorageItem(Self.recoveryCompatibilityStorageKey, value: nativeCompatibilityKey)
-        guard request.baseURL != nativeBaseURL else {
-            setStorageItem(Self.recoveryServerKey, value: nil)
-            return
-        }
-        let server: [String: Any] = [
-            "baseURL": request.baseURL,
-            "requestHeaders": request.requestHeaders,
-            "requestTimeout": request.requestTimeout,
+        var payload: [String: Any] = [
+            "updateStrategy": request.updateStrategy.name,
+            "build": minBundleId,
         ]
-        if let json = try? JSONSerialization.data(withJSONObject: server) {
-            setStorageItem(Self.recoveryServerKey, value: String(decoding: json, as: UTF8.self))
+        if let nativeCompatibilityKey = request.nativeCompatibilityKey {
+            payload["nativeCompatibilityKey"] = nativeCompatibilityKey
+        }
+        if request.baseURL != nativeBaseURL {
+            payload["server"] = [
+                "baseURL": request.baseURL,
+                "requestHeaders": request.requestHeaders,
+                "requestTimeout": request.requestTimeout,
+            ]
+        }
+        if let json = try? JSONSerialization.data(withJSONObject: payload) {
+            setStorageItem(Self.recoveryRequestKey, value: String(decoding: json, as: UTF8.self))
         }
     }
 

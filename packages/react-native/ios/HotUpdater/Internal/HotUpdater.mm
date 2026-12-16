@@ -132,7 +132,31 @@ std::mutex gHotUpdaterCrashSlotWriters;
 // whole value published by another.
 std::atomic<int> gHotUpdaterAttributedSlot(kHotUpdaterUnattributedCrash);
 struct sigaction gHotUpdaterPreviousActions[NSIG];
+std::mutex gHotUpdaterBridgeMutex;
 __weak RCTBridge *gHotUpdaterBridge = nil;
+
+RCTBridge *HotUpdaterGetBridge(void)
+{
+  std::lock_guard<std::mutex> lock(gHotUpdaterBridgeMutex);
+  return gHotUpdaterBridge;
+}
+
+void HotUpdaterSetBridge(RCTBridge *bridge)
+{
+  std::lock_guard<std::mutex> lock(gHotUpdaterBridgeMutex);
+  gHotUpdaterBridge = bridge;
+}
+
+void HotUpdaterClearBridgeIfMatching(RCTBridge *bridge)
+{
+  if (!bridge) {
+    return;
+  }
+  std::lock_guard<std::mutex> lock(gHotUpdaterBridgeMutex);
+  if (gHotUpdaterBridge == bridge) {
+    gHotUpdaterBridge = nil;
+  }
+}
 
 void HotUpdaterTriggerReloadCommand(RCTBridge *bridge, NSString *reason)
 {
@@ -474,16 +498,14 @@ extern "C" BOOL HotUpdaterPerformRecoveryReload(void)
 
   void (^reloadBlock)(void) = ^{
     HotUpdaterImpl *impl = [HotUpdater sharedImpl];
-    [impl resetLaunchPreparation];
-
-    NSURL *bundleURL = [impl bundleURLWithBundle:HotUpdaterSharedConfig().bundle];
+    NSURL *bundleURL = [impl prepareReloadBundleURLWithBundle:HotUpdaterSharedConfig().bundle];
     if (!bundleURL) {
       RCTLogWarn(@"[HotUpdater.mm] Failed to resolve bundle URL for recovery reload");
       return;
     }
 
     RCTReloadCommandSetBundleURL(bundleURL);
-    RCTBridge *bridge = gHotUpdaterBridge;
+    RCTBridge *bridge = HotUpdaterGetBridge();
     if (bridge) {
       [bridge setValue:bundleURL forKey:@"bundleURL"];
     }
@@ -610,7 +632,8 @@ static NSHashTable<HotUpdater *> *HotUpdaterRuntimeModules(void)
 @end
 
 @implementation HotUpdater {
-    bool hasListeners;
+    std::atomic<bool> hasListeners{false};
+    std::mutex _progressLock;
     // The impl of this module's React Native runtime, once its bundle URL is known.
     HotUpdaterImpl *_instanceImpl;
     // Bridgeless: this runtime's surface presenter, which knows every surface
@@ -646,12 +669,15 @@ static NSHashTable<HotUpdater *> *HotUpdaterRuntimeModules(void)
 
 - (void)setBridge:(RCTBridge *)bridge
 {
+    RCTBridge *previousBridge = self.bridge;
     [super setBridge:bridge];
     // Main's recovery reload reloads this bridge: only main's runtime sets
     // it, never a named runtime's that started after main's. With main
     // only, every bridge is main's, as before.
-    if (!bridge || [HotUpdaterNativeUpdates() implForBundleURL:bridge.bundleURL] == [HotUpdater sharedImpl]) {
-        gHotUpdaterBridge = bridge;
+    if (!bridge) {
+        HotUpdaterClearBridgeIfMatching(previousBridge);
+    } else if ([HotUpdaterNativeUpdates() implForBundleURL:bridge.bundleURL] == [HotUpdater sharedImpl]) {
+        HotUpdaterSetBridge(bridge);
     }
     [self configureExceptionsManagerWithBridge:bridge];
 }
@@ -660,18 +686,14 @@ static NSHashTable<HotUpdater *> *HotUpdaterRuntimeModules(void)
 - (void)invalidate {
     RCTLogInfo(@"[HotUpdater.mm] invalidate called, removing observers.");
     [[NSNotificationCenter defaultCenter] removeObserver:self];
-    if (gHotUpdaterBridge == self.bridge) {
-        gHotUpdaterBridge = nil;
-    }
+    HotUpdaterClearBridgeIfMatching(self.bridge);
     [super invalidate];
 }
 
 - (void)dealloc {
     RCTLogInfo(@"[HotUpdater.mm] dealloc called, removing observers.");
     [[NSNotificationCenter defaultCenter] removeObserver:self];
-    if (gHotUpdaterBridge == self.bridge) {
-        gHotUpdaterBridge = nil;
-    }
+    HotUpdaterClearBridgeIfMatching(_bridge);
 }
 
 - (void)configureExceptionsManagerWithBridge:(RCTBridge *)bridge
@@ -953,7 +975,7 @@ RCT_EXPORT_MODULE();
 #pragma mark - Progress Updates & Event Emitting (Keep in ObjC Wrapper)
 
 - (void)handleDownloadProgress:(NSNotification *)notification {
-     if (!hasListeners) return;
+     if (!hasListeners.load(std::memory_order_acquire)) return;
      // Every impl posts its progress here; this runtime's JavaScript gets
      // only its own instance's.
      if (notification.object != [self instanceImpl]) return;
@@ -964,8 +986,15 @@ RCT_EXPORT_MODULE();
      if (progressNum) {
          double progress = [progressNum doubleValue];
          NSTimeInterval currentTime = [[NSDate date] timeIntervalSince1970] * 1000;
-         if ((currentTime - self.lastUpdateTime) >= 100 || progress >= 1.0) {
-             self.lastUpdateTime = currentTime;
+         BOOL shouldEmit = NO;
+         {
+             std::lock_guard<std::mutex> lock(_progressLock);
+             if ((currentTime - _lastUpdateTime) >= 100 || progress >= 1.0) {
+                 _lastUpdateTime = currentTime;
+                 shouldEmit = YES;
+             }
+         }
+         if (shouldEmit) {
              [self sendEvent:@"onProgress" body:userInfo ?: @{}];
          }
      }
@@ -978,15 +1007,15 @@ RCT_EXPORT_MODULE();
 }
 
 - (void)startObserving {
-    hasListeners = YES;
+    hasListeners.store(true, std::memory_order_release);
 }
 
 - (void)stopObserving {
-    hasListeners = NO;
+    hasListeners.store(false, std::memory_order_release);
 }
 
 - (void)sendEvent:(NSString *)name body:(id)body {
-    if (hasListeners) {
+    if (hasListeners.load(std::memory_order_acquire)) {
         [self sendEventWithName:name body:body];
     }
 }
@@ -1007,8 +1036,7 @@ RCT_EXPORT_MODULE();
     dispatch_async(dispatch_get_main_queue(), ^{
         @try {
             HotUpdaterImpl *impl = [HotUpdater sharedImpl];
-            [impl resetLaunchPreparation];
-            NSURL *bundleURL = [impl bundleURLWithBundle:HotUpdaterSharedConfig().bundle];
+            NSURL *bundleURL = [impl prepareReloadBundleURLWithBundle:HotUpdaterSharedConfig().bundle];
             RCTLogInfo(@"[HotUpdater.mm] Reloading with bundle URL: %@", bundleURL);
             if (bundleURL) {
                 RCTReloadCommandSetBundleURL(bundleURL);
@@ -1278,8 +1306,7 @@ RCT_EXPORT_METHOD(reload:(RCTPromiseResolveBlock)resolve
     dispatch_async(dispatch_get_main_queue(), ^{
         @try {
             HotUpdaterImpl *impl = [HotUpdater sharedImpl];
-            [impl resetLaunchPreparation];
-            NSURL *bundleURL = [impl bundleURLWithBundle:HotUpdaterSharedConfig().bundle];
+            NSURL *bundleURL = [impl prepareReloadBundleURLWithBundle:HotUpdaterSharedConfig().bundle];
             RCTLogInfo(@"[HotUpdater.mm] Reloading with bundle URL: %@", bundleURL);
             if (bundleURL) {
                 RCTReloadCommandSetBundleURL(bundleURL);

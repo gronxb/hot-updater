@@ -265,7 +265,7 @@ extension DownloadError {
 }
 
 class URLSessionDownloadService: NSObject, DownloadService {
-    private let stateLock = NSRecursiveLock()
+    private let stateLock = NSLock()
     private var session: URLSession!
     private var backgroundSession: URLSession!
     private var progressHandlers: [URLSessionTask: (DownloadProgress) -> Void] = [:]
@@ -368,17 +368,12 @@ class URLSessionDownloadService: NSObject, DownloadService {
 extension URLSessionDownloadService: URLSessionDownloadDelegate {
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         stateLock.lock()
-        defer { stateLock.unlock() }
-        let completion = completionHandlers[downloadTask]
-        let destination = destinations[downloadTask]
-
-        defer {
-            progressHandlers.removeValue(forKey: downloadTask)
-            completionHandlers.removeValue(forKey: downloadTask)
-            destinations.removeValue(forKey: downloadTask)
-            fileSizeHandlers.removeValue(forKey: downloadTask)
-            inProcessTasks.remove(downloadTask)
-        }
+        let completion = completionHandlers.removeValue(forKey: downloadTask)
+        let destination = destinations.removeValue(forKey: downloadTask)
+        progressHandlers.removeValue(forKey: downloadTask)
+        fileSizeHandlers.removeValue(forKey: downloadTask)
+        inProcessTasks.remove(downloadTask)
+        stateLock.unlock()
 
         guard let destination = destination else {
             completion?(.failure(NSError(domain: "HotUpdaterError", code: 1, userInfo: [NSLocalizedDescriptionKey: "Destination path not found"])))
@@ -431,15 +426,12 @@ extension URLSessionDownloadService: URLSessionDownloadDelegate {
     
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         stateLock.lock()
-        defer { stateLock.unlock() }
-        let completion = completionHandlers[task]
-        defer {
-            progressHandlers.removeValue(forKey: task)
-            completionHandlers.removeValue(forKey: task)
-            destinations.removeValue(forKey: task)
-            fileSizeHandlers.removeValue(forKey: task)
-            inProcessTasks.remove(task)
-        }
+        let completion = completionHandlers.removeValue(forKey: task)
+        progressHandlers.removeValue(forKey: task)
+        destinations.removeValue(forKey: task)
+        fileSizeHandlers.removeValue(forKey: task)
+        inProcessTasks.remove(task)
+        stateLock.unlock()
 
         if let error = error {
             completion?(.failure(error))
@@ -447,19 +439,18 @@ extension URLSessionDownloadService: URLSessionDownloadDelegate {
     }
     
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+        let isFirstWrite = totalBytesWritten == bytesWritten && bytesWritten > 0
         stateLock.lock()
-        defer { stateLock.unlock() }
         let progressHandler = progressHandlers[downloadTask]
+        let fileSizeHandler = isFirstWrite ? fileSizeHandlers.removeValue(forKey: downloadTask) : nil
+        stateLock.unlock()
 
         // Call file size handler on first callback when size is known
-        if totalBytesWritten == bytesWritten && bytesWritten > 0 {
-            if let fileSizeHandler = fileSizeHandlers[downloadTask] {
-                if totalBytesExpectedToWrite > 0 {
-                    fileSizeHandler(totalBytesExpectedToWrite)
-                } else {
-                    NSLog("[DownloadService] Content-Length not available, proceeding without disk space check")
-                }
-                fileSizeHandlers.removeValue(forKey: downloadTask)
+        if let fileSizeHandler {
+            if totalBytesExpectedToWrite > 0 {
+                fileSizeHandler(totalBytesExpectedToWrite)
+            } else {
+                NSLog("[DownloadService] Content-Length not available, proceeding without disk space check")
             }
         }
 

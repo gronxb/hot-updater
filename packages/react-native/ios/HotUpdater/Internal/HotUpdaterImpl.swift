@@ -757,7 +757,18 @@ private func hotUpdaterGetMinBundleId() -> String {
     }
 
     public func resetLaunchPreparation() {
-        launchSelections.clear()
+        launchPreparationLock.withLock {
+            launchSelections.clear()
+        }
+    }
+
+    @objc public func prepareReloadBundleURL(bundle: Bundle = .main) -> URL? {
+        let bundleURL = launchPreparationLock.withLock {
+            launchSelections.clear()
+            return prepareLaunchLocked(bundle: bundle).bundleURL
+        }
+        postCrashUpdateCheck?.startIfNeeded()
+        return bundleURL
     }
 
     /// This named instance's own fatal marked its launch for rollback, and
@@ -1271,6 +1282,9 @@ final class HotUpdaterRecoveryHub: NSObject {
 
     private var previousFatalHandler: RCTFatalHandler?
     private var previousFatalExceptionHandler: RCTFatalExceptionHandler?
+    private var installedFatalHandler: RCTFatalHandler?
+    private var installedFatalExceptionHandler: RCTFatalExceptionHandler?
+    private let fatalForwardLock = NSLock()
     private var previousUncaughtExceptionHandler: (@convention(c) (NSException) -> Void)?
     private var isInstalled = false
 
@@ -1369,17 +1383,21 @@ final class HotUpdaterRecoveryHub: NSObject {
         previousFatalExceptionHandler = RCTGetFatalExceptionHandler()
         previousUncaughtExceptionHandler = NSGetUncaughtExceptionHandler()
 
-        RCTSetFatalHandler { [weak self] error in
+        let fatalHandler: RCTFatalHandler = { [weak self] error in
             guard !hotUpdaterIsFailedRuntime().boolValue else { return }
             let stack = (error as NSError?)?.userInfo[RCTJSStackTraceKey]
             self?.handleFatal(stack: stack) { self?.forwardFatalError(error) }
         }
+        installedFatalHandler = fatalHandler
+        RCTSetFatalHandler(fatalHandler)
 
-        RCTSetFatalExceptionHandler { [weak self] exception in
+        let fatalExceptionHandler: RCTFatalExceptionHandler = { [weak self] exception in
             guard !hotUpdaterIsFailedRuntime().boolValue else { return }
             let stack = exception?.userInfo?[RCTJSStackTraceKey]
             self?.handleFatal(stack: stack) { self?.forwardFatalException(exception) }
         }
+        installedFatalExceptionHandler = fatalExceptionHandler
+        RCTSetFatalExceptionHandler(fatalExceptionHandler)
 
         NSSetUncaughtExceptionHandler(hotUpdaterUncaughtExceptionHandler)
     }
@@ -1459,13 +1477,17 @@ final class HotUpdaterRecoveryHub: NSObject {
         if let previousFatalHandler {
             previousFatalHandler(error)
         } else {
-            let handler = RCTGetFatalHandler()
+            fatalForwardLock.lock()
+            defer { fatalForwardLock.unlock() }
+            let handler = installedFatalHandler
             RCTSetFatalHandler(nil)
-            RCTFatal(error)
-            // React Native's DEBUG default handler can return.
-            if RCTGetFatalHandler() == nil {
-                RCTSetFatalHandler(handler)
+            defer {
+                // React Native's DEBUG default handler can return.
+                if RCTGetFatalHandler() == nil, let handler {
+                    RCTSetFatalHandler(handler)
+                }
             }
+            RCTFatal(error)
         }
     }
 
@@ -1473,12 +1495,16 @@ final class HotUpdaterRecoveryHub: NSObject {
         if let previousFatalExceptionHandler {
             previousFatalExceptionHandler(exception)
         } else {
-            let handler = RCTGetFatalExceptionHandler()
+            fatalForwardLock.lock()
+            defer { fatalForwardLock.unlock() }
+            let handler = installedFatalExceptionHandler
             RCTSetFatalExceptionHandler(nil)
-            RCTFatalException(exception)
-            if RCTGetFatalExceptionHandler() == nil {
-                RCTSetFatalExceptionHandler(handler)
+            defer {
+                if RCTGetFatalExceptionHandler() == nil, let handler {
+                    RCTSetFatalExceptionHandler(handler)
+                }
             }
+            RCTFatalException(exception)
         }
     }
 
@@ -1550,7 +1576,9 @@ final class HotUpdaterRecoveryHub: NSObject {
             // this instance alone, so that fatal is attributed to it too.
             chargeLoadFailure(owner: owner, runtimeBundleURL: runtimeBundleURL, runtimeGeneration: runtimeGeneration)
             coordinator.stopAwaitingContent(name: owner, generation: generation)
-            releaseHeldContent()
+            DispatchQueue.main.async { [weak self] in
+                self?.releaseHeldContent()
+            }
             return
         }
 
@@ -1707,14 +1735,10 @@ final class HotUpdaterRecoveryHub: NSObject {
         if let impl = notification.userInfo?["impl"] as? HotUpdaterImpl {
             let name = impl.environment.name
             let runtimeBundleURL = notification.userInfo?["bundleURL"] as? URL
-            coordinator.runtimeResolved(name: name, runtimeBundleURL: runtimeBundleURL)
-            // The launch this runtime runs: the current one, when its bundle
-            // is that launch's. A runtime of an earlier launch gets none.
-            // Keyed by the runtime's identity: its module, or in the old
-            // architecture its bridge, which root views also reach.
-            if let runtime = (notification.userInfo?["runtime"] ?? notification.object) as AnyObject?,
-               coordinator.isCurrentRuntime(name: name, runtimeBundleURL: runtimeBundleURL),
-               let generation = coordinator.generations()[name] {
+            // Resolve and read the launch generation atomically under coordinator.lock
+            // so a concurrent startMonitoring cannot stamp an earlier runtime with the next generation.
+            if let generation = coordinator.resolveRuntimeGeneration(name: name, runtimeBundleURL: runtimeBundleURL),
+               let runtime = (notification.userInfo?["runtime"] ?? notification.object) as AnyObject? {
                 runtimeLaunches.record(runtime: runtime, generation: generation)
             }
         }
