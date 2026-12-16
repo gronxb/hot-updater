@@ -1,5 +1,15 @@
 # @hot-updater/react-native
 
+## 1.1.30
+
+### Patch Changes
+
+- Defer Android's OkHttp download client initialization until the first download so bundle lookup skips that work on the main thread.
+- Fix native concurrency, lock-ordering, and data-race bugs across Android and iOS, with deterministic regression tests and Thread Sanitizer verification.
+- @hot-updater/protocol@1.1.30
+  - @hot-updater/plugin-insights@1.1.30
+  - @hot-updater/plugin-remote-config@1.1.30
+
 ## 1.1.29
 
 ### Patch Changes
