@@ -1,5 +1,14 @@
 # @hot-updater/firebase
 
+## 1.2.3
+
+### Patch Changes
+
+- @hot-updater/cli-tools@1.2.3
+  - @hot-updater/protocol@1.2.3
+  - @hot-updater/server@1.2.3
+  - @hot-updater/plugin-core@1.2.3
+
 ## 1.2.2
 
 ### Patch Changes

@@ -1,5 +1,12 @@
 # @hot-updater/mock
 
+## 1.2.3
+
+### Patch Changes
+
+- @hot-updater/protocol@1.2.3
+  - @hot-updater/plugin-core@1.2.3
+
 ## 1.2.2
 
 ### Patch Changes
