@@ -1,5 +1,13 @@
 # @hot-updater/postgres
 
+## 1.1.29
+
+### Patch Changes
+
+- @hot-updater/protocol@1.1.29
+  - @hot-updater/server@1.1.29
+  - @hot-updater/plugin-core@1.1.29
+
 ## 1.1.28
 
 ### Patch Changes
