@@ -284,9 +284,12 @@ internal object ReleaseSelector {
                 return desiredBundle(current, DesiredReleaseStatus.UPDATE)
             }
 
+            // Only a Release the device's cohort is eligible for: an ineligible one
+            // would stop being `current` on the next check and roll back again.
             val rollback =
                 rollbackReleases.firstOrNull { release ->
                     isSafeBundleRelease(release) &&
+                        isReleaseEligibleForCohort(release, input.cohort) &&
                         if (activeReleaseId != null) {
                             release.releaseId < activeReleaseId
                         } else {
