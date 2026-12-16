@@ -762,15 +762,6 @@ private func hotUpdaterGetMinBundleId() -> String {
         }
     }
 
-    @objc public func prepareReloadBundleURL(bundle: Bundle = .main) -> URL? {
-        let bundleURL = launchPreparationLock.withLock {
-            launchSelections.clear()
-            return prepareLaunchLocked(bundle: bundle).bundleURL
-        }
-        postCrashUpdateCheck?.startIfNeeded()
-        return bundleURL
-    }
-
     /// This named instance's own fatal marked its launch for rollback, and
     /// the process may live on: the host's next `bundleURL()` prepares the
     /// launch again, consuming the marker, instead of returning the bundle

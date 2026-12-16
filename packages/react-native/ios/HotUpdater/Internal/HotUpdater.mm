@@ -498,7 +498,9 @@ extern "C" BOOL HotUpdaterPerformRecoveryReload(void)
 
   void (^reloadBlock)(void) = ^{
     HotUpdaterImpl *impl = [HotUpdater sharedImpl];
-    NSURL *bundleURL = [impl prepareReloadBundleURLWithBundle:HotUpdaterSharedConfig().bundle];
+    [impl resetLaunchPreparation];
+
+    NSURL *bundleURL = [impl bundleURLWithBundle:HotUpdaterSharedConfig().bundle];
     if (!bundleURL) {
       RCTLogWarn(@"[HotUpdater.mm] Failed to resolve bundle URL for recovery reload");
       return;
@@ -632,7 +634,7 @@ static NSHashTable<HotUpdater *> *HotUpdaterRuntimeModules(void)
 @end
 
 @implementation HotUpdater {
-    std::atomic<bool> hasListeners{false};
+    std::atomic<bool> hasListeners;
     std::mutex _progressLock;
     // The impl of this module's React Native runtime, once its bundle URL is known.
     HotUpdaterImpl *_instanceImpl;
@@ -652,6 +654,7 @@ static NSHashTable<HotUpdater *> *HotUpdaterRuntimeModules(void)
 - (instancetype)init {
     self = [super init];
     if (self) {
+        hasListeners.store(false, std::memory_order_relaxed);
         [[NSNotificationCenter defaultCenter] addObserver:self
                                                  selector:@selector(handleDownloadProgress:)
                                                      name:HotUpdaterUpdateProgressDidChangeNotification
@@ -1036,7 +1039,8 @@ RCT_EXPORT_MODULE();
     dispatch_async(dispatch_get_main_queue(), ^{
         @try {
             HotUpdaterImpl *impl = [HotUpdater sharedImpl];
-            NSURL *bundleURL = [impl prepareReloadBundleURLWithBundle:HotUpdaterSharedConfig().bundle];
+            [impl resetLaunchPreparation];
+            NSURL *bundleURL = [impl bundleURLWithBundle:HotUpdaterSharedConfig().bundle];
             RCTLogInfo(@"[HotUpdater.mm] Reloading with bundle URL: %@", bundleURL);
             if (bundleURL) {
                 RCTReloadCommandSetBundleURL(bundleURL);
@@ -1306,7 +1310,8 @@ RCT_EXPORT_METHOD(reload:(RCTPromiseResolveBlock)resolve
     dispatch_async(dispatch_get_main_queue(), ^{
         @try {
             HotUpdaterImpl *impl = [HotUpdater sharedImpl];
-            NSURL *bundleURL = [impl prepareReloadBundleURLWithBundle:HotUpdaterSharedConfig().bundle];
+            [impl resetLaunchPreparation];
+            NSURL *bundleURL = [impl bundleURLWithBundle:HotUpdaterSharedConfig().bundle];
             RCTLogInfo(@"[HotUpdater.mm] Reloading with bundle URL: %@", bundleURL);
             if (bundleURL) {
                 RCTReloadCommandSetBundleURL(bundleURL);
