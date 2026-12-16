@@ -214,13 +214,15 @@ class OkHttpDownloadService internal constructor(
         private const val TIMEOUT_SECONDS = 30L
     }
 
-    private val client =
+    // Bundle lookup constructs this service on the main thread. First use is on Dispatchers.IO.
+    private val client by lazy {
         OkHttpClient
             .Builder()
             .connectTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .writeTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .build()
+    }
 
     /**
      * Downloads [fileUrl], trying again after a retryable failure (see
