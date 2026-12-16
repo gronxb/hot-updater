@@ -6,6 +6,47 @@ real S3-compatible storage. It requires no provider account, private bot setup,
 or model credentials: the scenarios are deterministic `e2e` tests, described in
 [how the suite uses e2e](mobile/README.md#how-the-suite-uses-e2e).
 
+## Verification without the dashboard
+
+Run the repository CLI from the root. It needs Node from `.node-version`.
+A dry run expands the local selection without contacting GitHub or a device.
+
+```sh
+./scripts/hot-updater-agent verify -dry-run -target all -platform full
+./scripts/hot-updater-agent verify -local -platform android -scenario release-ota-recovery
+./scripts/hot-updater-agent verify -target v0.85.0,nitro-ui -platform full
+```
+
+The local command runs each selected SDK target in its own process. It checks
+the SDK report against the checkout SHA and every requested scenario, including
+cleanup. See `e2e/results/verify/<run>/<target>/`. The first-run prerequisites
+below apply. Install the Simlock CLI on the worker and provision the farm
+connection at `~/.simlock/agent-device-farm.json`. Each run opens a unique
+session on the farm using the host's default runtime. The native recovery
+checks and loopback servers require the lease on the same Simlock worker.
+A lease on another worker is released and the run fails before installation.
+
+The self-contained profile is `standalone-kysely`. For other profiles,
+prepare the provider, configuration and Release build before running with
+`HOT_UPDATER_E2E_PROFILE` set to the matching name. The CLI does not read
+private dashboard credentials. Use separate environments for different
+prepared profiles.
+
+Without `-local`, the CLI selects an open PR in this repository using
+`gh pr view` or `-pr <number>`. It dispatches the private verification workflow
+and waits for that run. A changed head requires another verification. Use
+`e2e` instead of `verify` to submit without waiting. The workflow must be on
+the private repository's main branch, and the selected commit must include
+this CLI. The globally installed dashboard client remains separate.
+
+## PR discovery
+
+`pnpm -w e2e:catalog` prints the target matrix, ordered suites, scenarios that
+must run alone, native artifacts and cache inputs. After changing those inputs,
+run `pnpm -w e2e:catalog --write` and include `e2e/shared/catalog.json` in
+the same commit. This lets a worker read the selected revision before it installs
+dependencies or executes PR code. The catalog test checks for drift.
+
 ## Nitro UI
 
 The app in [examples/nitro-ui](../examples/nitro-ui) runs the same greenfield provider suite on iOS and Android, then the scenarios of an app whose updates name the native build they run on (`e2e/native-target-scenario-names.json`). The explicit `--scenario nitro-ui-next-launch` test starts a fresh Release install, checks for an update in JavaScript, stages the preview release, loads it on the next process launch and returns to the embedded app after resetting its channel.
@@ -276,11 +317,10 @@ the manifest to restore the original files before removing that lock.
 
 For a change shared by the mobile clients, run the full greenfield suite on
 one provider for each supported framework’s app target, on iOS and Android.
-The agent queues the selected combinations, and the prepared runner passes
-each combination name to e2e.
+The verification command selects each combination in e2e.
 
 ```sh
-hot-updater-agent verify -platform full -profile standalone-kysely -target v0.85.0,nitro-ui
+./scripts/hot-updater-agent verify -platform full -profile standalone-kysely -target v0.85.0,nitro-ui
 ```
 
 When a change affects the native host, also select the brownfield cases for required and optional native updates, independent instances, rollback and crash recovery. For provider-specific risk, select the scenario that reaches the relevant infrastructure. For example, `multi-asset-replacement` exercises individual object downloads and manifest reuse, and `runtime-channel-switch-reset` exercises catalog selection across channels. A passing provider connectivity probe and a passing device scenario are separate results.

@@ -18,6 +18,7 @@
     "build": "nx run-many --target=build --projects=packages/*,plugins/*,docs",
     "fingerprint:create": "nx run-many --target='fingerprint:create' --projects=examples/*",
     "e2e": "node --experimental-strip-types ./e2e/run.ts",
+    "e2e:catalog": "node --experimental-strip-types ./e2e/shared/generate-catalog.ts",
     "e2e:build": "node --experimental-strip-types ./e2e/mobile/build.ts",
     "e2e:test:type": "tsc --project e2e/mobile/tsconfig.json",
     "actions:test:type": "tsc --project actions/preview/tsconfig.json",

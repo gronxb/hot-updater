@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import { suiteManifests } from "./catalog.ts";
 import { assetHeavyOtaUsesArchiveScenario } from "./scenarios/asset-heavy-ota-uses-archive.ts";
 import { brownfieldInstanceCrashRollsBackOnlyItselfScenario } from "./scenarios/brownfield-instance-crash-rolls-back-only-itself.ts";
 import { brownfieldInstanceLoadCrashRollsBackOnlyItselfScenario } from "./scenarios/brownfield-instance-load-crash-rolls-back-only-itself.ts";
@@ -119,20 +120,6 @@ const scenarioByName = new Map(
 if (scenarioByName.size !== registeredScenarios.length) {
   throw new Error("E2E scenario registrations contain duplicate names");
 }
-
-/**
- * Each suite's manifests, whose scenarios it runs in order; the bot reads the
- * same files. The `native-target` suite is for an app whose updates name the
- * native build they run on.
- */
-const suiteManifests = {
-  default: ["e2e/scenario-names.json"],
-  brownfield: ["e2e/brownfield-scenario-names.json"],
-  "native-target": [
-    "e2e/scenario-names.json",
-    "e2e/native-target-scenario-names.json",
-  ],
-} as const;
 
 function readSuite(manifest: string): readonly string[] {
   const names: unknown = JSON.parse(

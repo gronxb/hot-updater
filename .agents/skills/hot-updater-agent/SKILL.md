@@ -5,8 +5,15 @@ description: Use when an AI agent needs to run or inspect full HotUpdater E2E jo
 
 # HotUpdater Agent
 
-Use this skill from the HotUpdater repository root when E2E should run through
-the dashboard queue or manual QA needs prepared provider infrastructure.
+Use the repository CLI for verification without the dashboard service.
+`./scripts/hot-updater-agent verify -dry-run` checks the selection.
+`./scripts/hot-updater-agent verify -local -platform android` runs on a Simlock
+worker. Omit `-local` to dispatch the private Actions workflow after it has been
+deployed. The default profile is `standalone-kysely`. Other profiles require
+prepared infrastructure and binaries. See [verification](../../../e2e/README.md#verification-without-the-dashboard).
+
+The globally installed CLI and the remaining dashboard instructions below apply
+to legacy jobs and manual QA.
 
 The prepared runner hands each app, profile, and platform combination to e2e.
 For local reproduction, use `pnpm -w e2e -- --devices` to see the inventory and

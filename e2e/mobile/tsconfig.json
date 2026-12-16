@@ -10,6 +10,7 @@
     "../../e2e.config.ts",
     "./*.ts",
     "../run.ts",
+    "../shared/verify.ts",
     "../local/**/*.ts",
     "../nitro-ui/*.ts"
   ]
