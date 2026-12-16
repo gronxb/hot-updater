@@ -1,5 +1,12 @@
 # @hot-updater/datadog-plugin
 
+## 1.2.4
+
+### Patch Changes
+
+- @hot-updater/protocol@1.2.4
+  - @hot-updater/plugin-core@1.2.4
+
 ## 1.2.3
 
 ### Patch Changes

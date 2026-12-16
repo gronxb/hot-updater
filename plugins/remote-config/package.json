@@ -1,7 +1,7 @@
 {
   "name": "@hot-updater/plugin-remote-config",
   "type": "module",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "description": "Remote Config for Hot Updater servers and mobile app SDKs",
   "exports": {
     "./client": {
