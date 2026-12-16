@@ -370,6 +370,21 @@ const emulatorAborted = (error: unknown) =>
   );
 
 /**
+ * The vNext emulator can also fail a freshly created container's replace with
+ * a transient PostgreSQL error (e.g. E58P01) while setting up collection state.
+ */
+const isTransientCollectionReplace = (error: unknown) => {
+  const status = statusOf(error);
+  return (
+    (typeof status === "number" && TRANSIENT.has(status)) ||
+    (status === 500 &&
+      /PostgresError\(SqlState\(E(25P02|40001|40P01|58P01)\)/.test(
+        String(error instanceof Error ? error.message : error),
+      ))
+  );
+};
+
+/**
  * The key-value store over one Cosmos DB container of `{ pk, sk, row }`
  * items in one logical partition, read through the composite index on
  * (pk, sk). A write is one transactional batch whose operations carry most
@@ -909,19 +924,48 @@ export const createCosmosStore = ({
         const expires =
           resource.defaultTtl !== undefined && resource.defaultTtl !== null;
         if (!indexed || !ordered || !expires) {
-          await database.container(containerId).replace({
-            ...resource,
-            defaultTtl: expires ? resource.defaultTtl : -1,
-            indexingPolicy: {
-              ...policy,
-              indexingMode: "consistent",
-              automatic: true,
-              compositeIndexes: ordered
-                ? policy?.compositeIndexes
-                : [...(policy?.compositeIndexes ?? []), composite],
-            },
-          });
-          await waitForIndexTransformation(database.container(containerId));
+          const container = database.container(containerId);
+          let current = resource;
+          for (let attempt = 1; ; attempt += 1) {
+            const currentPolicy = current.indexingPolicy;
+            const currentOrdered = currentPolicy?.compositeIndexes?.some(
+              (index) =>
+                index.length === 2 &&
+                index[0]!.path === "/pk" &&
+                index[1]!.path === "/sk" &&
+                (index[0]!.order ?? "ascending") ===
+                  (index[1]!.order ?? "ascending"),
+            );
+            const currentExpires =
+              current.defaultTtl !== undefined && current.defaultTtl !== null;
+            try {
+              await container.replace({
+                ...current,
+                defaultTtl: currentExpires ? current.defaultTtl : -1,
+                indexingPolicy: {
+                  ...currentPolicy,
+                  indexingMode: "consistent",
+                  automatic: true,
+                  compositeIndexes: currentOrdered
+                    ? currentPolicy?.compositeIndexes
+                    : [...(currentPolicy?.compositeIndexes ?? []), composite],
+                },
+              });
+              break;
+            } catch (error) {
+              if (!isTransientCollectionReplace(error) || attempt >= 5) {
+                throw error;
+              }
+              await new Promise((resolve) =>
+                setTimeout(resolve, attempt * 100),
+              );
+              const refreshed = await container.read();
+              if (refreshed.resource !== undefined) {
+                current = refreshed.resource;
+              }
+            }
+          }
+          await waitForIndexTransformation(container);
         }
       },
     },

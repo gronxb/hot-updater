@@ -183,4 +183,53 @@ describe("createCosmosStore reads", () => {
       [{ operationType: "Delete", id: cosmosItemId(key("a")) }],
     ]);
   });
+
+  it("retries transient Postgres E58P01 errors when updating container settings during migrate", async () => {
+    let replaceAttempts = 0;
+    const initialResource = {
+      id: "hot_updater_v1",
+      partitionKey: { paths: ["/partition"] },
+      indexingPolicy: { indexingMode: "consistent", automatic: true },
+    };
+    const container = {
+      replace: async () => {
+        replaceAttempts += 1;
+        if (replaceAttempts === 1) {
+          throw Object.assign(
+            new Error(
+              "Failed to update collection: PostgresError(SqlState(E58P01), None)",
+            ),
+            { code: 500 },
+          );
+        }
+        return { resource: initialResource };
+      },
+      read: async () => ({
+        resource: initialResource,
+        headers: {
+          "x-ms-documentdb-collection-index-transformation-progress": "100",
+        },
+      }),
+    };
+    const database = {
+      containers: {
+        createIfNotExists: async () => ({ resource: initialResource }),
+      },
+      container: () => container,
+    };
+    const client = {
+      database: () => database,
+      databases: {
+        createIfNotExists: async () => ({ database }),
+      },
+    } as unknown as CosmosClient;
+    const store = createCosmosStore({
+      client,
+      databaseId: "hot-updater",
+      containerId: "hot_updater_v1",
+    });
+
+    await expect(store.migrations!.apply()).resolves.toBeUndefined();
+    expect(replaceAttempts).toBe(2);
+  });
 });

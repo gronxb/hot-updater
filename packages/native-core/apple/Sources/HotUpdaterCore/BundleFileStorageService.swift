@@ -2712,12 +2712,12 @@ class BundleFileStorageService: BundleStorageService {
             }
         }
         let completion: (Result<UpdateDelivery, Error>) -> Void = { result in
-            defer { backgroundTime.end() }
             self.installs.finish(result)
             if case .failure(let error) = result,
                (error as? UpdateFailureError)?.rejectsArtifact == true {
                 self.recordRejectedBundle(bundleId)
             }
+            backgroundTime.end()
             completion(result)
         }
 

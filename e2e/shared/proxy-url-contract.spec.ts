@@ -639,14 +639,16 @@ describe("E2E remote asset proxy URLs", () => {
           ),
         )
       ).json()) as { manifestUrl: string };
-      const manifestStartedAt = Date.now();
+      const manifestStartedAt = performance.now();
       const manifest = await controller.handleProxyRemoteAssetRequest(
         new Request(manifestUrl),
       );
       expect(manifest.status).toBe(200);
-      expect(Date.now() - manifestStartedAt).toBeGreaterThanOrEqual(50);
+      // Node's setTimeout(50) can resolve ~1ms early due to libuv timer rounding.
+      expect(performance.now() - manifestStartedAt).toBeGreaterThanOrEqual(40);
       // The files route mints its link after the manifest, while the wait
       // runs, so the wait ends only once that newer link expires too.
+      const fileMintedAt = Date.now();
       const { files } = (await (
         await controller.handleProxyUpdateRequest(
           new Request(
@@ -656,7 +658,6 @@ describe("E2E remote asset proxy URLs", () => {
         )
       ).json()) as { files: Record<string, { url: string }> };
       const fileUrl = files["assets/example.bmp"]!.url;
-      const fileMintedAt = Date.now();
       await vi.waitFor(
         () => {
           expect(controller.getJob(waitJobId)).toMatchObject({

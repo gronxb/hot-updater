@@ -249,11 +249,18 @@ export async function startOwnedAgentDeviceDaemon(
   );
   await fs.chmod(stateDir, 0o700);
   const daemonEnv = privateDaemonEnvironment(env, stateDir);
-  const child = spawn(process.execPath, [installation.launcher], {
-    env: daemonEnv,
-    detached: true,
-    stdio: "ignore",
-  });
+  const startupStderrPath = path.join(stateDir, "startup.stderr");
+  const stderrHandle = await fs.open(startupStderrPath, "w", 0o600);
+  let child: ChildProcess;
+  try {
+    child = spawn(process.execPath, [installation.launcher], {
+      env: daemonEnv,
+      detached: true,
+      stdio: ["ignore", "ignore", stderrHandle.fd],
+    });
+  } finally {
+    await stderrHandle.close();
+  }
   let spawnError: Error | undefined;
   child.on("error", (error) => {
     spawnError = error;
@@ -264,8 +271,25 @@ export async function startOwnedAgentDeviceDaemon(
     const deadline = Date.now() + startupTimeoutMs;
     for (;;) {
       signal.throwIfAborted();
-      if (spawnError || hasExited(child) || !child.pid)
-        throw new Error("Owned agent-device daemon exited during startup");
+      if (spawnError || hasExited(child) || !child.pid) {
+        const stderrText = await fs
+          .readFile(startupStderrPath, "utf8")
+          .then((text) => text.trim())
+          .catch(() => "");
+        const details = [
+          spawnError ? `spawnError=${spawnError.message}` : null,
+          child.exitCode !== null ? `exitCode=${child.exitCode}` : null,
+          child.signalCode ? `signal=${child.signalCode}` : null,
+          stderrText ? `stderr=${stderrText.slice(0, 1000)}` : null,
+        ]
+          .filter(Boolean)
+          .join(", ");
+        throw new Error(
+          details
+            ? `Owned agent-device daemon exited during startup (${details})`
+            : "Owned agent-device daemon exited during startup",
+        );
+      }
       let raw: string | undefined;
       try {
         raw = await fs.readFile(registrationPath, "utf8");
