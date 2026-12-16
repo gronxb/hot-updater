@@ -63,7 +63,11 @@ internal class ActivityStartGate(
      * cancels it. Without an application to observe, it runs [action] now.
      */
     fun runWhenActivityStarted(action: (() -> Unit)?) {
-        val request = synchronized(this) { ++requests }
+        val request =
+            synchronized(this) {
+                pendingAction = null
+                ++requests
+            }
         // Views and their layout listeners belong to the main thread.
         if (!mainThread.isCurrent()) {
             mainThread.post { runWhenActivityStarted(request, action) }

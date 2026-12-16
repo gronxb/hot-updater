@@ -676,6 +676,7 @@ class BundleFileStorageService(
     // names them in RETAINED_BUNDLE_FILENAME for the next launch to remove: a
     // reload restarts the process, so the next one does.
     private var runningBundleId: String? = null
+    private var activeStagingBundleId: String? = null
 
     @Volatile
     private var activeBundleMetadataSnapshot: ActiveBundleMetadataSnapshot? = null
@@ -815,24 +816,25 @@ class BundleFileStorageService(
             }.isSuccess
     }
 
-    private fun recoverInterruptedPromotions(): Boolean {
-        val bundleStoreDir = getBundleStoreDir()
-        val backups =
-            bundleStoreDir.listFiles { file ->
-                file.isDirectory && file.name.endsWith(".install-backup")
-            } ?: return true
+    private fun recoverInterruptedPromotions(): Boolean =
+        synchronized(releaseStateLock) {
+            val bundleStoreDir = getBundleStoreDir()
+            val backups =
+                bundleStoreDir.listFiles { file ->
+                    file.isDirectory && file.name.endsWith(".install-backup")
+                } ?: return@synchronized true
 
-        return backups.all { backupDir ->
-            val bundleId = backupDir.name.removeSuffix(".install-backup")
-            val finalDir = File(bundleStoreDir, bundleId)
-            when {
-                !finalDir.exists() -> directoryRenamer(backupDir, finalDir)
-                isCompleteBundleDirectory(finalDir, bundleId) -> backupDir.deleteRecursively()
-                !finalDir.deleteRecursively() -> false
-                else -> directoryRenamer(backupDir, finalDir)
+            backups.all { backupDir ->
+                val bundleId = backupDir.name.removeSuffix(".install-backup")
+                val finalDir = File(bundleStoreDir, bundleId)
+                when {
+                    !finalDir.exists() -> directoryRenamer(backupDir, finalDir)
+                    isCompleteBundleDirectory(finalDir, bundleId) -> backupDir.deleteRecursively()
+                    !finalDir.deleteRecursively() -> false
+                    else -> directoryRenamer(backupDir, finalDir)
+                }
             }
         }
-    }
 
     private fun getBundleUrlForId(bundleId: String): String? = findBundleFile(bundleId)?.absolutePath
 
@@ -843,48 +845,46 @@ class BundleFileStorageService(
             else -> null
         }
 
-    private fun getActiveBundleId(): String? {
-        val metadata = loadMetadataOrNull() ?: return null
-        val cachedBundleId = extractBundleIdFromCurrentURL()
-        if (cachedBundleId != null &&
-            (cachedBundleId == metadata.stagingBundleId || cachedBundleId == metadata.stableBundleId)
-        ) {
-            return cachedBundleId
-        }
-        return when {
-            metadata.stagingBundleId != null && !metadata.verificationPending -> metadata.stagingBundleId
-            metadata.stableBundleId != null -> metadata.stableBundleId
-            else -> null
-        }
-    }
-
-    private fun getActiveBundleMetadataSnapshot(): ActiveBundleMetadataSnapshot? {
-        val activeBundleId =
-            getActiveBundleId() ?: run {
-                clearActiveBundleMetadataSnapshot()
-                return null
+    private fun getActiveBundleId(): String? =
+        synchronized(releaseStateLock) {
+            val metadata = loadMetadataOrNull() ?: return@synchronized null
+            val cachedBundleId = extractBundleIdFromCurrentURL()
+            if (cachedBundleId != null &&
+                (cachedBundleId == metadata.stagingBundleId || cachedBundleId == metadata.stableBundleId)
+            ) {
+                return@synchronized cachedBundleId
             }
-
-        activeBundleMetadataSnapshot
-            ?.takeIf { it.activeBundleId == activeBundleId }
-            ?.let { return it }
-
-        synchronized(activeBundleMetadataLock) {
-            activeBundleMetadataSnapshot
-                ?.takeIf { it.activeBundleId == activeBundleId }
-                ?.let { return it }
-
-            val bundleDir = File(getBundleStoreDir(), activeBundleId)
-            if (!bundleDir.exists()) {
-                activeBundleMetadataSnapshot = null
-                return null
-            }
-
-            return resolveActiveBundleMetadataSnapshot(bundleDir).also {
-                activeBundleMetadataSnapshot = it
+            when {
+                metadata.stagingBundleId != null && !metadata.verificationPending -> metadata.stagingBundleId
+                metadata.stableBundleId != null -> metadata.stableBundleId
+                else -> null
             }
         }
-    }
+
+    private fun getActiveBundleMetadataSnapshot(): ActiveBundleMetadataSnapshot? =
+        synchronized(releaseStateLock) {
+            val activeBundleId =
+                getActiveBundleId() ?: run {
+                    clearActiveBundleMetadataSnapshot()
+                    return@synchronized null
+                }
+
+            synchronized(activeBundleMetadataLock) {
+                activeBundleMetadataSnapshot
+                    ?.takeIf { it.activeBundleId == activeBundleId }
+                    ?.let { return@synchronized it }
+
+                val bundleDir = File(getBundleStoreDir(), activeBundleId)
+                if (!bundleDir.exists()) {
+                    activeBundleMetadataSnapshot = null
+                    return@synchronized null
+                }
+
+                resolveActiveBundleMetadataSnapshot(bundleDir).also {
+                    activeBundleMetadataSnapshot = it
+                }
+            }
+        }
 
     private fun clearActiveBundleMetadataSnapshot() {
         synchronized(activeBundleMetadataLock) {
@@ -1835,30 +1835,31 @@ class BundleFileStorageService(
         }
     }
 
-    override fun getCachedBundleURL(): String? {
-        val urlString = preferences.getItem("HotUpdaterBundleURL")
-        Log.d(TAG, "getCachedBundleURL: read from prefs = $urlString")
-        if (urlString.isNullOrEmpty()) {
-            Log.d(TAG, "getCachedBundleURL: urlString is null or empty")
-            return null
-        }
-
-        val cachedBundleId = extractBundleIdFromCurrentURL()
-        val resolvedBundle = cachedBundleId?.let(::findBundleFile)
-        val isValid =
-            if (cachedBundleId == null) {
-                File(urlString).isFile
-            } else {
-                resolvedBundle != null
+    override fun getCachedBundleURL(): String? =
+        synchronized(releaseStateLock) {
+            val urlString = preferences.getItem("HotUpdaterBundleURL")
+            Log.d(TAG, "getCachedBundleURL: read from prefs = $urlString")
+            if (urlString.isNullOrEmpty()) {
+                Log.d(TAG, "getCachedBundleURL: urlString is null or empty")
+                return@synchronized null
             }
-        Log.d(TAG, "getCachedBundleURL: cached bundle valid = $isValid at path: $urlString")
-        if (!isValid) {
-            preferences.setItem("HotUpdaterBundleURL", null)
-            Log.d(TAG, "getCachedBundleURL: cached bundle is invalid, cleared preference")
-            return null
+
+            val cachedBundleId = extractBundleIdFromCurrentURL()
+            val resolvedBundle = cachedBundleId?.let(::findBundleFile)
+            val isValid =
+                if (cachedBundleId == null) {
+                    File(urlString).isFile
+                } else {
+                    resolvedBundle != null
+                }
+            Log.d(TAG, "getCachedBundleURL: cached bundle valid = $isValid at path: $urlString")
+            if (!isValid) {
+                preferences.setItem("HotUpdaterBundleURL", null)
+                Log.d(TAG, "getCachedBundleURL: cached bundle is invalid, cleared preference")
+                return@synchronized null
+            }
+            resolvedBundle?.absolutePath ?: urlString
         }
-        return resolvedBundle?.absolutePath ?: urlString
-    }
 
     override fun getFallbackBundleURL(): String = fallbackBundleURL
 
@@ -1925,15 +1926,21 @@ class BundleFileStorageService(
     }
 
     override fun prepareLaunch(pendingRecovery: PendingCrashRecovery?): LaunchSelection {
-        if (hasPreparedLaunch) {
-            // A later launch in this process, after a reset or a reload.
-            recoverInterruptedPromotions()
-            synchronized(releaseStateLock) { saveLaunchReport(null) }
-            applyPendingRecoveryIfNeeded(pendingRecovery)
-        } else {
-            settlePreviousLaunch { pendingRecovery }
+        synchronized(settleLock) {
+            if (hasPreparedLaunch) {
+                // A later launch in this process, after a reset or a reload.
+                recoverInterruptedPromotions()
+                synchronized(releaseStateLock) { saveLaunchReport(null) }
+                applyPendingRecoveryIfNeeded(pendingRecovery)
+            } else {
+                val settledNow = !hasSettledPreviousLaunch
+                settlePreviousLaunch { pendingRecovery }
+                if (!settledNow && pendingRecovery != null) {
+                    applyPendingRecoveryIfNeeded(pendingRecovery)
+                }
+                hasPreparedLaunch = true
+            }
         }
-        hasPreparedLaunch = true
 
         // A launch is recorded only once it can show UI (markLaunchStarted).
         val selection = selectLaunch()
@@ -1982,16 +1989,17 @@ class BundleFileStorageService(
         File(getBundleStoreDir(), retained).takeIf { it.isDirectory }?.deleteRecursively()
     }
 
-    override fun peekLaunchBundleId(): String? {
-        val metadata = loadMetadataOrNull() ?: return null
-        metadata.stagingBundleId?.let { stagingBundleId ->
-            if (getBundleUrlForId(stagingBundleId) != null) return stagingBundleId
+    override fun peekLaunchBundleId(): String? =
+        synchronized(releaseStateLock) {
+            val metadata = loadMetadataOrNull() ?: return@synchronized null
+            metadata.stagingBundleId?.let { stagingBundleId ->
+                if (getBundleUrlForId(stagingBundleId) != null) return@synchronized stagingBundleId
+            }
+            metadata.stableBundleId?.let { stableBundleId ->
+                if (getBundleUrlForId(stableBundleId) != null) return@synchronized stableBundleId
+            }
+            null
         }
-        metadata.stableBundleId?.let { stableBundleId ->
-            if (getBundleUrlForId(stableBundleId) != null) return stableBundleId
-        }
-        return null
-    }
 
     override suspend fun updateBundle(
         bundleId: String,
@@ -2551,6 +2559,7 @@ class BundleFileStorageService(
         // the parallel downloads would otherwise report alone.
         val rejectedFileFailure = AtomicReference<HotUpdaterException?>()
 
+        synchronized(releaseStateLock) { activeStagingBundleId = bundleId }
         try {
             val manifestFile = File(tempDir, "manifest.json")
             val targetManifest =
@@ -2892,6 +2901,10 @@ class BundleFileStorageService(
                     e
                 }
             throw classifyUpdateFailure(failure, UpdateFailureStage.DOWNLOAD, resource = null)
+        } finally {
+            synchronized(releaseStateLock) {
+                if (activeStagingBundleId == bundleId) activeStagingBundleId = null
+            }
         }
     }
 
@@ -2960,23 +2973,24 @@ class BundleFileStorageService(
      * This is used for Expo DOM components to construct full asset paths.
      * @return Base URL string (e.g., "file:///data/.../bundle-store/abc123") or empty string
      */
-    override fun getBaseURL(): String {
-        return try {
-            val activeBundleId = getActiveBundleId()
+    override fun getBaseURL(): String =
+        synchronized(releaseStateLock) {
+            try {
+                val activeBundleId = getActiveBundleId()
 
-            if (activeBundleId != null) {
-                val bundleDir = File(getBundleStoreDir(), activeBundleId)
-                if (bundleDir.exists()) {
-                    return "file://${bundleDir.absolutePath}"
+                if (activeBundleId != null) {
+                    val bundleDir = File(getBundleStoreDir(), activeBundleId)
+                    if (bundleDir.exists()) {
+                        return@synchronized "file://${bundleDir.absolutePath}"
+                    }
                 }
-            }
 
-            ""
-        } catch (e: Exception) {
-            Log.e(TAG, "Error getting base URL: ${e.message}")
-            ""
+                ""
+            } catch (e: Exception) {
+                Log.e(TAG, "Error getting base URL: ${e.message}")
+                ""
+            }
         }
-    }
 
     override fun getBaseURLForBundle(bundleId: String?): String {
         return try {
@@ -3061,8 +3075,19 @@ class BundleFileStorageService(
      * next launch to remove. Called under releaseStateLock.
      */
     private fun removeDownloadedBundles() {
+        val activeStaging = activeStagingBundleId
         getBundleStoreDir().listFiles()?.forEach { file ->
             if (!file.isDirectory) return@forEach
+            if (file.name.endsWith(".install-backup")) return@forEach
+            if (activeStaging != null &&
+                (
+                    file.name == "$activeStaging.tmp" ||
+                        file.name == "$activeStaging.archive.tmp" ||
+                        file.name == "$activeStaging.local.tmp"
+                )
+            ) {
+                return@forEach
+            }
             if (file.name == runningBundleId) {
                 // Best effort: an install's cleanup keeps the running bundle without it.
                 runCatching { File(getBundleStoreDir(), RETAINED_BUNDLE_FILENAME).writeText(file.name) }

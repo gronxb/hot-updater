@@ -95,25 +95,26 @@ internal class HotUpdaterRecoveryManager(
         if (!isMain) namedInstanceCreated = true
     }
 
-    fun consumePendingCrashRecovery(): PendingCrashRecovery? {
-        if (!crashMarkerFile.exists()) {
-            return null
-        }
+    fun consumePendingCrashRecovery(): PendingCrashRecovery? =
+        synchronized(lock) {
+            if (!crashMarkerFile.exists()) {
+                return@synchronized null
+            }
 
-        return try {
-            val recovery = PendingCrashRecovery.loadFromFile(crashMarkerFile) ?: return null
-            Log.d(
-                TAG,
-                "Consumed pending crash marker of $name bundleId=${recovery.launchedBundleId} shouldRollback=${recovery.shouldRollback}",
-            )
-            recovery
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to read crash marker", e)
-            null
-        } finally {
-            crashMarkerFile.delete()
+            try {
+                val recovery = PendingCrashRecovery.loadFromFile(crashMarkerFile) ?: return@synchronized null
+                Log.d(
+                    TAG,
+                    "Consumed pending crash marker of $name bundleId=${recovery.launchedBundleId} shouldRollback=${recovery.shouldRollback}",
+                )
+                recovery
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to read crash marker", e)
+                null
+            } finally {
+                crashMarkerFile.delete()
+            }
         }
-    }
 
     /**
      * @param onCrashOfAnotherInstance called when another instance's

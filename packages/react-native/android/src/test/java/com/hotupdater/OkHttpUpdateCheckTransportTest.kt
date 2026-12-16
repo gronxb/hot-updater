@@ -40,15 +40,20 @@ class OkHttpUpdateCheckTransportTest {
     fun `a 200 whose body breaks fails with the response that arrived`() =
         runBlocking {
             ServerSocket(0).use { server ->
-                thread {
-                    server.accept().use { socket ->
-                        socket.getInputStream().bufferedReader().let { reader ->
-                            while (reader.readLine()?.isNotEmpty() == true) Unit
+                val serverThread =
+                    thread {
+                        server.accept().use { socket ->
+                            socket.getInputStream().bufferedReader().let { reader ->
+                                while (reader.readLine()?.isNotEmpty() == true) Unit
+                            }
+                            // Promises 100 bytes and closes after 4.
+                            socket.getOutputStream().apply {
+                                write("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{\"a\"".toByteArray())
+                                flush()
+                            }
+                            socket.shutdownOutput()
                         }
-                        // Promises 100 bytes and closes after 4.
-                        socket.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{\"a\"".toByteArray())
                     }
-                }
 
                 val error =
                     runCatching {
@@ -57,6 +62,8 @@ class OkHttpUpdateCheckTransportTest {
                         )
                     }.exceptionOrNull()
 
+                serverThread.join(5_000)
+                assertTrue("Expected UpdateResponseBodyException, got $error", error is UpdateResponseBodyException)
                 val failure = error as UpdateResponseBodyException
                 assertEquals(200, failure.response.status)
                 assertEquals(null, failure.response.body)
@@ -67,22 +74,29 @@ class OkHttpUpdateCheckTransportTest {
     fun `a response carries its status, headers, and body`() =
         runBlocking {
             ServerSocket(0).use { server ->
-                thread {
-                    server.accept().use { socket ->
-                        socket.getInputStream().bufferedReader().let { reader ->
-                            while (reader.readLine()?.isNotEmpty() == true) Unit
+                val serverThread =
+                    thread {
+                        server.accept().use { socket ->
+                            socket.getInputStream().bufferedReader().let { reader ->
+                                while (reader.readLine()?.isNotEmpty() == true) Unit
+                            }
+                            socket.getOutputStream().apply {
+                                write(
+                                    "HTTP/1.1 404 Not Found\r\nETag: \"a\"\r\nContent-Length: 4\r\nConnection: close\r\n\r\nnope"
+                                        .toByteArray(),
+                                )
+                                flush()
+                            }
+                            socket.shutdownOutput()
                         }
-                        socket.getOutputStream().write(
-                            "HTTP/1.1 404 Not Found\r\nETag: \"a\"\r\nContent-Length: 4\r\nConnection: close\r\n\r\nnope".toByteArray(),
-                        )
                     }
-                }
 
                 val response =
                     OkHttpUpdateCheckTransport().get(
                         UpdateCheckRequest("http://127.0.0.1:${server.localPort}/", emptyMap(), 5_000),
                     )
 
+                serverThread.join(5_000)
                 assertEquals(404, response.status)
                 assertEquals("\"a\"", response.header("ETag"))
                 assertEquals("nope", response.body)

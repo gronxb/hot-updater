@@ -90,10 +90,11 @@ struct HotUpdaterInstanceEnvironment {
         if let mainSnapshot {
             return mainSnapshot
         }
+        let snapshot = config.snapshot()
         return Self.resolveMain(
-            overrides: config.overrides,
-            bundle: config.bundle,
-            buildFingerprintHash: config.buildFingerprintHash
+            overrides: snapshot.overrides,
+            bundle: snapshot.bundle,
+            buildFingerprintHash: snapshot.buildFingerprintHash
         )
     }
 

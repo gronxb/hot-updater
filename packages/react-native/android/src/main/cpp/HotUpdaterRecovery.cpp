@@ -295,6 +295,7 @@ void writeCrashMarkers() {
 }
 
 void forwardToPreviousHandler(int signum, siginfo_t *info, void *context) {
+  std::atomic_thread_fence(std::memory_order_acquire);
   const struct sigaction &previousAction = gPreviousActions[signum];
 
   if ((previousAction.sa_flags & SA_SIGINFO) != 0 && previousAction.sa_sigaction != nullptr &&
@@ -337,13 +338,19 @@ Java_com_hotupdater_HotUpdaterRecoveryNative_nativeInstallSignalHandler(
 
   for (const int signum : kSignals) {
     // Installed once per process: recording this handler as the previous one
-    // would make forwarding call itself.
+    // would make forwarding call itself. Publish the previous action before
+    // installing signalHandler so a concurrent signal on another thread cannot
+    // observe an uninitialized gPreviousActions[signum].
     struct sigaction current {};
-    if (sigaction(signum, nullptr, &current) == 0 && (current.sa_flags & SA_SIGINFO) != 0 &&
-        current.sa_sigaction == signalHandler) {
+    if (sigaction(signum, nullptr, &current) != 0) {
       continue;
     }
-    sigaction(signum, &action, &gPreviousActions[signum]);
+    if ((current.sa_flags & SA_SIGINFO) != 0 && current.sa_sigaction == signalHandler) {
+      continue;
+    }
+    gPreviousActions[signum] = current;
+    std::atomic_thread_fence(std::memory_order_release);
+    sigaction(signum, &action, nullptr);
   }
 }
 

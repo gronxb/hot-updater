@@ -101,6 +101,12 @@ public class HotUpdaterConfig: NSObject {
         set { lock.lock(); defer { lock.unlock() }; _overrides = newValue }
     }
 
+    func snapshot() -> (overrides: Overrides, bundle: Bundle, buildFingerprintHash: String?) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (_overrides, _bundle, _buildFingerprintHash)
+    }
+
     /// Checks the values a main `HotUpdaterOptions` set against the ones
     /// main holds, then records them, in one step under the lock the
     /// deprecated `configure` and setters write under: a legacy write lands

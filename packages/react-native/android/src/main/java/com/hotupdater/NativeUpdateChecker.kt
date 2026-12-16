@@ -2,6 +2,7 @@ package com.hotupdater
 
 import android.util.Log
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -17,6 +18,7 @@ import java.io.IOException
 import java.net.MalformedURLException
 import java.net.URL
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 
 /*
  * The update check native code runs without JavaScript, ported from
@@ -160,6 +162,8 @@ internal class StaleReleaseCatalogException : IllegalStateException("Release cat
 internal class ProgressFanout {
     private val listeners = CopyOnWriteArrayList<(Double) -> Unit>()
     private var lastReported = -1.0
+    private var pending: Double? = null
+    private var emitting = false
 
     fun add(listener: (Double) -> Unit) {
         listeners.add(listener)
@@ -171,18 +175,41 @@ internal class ProgressFanout {
 
     fun report(progress: Double) {
         val value = if (progress.isNaN()) return else progress.coerceIn(0.0, 1.0)
+        var nextToEmit: Double? = null
         synchronized(this) {
             if (value <= lastReported || (value < 1.0 && value - lastReported < 0.01)) return
             lastReported = value
-        }
-        listeners.forEach { listener ->
-            // A caller that stopped waiting while this report ran removed it.
-            if (!listeners.contains(listener)) return@forEach
-            try {
-                listener(value)
-            } catch (error: Exception) {
-                Log.w("HotUpdaterCheck", "A progress listener threw", error)
+            if (emitting) {
+                pending = value
+                return
             }
+            emitting = true
+            nextToEmit = value
+        }
+        try {
+            while (nextToEmit != null) {
+                val current = nextToEmit!!
+                listeners.forEach { listener ->
+                    // A caller that stopped waiting while this report ran removed it.
+                    if (!listeners.contains(listener)) return@forEach
+                    try {
+                        listener(current)
+                    } catch (error: Exception) {
+                        Log.w("HotUpdaterCheck", "A progress listener threw", error)
+                    }
+                }
+                synchronized(this) {
+                    nextToEmit = pending
+                    pending = null
+                    if (nextToEmit == null) emitting = false
+                }
+            }
+        } catch (t: Throwable) {
+            synchronized(this) {
+                pending = null
+                emitting = false
+            }
+            throw t
         }
     }
 }
@@ -232,6 +259,7 @@ internal class NativeUpdateChecker(
     private val mutex = Mutex()
     private val inFlightLock = Any()
     private var inFlight: Staging? = null
+    private val pendingTargets = HashMap<String, CompletableDeferred<Staging?>>()
 
     /**
      * The channel the check or staging holding the lock requests, recorded with
@@ -301,12 +329,55 @@ internal class NativeUpdateChecker(
         selection: SelectedUpdate,
         onProgress: ((Double) -> Unit)?,
     ): Boolean {
-        val running = synchronized(inFlightLock) { inFlight?.takeIf { it.update?.targetKey == update.targetKey } }
-        val staging =
-            running ?: run {
+        var joinedExisting = false
+        var staging: Staging? = null
+        while (staging == null) {
+            var existingLeader: CompletableDeferred<Staging?>? = null
+            var ownLeader: CompletableDeferred<Staging?>? = null
+            val active =
+                synchronized(inFlightLock) {
+                    val running = inFlight?.takeIf { it.update?.targetKey == update.targetKey }
+                    if (running != null) {
+                        running
+                    } else {
+                        val leader = pendingTargets[update.targetKey]
+                        if (leader != null) {
+                            existingLeader = leader
+                        } else {
+                            ownLeader = CompletableDeferred<Staging?>().also { pendingTargets[update.targetKey] = it }
+                        }
+                        null
+                    }
+                }
+            if (active != null) {
+                joinedExisting = true
+                staging = active
+                break
+            }
+            val leaderToAwait = existingLeader
+            if (leaderToAwait != null) {
+                val started = leaderToAwait.await()
+                if (started != null) {
+                    joinedExisting = true
+                    staging = started
+                    break
+                }
+                continue
+            }
+
+            val mine = ownLeader!!
+            var startedStaging: Staging? = null
+            var handedOffToStaging = false
+            var locked = false
+            try {
                 // A reset or a newer catalog can undo a staging; it counts only while current.
-                if (selection.staged && state.isReleaseSelectionCurrent(selection.guard)) return true
+                if (selection.staged && state.isReleaseSelectionCurrent(selection.guard)) {
+                    synchronized(inFlightLock) { pendingTargets.remove(update.targetKey, mine) }
+                    mine.complete(null)
+                    return true
+                }
                 mutex.lock()
+                locked = true
                 // A staging of the same target may have committed while this call
                 // waited, or before it was made; it counts while the selection is current.
                 if (selection.staged || lastCommittedTargetKey == update.targetKey) {
@@ -314,29 +385,43 @@ internal class NativeUpdateChecker(
                         try {
                             state.isReleaseSelectionCurrent(selection.guard)
                         } finally {
+                            locked = false
                             mutex.unlock()
                         }
                     if (!current) throw StaleReleaseCatalogException()
                     selection.staged = true
+                    synchronized(inFlightLock) { pendingTargets.remove(update.targetKey, mine) }
+                    mine.complete(null)
                     return true
                 }
-                try {
-                    startStaging(update, selection, onProgress)
-                } catch (error: Throwable) {
+                handedOffToStaging = true
+                startedStaging =
+                    startStaging(update, selection, onProgress) { published ->
+                        synchronized(inFlightLock) { pendingTargets.remove(update.targetKey, mine) }
+                        mine.complete(published)
+                    }
+                locked = false
+                staging = startedStaging
+            } catch (error: Throwable) {
+                if (locked && !handedOffToStaging) {
                     mutex.unlock()
-                    throw error
                 }
+                synchronized(inFlightLock) { pendingTargets.remove(update.targetKey, mine) }
+                mine.complete(startedStaging)
+                throw error
             }
-        val result = staging.result!!
+        }
+        val activeStaging = staging!!
+        val result = activeStaging.result!!
         // A new staging registered the listener before it started.
-        if (running != null) onProgress?.let(staging.progress::add)
+        if (joinedExisting) onProgress?.let(activeStaging.progress::add)
         try {
             val committed = result.await().committed
             // A joined staging of the same target staged this update too.
             if (committed) selection.staged = true
             return committed
         } finally {
-            onProgress?.let(staging.progress::remove)
+            onProgress?.let(activeStaging.progress::remove)
         }
     }
 
@@ -350,34 +435,55 @@ internal class NativeUpdateChecker(
         update: HotUpdaterUpdate,
         selection: SelectedUpdate,
         onProgress: ((Double) -> Unit)?,
+        onPublished: (Staging) -> Unit = {},
     ): Staging {
         val progress = ProgressFanout()
         // Before the staging starts, so its first reports reach the caller.
         onProgress?.let(progress::add)
+        val released = AtomicBoolean(false)
         lateinit var staging: Staging
+
+        fun releaseOnce() {
+            if (!released.compareAndSet(false, true)) return
+            synchronized(inFlightLock) {
+                if (inFlight === staging) inFlight = null
+                mutex.unlock()
+            }
+        }
         val result =
-            stagingScope.async(start = CoroutineStart.LAZY) {
-                try {
-                    val committed = install(selection, progress)
-                    if (committed) {
-                        selection.staged = true
-                        lastCommittedTargetKey = update.targetKey
-                        progress.report(1.0)
-                    }
-                    StagingOutcome(committed)
-                } catch (error: Exception) {
-                    Log.w(TAG, "Update failed", error)
-                    throw error
-                } finally {
-                    synchronized(inFlightLock) {
-                        if (inFlight === staging) inFlight = null
-                        mutex.unlock()
+            try {
+                stagingScope.async(start = CoroutineStart.LAZY) {
+                    try {
+                        val committed = install(selection, progress)
+                        if (committed) {
+                            selection.staged = true
+                            lastCommittedTargetKey = update.targetKey
+                            progress.report(1.0)
+                        }
+                        StagingOutcome(committed)
+                    } catch (error: Exception) {
+                        Log.w(TAG, "Update failed", error)
+                        throw error
+                    } finally {
+                        releaseOnce()
                     }
                 }
+            } catch (error: Throwable) {
+                mutex.unlock()
+                throw error
             }
         staging = Staging(update, result, progress)
         synchronized(inFlightLock) { inFlight = staging }
-        result.start()
+        onPublished(staging)
+        result.invokeOnCompletion { releaseOnce() }
+        try {
+            if (!result.start()) {
+                releaseOnce()
+            }
+        } catch (error: Throwable) {
+            releaseOnce()
+            throw error
+        }
         return staging
     }
 
