@@ -49,7 +49,10 @@ class VersionedPreferencesService(
         ) {
             if (sharedPrefsDir.exists() && sharedPrefsDir.isDirectory) {
                 sharedPrefsDir.listFiles()?.forEach { file ->
-                    if (file.name.startsWith(familyPrefix) && file.name != "$isolationKey.xml") {
+                    if (file.name.startsWith(familyPrefix) &&
+                        file.name != "$isolationKey.xml" &&
+                        file.name != "$isolationKey.xml.bak"
+                    ) {
                         file.delete()
                     }
                 }

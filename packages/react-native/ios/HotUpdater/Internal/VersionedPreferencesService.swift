@@ -13,6 +13,7 @@ protocol PreferencesService {
 
 class VersionedPreferencesService: PreferencesService {
     private let userDefaults: UserDefaults
+    private let lock = NSLock()
     private var isolationKey: String = ""
     
     init(userDefaults: UserDefaults = .standard) {
@@ -24,8 +25,10 @@ class VersionedPreferencesService: PreferencesService {
      * @param isolationKey The complete isolation key to use for storage
      */
     func configure(isolationKey: String) {
+        lock.lock()
         self.isolationKey = isolationKey
-        NSLog("[PreferencesService] Configured with isolation key: \(self.isolationKey)")
+        lock.unlock()
+        NSLog("[PreferencesService] Configured with isolation key: \(isolationKey)")
     }
     
     /**
@@ -35,11 +38,14 @@ class VersionedPreferencesService: PreferencesService {
      * @throws PreferencesError if configuration is missing
      */
     private func prefixedKey(forKey key: String) throws -> String {
-        guard !isolationKey.isEmpty else {
+        lock.lock()
+        let currentKey = isolationKey
+        lock.unlock()
+        guard !currentKey.isEmpty else {
             NSLog("[PreferencesService] Warning: PreferencesService used before configure(isolationKey:) was called. Isolation key is empty.")
             throw PreferencesError.configurationError
         }
-        return "\(isolationKey)\(key)"
+        return "\(currentKey)\(key)"
     }
     
     /**
