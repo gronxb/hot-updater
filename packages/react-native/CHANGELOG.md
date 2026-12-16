@@ -1,5 +1,13 @@
 # @hot-updater/react-native
 
+## 1.2.3
+
+### Patch Changes
+
+- @hot-updater/protocol@1.2.3
+  - @hot-updater/plugin-insights@1.2.3
+  - @hot-updater/plugin-remote-config@1.2.3
+
 ## 1.2.2
 
 ### Patch Changes
