@@ -213,7 +213,10 @@ describe("createCosmosStore reads", () => {
     };
     const database = {
       containers: {
-        createIfNotExists: async () => ({ resource: initialResource }),
+        createIfNotExists: async () => ({
+          statusCode: 200,
+          resource: initialResource,
+        }),
       },
       container: () => container,
     };
@@ -231,5 +234,47 @@ describe("createCosmosStore reads", () => {
 
     await expect(store.migrations!.apply()).resolves.toBeUndefined();
     expect(replaceAttempts).toBe(2);
+  });
+
+  it("skips redundant container replace when createIfNotExists just created it (201)", async () => {
+    let replaceAttempts = 0;
+    const createdResource = {
+      id: "hot_updater_v1",
+      partitionKey: { paths: ["/partition"] },
+      indexingPolicy: { indexingMode: "consistent", automatic: true },
+    };
+    const container = {
+      replace: async () => {
+        replaceAttempts += 1;
+        return { resource: createdResource };
+      },
+      read: async () => ({
+        resource: createdResource,
+        headers: {},
+      }),
+    };
+    const database = {
+      containers: {
+        createIfNotExists: async () => ({
+          statusCode: 201,
+          resource: createdResource,
+        }),
+      },
+      container: () => container,
+    };
+    const client = {
+      database: () => database,
+      databases: {
+        createIfNotExists: async () => ({ database }),
+      },
+    } as unknown as CosmosClient;
+    const store = createCosmosStore({
+      client,
+      databaseId: "hot-updater",
+      containerId: "hot_updater_v1",
+    });
+
+    await expect(store.migrations!.apply()).resolves.toBeUndefined();
+    expect(replaceAttempts).toBe(0);
   });
 });

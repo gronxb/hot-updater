@@ -893,13 +893,14 @@ export const createCosmosStore = ({
         ).client.databases.createIfNotExists({
           id: databaseId,
         });
-        const { resource } = await database.containers.createIfNotExists({
-          id: containerId,
-          partitionKey: { paths: [COSMOS_PARTITION_KEY_PATH] },
-          // Items carry their own TTL; -1 keeps the rest.
-          defaultTtl: -1,
-          indexingPolicy: COSMOS_INDEXING_POLICY,
-        });
+        const { resource, statusCode } =
+          await database.containers.createIfNotExists({
+            id: containerId,
+            partitionKey: { paths: [COSMOS_PARTITION_KEY_PATH] },
+            // Items carry their own TTL; -1 keeps the rest.
+            defaultTtl: -1,
+            indexingPolicy: COSMOS_INDEXING_POLICY,
+          });
         if (resource === undefined) {
           throw new Error(`Cosmos DB returned no container ${containerId}.`);
         }
@@ -923,7 +924,10 @@ export const createCosmosStore = ({
         );
         const expires =
           resource.defaultTtl !== undefined && resource.defaultTtl !== null;
-        if (!indexed || !ordered || !expires) {
+        // A container just created (201) already received defaultTtl and
+        // COSMOS_INDEXING_POLICY above; replacing it again is redundant and
+        // can trigger Postgres E58P01 errors in the vNext emulator.
+        if (statusCode !== 201 && (!indexed || !ordered || !expires)) {
           const container = database.container(containerId);
           let current = resource;
           for (let attempt = 1; ; attempt += 1) {
