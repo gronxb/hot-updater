@@ -150,15 +150,21 @@ export function assertReport(
       usage?: { modelTokens: number };
       results: {
         status: string;
+        selected: boolean;
+        targetId: string;
         titlePath: string[];
         attempts?: { cleanup: string }[];
       }[];
     };
   };
+  // The SDK lists every configured target and records --grep exclusions.
+  // Only selected rows represent the requested run.
+  const selected = run.results.filter((row) => row.selected);
   const passed = new Set(
-    run.results
+    selected
       .filter(
         (row) =>
+          row.targetId === cell.target &&
           row.status === "passed" &&
           row.titlePath.length === 1 &&
           row.attempts?.length === 1 &&
@@ -169,10 +175,9 @@ export function assertReport(
   if (
     run.status !== "passed" ||
     run.vcs?.commit !== sha ||
-    run.targets.length !== 1 ||
-    run.targets[0]?.id !== cell.target ||
+    !run.targets.some((target) => target.id === cell.target) ||
     run.usage?.modelTokens !== 0 ||
-    run.results.length !== cell.scenarios.length ||
+    selected.length !== cell.scenarios.length ||
     !cell.scenarios.every((name) => passed.has(name))
   )
     throw Error("Incomplete or mismatched SDK evidence for " + cell.target);

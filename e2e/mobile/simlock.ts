@@ -42,9 +42,28 @@ export async function acquireSimlock(
       throw new Error(`Simlock ${args[0]} ${reason} for ${session}`);
     }
   };
+  const localLeases = async (
+    cancel?: AbortSignal,
+  ): Promise<{ leases: { id: string }[] }> => {
+    const status = await exec("simlock", ["status", "--json"], {
+      env,
+      signal: cancel,
+      timeout: 15000,
+    });
+    return JSON.parse(status.stdout);
+  };
+  let ownedLease: string | undefined;
   const stop = async () => {
     try {
       await command(["close"]);
+    } catch (error) {
+      // The SDK closes its session before releasing the provider. Only
+      // accept an already closed session after checking the same worker.
+      if (
+        !ownedLease ||
+        (await localLeases()).leases.some((l) => l.id === ownedLease)
+      )
+        throw error;
     } finally {
       await command(["disconnect"]);
     }
@@ -81,12 +100,8 @@ export async function acquireSimlock(
         "utf8",
       ),
     );
-    const status = await exec("simlock", ["status", "--json"], {
-      env,
-      signal,
-      timeout: 15000,
-    });
-    requireLocalLease(JSON.parse(status.stdout), state.leaseId);
+    requireLocalLease(await localLeases(signal), state.leaseId);
+    ownedLease = state.leaseId;
     const config = JSON.parse(await readFile(configPath, "utf8"));
     const binding: DeviceLease = {
       id: deviceId,

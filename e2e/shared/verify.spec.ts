@@ -66,6 +66,8 @@ it("checks the pinned head, completed cleanup and every requested result", () =>
     parseVerify(["-scenario", "release-ota-recovery"]),
   )[0]!;
   const row = {
+    targetId: cell.target,
+    selected: true,
     status: "passed",
     titlePath: cell.scenarios,
     attempts: [{ cleanup: "complete" }],
@@ -73,15 +75,17 @@ it("checks the pinned head, completed cleanup and every requested result", () =>
   const run = {
     status: "passed",
     vcs: { commit: "abc" },
-    targets: [{ id: cell.target }],
+    targets: [{ id: "unused" }, { id: cell.target }],
     usage: { modelTokens: 0 },
-    results: [row],
+    results: [{ status: "skipped", selected: false, attempts: [] }, row],
   };
   assertReport({ run }, cell, "abc");
   expect(() => assertReport({ run }, cell, "stale")).toThrow();
   for (const results of [
     [],
     [row, row],
+    [{ ...row, targetId: "another" }],
+    [{ ...row, selected: false }],
     [{ ...row, status: "skipped" }],
     [{ ...row, attempts: [{ cleanup: "failed" }] }],
   ])
