@@ -1,6 +1,9 @@
 import { generateKeyPairSync } from "node:crypto";
 
-import { SETTINGS_TABLE } from "@hot-updater/plugin-core";
+import {
+  isDatabaseStorageFullError,
+  SETTINGS_TABLE,
+} from "@hot-updater/plugin-core";
 import {
   applicationDefault,
   cert,
@@ -18,7 +21,10 @@ vi.mock("./googleCredential", async (importOriginal) => {
   return { resolveApplicationDefault: resolved };
 });
 
+import type { Firestore } from "firebase-admin/firestore";
+
 import { firebaseDatabase } from "./firebaseDatabase";
+import { createFirestoreStore } from "./firestoreStore";
 
 afterEach(async () => {
   vi.unstubAllEnvs();
@@ -70,5 +76,38 @@ describe("firebaseDatabase", () => {
     // Firestore's client rejects a second promise on its own; vitest fails
     // the run on one nobody handles.
     await new Promise((resolve) => setTimeout(resolve, 200));
+  });
+
+  it("classifies Firestore gRPC RESOURCE_EXHAUSTED storage quota as DatabaseStorageFullError while keeping throttling retryable", async () => {
+    const runStore = (err: Error) =>
+      createFirestoreStore({
+        firestore: {
+          collection: () => ({ doc: () => ({}) }),
+          runTransaction: async () => {
+            throw err;
+          },
+        } as unknown as Firestore,
+        collection: "test",
+      });
+    const op = [
+      { type: "put" as const, key: { pk: "t", sk: "k" }, value: { _v: 0 } },
+    ];
+
+    const storageError = Object.assign(
+      new Error("8 RESOURCE_EXHAUSTED: Storage quota exceeded."),
+      { code: 8 },
+    );
+    await expect(runStore(storageError).write(op)).rejects.toSatisfy(
+      isDatabaseStorageFullError,
+    );
+
+    const throttleError = Object.assign(
+      new Error("8 RESOURCE_EXHAUSTED: Quota exceeded."),
+      { code: 8 },
+    );
+    await expect(runStore(throttleError).write(op)).resolves.toEqual({
+      ok: false,
+      retry: true,
+    });
   });
 });

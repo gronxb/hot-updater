@@ -63,6 +63,9 @@ export {
   type PluginEndpoint,
   type PluginEndpointMethod,
   type PluginInstance,
+  type PluginPruneHandle,
+  type PluginPrunePassOptions,
+  type PluginPruneResult,
   type PluginProvides,
 } from "./serverPlugin/definePlugin";
 export {
@@ -111,7 +114,10 @@ export {
   DatabaseConstraintError,
   DatabaseCursorError,
   DatabaseQueryError,
+  DatabaseStorageFullError,
   DatabaseTransactionError,
+  DEFAULT_DATABASE_STORAGE_FULL_MESSAGE,
+  isDatabaseStorageFullError,
   type ConstraintReason,
 } from "./serverPlugin/errors";
 export { isDatabaseBusyError } from "./serverPlugin/busy";

@@ -742,7 +742,7 @@ async function checkServer(
   const managed = await context.managed();
   // Labels need no redeploy: `db migrate` without a server file fills them
   // over the config's database, whichever deployment serves it.
-  return checkServerData(
+  const status = await checkServerData(
     server.core,
     "npx hot-updater db migrate",
     await labelSchemaRepair(
@@ -751,10 +751,57 @@ async function checkServer(
       managed?.command ?? "npx hot-updater db migrate <server file>",
     ),
   );
+  const sizeWarning = await checkDatabaseStorageSize(context, server.database);
+  if (sizeWarning !== null) status.issues.push(sizeWarning);
+  return status;
 }
 
 /** The resource a database reaches, as its provider's factory marks it. */
 const DATABASE_TARGET = Symbol.for("@hot-updater/database-target");
+/** Passively observed database size in bytes (D1 `meta.size_after`), zero extra queries. */
+const DATABASE_SIZE_BYTES = Symbol.for("@hot-updater/database-size-bytes");
+const D1_DEFAULT_MAX_BYTES = 10_000_000_000;
+const DATABASE_SIZE_WARN_RATIO = 0.8;
+
+const formatBytes = (bytes: number): string => {
+  if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(2)} GB`;
+  if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(1)} MB`;
+  return `${Math.round(bytes / 1_000)} KB`;
+};
+
+const checkDatabaseStorageSize = async (
+  context: DoctorContext,
+  database: ConfiguredDatabase,
+): Promise<ReleaseCatalogStatus["issues"][number] | null> => {
+  const readSize = Reflect.get(database, DATABASE_SIZE_BYTES);
+  if (typeof readSize !== "function") return null;
+  const usedBytes = readSize();
+  if (
+    typeof usedBytes !== "number" ||
+    !Number.isFinite(usedBytes) ||
+    usedBytes <= 0
+  ) {
+    return null;
+  }
+  const env = await readLoadedHotUpdaterEnv(context.cwd).catch(() => undefined);
+  const rawMax = getHotUpdaterEnvValue(env ?? {}, "HOT_UPDATER_D1_MAX_BYTES");
+  const parsedMax =
+    rawMax && /^\d+$/u.test(rawMax.trim()) ? Number(rawMax.trim()) : undefined;
+  const limitBytes =
+    parsedMax !== undefined && Number.isSafeInteger(parsedMax) && parsedMax > 0
+      ? parsedMax
+      : D1_DEFAULT_MAX_BYTES;
+  if (usedBytes < limitBytes * DATABASE_SIZE_WARN_RATIO) return null;
+  const percent = Math.min(100, Math.floor((usedBytes / limitBytes) * 100));
+  return {
+    type: "warning",
+    code: "DATABASE_NEAR_LIMIT",
+    message: `The database is at ${formatBytes(usedBytes)} (${percent}% of its ${formatBytes(limitBytes)} limit).`,
+    resolution:
+      "Lower Insights retention (HOT_UPDATER_INSIGHTS_RAW_DAYS) and prune expired rows before writes are blocked:",
+    commands: ["npx hot-updater insights prune --raw-days 14"],
+  };
+};
 
 /**
  * A database a 1.2 prerelease migrated lacks release labels' schema, and

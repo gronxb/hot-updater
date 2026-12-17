@@ -16,6 +16,7 @@ import {
   type InsightsDelivery,
   type InsightsEventBody,
   type InsightsEventSender,
+  type InsightsHttpResponse,
 } from "./sender";
 import {
   createInsightsState,
@@ -25,12 +26,24 @@ import {
   utcDayStart,
 } from "./state";
 
+export type InsightsClientHttpResponsePolicy = "errors" | "all" | "none";
+
 export interface InsightsOptions {
   /**
    * Also report from debug builds (`__DEV__`). Defaults to `false`, so
    * development sessions stay out of production Insights.
    */
   readonly debug?: boolean;
+  /**
+   * Which reports attach the latest HTTP response snapshot:
+   * - `"errors"` (default): keep the latest response in memory and attach it
+   *   only to `UPDATE_FAILED` reports (no native storage writes on healthy
+   *   checks, no stale cross-day carryover).
+   * - `"all"`: persist the latest response and attach it to every report
+   *   (also set `httpResponse: "all"` on the server `insights()` plugin).
+   * - `"none"`: never capture or attach HTTP response snapshots.
+   */
+  readonly httpResponse?: InsightsClientHttpResponsePolicy;
 }
 
 /** The app's own id for the signed-in user, attached to later reports. */
@@ -112,11 +125,50 @@ const setUpInsights = (
 ) => {
   let context: HotUpdaterClientContext | null = null;
   let state: InsightsState | null = null;
+  const httpResponsePolicy: InsightsClientHttpResponsePolicy =
+    options.httpResponse ?? "errors";
+  /** In-memory snapshot for `"errors"` mode; cleared on success or consumption. */
+  let lastHttpResponse: {
+    readonly channel: string;
+    readonly appVersion: string;
+    readonly response: InsightsHttpResponse;
+  } | null = null;
   /** A download in this runtime: a later no-change report would hide it. */
   let didDownload = false;
   let lastDownloadedSelection: string | null = null;
   const pending = new Map<InsightsEventBody, PendingEvent>();
   let send: InsightsEventSender | null = null;
+
+  const takeHttpResponse = (
+    type: Movement["type"],
+    channel: string,
+    appVersion: string,
+  ): InsightsHttpResponse | undefined => {
+    if (httpResponsePolicy === "none" || state === null) return undefined;
+    if (httpResponsePolicy === "all") {
+      return state.readHttpResponse(channel, appVersion);
+    }
+    if (type === "UPDATE_FAILED") {
+      const candidate =
+        lastHttpResponse !== null &&
+        lastHttpResponse.channel === channel &&
+        lastHttpResponse.appVersion === appVersion
+          ? lastHttpResponse.response
+          : undefined;
+      lastHttpResponse = null;
+      return candidate;
+    }
+    // Clear any in-memory response on healthy lifecycle progress so it cannot
+    // leak onto a later unrelated failure.
+    if (
+      lastHttpResponse !== null &&
+      lastHttpResponse.channel === channel &&
+      lastHttpResponse.appVersion === appVersion
+    ) {
+      lastHttpResponse = null;
+    }
+    return undefined;
+  };
 
   /**
    * `occurredAt` dates an event native code recorded before this runtime
@@ -138,7 +190,11 @@ const setUpInsights = (
     const now = occurredAt ?? context.now();
     const installId = context.installId;
     const userId = state.readUserId();
-    const response = state.readHttpResponse(movement.channel, appVersion);
+    const response = takeHttpResponse(
+      movement.type,
+      movement.channel,
+      appVersion,
+    );
     const body: InsightsEventBody = {
       ...movement,
       ...(response
@@ -340,7 +396,12 @@ const setUpInsights = (
   };
 
   const onHttpResponse = (response: UpdateHttpResponse) => {
-    if (context === null || state === null || context.appVersion === null)
+    if (
+      httpResponsePolicy === "none" ||
+      context === null ||
+      state === null ||
+      context.appVersion === null
+    )
       return;
     const body =
       response.body === null ? null : boundedText(response.body, 4_096);
@@ -348,14 +409,23 @@ const setUpInsights = (
     // A replayed response keeps the channel its check targeted, which the
     // failure it explains reports.
     const channel = response.channel ?? context.getChannel();
-    state.recordHttpResponse(channel, context.appVersion, {
+    const snapshot: InsightsHttpResponse = {
       resource: response.resource,
       status: response.status,
       path: boundedText(response.path, 1_024),
       body,
       bodyTruncated: response.bodyTruncated || body !== response.body,
       receivedAtMs: response.occurredAt ?? context.now(),
-    });
+    };
+    if (httpResponsePolicy === "all") {
+      state.recordHttpResponse(channel, context.appVersion, snapshot);
+    } else {
+      lastHttpResponse = {
+        channel,
+        appVersion: context.appVersion,
+        response: snapshot,
+      };
+    }
   };
 
   const admit = (body: InsightsEventBody): boolean => {

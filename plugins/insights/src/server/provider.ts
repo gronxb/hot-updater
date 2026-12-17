@@ -9,7 +9,10 @@ import type {
   InstallationRow,
 } from "./domain";
 import { InsightsBadRequestError } from "./errors";
-import { createBundleEventRow } from "./eventInput";
+import {
+  createBundleEventRow,
+  type InsightsHttpResponsePolicy,
+} from "./eventInput";
 import type { BundleEventFailure, BundleEventRow } from "./eventRow";
 import type {
   InsightsBundleEventFilter,
@@ -573,12 +576,17 @@ const assertInstallationRows = (
   }
 };
 
+export interface InsightsProviderOptions {
+  readonly httpResponse?: InsightsHttpResponsePolicy;
+}
+
 export const createInsightsProvider = (
   model: InsightsModel,
+  options?: InsightsProviderOptions,
 ): InsightsProvider =>
   Object.freeze({
     async appendBundleEvent(input) {
-      const event = createBundleEventRow(input);
+      const event = createBundleEventRow(input, options);
       await model.recordEvent({
         event,
       });

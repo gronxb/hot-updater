@@ -31,6 +31,7 @@ import {
   DatabaseConflictError,
   DatabaseConstraintError,
   DatabaseTransactionError,
+  isDatabaseStorageFullError,
 } from "./errors";
 import type { ResolvedModel, ResolvedSchema } from "./resolveSchema";
 
@@ -597,6 +598,7 @@ export const createTransactions = ({
         try {
           outcome = await adapter.write(ops);
         } catch (cause) {
+          if (isDatabaseStorageFullError(cause)) throw cause;
           throw new DatabaseAmbiguousCommitError(
             "The commit outcome is unknown.",
             { cause },

@@ -1,6 +1,10 @@
 import { postgres } from "@hot-updater/postgres";
 import { createHotUpdater } from "@hot-updater/server";
-import { apiKeys, insights, remoteConfig } from "@hot-updater/server/plugins";
+import {
+  apiKeys,
+  insightsFromEnv,
+  remoteConfig,
+} from "@hot-updater/server/plugins";
 import { attachDatabasePool } from "@vercel/functions";
 import { PostgresDialect } from "kysely";
 import pg from "pg";
@@ -29,7 +33,7 @@ attachDatabasePool(pool);
 
 const hotUpdater = createHotUpdater({
   database: postgres({ dialect: new PostgresDialect({ pool }) }),
-  plugins: [insights(), apiKeys(), remoteConfig()],
+  plugins: [insightsFromEnv(process.env), apiKeys(), remoteConfig()],
   storage: vercelBlobStorage({
     token: requireEnv("HOT_UPDATER_VERCEL_BLOB_READ_WRITE_TOKEN"),
   }),

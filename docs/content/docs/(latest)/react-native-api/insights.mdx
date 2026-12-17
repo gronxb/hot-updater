@@ -35,9 +35,10 @@ verifying reports and reading them.
 
 ## Options
 
-| Option  | Type      | Default | Description                                               |
-| ------- | --------- | ------- | --------------------------------------------------------- |
-| `debug` | `boolean` | `false` | Also report from debug builds, where `__DEV__` is `true`. |
+| Option         | Type                          | Default    | Description                                                                                                                   |
+| -------------- | ----------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `debug`        | `boolean`                     | `false`    | Also report from debug builds, where `__DEV__` is `true`.                                                                     |
+| `httpResponse` | `"errors" \| "all" \| "none"` | `"errors"` | Which reports attach the latest HTTP response snapshot (`"errors"` attaches only on `UPDATE_FAILED` without storage writes). |
 
 A debug build sends nothing by default, so development sessions stay out of
 production Insights. To test reporting from one, create the plugin with
@@ -108,13 +109,16 @@ installations. See [how the server counts reports](/docs/guides/insights#what-th
 
 ### HTTP responses
 
-The plugin keeps the latest catalog or artifact response (`200`, `304`, or an
-error) and attaches it to the next report it sends anyway, as
-`metadata.httpResponse`.
+By default (`httpResponse: "errors"`), the plugin keeps the latest catalog or
+artifact response in memory for the current session and attaches it only to
+`UPDATE_FAILED` reports as `metadata.httpResponse` (clearing it on healthy
+progress or once consumed).
 
-- It sends no extra request or report.
-- It keeps only one response per app version and channel, so it is a
-  snapshot, not a request log.
+- It sends no extra request or report, and writes nothing to device storage on
+  healthy checks under the default `"errors"` policy.
+- Pass `insights({ httpResponse: "all" })` on both the client and server to
+  persist and attach HTTP responses on every lifecycle report, or
+  `httpResponse: "none"` to disable capture entirely.
 - The snapshot has `resource`, `path`, `status`, the raw `body` (up to 4 KiB,
   with `bodyTruncated`), and `receivedAtMs`.
 - An empty body is `""`, and one that could not be read is `null`.
@@ -236,7 +240,7 @@ field:
 | `fromBundleId`, `fromReleaseId` | The artifact ID and bundle ID the app ran before the transition; for `UPDATE_FAILED`, the ones it runs. For `UNCHANGED`, `fromBundleId` is `null`, and `fromReleaseId` is the bundle ID a same-artifact adoption replaced, or `null`. |
 | `toBundleId`, `toReleaseId`     | The artifact ID and bundle ID the transition moved to; for `UNCHANGED`, the ones the app runs; for `UPDATE_FAILED`, the update's target, or the running bundle for a failed check. `toReleaseId` is `null` without a Release.         |
 | `updateStrategy`                | `appVersion` or `fingerprint`; `null` for `UNCHANGED`.                                                                                                                                                                                |
-| `metadata`                      | Optional `httpResponse` snapshot for any report, plus details by report type below.                                                                                                                                                   |
+| `metadata`                      | Optional `httpResponse` snapshot (attached only on `UPDATE_FAILED` under the default `httpResponse: "errors"` policy), plus details by report type below.                                                                                     |
 
 | Report              | `metadata`                                                                                                                                                                                                                            |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

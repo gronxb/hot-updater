@@ -4,41 +4,80 @@ import {
   type SqlExecutor,
   type SqlResult,
   type SqlStatement,
+  type StorageHealthController,
+  type ToolingDatabase,
 } from "@hot-updater/plugin-core";
-import type { ToolingDatabase } from "@hot-updater/plugin-core";
 
 /** A D1 result, from the binding or the REST API. */
 export interface D1ResultLike {
   readonly results?: readonly unknown[];
   readonly success?: boolean;
-  readonly meta?: { readonly changes?: number };
+  readonly error?: string;
+  readonly meta?: {
+    readonly changes?: number;
+    readonly size_after?: number;
+  };
 }
 
 export class D1ExecutionError extends Error {
   readonly name = "D1ExecutionError";
-  constructor() {
-    super("D1 did not successfully execute every requested statement");
+  constructor(message?: string) {
+    super(
+      message && message.trim().length > 0
+        ? message
+        : "D1 did not successfully execute every requested statement",
+    );
   }
 }
 
 export const toSqlResult = (result: D1ResultLike): SqlResult => {
-  if (result.success === false) throw new D1ExecutionError();
+  if (result.success === false) throw new D1ExecutionError(result.error);
   return {
     rows: (result.results ?? []) as Record<string, unknown>[],
     changes: result.meta?.changes ?? 0,
   };
 };
 
+/** Collects messages across `error`, its `cause` chain, and Cloudflare SDK `errors`. */
+const d1MessagesOf = (error: unknown, depth = 0): string[] => {
+  if (depth > 8 || error === null || error === undefined) return [];
+  if (typeof error !== "object") return [String(error)];
+  const record = error as Record<string, unknown>;
+  const messages: string[] = [];
+  if (typeof record.message === "string") messages.push(record.message);
+  if (Array.isArray(record.errors)) {
+    for (const item of record.errors) {
+      if (
+        typeof item === "object" &&
+        item !== null &&
+        typeof (item as Record<string, unknown>).message === "string"
+      ) {
+        messages.push((item as Record<string, unknown>).message as string);
+      }
+    }
+  }
+  if (record.cause !== undefined) {
+    messages.push(...d1MessagesOf(record.cause, depth + 1));
+  }
+  return messages;
+};
+
 /** D1 reports SQLite errors in the message; the SQL core classifies codes. */
 const withSqliteCode = (error: unknown): unknown => {
-  const message = error instanceof Error ? error.message : String(error);
-  const code = /UNIQUE constraint failed|constraint failed: .*PRIMARY/iu.test(
-    message,
-  )
-    ? "SQLITE_CONSTRAINT_UNIQUE"
-    : /SQLITE_BUSY|database is locked/iu.test(message)
-      ? "SQLITE_BUSY"
-      : undefined;
+  const messages = d1MessagesOf(error);
+  const combined = messages.join("\n");
+  const message =
+    error instanceof Error ? error.message : (messages[0] ?? String(error));
+  const code =
+    /Exceeded maximum DB size|SQLITE_FULL|database or disk is full/iu.test(
+      combined,
+    )
+      ? "SQLITE_FULL"
+      : /UNIQUE constraint failed|constraint failed: .*PRIMARY/iu.test(combined)
+        ? "SQLITE_CONSTRAINT_UNIQUE"
+        : /SQLITE_BUSY|database is locked/iu.test(combined)
+          ? "SQLITE_BUSY"
+          : undefined;
   return code === undefined
     ? error
     : Object.assign(new Error(message, { cause: error }), { code });
@@ -102,10 +141,13 @@ export const D1_MAX_OPS = 450;
  * so each write is one atomic batch that evaluates its guards first
  * (`_hu_write`).
  */
-export const createD1Database = (runner: {
-  query(statement: SqlStatement): Promise<SqlResult>;
-  batch(statements: readonly SqlStatement[]): Promise<readonly SqlResult[]>;
-}): ToolingDatabase => {
+export const createD1Database = (
+  runner: {
+    query(statement: SqlStatement): Promise<SqlResult>;
+    batch(statements: readonly SqlStatement[]): Promise<readonly SqlResult[]>;
+  },
+  options?: { readonly storageHealth?: StorageHealthController },
+): ToolingDatabase => {
   const query = retryingReads((statement) => runner.query(statement));
   const executor: SqlExecutor = {
     dialect: "sqlite",
@@ -126,5 +168,8 @@ export const createD1Database = (runner: {
   return createEngineDatabase({
     name: "d1Database",
     adapter: createSqlAdapter({ executor, maxOps: D1_MAX_OPS, maxParams: 100 }),
+    ...(options?.storageHealth === undefined
+      ? {}
+      : { storageHealth: options.storageHealth }),
   });
 };

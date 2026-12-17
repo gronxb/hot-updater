@@ -1,5 +1,8 @@
 import type { DatabaseAdapter, PhysicalTable } from "../../database/adapter";
-import type { AggregateBatching } from "../../types/databaseConfig";
+import type {
+  AggregateBatching,
+  StorageHealthController,
+} from "../../types/databaseConfig";
 import { coreModule, HOT_UPDATER_SCHEMA_VERSION } from "../core/schema";
 import { aggregateBatchingModule } from "../database/aggregateBatching";
 import type { ModelShape } from "../database/definitions";
@@ -135,6 +138,10 @@ export interface EngineDatabaseOptions {
    */
   readonly retry?: RetryOptions;
   /**
+   * Optional storage headroom controller exposed to non-critical plugins.
+   */
+  readonly storageHealth?: StorageHealthController;
+  /**
    * How `hot-updater db migrate` reads the stored settings rows, by key; by
    * default the engine's keys through the adapter. An adapter whose v0
    * database kept other settings rows reads every row itself, so the
@@ -156,6 +163,7 @@ export const createEngineDatabase = ({
   onCachedRoutesChange,
   aggregateBatching,
   retry,
+  storageHealth,
   readSettings: readStored,
 }: EngineDatabaseOptions): ToolingDatabase => {
   const fenced = withSchemaFence(adapter, name, coreSettings);
@@ -188,6 +196,7 @@ export const createEngineDatabase = ({
     ...(onCachedRoutesChange === undefined ? {} : { onCachedRoutesChange }),
     ...(aggregateBatching ? { aggregateBatching } : {}),
     ...(retry === undefined ? {} : { retry }),
+    ...(storageHealth === undefined ? {} : { storageHealth }),
     ...(adapter.dispose === undefined
       ? {}
       : { dispose: () => adapter.dispose!() }),

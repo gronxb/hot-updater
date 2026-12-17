@@ -20,6 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { DEFAULT_INSIGHTS_RETENTION } from "@/lib/insights-retention";
 import {
   EVENT_RANGES,
   type EventRange,
@@ -121,7 +122,7 @@ export function EventHistoryCard({
   onRefresh,
   pageNumber,
   range,
-  rawDays = 90,
+  rawDays = DEFAULT_INSIGHTS_RETENTION.rawDays,
   title = "All events",
 }: {
   readonly children?: ReactNode;

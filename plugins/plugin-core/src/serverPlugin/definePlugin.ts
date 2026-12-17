@@ -1,3 +1,4 @@
+import type { StorageHealthController } from "../types/databaseConfig";
 import type { CoreReads } from "./coreReads";
 import type { HotUpdaterDatabase } from "./databaseHandle";
 import type { ModuleSchema } from "./schema";
@@ -36,11 +37,47 @@ export interface PluginInstance<Api = unknown> {
 /** Core's reads: bundles, Releases, Catalogs, and channels, each through a declared index. Plugins never write core. */
 export type CoreReader = CoreReads;
 
+export interface PluginPrunePassOptions {
+  /** Cutoff timestamp (epoch ms) per logical table name; rows with `retention.column <= cutoff` expire. */
+  readonly cutoffs: Readonly<Record<string, number>>;
+  /** Maximum rows deleted per table in this pass. */
+  readonly limit: number;
+}
+
+export interface PluginPruneResult {
+  readonly deleted: Readonly<Record<string, number>>;
+  readonly total: number;
+  /** True when at least one table hit its batch limit and more expired rows may remain. */
+  readonly more: boolean;
+  /** Logical table names that hit their batch limit and may still have expired rows. */
+  readonly moreTables?: readonly string[];
+}
+
+/**
+ * Scoped pruning handle for a plugin's own expiring tables. A plugin can only
+ * prune its own tables, never core's or another plugin's.
+ */
+export interface PluginPruneHandle {
+  /** Whether the underlying adapter supports explicit pruning (false on native-TTL stores). */
+  readonly supported: boolean;
+  /**
+   * Rate-limited, lease-free emergency prune of one expiring table belonging to
+   * this plugin. Safe to await inline during shedding on serverless runtimes.
+   */
+  emergency(): Promise<number>;
+  /** Runs one bounded prune pass over this plugin's expiring tables. */
+  pass(options: PluginPrunePassOptions): Promise<PluginPruneResult>;
+}
+
 export interface PluginContext<S extends ModuleSchema> {
   /** The plugin's own tables and aggregates. */
   readonly db: HotUpdaterDatabase<S>;
   readonly core: CoreReader;
   now(): number;
+  /** Optional proactive storage headroom signal from the database provider. */
+  readonly storageHealth?: StorageHealthController;
+  /** Optional scoped pruning handle for this plugin's own expiring tables. */
+  readonly prune?: PluginPruneHandle;
 }
 
 export interface PluginProvides {

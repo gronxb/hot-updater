@@ -14,6 +14,7 @@ import {
   DatabaseAmbiguousCommitError,
   DatabaseConflictError,
   DatabaseConstraintError,
+  DatabaseStorageFullError,
   DatabaseTransactionError,
 } from "./errors";
 import { resolveSchema } from "./resolveSchema";
@@ -720,5 +721,20 @@ describe("engine transactions", () => {
         });
       }),
     ).rejects.toThrow("extra cannot be set");
+  });
+
+  it("rethrows DatabaseStorageFullError directly without retrying or wrapping as DatabaseAmbiguousCommitError", async () => {
+    const { db, faults, writes } = await setup({
+      retry: { attempts: 4, baseDelayMs: 0, maxDelayMs: 0 },
+    });
+    faults.inject = () => {
+      throw new DatabaseStorageFullError();
+    };
+    await expect(
+      db.transaction(async (tx) => {
+        tx.create("counters", { id: "full", value: 1, on_call: false });
+      }),
+    ).rejects.toBeInstanceOf(DatabaseStorageFullError);
+    expect(writes).toHaveLength(1);
   });
 });

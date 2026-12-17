@@ -1,7 +1,11 @@
 import { HotUpdaterConfigError } from "../serverPlugin/configError";
 import type { HotUpdaterDatabase } from "../serverPlugin/databaseHandle";
+import type { PluginPruneHandle } from "../serverPlugin/definePlugin";
 import type { ModuleSchema } from "../serverPlugin/schema";
-import type { EngineDatabase } from "../types/databaseConfig";
+import type {
+  EngineDatabase,
+  StorageHealthController,
+} from "../types/databaseConfig";
 import { coreModule, type CoreSchema } from "./core/schema";
 import { aggregateBatchingModule } from "./database/aggregateBatching";
 import { createDatabaseEngine } from "./database/database";
@@ -12,7 +16,7 @@ import {
   type SchemaModule,
   validateSchema,
 } from "./database/resolveSchema";
-import { pruneDuringWrites } from "./database/retention";
+import { createRetentionController } from "./database/retention";
 import {
   type PluginTables,
   pluginModule,
@@ -40,6 +44,10 @@ export interface Engine {
     readonly id: string;
     readonly schema: TSchema;
   }): HotUpdaterDatabase<TSchema>;
+  /** Scoped pruning handle for a plugin's own expiring tables. */
+  prune(plugin: { readonly id: string }): PluginPruneHandle;
+  /** Optional proactive storage headroom signal from the database provider. */
+  readonly storageHealth?: StorageHealthController;
   /** Applies the log rows of batched aggregates that no compaction has merged yet. */
   flush(): Promise<void>;
 }
@@ -111,11 +119,12 @@ export const createEngine = (
     ...(batching === undefined ? [] : [aggregateBatchingModule]),
   ]);
   const meter = readMeterOf(database);
+  const retention = createRetentionController(fenced, schema.tables, {
+    leaseTable: SETTINGS_TABLE,
+    now,
+  });
   const engine = createDatabaseEngine({
-    adapter: pruneDuringWrites(fenced, schema.tables, {
-      leaseTable: SETTINGS_TABLE,
-      now,
-    }),
+    adapter: retention.adapter,
     schema,
     ...(database.retry === undefined ? {} : { retry: database.retry }),
     ...(batching === undefined ? {} : { batching, now }),
@@ -134,6 +143,26 @@ export const createEngine = (
         module as SchemaModule & { readonly schema: ModuleSchema },
       ) as never;
     },
+    prune: (plugin) => {
+      if (!modules.has(plugin.id)) {
+        throw new HotUpdaterConfigError(
+          `Plugin "${plugin.id}" is not one of this engine's plugins.`,
+        );
+      }
+      const entries = [...schema.models.values()].filter(
+        (entry) =>
+          entry.module === plugin.id && entry.table.retention !== undefined,
+      );
+      const pluginTables = entries.map((entry) => entry.table);
+      return {
+        supported: retention.supported,
+        emergency: () => retention.emergencyPrune(pluginTables),
+        pass: (options) => retention.prunePass(entries, options),
+      };
+    },
+    ...(database.storageHealth === undefined
+      ? {}
+      : { storageHealth: database.storageHealth }),
     flush: () => engine.flush(),
   };
 };

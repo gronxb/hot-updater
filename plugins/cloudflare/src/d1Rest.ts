@@ -39,6 +39,7 @@ export const d1RestRunner = (config: D1RestConfig) => {
       client = undefined;
       throw error;
     }));
+  let lastSizeBytes: number | undefined;
   const batch = async (
     statements: readonly SqlStatement[],
   ): Promise<SqlResult[]> => {
@@ -57,7 +58,16 @@ export const d1RestRunner = (config: D1RestConfig) => {
     const results = [];
     for await (const resultPage of page.iterPages()) {
       for (const result of resultPage.result) {
-        results.push(toSqlResult(result as D1ResultLike));
+        const d1Result = result as D1ResultLike;
+        const sizeAfter = d1Result.meta?.size_after;
+        if (
+          typeof sizeAfter === "number" &&
+          Number.isFinite(sizeAfter) &&
+          sizeAfter > 0
+        ) {
+          lastSizeBytes = sizeAfter;
+        }
+        results.push(toSqlResult(d1Result));
       }
     }
     if (results.length !== statements.length) throw new D1ExecutionError();
@@ -66,5 +76,6 @@ export const d1RestRunner = (config: D1RestConfig) => {
   return {
     query: async (statement: SqlStatement) => (await batch([statement]))[0]!,
     batch,
+    getLastSizeBytes: () => lastSizeBytes,
   };
 };

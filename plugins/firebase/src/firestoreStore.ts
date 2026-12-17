@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 
-import type {
-  KeyValueStore,
-  KvCondition,
-  KvKey,
-  StoredRow,
+import {
+  DatabaseStorageFullError,
+  type KeyValueStore,
+  type KvCondition,
+  type KvKey,
+  type StoredRow,
 } from "@hot-updater/plugin-core";
 import {
   FieldPath,
@@ -91,8 +92,15 @@ const holds = (
 
 /** gRPC codes a rerun of the whole write can clear: DEADLINE_EXCEEDED, RESOURCE_EXHAUSTED, ABORTED, INTERNAL, UNAVAILABLE. */
 const TRANSIENT = new Set([4, 8, 10, 13, 14]);
+const FIRESTORE_STORAGE_QUOTA_MESSAGE = /storage|disk|size limit/iu;
 
 const codeOf = (error: unknown) => (error as { code?: unknown }).code as number;
+
+const isStorageQuotaError = (error: unknown): boolean =>
+  codeOf(error) === 8 &&
+  FIRESTORE_STORAGE_QUOTA_MESSAGE.test(
+    error instanceof Error ? error.message : String(error),
+  );
 
 /** Firestore reports a missing database as NOT_FOUND; it reads as a missing schema, like SQL's 42P01. */
 const missingDatabase = (error: unknown): never => {
@@ -259,6 +267,9 @@ export const createFirestoreStore = ({
         }
         return (await attempt(true))!;
       } catch (error) {
+        if (isStorageQuotaError(error)) {
+          throw new DatabaseStorageFullError(undefined, { cause: error });
+        }
         if (TRANSIENT.has(codeOf(error))) return { ok: false, retry: true };
         return missingDatabase(error);
       }

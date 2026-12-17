@@ -28,7 +28,8 @@ export interface ReleaseCatalogIssue {
     | "RELEASE_SCOPES_UNINDEXED"
     | "RELEASE_LABELS_MISSING"
     | "RELEASE_CATALOGS_WITHOUT_LABELS"
-    | "RELEASE_LABELS_UNCHECKED";
+    | "RELEASE_LABELS_UNCHECKED"
+    | "DATABASE_NEAR_LIMIT";
   /** The scope the issue is about; absent when no catalog could be read. */
   scopeKey?: string;
   message: string;

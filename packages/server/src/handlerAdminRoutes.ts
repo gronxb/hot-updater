@@ -14,6 +14,7 @@ import {
   type ReleaseFilter,
   type ReleasePolicyPatch,
   DatabaseRowReferencedError,
+  isDatabaseStorageFullError,
   type IosDeviceOutcome,
   type IosDeviceStatus,
 } from "@hot-updater/plugin-core";
@@ -100,6 +101,18 @@ export const answer = async (
             "A native build with this ID or built-in bundle ID is already registered.",
         },
         409,
+      );
+    }
+    if (isDatabaseStorageFullError(error)) {
+      return json(
+        {
+          code: "DATABASE_STORAGE_FULL",
+          error:
+            error instanceof Error
+              ? error.message
+              : "Database storage limit reached.",
+        },
+        507,
       );
     }
     throw error;

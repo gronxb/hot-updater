@@ -33,5 +33,9 @@ The deployed Function reads the app settings
 `HOT_UPDATER_AZURE_STORAGE_CONNECTION_STRING`,
 `HOT_UPDATER_AZURE_BLOB_CONTAINER` and
 `HOT_UPDATER_AZURE_COSMOS_CONNECTION_STRING`, set with
-`az functionapp config appsettings set`. Preserve unrelated app settings.
-Record the verified `https://<defaultHostName>` in deployment.json.
+`az functionapp config appsettings set`. Preserve unrelated app settings,
+including optional Insights app settings (`HOT_UPDATER_INSIGHTS_RAW_DAYS`,
+`HOT_UPDATER_INSIGHTS_DAILY_DAYS`, `HOT_UPDATER_INSIGHTS_HTTP_RESPONSE`, not
+required for setup; defaults: `30` days raw, `400` days daily, `"errors"` HTTP
+response policy). Record the verified `https://<defaultHostName>` in
+deployment.json.

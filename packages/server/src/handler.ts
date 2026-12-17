@@ -1,4 +1,7 @@
-import { HotUpdaterSchemaMigrationRequiredError } from "@hot-updater/plugin-core";
+import {
+  HotUpdaterSchemaMigrationRequiredError,
+  isDatabaseStorageFullError,
+} from "@hot-updater/plugin-core";
 
 import type { MountedEndpoint } from "./assembly/assemblePlugins";
 import { HotUpdaterConfigError } from "./assembly/assemblePlugins";
@@ -143,6 +146,21 @@ const createRequestHandler =
       if (error instanceof HotUpdaterSchemaMigrationRequiredError) {
         console.error(error.message);
         return errorResponse("Service unavailable", 503);
+      }
+      if (privateResponses && isDatabaseStorageFullError(error)) {
+        return Response.json(
+          {
+            code: "DATABASE_STORAGE_FULL",
+            error:
+              error instanceof Error
+                ? error.message
+                : "Database storage limit reached.",
+          },
+          {
+            headers: { "cache-control": "private, no-store" },
+            status: 507,
+          },
+        );
       }
       console.error("Hot Updater handler error:", error);
       return Response.json(

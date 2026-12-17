@@ -32,6 +32,7 @@ import {
   assertStorageOperations,
   createBundleStorageKey,
   createStorageRootUriWithPath,
+  isDatabaseStorageFullError,
   ReleaseCatalogCompilationError,
   ReleaseCatalogMutationError,
   semverSatisfies,
@@ -1157,6 +1158,14 @@ const deployPlatform = async ({
               },
             });
           } catch (e) {
+            if (
+              isDatabaseStorageFullError(e) ||
+              e instanceof ReleaseCatalogMutationError ||
+              (e instanceof ReleaseCatalogCompilationError &&
+                e.code === "CATALOG_OVERSIZE")
+            ) {
+              throw e;
+            }
             if (e instanceof Error) {
               p.log.error(e.message);
             }
@@ -1263,6 +1272,14 @@ const deployPlatform = async ({
 
     return { bundleId: confirmedBundleId, platform, runDeferredPatches };
   } catch (e) {
+    if (
+      isDatabaseStorageFullError(e) ||
+      e instanceof ReleaseCatalogMutationError ||
+      (e instanceof ReleaseCatalogCompilationError &&
+        e.code === "CATALOG_OVERSIZE")
+    ) {
+      throw e;
+    }
     reportUnexpectedError(e);
     process.exit(1);
   }
@@ -1438,11 +1455,16 @@ export const deploy = async (options: DeployOptions): Promise<void> => {
     // A refusal core words for the user, such as a catalog a later Hot
     // Updater wrote: its message, without a stack.
     if (
+      isDatabaseStorageFullError(error) ||
       error instanceof ReleaseCatalogMutationError ||
       (error instanceof ReleaseCatalogCompilationError &&
         error.code === "CATALOG_OVERSIZE")
     ) {
-      p.log.error(error.message);
+      p.log.error(
+        error instanceof Error
+          ? error.message
+          : "Database storage limit reached.",
+      );
       process.exitCode = 1;
       return;
     }

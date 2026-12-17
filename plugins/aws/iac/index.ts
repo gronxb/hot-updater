@@ -3,6 +3,7 @@ import {
   colors,
   confirmInitInputPersistence,
   ensureInstallPackages,
+  getHotUpdaterEnvValue,
   getHotUpdaterInitInputEnv,
   getInitProviderEnvVars,
   getInitProviderTextPromptValues,
@@ -400,6 +401,18 @@ export const runInit = async ({
       publicKeyId: publicKeyId,
       ssmParameterName: ssmParameterName,
       ssmRegion: bucketRegion,
+      insightsRawDays: getHotUpdaterEnvValue(
+        providerEnv,
+        "HOT_UPDATER_INSIGHTS_RAW_DAYS",
+      ),
+      insightsDailyDays: getHotUpdaterEnvValue(
+        providerEnv,
+        "HOT_UPDATER_INSIGHTS_DAILY_DAYS",
+      ),
+      insightsHttpResponse: getHotUpdaterEnvValue(
+        providerEnv,
+        "HOT_UPDATER_INSIGHTS_HTTP_RESPONSE",
+      ),
     },
   );
 

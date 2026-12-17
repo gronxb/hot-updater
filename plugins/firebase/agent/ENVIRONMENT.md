@@ -33,4 +33,8 @@ or substitute it for the runtime identity.
 
 The region and Firestore database ID are deployment-template inputs. Preserve an existing optional
 `HOT_UPDATER_CDN_URL` runtime setting when present; it is not required for a new
-direct-Function deployment. Record the verified Function URL in deployment.json.
+direct-Function deployment. Also preserve any optional Insights runtime settings
+(`HOT_UPDATER_INSIGHTS_RAW_DAYS`, `HOT_UPDATER_INSIGHTS_DAILY_DAYS`,
+`HOT_UPDATER_INSIGHTS_HTTP_RESPONSE`) on redeploy; they are not required for
+setup (defaults: `30` days raw, `400` days daily, `"errors"` HTTP response
+policy). Record the verified Function URL in deployment.json.

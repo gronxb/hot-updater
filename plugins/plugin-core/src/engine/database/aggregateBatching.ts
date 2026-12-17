@@ -11,7 +11,7 @@ import type { AggregateShape } from "./definitions";
 import type { StorageEngine } from "./engine";
 import { type AggregateChange, recordAggregate } from "./engineAggregates";
 import type { TransactionEngine } from "./engineTransaction";
-import { DatabaseTransactionError } from "./errors";
+import { DatabaseTransactionError, isDatabaseStorageFullError } from "./errors";
 import type {
   ResolvedModel,
   ResolvedSchema,
@@ -359,7 +359,19 @@ export const createAggregateBatches = ({
   const holder = crypto.randomUUID().replaceAll("-", "");
   const table = (name: string) => schema.models.get(name)!.table;
   const warned = new Set<string>();
+  const STORAGE_WARN_INTERVAL_MS = 60_000;
+  let lastStorageWarnAt = -Infinity;
   const warn = (what: string) => (error: unknown) => {
+    if (isDatabaseStorageFullError(error)) {
+      const at = now();
+      if (at - lastStorageWarnAt < STORAGE_WARN_INTERVAL_MS) return;
+      lastStorageWarnAt = at;
+      console.warn(
+        `[hot-updater] Aggregate ${what} paused: database storage limit reached.`,
+        error,
+      );
+      return;
+    }
     if (warned.has(what)) return;
     warned.add(what);
     console.warn(`[hot-updater] Aggregate ${what} failed.`, error);
@@ -626,6 +638,7 @@ export const createAggregateBatches = ({
     let clear = false;
     // Rows read and not yet applied, which the next group takes first.
     let carried: { logs: readonly LogRow[]; more: boolean } | undefined;
+    let storageFull = false;
     try {
       for (let group = 0; ; group += 1) {
         clear = await deleteApplied(held);
@@ -643,14 +656,21 @@ export const createAggregateBatches = ({
         carried = rest.length > 0 ? { logs: rest, more } : undefined;
         pending = more || applied.count < logs.length;
       }
+    } catch (error) {
+      if (isDatabaseStorageFullError(error)) {
+        storageFull = true;
+      }
+      throw error;
     } finally {
-      nextDue = now() + (pending ? 0 : windowMs);
-      const set = {
-        until: 0,
-        next: nextDue,
-        ...(clear ? { applied: "[]" } : {}),
-      };
-      await commit([leaseOp(held, set).op]);
+      nextDue = now() + (pending && !storageFull ? 0 : windowMs);
+      if (!storageFull) {
+        const set = {
+          until: 0,
+          next: nextDue,
+          ...(clear ? { applied: "[]" } : {}),
+        };
+        await commit([leaseOp(held, set).op]);
+      }
       known.clear();
     }
   };

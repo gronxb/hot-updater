@@ -1,4 +1,5 @@
 import {
+  DatabaseStorageFullError,
   type DatabaseAdapter,
   type DatabaseKey,
   type DatabaseKeyValue,
@@ -272,6 +273,13 @@ export const createMongoAdapter = (
           await session.abortTransaction().catch(() => undefined);
         }
         const failure = mongoError(error);
+        if (
+          failure?.code === 14031 ||
+          (failure?.code === 8000 &&
+            /space|storage|quota/iu.test(failure.message))
+        ) {
+          throw new DatabaseStorageFullError(undefined, { cause: error });
+        }
         if (
           failure?.hasErrorLabel("TransientTransactionError") ||
           failure?.code === 112

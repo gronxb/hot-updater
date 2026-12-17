@@ -20,6 +20,10 @@ import {
 } from "../../../database/values";
 import { readSqlSchemaState } from "../../db/sqlSchemaState";
 import {
+  DatabaseStorageFullError,
+  isDatabaseStorageFullError,
+} from "../errors";
+import {
   createTableStatements,
   isMultiIndex,
   pruneStatements,
@@ -86,10 +90,15 @@ const UNIQUE = codes(
 const RETRY = codes(
   "40001 40P01 1213 1205 SQLITE_BUSY SQLITE_BUSY_SNAPSHOT SQLITE_LOCKED SQLITE:5 SQLITE:517 SQLITE:6",
 );
+const STORAGE_FULL = codes(
+  "53100 1114 1021 ER_RECORD_FILE_FULL ER_DISK_FULL SQLITE_FULL SQLITE:13",
+);
+const STORAGE_FULL_MESSAGE =
+  /exceeded maximum db size|database or disk is full|no space left on device|disk full|storage (?:size )?limit|project size limit/iu;
 
 /** Driver codes on an error and its causes: SQLSTATE, MySQL errno, SQLite codes. */
 const codesOf = (error: unknown, depth = 0): string[] => {
-  if (typeof error !== "object" || error === null || depth > 3) return [];
+  if (typeof error !== "object" || error === null || depth > 8) return [];
   const record = error as Record<string, unknown>;
   const named = ["code", "errno", "sqlState", "extendedCode"].flatMap((field) =>
     record[field] === undefined ? [] : [String(record[field])],
@@ -100,14 +109,31 @@ const codesOf = (error: unknown, depth = 0): string[] => {
   return [...named, ...sqlite, ...codesOf(record.cause, depth + 1)];
 };
 
-/** A constraint names the failed op; a transient error asks the engine to retry. */
+const messagesOf = (error: unknown, depth = 0): string[] => {
+  if (typeof error !== "object" || error === null || depth > 8) return [];
+  const record = error as Record<string, unknown>;
+  const own = typeof record.message === "string" ? [record.message] : [];
+  return [...own, ...messagesOf(record.cause, depth + 1)];
+};
+
+/** A constraint names the failed op; a transient error asks the engine to retry; storage_full means capacity is exhausted. */
 export const classifySqlError = (
   error: unknown,
-): "constraint" | "retry" | undefined => {
+): "constraint" | "retry" | "storage_full" | undefined => {
+  if (isDatabaseStorageFullError(error)) return "storage_full";
   const found = codesOf(error);
+  if (found.some((code) => STORAGE_FULL.has(code))) return "storage_full";
   if (found.some((code) => UNIQUE.has(code))) return "constraint";
-  return found.some((code) => RETRY.has(code)) ? "retry" : undefined;
+  if (found.some((code) => RETRY.has(code))) return "retry";
+  return messagesOf(error).some((message) => STORAGE_FULL_MESSAGE.test(message))
+    ? "storage_full"
+    : undefined;
 };
+
+const toStorageFullError = (error: unknown): DatabaseStorageFullError =>
+  error instanceof DatabaseStorageFullError
+    ? error
+    : new DatabaseStorageFullError(undefined, { cause: error });
 
 /** Adds a parameter to a statement and returns its placeholder. */
 type Bind = (value: unknown, column?: PhysicalColumn) => string;
@@ -519,6 +545,7 @@ export const createSqlAdapter = ({
           return { ok: false, failedOp: error.index };
         }
         const kind = classifySqlError(error);
+        if (kind === "storage_full") throw toStorageFullError(error);
         if (kind === "retry") return { ok: false, retry: true };
         // A batch checked unique fields ahead; a constraint there is among the ops themselves.
         if (kind === "constraint" && executor.batch) {
@@ -535,16 +562,23 @@ export const createSqlAdapter = ({
         tablePrefix,
         limit,
       ).map((render) => sql((bind) => render(() => bind(before))));
-      const results = executor.batch
-        ? await executor.batch(statements)
-        : await executor.transaction(async (connection) => {
-            const done: SqlResult[] = [];
-            for (const statement of statements) {
-              done.push(await connection.execute(statement));
-            }
-            return done;
-          });
-      return results.at(-1)?.changes ?? 0;
+      try {
+        const results = executor.batch
+          ? await executor.batch(statements)
+          : await executor.transaction(async (connection) => {
+              const done: SqlResult[] = [];
+              for (const statement of statements) {
+                done.push(await connection.execute(statement));
+              }
+              return done;
+            });
+        return results.at(-1)?.changes ?? 0;
+      } catch (error) {
+        if (classifySqlError(error) === "storage_full") {
+          throw toStorageFullError(error);
+        }
+        throw error;
+      }
     },
 
     migrations: {

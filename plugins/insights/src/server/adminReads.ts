@@ -1,6 +1,10 @@
 import type { RemoteDatabase } from "@hot-updater/plugin-core";
 
-import type { InsightsApi } from "./index";
+import type {
+  InsightsApi,
+  InsightsPruneInput,
+  InsightsPruneResult,
+} from "./index";
 import { createInsightsModel } from "./model";
 import { createInsightsProvider } from "./provider";
 import type {
@@ -24,6 +28,7 @@ export type InsightsReads = Omit<InsightsProvider, "appendBundleEvent"> & {
   getUpdateFailures(
     input: InsightsUpdateFailuresInput,
   ): Promise<InsightsUpdateFailures>;
+  prune?(input?: InsightsPruneInput): Promise<InsightsPruneResult>;
 };
 
 /** The reads over the `insights()` API tooling assembled on the server's database. */
@@ -31,6 +36,7 @@ export const createInsightsReads = (api: InsightsApi): InsightsReads => ({
   ...createInsightsProvider(createInsightsModel(api)),
   getRetention: async () => api.retention,
   getUpdateFailures: api.getUpdateFailures,
+  prune: api.prune,
 });
 
 /** The `error` a failed admin route answered with, or a message naming its status. */
@@ -152,5 +158,19 @@ export const createInsightsAdminReads = (
         }),
       ),
     getRetention: () => required("/retention"),
+    prune: async (input?: InsightsPruneInput): Promise<InsightsPruneResult> => {
+      const response = await fetchAdmin("/prune", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(input ?? {}),
+      });
+      if (response.status === 404) {
+        throw new Error(
+          "The server does not expose the Insights prune route (`POST /prune`). Upgrade the server or run `hot-updater insights prune` directly against your server definition.",
+        );
+      }
+      if (!response.ok) throw await errorOf(response, "/prune");
+      return (await response.json()) as InsightsPruneResult;
+    },
   };
 };

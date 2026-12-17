@@ -10,6 +10,7 @@ import type {
   PatchOperation,
 } from "@azure/cosmos";
 import {
+  DatabaseStorageFullError,
   encodeKvKey,
   type KeyValueStore,
   type KvKey,
@@ -157,6 +158,37 @@ const guardOf = (v: number) => `FROM c WHERE c.row._v = ${JSON.stringify(v)}`;
 /** Statuses a rerun of the whole write can clear: timeout, throttling, retry-with, unavailable. */
 const TRANSIENT = new Set([408, 429, 449, 503]);
 
+/** Cosmos DB PartitionKeyQuotaExceeded substatus (HTTP 403 substatus 1014). */
+const COSMOS_PARTITION_QUOTA_SUBSTATUS = 1014;
+
+/** Reads Cosmos substatus from direct fields or `x-ms-substatus` headers across causes. */
+const substatusOf = (error: unknown): number | undefined => {
+  for (
+    let at: unknown = error, depth = 0;
+    at !== null && typeof at === "object" && depth <= 8;
+    at = (at as { cause?: unknown }).cause, depth += 1
+  ) {
+    const record = at as {
+      substatus?: unknown;
+      headers?: Record<string, unknown>;
+    };
+    const raw =
+      record.substatus ??
+      record.headers?.["x-ms-substatus"] ??
+      record.headers?.["X-MS-Substatus"];
+    if (raw !== undefined && raw !== null && raw !== "") {
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+  }
+  return undefined;
+};
+
+const isCosmosStorageQuotaError = (
+  status: unknown,
+  substatus: unknown,
+): boolean =>
+  status === 403 && Number(substatus) === COSMOS_PARTITION_QUOTA_SUBSTATUS;
 /** An error's HTTP status, or its cause's: the SDK wraps some answers, such as a failed batch's. */
 const statusOf = (error: unknown): unknown => {
   for (
@@ -805,7 +837,11 @@ export const createCosmosStore = ({
             `A Cosmos DB batch takes ${BATCH_OPERATIONS} operations; this write needs ${planned.length}.`,
           );
         }
-        let results: readonly { readonly statusCode: number }[];
+        let results: readonly {
+          readonly statusCode: number;
+          readonly substatus?: number;
+        }[];
+        let batchSubstatus: number | undefined;
         try {
           const response = await (
             await container()
@@ -813,16 +849,38 @@ export const createCosmosStore = ({
             planned.map(({ operation }) => operation),
             COSMOS_PARTITION,
           );
+          batchSubstatus = substatusOf(response);
           if (response.result === undefined) {
+            if (isCosmosStorageQuotaError(response.code, batchSubstatus)) {
+              throw new DatabaseStorageFullError(
+                "Azure Cosmos DB partition storage quota exceeded (20 GB per logical partition). Lower Insights retention or wait for TTL expiry.",
+                { cause: response },
+              );
+            }
             throw Object.assign(
               new Error(
                 `Cosmos DB refused the batch with status ${response.code}`,
               ),
-              { code: response.code },
+              {
+                code: response.code,
+                ...(batchSubstatus === undefined
+                  ? {}
+                  : { substatus: batchSubstatus }),
+              },
             );
           }
-          results = response.result;
+          results = response.result as readonly {
+            readonly statusCode: number;
+            readonly substatus?: number;
+          }[];
         } catch (error) {
+          if (error instanceof DatabaseStorageFullError) throw error;
+          if (isCosmosStorageQuotaError(statusOf(error), substatusOf(error))) {
+            throw new DatabaseStorageFullError(
+              "Azure Cosmos DB partition storage quota exceeded (20 GB per logical partition). Lower Insights retention or wait for TTL expiry.",
+              { cause: error },
+            );
+          }
           if (emulatorAborted(error)) continue;
           if (TRANSIENT.has(statusOf(error) as number)) {
             return { ok: false, retry: true };
@@ -834,8 +892,19 @@ export const createCosmosStore = ({
           ({ statusCode }) => statusCode >= 400 && statusCode !== 424,
         );
         if (failed === -1) return { ok: true };
-        const status = results[failed]!.statusCode;
+        const failedItem = results[failed]!;
+        const status = failedItem.statusCode;
         const { position, onFailure } = planned[failed]!;
+        if (
+          isCosmosStorageQuotaError(
+            status,
+            failedItem.substatus ?? substatusOf(failedItem) ?? batchSubstatus,
+          )
+        ) {
+          throw new DatabaseStorageFullError(
+            "Azure Cosmos DB partition storage quota exceeded (20 GB per logical partition). Lower Insights retention or wait for TTL expiry.",
+          );
+        }
         if (TRANSIENT.has(status)) return { ok: false, retry: true };
         if (status !== 404 && status !== 409 && status !== 412) {
           throw new Error(

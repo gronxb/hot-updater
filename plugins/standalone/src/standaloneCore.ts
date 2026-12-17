@@ -1,6 +1,7 @@
 import {
   compareUtf8,
   DatabaseBundleNotFoundError,
+  DatabaseStorageFullError,
   ReleaseCatalogCompilationError,
   ReleaseCatalogMutationError,
   ReleaseManagementError,
@@ -74,6 +75,9 @@ const refusal = (status: number, value: unknown, fallback: string): Error => {
   }
   if (code === "CATALOG_OVERSIZE") {
     return new ReleaseCatalogCompilationError(code, message);
+  }
+  if (code === "DATABASE_STORAGE_FULL") {
+    return new DatabaseStorageFullError(message);
   }
   if (code === "BUNDLE_NOT_FOUND" && isRecord(value)) {
     const id = /"([^"]+)"/u.exec(message)?.[1] ?? "";
