@@ -1,5 +1,6 @@
 import {
   DatabaseBundleNotFoundError,
+  DatabaseStorageFullError,
   ReleaseCatalogMutationError,
   ReleaseManagementError,
 } from "@hot-updater/plugin-core";
@@ -59,6 +60,9 @@ const refusal = (status: number, value: unknown, fallback: string): Error => {
   }
   if (typeof code === "string" && CATALOG_CODES.has(code)) {
     return new ReleaseCatalogMutationError(code as CatalogCode, message);
+  }
+  if (code === "DATABASE_STORAGE_FULL") {
+    return new DatabaseStorageFullError(message);
   }
   if (code === "BUNDLE_NOT_FOUND" && isRecord(value)) {
     const id = /"([^"]+)"/u.exec(message)?.[1] ?? "";

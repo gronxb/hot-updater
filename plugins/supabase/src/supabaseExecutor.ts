@@ -1,7 +1,8 @@
-import type {
-  SqlExecutor,
-  SqlResult,
-  SqlStatement,
+import {
+  DatabaseStorageFullError,
+  type SqlExecutor,
+  type SqlResult,
+  type SqlStatement,
 } from "@hot-updater/plugin-core";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -29,13 +30,20 @@ export const toApplyStatement = ({ sql, params }: SqlStatement) => {
 };
 
 /** PostgREST's code for a missing function or table reads as a missing table. */
-const withCode = (error: { code?: string; message: string }) =>
-  Object.assign(new Error(error.message, { cause: error }), {
+const withCode = (error: { code?: string; message: string }) => {
+  if (error.code === "25006") {
+    return new DatabaseStorageFullError(
+      "Supabase database is in read-only mode (often caused by exceeding disk quota). Lower Insights retention or run `hot-updater insights prune` to free space.",
+      { cause: error },
+    );
+  }
+  return Object.assign(new Error(error.message, { cause: error }), {
     code:
       error.code === "PGRST202" || error.code === "PGRST205"
         ? "42P01"
         : error.code,
   });
+};
 
 /**
  * The SQL core's executor over Supabase: every statement goes through the

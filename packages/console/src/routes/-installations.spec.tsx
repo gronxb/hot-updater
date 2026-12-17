@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   installation: vi.fn(),
   matches: vi.fn(),
   navigate: vi.fn(),
+  retention: vi.fn(() => ({ rawDays: 90, dailyDays: 400 })),
   search: vi.fn(),
 }));
 
@@ -49,7 +50,7 @@ vi.mock("@/lib/insights-api", () => ({
   useInsightsInstallationEventsQuery: mocks.history,
   useInsightsInstallationQuery: mocks.installation,
   useInsightsInstallationsQuery: mocks.matches,
-  useInsightsRetention: () => ({ rawDays: 90, dailyDays: 400 }),
+  useInsightsRetention: () => mocks.retention(),
 }));
 
 import { Route } from "./installations";
@@ -92,6 +93,7 @@ const event = (
 
 describe("InstallationsPage", () => {
   beforeEach(() => {
+    mocks.retention.mockReturnValue({ rawDays: 90, dailyDays: 400 });
     mocks.search.mockReturnValue({ eventsBefore: 100 });
     mocks.events.mockReturnValue({
       data: {
@@ -317,5 +319,29 @@ describe("InstallationsPage", () => {
       state: expect.any(Function),
       to: "/installations",
     });
+  });
+
+  it("clamps a stale 90d URL range to the server's 30-day raw retention and drops its stale cursor", () => {
+    mocks.retention.mockReturnValue({ rawDays: 30, dailyDays: 400 });
+    mocks.search.mockReturnValue({
+      eventsBefore: END,
+      eventsCursor: "stale-90d-cursor",
+      eventsRange: "90d",
+    });
+    render(<InstallationsPage />);
+
+    expect(mocks.events).toHaveBeenCalledWith(
+      {
+        beforeReceivedAtMs: END,
+        cursor: undefined,
+        limit: 20,
+        sinceMs: END - 30 * DAY_MS,
+      },
+      true,
+    );
+    expect(
+      screen.getByRole("tab", { name: "Last 30 days", selected: true }),
+    ).toBeDefined();
+    expect(screen.queryByRole("tab", { name: "Last 90 days" })).toBeNull();
   });
 });

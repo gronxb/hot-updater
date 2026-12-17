@@ -244,11 +244,13 @@ export const retentionOrder = (table: PhysicalTable) => {
  * retention, oldest first in {@link retentionOrder}: its multi-valued index
  * entries, then the rows, which a concurrent write that moved the retention
  * column past `before` keeps. `before` renders the bound each time it
- * appears. MySQL deletes with ORDER BY and LIMIT. Elsewhere the cutoff is
- * the last of the `limit` oldest expired rows in that order, a row value
- * the index ranges over. PostgreSQL's shapes pass Supabase's apply RPC: no
- * IN, no AS, aliases `i` and `b`; SQLite's (D1's) delete each doomed row's
- * entries by the index table's key.
+ * appears. Each dialect bounds the inner scan to `limit` rows via the
+ * retention index and joins back by primary key / rowid so an expired day
+ * with tens of thousands of rows never scans past `limit`. PostgreSQL's
+ * shapes pass Supabase's apply RPC: no IN, no AS, aliases `i` and `b`;
+ * SQLite's (D1's) delete each doomed row's multi-valued index entries by the
+ * index table's composite primary key via `json_each` (v1.1 index tables carry
+ * no separate `__key` index).
  */
 export const pruneStatements = (
   dialect: SqlDialect,
@@ -264,10 +266,14 @@ export const pruneStatements = (
     order.map((column) => `${alias}.${column}${direction}`).join(", ");
   const oldest = (before: () => string) =>
     `SELECT ${list("i")} FROM ${name} i WHERE i.${at} <= ${before()} ORDER BY ${list("i", " ASC")} LIMIT ${limit}`;
-  // The row value first: SQLite bounds the index range with the first
-  // comparison it can, and the retention column alone reads every expired row.
-  const doomed = (alias: string, before: () => string) =>
-    `(${list(alias)}) <= (SELECT ${list("b")} FROM (${oldest(before)}) b ORDER BY ${list("b", " DESC")} LIMIT 1) AND ${alias}.${at} <= ${before()}`;
+  const keyCols = (alias?: string) =>
+    table.key
+      .map((column) => (alias ? `${alias}.${quote(column)}` : quote(column)))
+      .join(", ");
+  const keyTuple = (alias?: string) =>
+    table.key.length === 1 ? keyCols(alias) : `(${keyCols(alias)})`;
+  const oldestKeys = (before: () => string) =>
+    `SELECT ${keyCols("i")} FROM ${name} i WHERE i.${at} <= ${before()} ORDER BY ${list("i", " ASC")} LIMIT ${limit}`;
   const entries = table.indexes
     .filter((index) => isMultiIndex(table, index))
     .map((index) => quote(`${tablePrefix}${table.name}__${index.name}`));
@@ -276,9 +282,19 @@ export const pruneStatements = (
       .map((column) => `${left}.${quote(column)} = ${right}.${quote(column)}`)
       .join(" AND ");
   if (dialect === "sqlite") {
+    const hasRowIdColumn = table.columns.some(
+      (column) => column.name.toLowerCase() === "_rowid_",
+    );
+    const boundedWhere = (alias: string, before: () => string) => {
+      const prefix = alias ? `${alias}.` : "";
+      return hasRowIdColumn
+        ? `${keyTuple(alias || undefined)} IN (${oldestKeys(before)}) AND +${prefix}${at} <= ${before()}`
+        : `${prefix}_rowid_ IN (SELECT i._rowid_ FROM ${name} i WHERE i.${at} <= ${before()} ORDER BY ${list("i", " ASC")} LIMIT ${limit}) AND +${prefix}${at} <= ${before()}`;
+    };
     // The doomed rows' entries, whole: each multi-valued column's values
-    // from its JSON array, so each entry is one seek on the index table's
-    // key. SQLite runs EXISTS once per index table row instead.
+    // from its JSON array, bounded to `limit` rowid seeks on the base table,
+    // so each entry is one PK seek on the index table without needing a 1.2
+    // `__key` index migration.
     return [
       ...table.indexes
         .filter((index) => isMultiIndex(table, index))
@@ -297,9 +313,9 @@ export const pruneStatements = (
           );
           const into = quote(`${tablePrefix}${table.name}__${index.name}`);
           return (before: () => string) =>
-            `DELETE FROM ${into} WHERE (${columns.map(quote).join(", ")}) IN (SELECT ${values.join(", ")} FROM ${name} b${each.join("")} WHERE ${doomed("b", before)})`;
+            `DELETE FROM ${into} WHERE (${columns.map(quote).join(", ")}) IN (SELECT ${values.join(", ")} FROM ${name} b${each.join("")} WHERE ${boundedWhere("b", before)})`;
         }),
-      (before) => `DELETE FROM ${name} WHERE ${doomed(name, before)}`,
+      (before) => `DELETE FROM ${name} WHERE ${boundedWhere("", before)}`,
     ];
   }
   if (dialect === "mysql") {
@@ -312,11 +328,16 @@ export const pruneStatements = (
         `DELETE FROM ${name} WHERE ${at} <= ${before()} ORDER BY ${order.join(", ")} LIMIT ${limit}`,
     ];
   }
+  // PostgreSQL: EXISTS over a `limit`-bounded derived subquery drives a
+  // Nested Loop Semi Join from the retention index into primary-key seeks.
+  // `+ 0` keeps the outer concurrency guard from diverting the planner onto
+  // a full scan of the retention index while staying within Supabase's RPC.
   return [
     ...entries.map(
       (index) => (before: () => string) =>
-        `DELETE FROM ${index} WHERE EXISTS (SELECT * FROM ${name} b WHERE ${keyOf("b", index)} AND ${doomed("b", before)})`,
+        `DELETE FROM ${index} WHERE EXISTS (SELECT * FROM (${oldestKeys(before)}) b WHERE ${keyOf("b", index)})`,
     ),
-    (before) => `DELETE FROM ${name} WHERE ${doomed(name, before)}`,
+    (before) =>
+      `DELETE FROM ${name} WHERE EXISTS (SELECT * FROM (${oldestKeys(before)}) b WHERE ${keyOf("b", name)}) AND ${name}.${at} + 0 <= ${before()}`,
   ];
 };

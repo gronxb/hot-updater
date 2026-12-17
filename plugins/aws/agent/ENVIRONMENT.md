@@ -49,3 +49,15 @@ code, not ordinary Lambda environment variables. Follow SETUP.md for the role,
 qualified Lambda ARN, CloudFront key/group IDs and the regional SSM signing pair.
 Persist new signing material privately before remote registration and reuse it.
 The manifest/deployment record holds resource identifiers, never private keys.
+
+Optional `hot-updater init` build-time inputs (baked into the Lambda@Edge bundle
+when running `hot-updater init`; never set as ordinary Lambda environment
+variables, and not required for agent setup — the prebuilt scaffold uses the
+defaults and DynamoDB expires items natively via `_ttl`):
+
+- `HOT_UPDATER_INSIGHTS_RAW_DAYS`: whole days (≥ 1, default `30`) for raw
+  Insights events and hourly rollups.
+- `HOT_UPDATER_INSIGHTS_DAILY_DAYS`: whole days (≥ `rawDays`, default `400`) for
+  daily rollups, distributions, and installation heads.
+- `HOT_UPDATER_INSIGHTS_HTTP_RESPONSE`: `"errors"` (default, stores HTTP
+  response snapshots only on `UPDATE_FAILED`), `"all"`, or `"none"`.

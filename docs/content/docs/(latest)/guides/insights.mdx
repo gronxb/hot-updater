@@ -184,7 +184,8 @@ deployed bundle.
 
 **All events** lists downloads, launches of a new bundle, crashes, update
 failures, and changes such as a first report or a new app version, newest
-first, over up to 90 days. A launch that changes nothing isn't listed; it
+first, kept for 30 days by default (up to 90 days per query when retention is
+increased). A launch that changes nothing isn't listed; it
 counts in App usage and shows as the installation's latest report.
 
 Search by **user ID or installation ID** to open an installation: its latest
@@ -244,29 +245,51 @@ the exact rules and the report format.
 
 | Data | Kept by default |
 | --- | --- |
-| Raw events, hourly totals, and the failure breakdown | 90 days |
+| Raw events, hourly totals, and the failure breakdown | 30 days |
 | Daily totals and distributions | 13 months (400 days) |
 | An installation's latest report | 13 months after it last reports |
 | Lifetime counts per release (Bundles list) | Forever |
 
-On a self-hosted server, change the periods on the plugin, in both the server's
-`createHotUpdater` and `hot-updater.config.ts`, so the CLI prunes as the
-server does:
+On managed servers, set optional environment variables without editing server
+code:
+
+- `HOT_UPDATER_INSIGHTS_RAW_DAYS` — whole days for raw events and hourly rollups (default `30`).
+- `HOT_UPDATER_INSIGHTS_DAILY_DAYS` — whole days for daily rollups and installation heads (default `400`, must be `>= rawDays`).
+- `HOT_UPDATER_INSIGHTS_HTTP_RESPONSE` — `"errors"` (default, stores `http_response` only on `UPDATE_FAILED`), `"all"`, or `"none"`.
+- `HOT_UPDATER_D1_MAX_BYTES` (Cloudflare D1 only) — database size limit in bytes for proactive 92% headroom shedding (default `10000000000` for Workers Paid; set `524288000` on Workers Free).
+
+On a self-hosted server, change the periods or `httpResponse` policy directly on
+the plugin (or use `insightsFromEnv(process.env)`), in both the server's
+`createHotUpdater` and `hot-updater.config.ts`:
 
 ```ts
-insights({ retention: { rawDays: 30, dailyDays: 400 } });
+insights({
+  retention: { rawDays: 14, dailyDays: 90 },
+  httpResponse: "errors",
+});
 ```
 
-Both are whole days, at least 1, with `dailyDays` at least `rawDays`. On
-DynamoDB, Firestore, and MongoDB, rows already written keep the expiry they
-were written with. Managed servers use the defaults; keep `plugins` in their
-config as init wrote it.
+Both retention periods are whole days (`1`..`36500`), with `dailyDays` at least
+`rawDays`. On DynamoDB, Firestore, Cosmos DB, and MongoDB, rows already written
+keep the expiry they were written with.
 
-Expired data leaves without a scheduler: DynamoDB, Firestore, and MongoDB
-delete it with their TTL features (which `hot-updater db migrate` or the
-managed setup turns on), and SQL databases, D1, and Supabase delete up to 500
-expired rows a table during writes, hourly. A Console view that reaches past
-what is kept shows **Partial history**.
+Expired data leaves without a scheduler: DynamoDB, Firestore, Cosmos DB, and
+MongoDB delete it with their native TTL features (which `hot-updater db migrate`
+or the managed setup turns on), and SQL databases (D1, Supabase, Postgres,
+MySQL, SQLite) delete up to 500 expired rows per table during writes (hourly in
+steady state, every 10 seconds while draining a backlog). To drain a backlog
+immediately on SQL databases, run:
+
+```bash
+npx hot-updater insights prune --raw-days 14 --dry-run
+npx hot-updater insights prune --raw-days 14 --yes
+```
+
+When a database reaches its storage limit (or 92% of `HOT_UPDATER_D1_MAX_BYTES`
+on Cloudflare D1), `POST /events` sheds incoming analytics with `204 No Content`
+and `x-hot-updater-insights-dropped` while running rate-limited emergency
+pruning so core OTA updates and deploys stay available. A Console view that
+reaches past what is kept shows **Partial history**.
 
 ## What Insights writes
 
@@ -304,7 +327,7 @@ so a newer SDK's report still records on an older server.
 
 | Status | Meaning |
 | --- | --- |
-| `204` | Recorded, or already recorded under the same `eventId` |
+| `204` | Recorded, already recorded under the same `eventId`, or shed when database storage is full (`x-hot-updater-insights-dropped`) |
 | `400` | A missing or invalid field |
 | `413` | The body is larger than 16 KB |
 | `503` | The database is busy; retry after `Retry-After` seconds |
@@ -313,7 +336,8 @@ so a newer SDK's report still records on an older server.
 
 The admin handler serves the Console's reads: `GET /overview`, `GET /events`
 (at most 90 days per request), `GET /installations/:id` and its `/events`,
-`GET /installations?userId=`, `GET /failures`, and `GET /retention`.
+`GET /installations?userId=`, `GET /failures`, `GET /retention`, and `POST /prune`
+(SQL backends only).
 `GET /failures?platform=ios&channel=production&releaseId=<id>` answers a
 release's failures since its first report; add `start` and `end` in epoch
 milliseconds, at most 30 days apart, which a channel without `releaseId`

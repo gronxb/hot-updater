@@ -1,6 +1,10 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createHotUpdater } from "@hot-updater/server";
-import { apiKeys, insights, remoteConfig } from "@hot-updater/server/plugins";
+import {
+  apiKeys,
+  insightsFromEnv,
+  remoteConfig,
+} from "@hot-updater/server/plugins";
 import { supabaseDatabase, supabaseStorage } from "@hot-updater/supabase/edge";
 import { Hono } from "hono";
 
@@ -23,7 +27,11 @@ const hotUpdater = createHotUpdater({
     supabaseUrl,
     supabaseServiceRoleKey,
   }),
-  plugins: [insights(), apiKeys(), remoteConfig()],
+  plugins: [
+    insightsFromEnv((name) => Deno.env.get(name)),
+    apiKeys(),
+    remoteConfig(),
+  ],
   storage: supabaseStorage({
     supabaseUrl,
     supabaseServiceRoleKey,

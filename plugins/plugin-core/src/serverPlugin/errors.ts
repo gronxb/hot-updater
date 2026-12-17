@@ -25,6 +25,49 @@ export class DatabaseAmbiguousCommitError extends Error {
   readonly name = "DatabaseAmbiguousCommitError";
 }
 
+const DATABASE_STORAGE_FULL = Symbol.for(
+  "@hot-updater/plugin-core/database-storage-full",
+);
+
+export const DEFAULT_DATABASE_STORAGE_FULL_MESSAGE =
+  "Database storage limit reached. Lower Insights retention or run `hot-updater insights prune` to free space.";
+
+/**
+ * The database rejected a write because its storage quota or disk capacity is
+ * full. Unlike {@link DatabaseAmbiguousCommitError}, the write did not commit.
+ */
+export class DatabaseStorageFullError extends Error {
+  readonly name = "DatabaseStorageFullError";
+  readonly [DATABASE_STORAGE_FULL] = true;
+  constructor(
+    message = DEFAULT_DATABASE_STORAGE_FULL_MESSAGE,
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+  }
+}
+
+/**
+ * Whether `error` (or a cause within its chain) is a
+ * {@link DatabaseStorageFullError}, safe across separate copies of
+ * `@hot-updater/plugin-core`.
+ */
+export const isDatabaseStorageFullError = (
+  error: unknown,
+  depth = 0,
+): boolean => {
+  if (typeof error !== "object" || error === null || depth > 8) return false;
+  const record = error as Record<PropertyKey, unknown>;
+  if (
+    error instanceof DatabaseStorageFullError ||
+    record[DATABASE_STORAGE_FULL] === true ||
+    record.name === "DatabaseStorageFullError"
+  ) {
+    return true;
+  }
+  return isDatabaseStorageFullError(record.cause, depth + 1);
+};
+
 export class DatabaseTransactionError extends Error {
   readonly name = "DatabaseTransactionError";
 }

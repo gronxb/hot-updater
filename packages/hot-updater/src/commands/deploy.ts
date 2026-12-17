@@ -30,6 +30,7 @@ import {
   getManifestAssetDownloadPath,
   getManifestAssetStoragePath,
   isContentAddressedAssetFileHash,
+  isDatabaseStorageFullError,
   targetBaseCandidateKey,
 } from "@hot-updater/plugin-core";
 import isPortReachable from "is-port-reachable";
@@ -1230,6 +1231,9 @@ const deployPlatform = async ({
 
     return { bundleId: confirmedBundleId, platform, runDeferredPatches };
   } catch (e) {
+    if (isDatabaseStorageFullError(e)) {
+      throw e;
+    }
     console.error(e);
     process.exit(1);
   }
@@ -1375,6 +1379,18 @@ export const deploy = async (options: DeployOptions): Promise<void> => {
 
     p.outro(summarizeDeploymentResults(results));
   } catch (error) {
+    if (isDatabaseStorageFullError(error)) {
+      p.log.error(
+        error instanceof Error
+          ? error.message
+          : "Database storage limit reached.",
+      );
+      p.log.info(
+        "Free space by pruning expired Insights rows (`npx hot-updater insights prune --raw-days 14`) and lowering HOT_UPDATER_INSIGHTS_RAW_DAYS, then re-run deploy.",
+      );
+      process.exitCode = 1;
+      return;
+    }
     if (!(error instanceof DeployAbortedError)) {
       throw error;
     }

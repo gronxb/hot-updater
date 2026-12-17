@@ -134,8 +134,55 @@ describe("insights() client plugin", () => {
     vi.restoreAllMocks();
   });
 
-  it("adds no requests for repeated checks and carries the latest response on the next daily launch", async () => {
+  it("omits HTTP responses on healthy launches and downloads by default, without writing to storage", async () => {
     const app = await launch();
+    app.appReady(unchangedLaunch());
+    await flush();
+    app.runtime.hooks.onHttpResponse({
+      resource: "catalog",
+      path: "/catalog",
+      status: 200,
+      body: '{"releases":[]}',
+      bodyTruncated: false,
+    });
+    // Default "errors" mode keeps the snapshot in memory only.
+    expect(storage.get("insights", "httpResponse")).toBeNull();
+    app.downloaded(download);
+    await flush();
+    expect(sentTypes()).toEqual(["UNCHANGED", "UPDATE_DOWNLOADED"]);
+    expect(sentEvents()[1]?.metadata?.httpResponse).toBeUndefined();
+    // Next day's launch has no stale carryover either.
+    vi.setSystemTime(MORNING + DAY_MS);
+    (await launch()).appReady(unchangedLaunch());
+    await flush();
+    expect(sentEvents()[2]?.metadata?.httpResponse).toBeUndefined();
+  });
+
+  it("drops all HTTP responses when httpResponse is 'none'", async () => {
+    const app = await launch({ httpResponse: "none" });
+    app.runtime.hooks.onHttpResponse({
+      resource: "catalog",
+      path: "/catalog",
+      status: 503,
+      body: '{"error":"Unavailable"}',
+      bodyTruncated: false,
+    });
+    app.updateError(
+      downloadFailure({
+        stage: "check",
+        reason: "http",
+        resource: "catalog",
+        httpStatus: 503,
+        cause: new Error("Request failed with HTTP 503"),
+      }),
+    );
+    await flush();
+    expect(sentTypes()).toEqual(["UPDATE_FAILED"]);
+    expect(sentEvents()[0]?.metadata?.httpResponse).toBeUndefined();
+  });
+
+  it("adds no requests for repeated checks and carries the latest response on the next daily launch when httpResponse is 'all'", async () => {
+    const app = await launch({ httpResponse: "all" });
     app.appReady(unchangedLaunch());
     await flush();
     for (let index = 0; index < 10; index++) {
@@ -155,11 +202,11 @@ describe("insights() client plugin", () => {
       });
       await flush();
     }
-    (await launch()).appReady(unchangedLaunch());
+    (await launch({ httpResponse: "all" })).appReady(unchangedLaunch());
     await flush();
     expect(sentTypes()).toEqual(["UNCHANGED"]);
     vi.setSystemTime(MORNING + DAY_MS);
-    (await launch()).appReady(unchangedLaunch());
+    (await launch({ httpResponse: "all" })).appReady(unchangedLaunch());
     await flush();
     expect(sentTypes()).toEqual(["UNCHANGED", "UNCHANGED"]);
     expect(sentEvents()[1]?.metadata?.httpResponse).toEqual({
@@ -205,9 +252,9 @@ describe("insights() client plugin", () => {
   });
 
   it.each(["한😀".repeat(2_000), "", null])(
-    "bounds a stored body and sends it only with the existing download report",
+    "bounds a stored body and sends it only with the existing download report when httpResponse is 'all'",
     async (body) => {
-      const app = await launch();
+      const app = await launch({ httpResponse: "all" });
       app.runtime.hooks.onHttpResponse({
         resource: "artifact",
         path: "/artifacts/v1/target/from/current",

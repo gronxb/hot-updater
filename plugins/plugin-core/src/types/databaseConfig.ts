@@ -30,6 +30,21 @@ export interface AggregateBatching {
 }
 
 /**
+ * Proactive storage headroom signal a database provider may expose so
+ * non-critical plugins (such as Insights) can shed writes before storage
+ * exhaustion blocks core OTA operations.
+ */
+export interface StorageHealthController {
+  checkWrite():
+    | { readonly action: "allow" }
+    | { readonly action: "shed"; readonly reason: string }
+    | {
+        readonly action: "probe";
+        finish(outcome?: "ok" | "storage-full" | "error"): void;
+      };
+}
+
+/**
  * A database on Hot Updater's storage engine, as a provider's factory
  * returns it: the adapter that core and plugins run on.
  */
@@ -50,6 +65,12 @@ export interface EngineDatabase {
    * take more attempts; `onRetry` observes each rerun.
    */
   readonly retry?: RetryOptions;
+  /**
+   * Optional storage headroom controller (such as Cloudflare D1 passive
+   * `meta.size_after` tracking). Core operations ignore it; non-critical
+   * plugins read it to shed writes before the database hits its hard cap.
+   */
+  readonly storageHealth?: StorageHealthController;
   dispose?(): Promise<void>;
 }
 

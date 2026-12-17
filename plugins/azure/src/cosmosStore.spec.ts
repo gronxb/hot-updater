@@ -1,5 +1,9 @@
 import type { CosmosClient } from "@azure/cosmos";
-import type { KvKey, StoredRow } from "@hot-updater/plugin-core";
+import {
+  isDatabaseStorageFullError,
+  type KvKey,
+  type StoredRow,
+} from "@hot-updater/plugin-core";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -182,5 +186,63 @@ describe("createCosmosStore reads", () => {
     expect(requests.batches).toEqual([
       [{ operationType: "Delete", id: cosmosItemId(key("a")) }],
     ]);
+  });
+
+  it("classifies HTTP 403 substatus 1014 (partition storage quota) as DatabaseStorageFullError, not bare 403", async () => {
+    const makeStore = (batchImpl: () => Promise<unknown>) => {
+      const container = {
+        items: { batch: batchImpl },
+      };
+      const client = {
+        database: () => ({ container: () => container }),
+      } as unknown as CosmosClient;
+      return createCosmosStore({
+        client,
+        databaseId: "hot-updater",
+        containerId: "hot_updater_v1",
+      });
+    };
+
+    const op = [
+      {
+        type: "put" as const,
+        key: { pk: "t", sk: "k" },
+        value: { _v: 0 },
+      },
+    ];
+
+    const thrownQuota = makeStore(async () => {
+      throw Object.assign(new Error("Partition key reached maximum size"), {
+        code: 403,
+        headers: { "x-ms-substatus": "1014" },
+      });
+    });
+    await expect(thrownQuota.write(op)).rejects.toSatisfy(
+      isDatabaseStorageFullError,
+    );
+
+    const itemQuota = makeStore(async () => ({
+      result: [{ statusCode: 403, substatus: 1014 }],
+    }));
+    await expect(itemQuota.write(op)).rejects.toSatisfy(
+      isDatabaseStorageFullError,
+    );
+
+    const topHeaderQuota = makeStore(async () => ({
+      headers: { "x-ms-substatus": "1014" },
+      result: [{ statusCode: 403 }],
+    }));
+    await expect(topHeaderQuota.write(op)).rejects.toSatisfy(
+      isDatabaseStorageFullError,
+    );
+
+    const firewall = makeStore(async () => {
+      throw Object.assign(new Error("Request originated from blocked IP"), {
+        code: 403,
+      });
+    });
+    await expect(firewall.write(op)).rejects.toSatisfy(
+      (error: unknown) => !isDatabaseStorageFullError(error),
+    );
   });
 });

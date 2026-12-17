@@ -1,4 +1,8 @@
-import { ReleaseManagementError } from "@hot-updater/plugin-core";
+import {
+  DatabaseStorageFullError,
+  isDatabaseStorageFullError,
+  ReleaseManagementError,
+} from "@hot-updater/plugin-core";
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -139,5 +143,33 @@ describe("createStandaloneCoreApi", () => {
     });
     await expect(refusal).rejects.toBeInstanceOf(ReleaseManagementError);
     await expect(refusal).rejects.toMatchObject({ code: "VERSION_CONFLICT" });
+  });
+
+  it("reconstructs DatabaseStorageFullError from HTTP 507 DATABASE_STORAGE_FULL", async () => {
+    const message = "Database storage is full. Run hot-updater insights prune.";
+    server.use(
+      version(2),
+      http.post(`${BASE_URL}/releases/:id/promote`, () =>
+        HttpResponse.json(
+          { code: "DATABASE_STORAGE_FULL", error: message },
+          { status: 507 },
+        ),
+      ),
+    );
+    const core = createStandaloneCoreApi({ baseUrl: BASE_URL });
+
+    let caught: unknown;
+    try {
+      await core.promoteRelease({
+        expectedRevision: 1,
+        releaseId: "release-1",
+        targetChannel: "beta",
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(DatabaseStorageFullError);
+    expect(isDatabaseStorageFullError(caught)).toBe(true);
+    expect((caught as Error).message).toBe(message);
   });
 });

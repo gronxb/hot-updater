@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 
+import { isDatabaseStorageFullError } from "@hot-updater/plugin-core";
 import { createHotUpdater } from "@hot-updater/server";
 import {
   createBundleFixture,
@@ -10,7 +11,7 @@ import { createD1TestDatabase } from "@hot-updater/test-utils/node";
 import { expect, it } from "vitest";
 
 import { d1SchemaStatements } from "../d1Schema";
-import { d1Database } from "./d1Database";
+import { d1Database, type D1Like } from "./d1Database";
 
 it("reads through the binding's statements and writes each change as one batch", async () => {
   const database = createD1TestDatabase(
@@ -65,4 +66,140 @@ it("reads through the binding's statements and writes each change as one batch",
   });
   expect(calls.batch).toBe(2);
   expect(calls.all).toBeGreaterThan(0);
+});
+
+it("classifies D1 'Exceeded maximum DB size' as DatabaseStorageFullError, not generic code 7500", async () => {
+  const database = createD1TestDatabase(
+    new DatabaseSync(":memory:"),
+    d1SchemaStatements(),
+  );
+  const failures: Error[] = [];
+  const binding: D1Like = {
+    prepare: (sql) => ({
+      bind: (...params) => ({
+        sql,
+        params,
+        all: async () => database.run(sql, params),
+      }),
+    }),
+    batch: async (statements) => {
+      const failure = failures.shift();
+      if (failure) throw failure;
+      return database.batch(
+        statements as unknown as {
+          sql: string;
+          params: readonly unknown[];
+        }[],
+      );
+    },
+  };
+  const core = createHotUpdater({
+    database: d1Database(binding),
+    storage: createReleaseCatalogTestStorage(),
+    clientAccess: "public",
+  }).core;
+  await core.ensureChannel("production");
+
+  failures.push(
+    new Error("D1_ERROR", {
+      cause: new Error(
+        '400 {"errors":[{"code":7500,"message":"Exceeded maximum DB size"}]}',
+      ),
+    }),
+  );
+  await expect(core.ensureChannel("full-channel")).rejects.toSatisfy(
+    isDatabaseStorageFullError,
+  );
+
+  failures.push(
+    new Error(
+      "D1_ERROR: cannot VACUUM from within a transaction: SQLITE_ERROR [code: 7500]",
+    ),
+  );
+  await expect(core.ensureChannel("other-7500")).rejects.toSatisfy(
+    (error: unknown) => !isDatabaseStorageFullError(error),
+  );
+});
+
+it("sheds via passive meta.size_after at 92% and recovers when a real probe write reuses freelist pages", async () => {
+  const sqlite = createD1TestDatabase(
+    new DatabaseSync(":memory:"),
+    d1SchemaStatements(),
+  );
+  let sizeAfter = 800;
+  let now = 1_000_000;
+  const withSize = <T extends { meta?: { changes?: number } }>(result: T) => ({
+    ...result,
+    meta: { ...result.meta, size_after: sizeAfter },
+  });
+  const binding: D1Like = {
+    prepare: (sql) => ({
+      bind: (...params) => ({
+        sql,
+        params,
+        all: async () => withSize(sqlite.run(sql, params)),
+      }),
+    }),
+    batch: async (statements) =>
+      sqlite
+        .batch(
+          statements as unknown as {
+            sql: string;
+            params: readonly unknown[];
+          }[],
+        )
+        .map(withSize),
+  };
+  const db = d1Database(binding, { maxBytes: 1_000, now: () => now });
+  const core = createHotUpdater({
+    database: db,
+    storage: createReleaseCatalogTestStorage(),
+    clientAccess: "public",
+  }).core;
+
+  await core.ensureChannel("production");
+  expect(db.storageHealth!.checkWrite()).toEqual({ action: "allow" });
+
+  sizeAfter = 950;
+  await core.ensureChannel("staging");
+  expect(db.storageHealth!.checkWrite()).toEqual({
+    action: "shed",
+    reason: "storage-headroom",
+  });
+
+  now += 61_000;
+  const probe = db.storageHealth!.checkWrite();
+  expect(probe.action).toBe("probe");
+  expect(db.storageHealth!.checkWrite()).toEqual({
+    action: "shed",
+    reason: "storage-headroom",
+  });
+
+  if (probe.action === "probe") probe.finish();
+  const realProbe = db.storageHealth!.checkWrite();
+  expect(realProbe.action).toBe("probe");
+
+  await core.ensureChannel("beta");
+  if (realProbe.action === "probe") realProbe.finish();
+  expect(db.storageHealth!.checkWrite()).toEqual({ action: "allow" });
+
+  sizeAfter = 960;
+  await core.ensureChannel("canary");
+  expect(db.storageHealth!.checkWrite()).toEqual({
+    action: "shed",
+    reason: "storage-headroom",
+  });
+
+  now += 61_000;
+  const deleteProbe = db.storageHealth!.checkWrite();
+  expect(deleteProbe.action).toBe("probe");
+  await binding
+    .prepare("DELETE FROM channels WHERE name = ?")
+    .bind("nonexistent")
+    .all();
+  if (deleteProbe.action === "probe") deleteProbe.finish("storage-full");
+  expect(db.storageHealth!.checkWrite()).toEqual({
+    action: "shed",
+    reason: "storage-headroom",
+  });
 });

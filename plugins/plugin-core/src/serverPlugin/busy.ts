@@ -1,4 +1,4 @@
-import { DatabaseConflictError } from "./errors";
+import { DatabaseConflictError, isDatabaseStorageFullError } from "./errors";
 
 /** Error names the AWS SDKs give a throttled request, as their retry strategy classifies them. */
 const THROTTLING_NAMES = new Set([
@@ -34,6 +34,7 @@ interface ErrorFields {
  * AWS SDKs retry as throttling, HTTP 429, or gRPC's RESOURCE_EXHAUSTED.
  */
 export const isDatabaseBusyError = (error: unknown): boolean => {
+  if (isDatabaseStorageFullError(error)) return false;
   if (error instanceof DatabaseConflictError) return true;
   if (typeof error !== "object" || error === null) return false;
   const { name, code, message, status, statusCode, $metadata } =

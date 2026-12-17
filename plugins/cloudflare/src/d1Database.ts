@@ -33,6 +33,17 @@ const encode = ({ sql, params }: SqlStatement) => ({
 });
 
 /**
+ * Passively observed database size in bytes (from D1 `meta.size_after`), read
+ * by `hot-updater doctor` without issuing extra API requests or needing extra
+ * token permissions.
+ */
+const DATABASE_SIZE_BYTES = Symbol.for("@hot-updater/database-size-bytes");
+
+const sizeReader = (read: () => number | undefined) => ({
+  [DATABASE_SIZE_BYTES]: read,
+});
+
+/**
  * Hot Updater's database on D1 through the Cloudflare REST API, for the CLI
  * and console. `hot-updater db generate` writes a D1 migration of the built-in
  * tables and the server's plugin tables to `migrations`, and
@@ -42,6 +53,7 @@ export const d1Database = (config: D1DatabaseConfig): ToolingDatabase => {
   const cloudflare = new Cloudflare({
     apiToken: config.cloudflareApiToken,
   });
+  let lastSizeBytes: number | undefined;
   const execute = async (statements: readonly SqlStatement[]) => {
     const [first] = statements;
     if (first === undefined) return [];
@@ -57,7 +69,12 @@ export const d1Database = (config: D1DatabaseConfig): ToolingDatabase => {
     const results = [];
     for await (const resultPage of page.iterPages()) {
       for (const result of resultPage.result) {
-        results.push(toSqlResult(result as D1ResultLike));
+        const entry = result as D1ResultLike;
+        const size = entry.meta?.size_after;
+        if (typeof size === "number" && Number.isFinite(size) && size > 0) {
+          lastSizeBytes = size;
+        }
+        results.push(toSqlResult(entry));
       }
     }
     if (results.length !== statements.length) throw new D1ExecutionError();
@@ -68,6 +85,7 @@ export const d1Database = (config: D1DatabaseConfig): ToolingDatabase => {
       query: async (statement) => (await execute([statement]))[0]!,
       batch: execute,
     }),
+    ...sizeReader(() => lastSizeBytes),
     generateSchema: ((version, _name, target = coreTarget) => {
       if (version !== "latest" && version !== coreSettings["schema.core"]) {
         throw new Error(`Invalid version ${version}`);

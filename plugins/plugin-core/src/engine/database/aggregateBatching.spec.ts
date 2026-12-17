@@ -7,6 +7,7 @@ import {
 } from "../../database/adapter";
 import { addDistinct, countDistinct } from "../../database/distinct";
 import { createMemoryAdapter } from "../../database/memoryAdapter";
+import { DatabaseStorageFullError } from "../../serverPlugin/errors";
 import type { AggregateBatching } from "../../types/databaseConfig";
 import { aggregateBatchingModule } from "./aggregateBatching";
 import { createDatabaseEngine } from "./database";
@@ -810,5 +811,45 @@ describe("aggregate batching", () => {
     failing = false;
     await engine.flush();
     expect((await opens()).map((row) => row.opens)).toEqual([1]);
+  });
+
+  it("backs off compaction, skips lease release, and rate-limits warnings on storage-full", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    let failWrites = false;
+    const log = await setup({
+      batching: { mode: "log", windowMs: 60_000 },
+      fault: async (ops) => {
+        if (!failWrites) return undefined;
+        if (ops.some(({ table: { name } }) => name === "opens")) {
+          throw new DatabaseStorageFullError("SQLITE_FULL");
+        }
+        return undefined;
+      },
+    });
+    await open(log.db, "i1", "A");
+    log.clock.now += 1_000;
+    await open(log.db, "i2", "A");
+    failWrites = true;
+    log.clock.now += 60_000;
+    const writesBefore = log.writes.length;
+
+    await log.engine.flush();
+
+    const duringFlush = log.writes.slice(writesBefore);
+    expect(
+      duringFlush.some((ops) =>
+        ops.some(
+          (op) =>
+            op.table.name === "aggregate_lease" &&
+            op.type === "patch" &&
+            op.set.until === 0,
+        ),
+      ),
+    ).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    log.clock.now += 10_000;
+    await log.engine.flush();
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 });

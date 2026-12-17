@@ -2,6 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "hot-updater",
   "main": "./dist/index.js",
+  "keep_vars": true,
   "compatibility_date": "2026-08-13",
   "compatibility_flags": ["nodejs_compat"],
   "cache": {

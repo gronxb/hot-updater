@@ -12,15 +12,35 @@ export interface InsightsRetention {
 }
 
 /**
- * The default periods (decision 59): 90 days, and 13 months as 400 days, so
- * the same month a year ago stays whole.
+ * The default periods: 30 days for raw events and hourly rollups (matching
+ * Console's 30-day charts), and 13 months as 400 days for daily rollups and
+ * latest installation heads so the same month a year ago stays whole.
  */
-export const RAW_RETENTION_DAYS = 90;
+export const RAW_RETENTION_DAYS = 30;
 export const DAILY_RETENTION_DAYS = 400;
 export const DEFAULT_INSIGHTS_RETENTION: InsightsRetention = {
   rawDays: RAW_RETENTION_DAYS,
   dailyDays: DAILY_RETENTION_DAYS,
 };
+
+/** Logical Insights tables that expire after `rawDays`. */
+export const INSIGHTS_RAW_TABLES = [
+  "bundle_events",
+  "insights_overview",
+  "insights_sketches",
+  "insights_outcomes",
+  "insights_failures",
+] as const;
+
+/** Logical Insights tables that expire after `dailyDays`. */
+export const INSIGHTS_DAILY_TABLES = [
+  "bundle_event_heads",
+  "insights_overview_daily",
+  "insights_sketches_daily",
+  "insights_distribution",
+  "insights_builtin_distribution",
+  "insights_latest_by_bundle",
+] as const;
 
 /** Rows keyed by a bucket that expire `days` after it starts. */
 interface BucketRetention {

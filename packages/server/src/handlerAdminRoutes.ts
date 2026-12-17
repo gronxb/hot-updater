@@ -1,5 +1,6 @@
 import {
   DatabaseBundleNotFoundError,
+  isDatabaseStorageFullError,
   ReleaseCatalogMutationError,
   ReleaseManagementError,
   type Deployment,
@@ -70,6 +71,18 @@ export const answer = async (
     }
     if (error instanceof DatabaseRowReferencedError) {
       return json({ code: "REFERENCED", error: error.message }, 409);
+    }
+    if (isDatabaseStorageFullError(error)) {
+      return json(
+        {
+          code: "DATABASE_STORAGE_FULL",
+          error:
+            error instanceof Error && error.message.length > 0
+              ? error.message
+              : "Database storage limit reached. Lower Insights retention or run `hot-updater insights prune` to free space.",
+        },
+        507,
+      );
     }
     throw error;
   }
