@@ -345,6 +345,52 @@ describe("selectDesiredRelease", () => {
       status: "ROLLBACK",
     });
   });
+
+  it("advances a bare bundle directly to a newer promoted Release reusing an older bundle", () => {
+    const releases = [
+      descriptor(4, { bundleId: bundleId(11), shouldForceUpdate: true }),
+      descriptor(3, { bundleId: bundleId(13) }),
+      descriptor(2, { bundleId: bundleId(12) }),
+      descriptor(1, { bundleId: bundleId(11) }),
+    ];
+    const desired = selectDesiredRelease(catalog(releases), {
+      activeReleaseId: null,
+      builtInBundleId: bundleId(0),
+      cohort: "1",
+      crashedBundleIds: [],
+      currentBundleId: bundleId(12),
+      minBundleId: bundleId(0),
+    });
+
+    expect(desired).toMatchObject({
+      bundleId: bundleId(11),
+      releaseId: releaseId(4),
+      shouldForceUpdate: true,
+      status: "UPDATE",
+    });
+  });
+
+  it("rolls back a disabled bare bundle directly to the newest promoted Release without hopping", () => {
+    const releases = [
+      descriptor(4, { bundleId: bundleId(11) }),
+      descriptor(3, { bundleId: bundleId(13) }),
+    ];
+    const desired = selectDesiredRelease(catalog(releases), {
+      activeReleaseId: null,
+      builtInBundleId: bundleId(0),
+      cohort: "1",
+      crashedBundleIds: [],
+      currentBundleId: bundleId(12),
+      minBundleId: bundleId(0),
+    });
+
+    expect(desired).toMatchObject({
+      bundleId: bundleId(11),
+      releaseId: releaseId(4),
+      shouldForceUpdate: true,
+      status: "ROLLBACK",
+    });
+  });
 });
 
 describe("selectDesiredRelease idempotency", () => {
@@ -363,7 +409,7 @@ describe("selectDesiredRelease idempotency", () => {
     const cohorts = [null, "1", "42", "133", "500", "dogfood", "qa", "beta"];
     const nativeKeys = [undefined, "framework-a", "framework-b"] as const;
 
-    for (let index = 0; index < 500; index += 1) {
+    for (let index = 0; index < 1000; index += 1) {
       const count = 1 + Math.floor(random() * 7);
       const allReleases = Array.from({ length: count }, (_, position) => {
         const sequence = position + 1;
@@ -395,6 +441,7 @@ describe("selectDesiredRelease idempotency", () => {
         "existing",
         "disabled",
         "bare",
+        "bare-disabled",
         "staged",
       ]);
       const cohort = pick(cohorts);
@@ -445,6 +492,17 @@ describe("selectDesiredRelease idempotency", () => {
           cohort,
           crashedBundleIds,
           currentBundleId: current.bundleId!,
+          minBundleId: builtIn,
+          nativeCompatibilityKey: deviceNativeKey,
+        };
+      } else if (activeMode === "bare-disabled") {
+        const disabledBundleSeq = pick([10 + count + 2, 12, 13]);
+        input = {
+          activeReleaseId: null,
+          builtInBundleId: builtIn,
+          cohort,
+          crashedBundleIds,
+          currentBundleId: bundleId(disabledBundleSeq),
           minBundleId: builtIn,
           nativeCompatibilityKey: deviceNativeKey,
         };
