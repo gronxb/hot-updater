@@ -1804,4 +1804,231 @@ describe("checkForUpdate Release catalog protocol", () => {
       expect(mocks.resetChannelIfSelectionCurrent).not.toHaveBeenCalled();
     });
   });
+
+  describe("update check idempotency", () => {
+    it("returns null on repeat checks after staging and after reloading into an installed Release", async () => {
+      const catalog = createCatalog({ generation: 2 });
+      const { checkForUpdate } = await import("./checkForUpdate");
+      const { client } = createClient(catalog);
+
+      // First check from built-in stages RELEASE_ID.
+      const first = await checkForUpdate({
+        emit,
+        client,
+        updateStrategy: "appVersion",
+      });
+      expect(first).toMatchObject({
+        id: RELEASE_ID,
+        status: "UPDATE",
+        transitionKind: "INSTALL",
+      });
+      await expect(first?.updateBundle()).resolves.toBe(true);
+      const stagedReceipt = (
+        mocks.stageBundle.mock.calls.at(-1) as
+          | [{ selection: PersistedSelectionReceipt }]
+          | undefined
+      )?.[0].selection!;
+      expect(stagedReceipt).toBeDefined();
+
+      // Repeat check before reload: selectionContextHash changed (activeReleaseId
+      // is now RELEASE_ID), but the same catalog/release is already staged.
+      mocks.getActiveUpdateState.mockReturnValueOnce({
+        activeSelection: stagedReceipt,
+        highestSeenCatalogs: {},
+        stableSelection: null,
+        verificationPending: true,
+      });
+      await expect(
+        checkForUpdate({
+          emit,
+          client,
+          updateStrategy: "appVersion",
+        }),
+      ).resolves.toBeNull();
+
+      // Repeat check after reloading into TARGET_BUNDLE_ID: selectionContextHash
+      // changed again (activeBundleId is now TARGET_BUNDLE_ID), must still be a no-op.
+      mocks.getBundleId.mockReturnValueOnce(TARGET_BUNDLE_ID);
+      mocks.getActiveUpdateState.mockReturnValueOnce({
+        activeSelection: stagedReceipt,
+        highestSeenCatalogs: {},
+        stableSelection: stagedReceipt,
+        verificationPending: false,
+      });
+      await expect(
+        checkForUpdate({
+          emit,
+          client,
+          updateStrategy: "appVersion",
+        }),
+      ).resolves.toBeNull();
+    });
+
+    it("returns null on repeat checks after USE_BUILTIN rollback before reload", async () => {
+      const active: PersistedSelectionReceipt = {
+        catalogId: CATALOG_ID,
+        bundleId: CURRENT_BUNDLE_ID,
+        catalogHash: `sha256:${"b".repeat(64)}`,
+        channel: CHANNEL,
+        generation: 1,
+        kind: "BUNDLE",
+        releaseId: ACTIVE_RELEASE_ID,
+        scopeKey: SCOPE_KEY,
+        selectionContextHash: "old-context",
+      };
+      const emptyCatalog = createCatalog({
+        generation: 2,
+        releases: [],
+        rollbackReleases: [],
+      });
+      mocks.getActiveUpdateState.mockReturnValueOnce({
+        activeSelection: active,
+        highestSeenCatalogs: {},
+        stableSelection: active,
+        verificationPending: false,
+      });
+      const { checkForUpdate } = await import("./checkForUpdate");
+      const { client } = createClient(emptyCatalog);
+
+      const first = await checkForUpdate({
+        emit,
+        client,
+        updateStrategy: "appVersion",
+      });
+      expect(first).toMatchObject({
+        shouldForceUpdate: true,
+        status: "ROLLBACK",
+        transitionKind: "USE_BUILTIN",
+      });
+      await expect(first?.updateBundle()).resolves.toBe(true);
+      const committedReceipt = (
+        mocks.commitReleaseSelection.mock.calls.at(-1) as
+          | [{ selection: PersistedSelectionReceipt }]
+          | undefined
+      )?.[0].selection!;
+      expect(committedReceipt).toMatchObject({ kind: "BUILTIN" });
+
+      // Repeat check before reload (still running CURRENT_BUNDLE_ID) must not
+      // trigger a second forced USE_BUILTIN rollback.
+      mocks.getActiveUpdateState.mockReturnValueOnce({
+        activeSelection: committedReceipt,
+        highestSeenCatalogs: {},
+        stableSelection: active,
+        verificationPending: false,
+      });
+      await expect(
+        checkForUpdate({
+          emit,
+          client,
+          updateStrategy: "appVersion",
+        }),
+      ).resolves.toBeNull();
+    });
+
+    it("clears a disabled staged Release while running built-in and settles to null", async () => {
+      const stagedBundleId = "00000000-0000-7001-8000-000000000003";
+      const staged: PersistedSelectionReceipt = {
+        catalogId: CATALOG_ID,
+        bundleId: stagedBundleId,
+        catalogHash: `sha256:${"b".repeat(64)}`,
+        channel: CHANNEL,
+        generation: 1,
+        kind: "BUNDLE",
+        releaseId: ACTIVE_RELEASE_ID,
+        scopeKey: SCOPE_KEY,
+        selectionContextHash: "old-context",
+      };
+      const emptyCatalog = createCatalog({
+        generation: 2,
+        releases: [],
+        rollbackReleases: [],
+      });
+      mocks.getBundleId.mockReturnValueOnce(MIN_BUNDLE_ID);
+      mocks.getActiveUpdateState.mockReturnValueOnce({
+        activeSelection: staged,
+        highestSeenCatalogs: {},
+        stableSelection: null,
+        verificationPending: true,
+      });
+      const { checkForUpdate } = await import("./checkForUpdate");
+      const { client } = createClient(emptyCatalog);
+
+      const cleared = await checkForUpdate({
+        emit,
+        client,
+        updateStrategy: "appVersion",
+      });
+      expect(cleared).toMatchObject({
+        id: MIN_BUNDLE_ID,
+        shouldForceUpdate: false,
+        status: "ROLLBACK",
+        transitionKind: "USE_BUILTIN",
+      });
+      await expect(cleared?.updateBundle()).resolves.toBe(true);
+      const builtInReceipt = (
+        mocks.commitReleaseSelection.mock.calls.at(-1) as
+          | [{ selection: PersistedSelectionReceipt }]
+          | undefined
+      )?.[0].selection!;
+
+      mocks.getBundleId.mockReturnValueOnce(MIN_BUNDLE_ID);
+      mocks.getActiveUpdateState.mockReturnValueOnce({
+        activeSelection: builtInReceipt,
+        highestSeenCatalogs: {},
+        stableSelection: null,
+        verificationPending: false,
+      });
+      await expect(
+        checkForUpdate({
+          emit,
+          client,
+          updateStrategy: "appVersion",
+        }),
+      ).resolves.toBeNull();
+    });
+
+    it("leaves an unauthenticated bare bundle unchanged when explicitly checking an empty channel", async () => {
+      const bare: PersistedSelectionReceipt = {
+        catalogId: null,
+        bundleId: CURRENT_BUNDLE_ID,
+        catalogHash: null,
+        channel: CHANNEL,
+        generation: null,
+        kind: "BUNDLE",
+        releaseId: null,
+        scopeKey: null,
+        selectionContextHash: null,
+      };
+      const emptyBetaScopeKey = createReleaseCatalogScopeKey({
+        channelKey: encodeChannelKey("beta"),
+        platform: "ios",
+        strategy: "APP_VERSION",
+      });
+      mocks.getActiveUpdateState.mockReturnValueOnce({
+        activeSelection: bare,
+        highestSeenCatalogs: {},
+        stableSelection: bare,
+        verificationPending: false,
+      });
+      const { checkForUpdate } = await import("./checkForUpdate");
+      const { client } = createClient(
+        createCatalog({
+          generation: 2,
+          releases: [],
+          rollbackReleases: [],
+          scopeKey: emptyBetaScopeKey,
+        }),
+      );
+
+      await expect(
+        checkForUpdate({
+          emit,
+          client,
+          channel: "beta",
+          updateStrategy: "appVersion",
+        }),
+      ).resolves.toBeNull();
+      expect(mocks.commitReleaseSelection).not.toHaveBeenCalled();
+    });
+  });
 });

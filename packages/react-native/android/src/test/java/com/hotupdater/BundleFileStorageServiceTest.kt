@@ -526,8 +526,9 @@ class BundleFileStorageServiceTest {
         assertNull(selection.label)
         assertNull(selection.toMap()["label"])
         assertTrue(selection.toJson().isNull("label"))
-        // Receipts that differ only by their label select the same thing.
+        // Receipts that differ only by their label or pre-transition context hash select the same thing.
         assertTrue(selection.copy(label = 3).sameSelection(selection))
+        assertTrue(selection.copy(selectionContextHash = "context-2").sameSelection(selection))
         assertFalse(selection.copy(generation = 2).sameSelection(selection))
     }
 

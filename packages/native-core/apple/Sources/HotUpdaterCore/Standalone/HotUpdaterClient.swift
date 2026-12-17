@@ -328,11 +328,12 @@ private final class RuntimeUpdateHost: QueuedNativeUpdateHost {
         let active = state["activeSelection"] as? [String: Any]
         let running = state["runningSelection"] as? [String: Any]
         let receipt = bundle != nil && running?["bundleId"] as? String == bundle ? running : nil
+        let activeChannel = (active?["channel"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         return HotUpdaterRuntimeState(
             bundleId: bundle ?? minBundleId, minBundleId: minBundleId,
             releaseId: receipt?["releaseId"] as? String, releaseLabel: releaseLabel(receipt?["label"]),
             activeReleaseId: active?["releaseId"] as? String,
-            channel: active?["channel"] as? String ?? defaultChannel(), defaultChannel: defaultChannel(),
+            channel: activeChannel ?? defaultChannel(), defaultChannel: defaultChannel(),
             cohort: cohort(), appVersion: appVersion, fingerprintHash: fingerprintHash(),
             launchStatus: storage.notifyAppReady()["status"] as? String ?? "UNCHANGED",
             crashHistory: crashHistory()
@@ -341,7 +342,9 @@ private final class RuntimeUpdateHost: QueuedNativeUpdateHost {
 
     func defaultChannel() -> String { environment.defaultChannel() }
     func channel() -> String {
-        (activeUpdateState()["activeSelection"] as? [String: Any])?["channel"] as? String ?? defaultChannel()
+        let activeChannel = ((activeUpdateState()["activeSelection"] as? [String: Any])?["channel"] as? String)
+            .flatMap { $0.isEmpty ? nil : $0 }
+        return activeChannel ?? defaultChannel()
     }
     func cohort() -> String { cohorts.getCohort() }
     func fingerprintHash() -> String? { environment.fingerprintHash() }

@@ -295,6 +295,223 @@ describe("selectDesiredRelease", () => {
 
     expect(desired).toMatchObject({ kind: "BUILTIN", status: "ROLLBACK" });
   });
+
+  it("keeps an eligible Release of currentBundleId when a newer ineligible Release shares it", () => {
+    const releases = [
+      descriptor(3, {
+        bundleId: bundleId(2),
+        rolloutCohortCount: 0,
+        targetCohorts: ["qa"],
+      }),
+      descriptor(2, { bundleId: bundleId(2) }),
+      descriptor(1, { bundleId: bundleId(1) }),
+    ];
+    const desired = selectDesiredRelease(catalog(releases), {
+      activeReleaseId: null,
+      builtInBundleId: bundleId(0),
+      cohort: "1",
+      crashedBundleIds: [],
+      currentBundleId: bundleId(2),
+      minBundleId: bundleId(0),
+    });
+
+    expect(desired).toMatchObject({
+      bundleId: bundleId(2),
+      releaseId: releaseId(2),
+      shouldForceUpdate: false,
+      status: "UPDATE",
+    });
+  });
+
+  it("clears a disabled staged Release while still running the built-in bundle", () => {
+    const desired = selectDesiredRelease(
+      catalog([], { rollbackReleases: [] }),
+      {
+        activeReleaseId: releaseId(2),
+        builtInBundleId: bundleId(1),
+        cohort: "1",
+        crashedBundleIds: [],
+        currentBundleId: bundleId(1),
+        minBundleId: bundleId(1),
+        runningReleaseId: null,
+      },
+    );
+
+    expect(desired).toMatchObject({
+      bundleId: bundleId(1),
+      kind: "BUILTIN",
+      releaseId: null,
+      shouldForceUpdate: true,
+      status: "ROLLBACK",
+    });
+  });
+});
+
+describe("selectDesiredRelease idempotency", () => {
+  const createRandom = (seed: number) => {
+    let state = seed >>> 0;
+    return () => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state / 0x1_0000_0000;
+    };
+  };
+
+  it("reaches a 1-hop fixed point across randomized compiled catalogs", () => {
+    const random = createRandom(2119);
+    const pick = <T>(values: readonly T[]): T =>
+      values[Math.floor(random() * values.length)]!;
+    const cohorts = [null, "1", "42", "133", "500", "dogfood", "qa", "beta"];
+    const nativeKeys = [undefined, "framework-a", "framework-b"] as const;
+
+    for (let index = 0; index < 500; index += 1) {
+      const count = 1 + Math.floor(random() * 7);
+      const allReleases = Array.from({ length: count }, (_, position) => {
+        const sequence = position + 1;
+        // Reuse bundleIds occasionally to exercise re-releases and promotions.
+        const bundleSequence =
+          random() < 0.25 && position > 0
+            ? 1 + Math.floor(random() * position)
+            : sequence;
+        const nativeCompatibilityKey = pick(nativeKeys);
+        return descriptor(sequence, {
+          bundleId: bundleId(bundleSequence + 10),
+          rolloutCohortCount: pick([0, 0, 10, 250, 500, 1000, 1000]),
+          shouldForceUpdate: random() < 0.3,
+          targetCohorts: pick([[], ["dogfood"], ["qa"], ["qa", "beta"]]),
+          ...(nativeCompatibilityKey !== undefined
+            ? { nativeCompatibilityKey }
+            : {}),
+        });
+      }).reverse();
+
+      const compiled = catalog(
+        allReleases.filter(() => random() < 0.8),
+        { rollbackReleases: allReleases },
+      );
+      const minSequence = pick([0, 10, 12]);
+      const builtIn = bundleId(minSequence);
+      const activeMode = pick([
+        "builtin",
+        "existing",
+        "disabled",
+        "bare",
+        "staged",
+      ]);
+      const cohort = pick(cohorts);
+      const crashedBundleIds = allReleases
+        .filter(() => random() < 0.15)
+        .map((release) => release.bundleId!)
+        .slice(0, 2);
+      const deviceNativeKey = pick([null, "framework-a", "framework-b"]);
+
+      let input: Parameters<typeof selectDesiredRelease>[1];
+      if (activeMode === "builtin") {
+        input = {
+          activeReleaseId: null,
+          builtInBundleId: builtIn,
+          cohort,
+          crashedBundleIds,
+          currentBundleId: builtIn,
+          minBundleId: builtIn,
+          nativeCompatibilityKey: deviceNativeKey,
+        };
+      } else if (activeMode === "existing") {
+        const current = pick(allReleases);
+        input = {
+          activeReleaseId: current.releaseId,
+          builtInBundleId: builtIn,
+          cohort,
+          crashedBundleIds,
+          currentBundleId: current.bundleId!,
+          minBundleId: builtIn,
+          nativeCompatibilityKey: deviceNativeKey,
+        };
+      } else if (activeMode === "disabled") {
+        const disabledSeq = count + 2;
+        input = {
+          activeReleaseId: releaseId(disabledSeq),
+          builtInBundleId: builtIn,
+          cohort,
+          crashedBundleIds,
+          currentBundleId: bundleId(disabledSeq + 10),
+          minBundleId: builtIn,
+          nativeCompatibilityKey: deviceNativeKey,
+        };
+      } else if (activeMode === "bare") {
+        const current = pick(allReleases);
+        input = {
+          activeReleaseId: null,
+          builtInBundleId: builtIn,
+          cohort,
+          crashedBundleIds,
+          currentBundleId: current.bundleId!,
+          minBundleId: builtIn,
+          nativeCompatibilityKey: deviceNativeKey,
+        };
+      } else {
+        // Staged release while still running built-in (including disabled ones).
+        const stagedSeq =
+          random() < 0.5 ? count + 2 : pick(allReleases).releaseId;
+        input = {
+          activeReleaseId:
+            typeof stagedSeq === "number" ? releaseId(stagedSeq) : stagedSeq,
+          builtInBundleId: builtIn,
+          cohort,
+          crashedBundleIds,
+          currentBundleId: builtIn,
+          minBundleId: builtIn,
+          nativeCompatibilityKey: deviceNativeKey,
+          runningReleaseId: null,
+        };
+      }
+
+      const first = selectDesiredRelease(compiled, input);
+      if (first === null) continue;
+
+      const settled = selectDesiredRelease(compiled, {
+        ...input,
+        activeReleaseId: first.releaseId,
+        currentBundleId: first.bundleId,
+        runningReleaseId: first.releaseId,
+      });
+
+      if (first.kind === "BUNDLE") {
+        expect(settled, `case ${index} must settle after BUNDLE`).toMatchObject(
+          {
+            bundleId: first.bundleId,
+            kind: "BUNDLE",
+            releaseId: first.releaseId,
+            shouldForceUpdate: false,
+            status: "UPDATE",
+          },
+        );
+
+        // Before reload (staged), repeating selection must stay on the same release.
+        const whileStaged = selectDesiredRelease(compiled, {
+          ...input,
+          activeReleaseId: first.releaseId,
+          runningReleaseId:
+            input.runningReleaseId === undefined
+              ? input.activeReleaseId
+              : input.runningReleaseId,
+        });
+        expect(
+          whileStaged,
+          `case ${index} must stay on staged release before reload`,
+        ).toMatchObject({
+          bundleId: first.bundleId,
+          kind: "BUNDLE",
+          releaseId: first.releaseId,
+          status: "UPDATE",
+        });
+      } else {
+        expect(
+          settled === null || settled.kind === "BUILTIN",
+          `case ${index} must stay on BUILTIN instead of bouncing to ${settled?.releaseId}`,
+        ).toBe(true);
+      }
+    }
+  });
 });
 
 describe("selectDesiredRelease force update", () => {
@@ -923,5 +1140,23 @@ describe("authorizeReleaseTransition", () => {
         explicitScopeSwitch: true,
       }),
     ).toEqual({ authorized: false, reason: "EMPTY_TARGET_SCOPE" });
+
+    for (const unauthenticated of [
+      null,
+      receipt(3, { generation: null, scopeKey: null }),
+    ]) {
+      expect(
+        authorizeReleaseTransition({
+          active: unauthenticated,
+          desired: receipt(0, {
+            channel: "beta",
+            kind: "BUILTIN",
+            releaseId: null,
+            scopeKey: "scope-beta",
+          }),
+          explicitScopeSwitch: true,
+        }),
+      ).toEqual({ authorized: false, reason: "EMPTY_TARGET_SCOPE" });
+    }
   });
 });

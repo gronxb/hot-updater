@@ -1294,6 +1294,56 @@ struct BundleFileStorageServiceTests {
     }
 
     @Test
+    func rollbackToBuiltInClearsStagingSelectionInsteadOfPersistingBareBuiltInBundle() throws {
+        let workingDirectory = try makeWorkingDirectory()
+        defer {
+            cleanupWorkingDirectory(workingDirectory)
+        }
+
+        let service = makeStorageService(
+            documentsDirectory: workingDirectory,
+            builtInBundleId: "builtin-bundle"
+        )
+        let stagingDirectory = try createBundleDirectory(
+            documentsDirectory: workingDirectory,
+            bundleId: "first-ota-bundle"
+        )
+        try writeBundle(in: stagingDirectory, bundleFileName: "index.ios.bundle")
+        try writeManifest(in: stagingDirectory, bundleId: "first-ota-bundle")
+
+        // Model the metadata written when staging the first OTA from built-in:
+        // stableBundleId is builtInBundleId, and JSON decoding synthesizes
+        // stableSelection = bareBundle("builtin-bundle") with channel "".
+        try writeMetadata(
+            documentsDirectory: workingDirectory,
+            BundleMetadata(
+                isolationKey: testIsolationKey,
+                stableBundleId: "builtin-bundle",
+                stagingBundleId: "first-ota-bundle",
+                verificationPending: true,
+                pendingTransition: PendingBundleTransition(
+                    fromBundleId: "builtin-bundle",
+                    toBundleId: "first-ota-bundle",
+                    updateStrategy: .appVersion
+                )
+            )
+        )
+
+        let selection = service.prepareLaunch(
+            bundle: .main,
+            pendingRecovery: PendingCrashRecovery(
+                launchedBundleId: "first-ota-bundle",
+                shouldRollback: true
+            )
+        )
+
+        #expect(selection.launchedBundleId == nil)
+        let state = service.getActiveUpdateState()
+        #expect((state["activeSelection"] as? [String: Any]) == nil)
+        #expect((state["stableSelection"] as? [String: Any]) == nil)
+    }
+
+    @Test
     func prepareLaunchRecordsRecoveredTransitionAfterPendingRollback() throws {
         let workingDirectory = try makeWorkingDirectory()
         defer {

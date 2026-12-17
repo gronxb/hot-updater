@@ -359,7 +359,10 @@ private class RuntimeUpdateHost(
             releaseId = receipt?.get("releaseId") as? String,
             releaseLabel = releaseLabel(receipt?.get("label")),
             activeReleaseId = active?.get("releaseId") as? String,
-            channel = active?.get("channel") as? String ?: preferences.getItem("HotUpdaterChannel") ?: getDefaultChannel(),
+            channel =
+                (active?.get("channel") as? String)?.takeIf { it.isNotEmpty() }
+                    ?: preferences.getItem("HotUpdaterChannel")?.takeIf { it.isNotEmpty() }
+                    ?: getDefaultChannel(),
             defaultChannel = getDefaultChannel(),
             cohort = getCohort(),
             appVersion = getAppVersion(),
@@ -378,7 +381,9 @@ private class RuntimeUpdateHost(
     override fun getDefaultChannel() = environment.defaultChannel(context)
 
     override fun getChannel() =
-        getActiveUpdateState().activeSelection?.channel ?: preferences.getItem("HotUpdaterChannel") ?: getDefaultChannel()
+        getActiveUpdateState().activeSelection?.channel?.takeIf { it.isNotEmpty() }
+            ?: preferences.getItem("HotUpdaterChannel")?.takeIf { it.isNotEmpty() }
+            ?: getDefaultChannel()
 
     override fun getCohort() = cohorts.getCohort()
 

@@ -185,6 +185,75 @@ class ReleaseSelectionConformanceTest {
     }
 
     @Test
+    fun `reaches a 1-hop fixed point for every realistic compiled catalog case`() {
+        fixture.getJSONArray("selectDesiredRelease").forEachCase { index, case ->
+            val releaseIndices = case.getJSONArray("releases").ints()
+            val rollbackIndices = case.getJSONArray("rollbackReleases").ints()
+            val rollbackSet = rollbackIndices.toSet()
+            if (!releaseIndices.all { it in rollbackSet }) return@forEachCase
+
+            val pool = case.getJSONArray("pool").objects().map(::descriptorOf)
+            val catalog =
+                ReleaseCatalog(
+                    schemaVersion = 1,
+                    catalogId = "catalog-1",
+                    scopeKey = "v1:app-version:ios:cHJvZHVjdGlvbg",
+                    generation = 1,
+                    catalogHash = "sha256:" + "b".repeat(64),
+                    fallbackPolicy = case.getString("fallbackPolicy"),
+                    releases = releaseIndices.map { pool[it] },
+                    rollbackReleases = rollbackIndices.map { pool[it] },
+                )
+            val input = case.getJSONObject("input")
+            val first =
+                ReleaseSelector.selectDesiredRelease(
+                    catalog,
+                    ReleaseSelectionInput(
+                        builtInBundleId = input.getString("builtInBundleId"),
+                        currentBundleId = input.getString("currentBundleId"),
+                        activeReleaseId = input.nullableString("activeReleaseId"),
+                        runningReleaseId =
+                            if (input.has("runningReleaseId")) {
+                                RunningReleaseId.Explicit(input.nullableString("runningReleaseId"))
+                            } else {
+                                RunningReleaseId.SameAsActive
+                            },
+                        minBundleId = input.getString("minBundleId"),
+                        cohort = input.nullableString("cohort"),
+                        crashedBundleIds = input.getJSONArray("crashedBundleIds").strings(),
+                        nativeCompatibilityKey = input.nullableString("nativeCompatibilityKey"),
+                    ),
+                ) ?: return@forEachCase
+
+            val settled =
+                ReleaseSelector.selectDesiredRelease(
+                    catalog,
+                    ReleaseSelectionInput(
+                        builtInBundleId = input.getString("builtInBundleId"),
+                        currentBundleId = first.bundleId,
+                        activeReleaseId = first.releaseId,
+                        runningReleaseId = RunningReleaseId.Explicit(first.releaseId),
+                        minBundleId = input.getString("minBundleId"),
+                        cohort = input.nullableString("cohort"),
+                        crashedBundleIds = input.getJSONArray("crashedBundleIds").strings(),
+                        nativeCompatibilityKey = input.nullableString("nativeCompatibilityKey"),
+                    ),
+                )
+            val label = "idempotency[$index]"
+            if (first.kind == SelectionKind.BUNDLE) {
+                assertNotNull(label, settled)
+                assertEquals(label, SelectionKind.BUNDLE, settled!!.kind)
+                assertEquals(label, first.releaseId, settled.releaseId)
+                assertEquals(label, first.bundleId, settled.bundleId)
+                assertEquals(label, DesiredReleaseStatus.UPDATE, settled.status)
+                assertEquals(label, false, settled.shouldForceUpdate)
+            } else {
+                assertTrue(label, settled == null || settled.kind == SelectionKind.BUILTIN)
+            }
+        }
+    }
+
+    @Test
     fun `authorizes release transitions as the protocol does`() {
         fixture.getJSONArray("authorizeReleaseTransition").forEachCase { index, case ->
             val reason =
