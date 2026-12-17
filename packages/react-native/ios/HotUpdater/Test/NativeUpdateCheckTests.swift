@@ -2515,5 +2515,26 @@ extension NativeUpdateCheckTests {
             expected: belowA2
         )
     }
+
+    @Test
+    func repeatCheckWithSameSelectionAndDifferentContextHashReturnsNil() async throws {
+        let host = FakeUpdateHost()
+        let cat = catalog(generation: 2, releases: [descriptor(release1, bundle1)])
+        let checker = makeChecker(host, channels { ["production": cat] })
+
+        let first = try #require(try await checker.checkForUpdate(options()))
+        #expect(first.id == release1)
+        #expect(try await first.updateBundle())
+        let staged = try #require(receiptOf(host.stagedParams.last))
+
+        // Repeat check before reload (context hash now hashes activeReleaseId = release1).
+        host.active = staged
+        #expect(try await checker.checkForUpdate(options()) == nil)
+
+        // Repeat check after reload (context hash now hashes activeBundleId = bundle1, activeReleaseId = release1).
+        host.bundleIdValue = bundle1
+        host.stable = staged
+        #expect(try await checker.checkForUpdate(options()) == nil)
+    }
 }
 #endif

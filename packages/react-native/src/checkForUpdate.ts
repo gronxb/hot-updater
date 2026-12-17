@@ -110,8 +110,7 @@ const sameReceipt = (
   first.scopeKey === second.scopeKey &&
   first.generation === second.generation &&
   first.catalogHash === second.catalogHash &&
-  first.channel === second.channel &&
-  first.selectionContextHash === second.selectionContextHash;
+  first.channel === second.channel;
 
 const validateCatalog = (
   catalog: ReleaseCatalog,

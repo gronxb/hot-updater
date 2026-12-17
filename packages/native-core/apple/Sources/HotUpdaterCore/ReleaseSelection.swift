@@ -402,15 +402,19 @@ func selectDesiredRelease(_ catalog: ReleaseCatalog, input: ReleaseSelectionInpu
     }
 
     if activeReleaseId != nil || hasActiveBundle {
-        let current = rollbackReleases.first { release in
-            if let activeReleaseId {
-                return release.releaseId.jsEquals(activeReleaseId)
+        // Match only a safe, cohort-eligible Release for `current`: when
+        // `activeReleaseId` is nil, a newer ineligible Release of the same
+        // bundle must not shadow an eligible one and force a rollback-then-update cycle.
+        for release in rollbackReleases {
+            guard let bundleId = safeBundleId(release),
+                  isReleaseEligibleForCohort(release, cohort: input.cohort) else {
+                continue
             }
-            return release.bundleId.jsEquals(input.currentBundleId)
-        }
-        if let current, let bundleId = safeBundleId(current),
-           isReleaseEligibleForCohort(current, cohort: input.cohort) {
-            return desiredBundle(current, bundleId: bundleId, status: .update)
+            let isCurrent = activeReleaseId.map { release.releaseId.jsEquals($0) }
+                ?? bundleId.jsEquals(input.currentBundleId)
+            if isCurrent {
+                return desiredBundle(release, bundleId: bundleId, status: .update)
+            }
         }
 
         // Only a Release the device's cohort is eligible for: an ineligible one
@@ -427,7 +431,8 @@ func selectDesiredRelease(_ catalog: ReleaseCatalog, input: ReleaseSelectionInpu
             }
         }
 
-        if !input.minBundleId.jsLess(input.currentBundleId) {
+        let hasStagedRelease = activeReleaseId != nil && !runningReleaseId.jsEquals(activeReleaseId)
+        if !input.minBundleId.jsLess(input.currentBundleId) && !hasStagedRelease {
             return nil
         }
     }
@@ -470,6 +475,9 @@ func authorizeReleaseTransition(
     explicitScopeSwitch: Bool
 ) -> ReleaseTransitionAuthorization {
     guard let active, active.scopeKey != nil, let activeGeneration = active.generation else {
+        if explicitScopeSwitch && (desired.releaseId == nil || desired.kind.jsEquals(SelectionKind.builtin.rawValue)) {
+            return ReleaseTransitionAuthorization(authorized: false, reason: .emptyTargetScope)
+        }
         return ReleaseTransitionAuthorization(authorized: true, reason: .firstAuthenticatedSelection)
     }
 

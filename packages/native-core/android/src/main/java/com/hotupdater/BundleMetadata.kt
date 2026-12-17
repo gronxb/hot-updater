@@ -262,7 +262,9 @@ data class PersistedSelection(
         )
 
     /** Whether two receipts select the same thing: their labels are left out. */
-    fun sameSelection(other: PersistedSelection?): Boolean = other != null && copy(label = null) == other.copy(label = null)
+    fun sameSelection(other: PersistedSelection?): Boolean =
+        other != null &&
+            copy(label = null, selectionContextHash = null) == other.copy(label = null, selectionContextHash = null)
 }
 
 data class PendingSelectionTransition(

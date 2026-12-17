@@ -832,6 +832,102 @@ const rollbackCohortSelectionCases = (
   };
 });
 
+// Idempotency edge cases pinned across TypeScript, Kotlin, and Swift:
+// 1. A bare bundle whose bundleId is shared with a newer ineligible Release
+//    adopts the eligible Release rather than rolling back and updating again.
+// 2. A staged Release that becomes disabled while the app still runs built-in
+//    rolls back to BUILTIN so the staged bundle is cleared before launch.
+const idempotencySelectionCases = (() => {
+  const sharedBundlePool = [
+    descriptor(10, { releaseId: releaseIdOf(10), bundleId: bundleIdOf(1010) }),
+    descriptor(12, { releaseId: releaseIdOf(12), bundleId: bundleIdOf(1012) }),
+    descriptor(14, {
+      releaseId: releaseIdOf(14),
+      bundleId: bundleIdOf(1012),
+      rolloutCohortCount: 0,
+      targetCohorts: ["qa"],
+    }),
+  ];
+  const sharedNewestFirst = [2, 1, 0];
+  const sharedCatalog: ReleaseCatalog = {
+    catalogHash: `sha256:${"b".repeat(64)}`,
+    catalogId: "catalog-1",
+    fallbackPolicy: "BUILTIN_IF_ACTIVE_INELIGIBLE",
+    generation: 1,
+    releases: sharedNewestFirst.map((position) => sharedBundlePool[position]!),
+    rollbackReleases: sharedNewestFirst.map(
+      (position) => sharedBundlePool[position]!,
+    ),
+    schemaVersion: 1,
+    scopeKey: "v1:app-version:ios:cHJvZHVjdGlvbg",
+  };
+  const sharedInput: ReleaseSelectionInput = {
+    activeReleaseId: null,
+    builtInBundleId: bundleIdOf(1),
+    cohort: "1",
+    crashedBundleIds: [],
+    currentBundleId: bundleIdOf(1012),
+    minBundleId: bundleIdOf(1),
+  };
+  const sharedDesired = selectDesiredRelease(sharedCatalog, sharedInput);
+
+  const emptyCatalog: ReleaseCatalog = {
+    catalogHash: `sha256:${"b".repeat(64)}`,
+    catalogId: "catalog-1",
+    fallbackPolicy: "BUILTIN_IF_ACTIVE_INELIGIBLE",
+    generation: 2,
+    releases: [],
+    rollbackReleases: [],
+    schemaVersion: 1,
+    scopeKey: "v1:app-version:ios:cHJvZHVjdGlvbg",
+  };
+  const stagedDisabledInput: ReleaseSelectionInput = {
+    activeReleaseId: releaseIdOf(12),
+    builtInBundleId: bundleIdOf(1),
+    cohort: "1",
+    crashedBundleIds: [],
+    currentBundleId: bundleIdOf(1),
+    minBundleId: bundleIdOf(1),
+    runningReleaseId: null,
+  };
+  const stagedDisabledDesired = selectDesiredRelease(
+    emptyCatalog,
+    stagedDisabledInput,
+  );
+
+  const summarize = (desired: ReturnType<typeof selectDesiredRelease>) =>
+    desired === null
+      ? null
+      : {
+          bundleId: desired.bundleId,
+          kind: desired.kind,
+          releaseId: desired.releaseId,
+          shouldForceUpdate: desired.shouldForceUpdate,
+          status: desired.status,
+        };
+
+  return [
+    {
+      name: "a bare bundle with a newer ineligible release sharing its bundleId",
+      pool: sharedBundlePool,
+      releases: sharedNewestFirst,
+      rollbackReleases: sharedNewestFirst,
+      fallbackPolicy: sharedCatalog.fallbackPolicy,
+      input: sharedInput,
+      desired: summarize(sharedDesired),
+    },
+    {
+      name: "a disabled staged release while still running the built-in bundle",
+      pool: [] as ReleaseCatalogDescriptor[],
+      releases: [] as number[],
+      rollbackReleases: [] as number[],
+      fallbackPolicy: emptyCatalog.fallbackPolicy,
+      input: stagedDisabledInput,
+      desired: summarize(stagedDisabledDesired),
+    },
+  ];
+})();
+
 const authorizeRandom = createRandom(1528);
 const chance = (probability: number) => authorizeRandom() < probability;
 const oneOf = <T>(values: readonly T[]): T =>
@@ -926,10 +1022,59 @@ describe("release selection conformance fixture", () => {
         ...selectionCases,
         ...nativeCompatibilityKeySelectionCases,
         ...rollbackCohortSelectionCases,
+        ...idempotencySelectionCases,
       ],
       authorizeReleaseTransition: authorizeCases,
     };
     await expect(serializeFixture(fixture)).toMatchFileSnapshot(FIXTURE_PATH);
+  });
+
+  it("reaches a 1-hop fixed point for every realistic compiled catalog case", () => {
+    for (const testCase of [
+      ...selectionCases,
+      ...nativeCompatibilityKeySelectionCases,
+      ...rollbackCohortSelectionCases,
+      ...idempotencySelectionCases,
+    ]) {
+      // Only compiled-catalog-shaped cases where `releases` is a subset of
+      // `rollbackReleases`.
+      const rollbackSet = new Set(testCase.rollbackReleases);
+      if (
+        !testCase.releases.every((position) => rollbackSet.has(position)) ||
+        testCase.desired === null
+      ) {
+        continue;
+      }
+      const catalog: ReleaseCatalog = {
+        catalogHash: `sha256:${"b".repeat(64)}`,
+        catalogId: "catalog-1",
+        fallbackPolicy: testCase.fallbackPolicy,
+        generation: 1,
+        releases: testCase.releases.map((position) => testCase.pool[position]!),
+        rollbackReleases: testCase.rollbackReleases.map(
+          (position) => testCase.pool[position]!,
+        ),
+        schemaVersion: 1,
+        scopeKey: "v1:app-version:ios:cHJvZHVjdGlvbg",
+      };
+      const next = selectDesiredRelease(catalog, {
+        ...testCase.input,
+        activeReleaseId: testCase.desired.releaseId,
+        currentBundleId: testCase.desired.bundleId,
+        runningReleaseId: testCase.desired.releaseId,
+      });
+      if (testCase.desired.kind === "BUNDLE") {
+        expect(next).toMatchObject({
+          bundleId: testCase.desired.bundleId,
+          kind: "BUNDLE",
+          releaseId: testCase.desired.releaseId,
+          shouldForceUpdate: false,
+          status: "UPDATE",
+        });
+      } else {
+        expect(next === null || next.kind === "BUILTIN").toBe(true);
+      }
+    }
   });
 
   it("reads a release's label and parses everything else as it did before labels", () => {
