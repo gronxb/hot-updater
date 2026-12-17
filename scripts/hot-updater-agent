@@ -1,5 +1,0 @@
-#!/bin/sh
-set -eu
-root=$(git rev-parse --show-toplevel)
-cd "$root"
-exec node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types ./e2e/shared/verify.ts "$@"

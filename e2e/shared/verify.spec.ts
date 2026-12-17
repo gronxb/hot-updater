@@ -1,17 +1,11 @@
-import { execFileSync } from "node:child_process";
-import { readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { expect, it, vi } from "vitest";
 
 import { acquireSimlock, requireLocalLease } from "../mobile/simlock.ts";
-import {
-  assertReport,
-  dispatchArgs,
-  parseVerify,
-  planVerify,
-} from "./verify.ts";
+import { assertReport, parseVerify, planVerify } from "./verify.ts";
 
 it("expands the same matrix and rejects partial scenario coverage before launch", () => {
   const all = planVerify(
@@ -92,44 +86,6 @@ it("checks the pinned head, completed cleanup and every requested result", () =>
     expect(() =>
       assertReport({ run: { ...run, results } }, cell, "abc"),
     ).toThrow();
-});
-
-it("dispatches the exact PR SHA and watches only the returned run without the Bot API", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "verify-actions-"));
-  const sha = "a".repeat(40);
-  try {
-    writeFileSync(
-      path.join(dir, "gh"),
-      `#!/bin/sh
-case "$1 $2" in
- "pr view") echo '{"number":42,"headRefOid":"${sha}","url":"https://github.com/gronxb/hot-updater/pull/42","isCrossRepository":false,"state":"OPEN"}';;
- "api --method") cat > "$INPUT"; echo '{"workflow_run_id":123,"html_url":"https://example.test/run"}';;
- "run watch") test "$3" = 123 && test "$6" = --exit-status;;
- "api repos/gronxb/hot-updater/pulls/42") echo '{"head":{"sha":"${sha}"}}';;
- *) exit 1;;
-esac
-`,
-      { mode: 0o700 },
-    );
-    const input = path.join(dir, "input");
-    const selection = ["-platform", "ios", "-target", "nitro-ui"];
-    execFileSync(
-      "./scripts/hot-updater-agent",
-      ["verify", "-pr", "42", ...selection],
-      {
-        env: {
-          ...process.env,
-          PATH: dir + ":" + process.env.PATH,
-          INPUT: input,
-        },
-      },
-    );
-    expect(JSON.parse(readFileSync(input, "utf8"))).toEqual(
-      dispatchArgs(selection, 42, sha),
-    );
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 });
 
 it("disconnects after a failed lease and reports the original open error", async () => {

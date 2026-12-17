@@ -220,7 +220,9 @@ jobs:
         cell: ${{ fromJson(needs.plan.outputs.ios_cells) }}
     env:
       NX_DAEMON: "false"
+      E2E_TELEMETRY_DISABLED: "1"
       HOT_UPDATER_E2E_LOCAL_S3: "node"
+      HOT_UPDATER_E2E_SKIP_WORKSPACE_BUILD: "1"
       E2E_PROFILE_AWS: ${{ secrets.E2E_PROFILE_AWS }}
       E2E_PROFILE_AZURE: ${{ secrets.E2E_PROFILE_AZURE }}
       E2E_PROFILE_CLOUDFLARE: ${{ secrets.E2E_PROFILE_CLOUDFLARE }}
@@ -285,6 +287,23 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Cache agent-device Apple runner
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.agent-device/apple-runner/derived
+          key: agent-device-runner-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Cache CocoaPods
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: cocoapods-${{ runner.os }}-${{ hashFiles('examples/*/ios/Podfile.lock') }}
+          restore-keys: |
+            cocoapods-${{ runner.os }}-
+
+      - name: Build workspace packages
+        run: pnpm -w build
+
       - name: Boot iOS Simulator
         id: sim
         run: |
@@ -341,6 +360,8 @@ jobs:
           path: |
             e2e/results/verify/*/*/report.json
             e2e/results/verify/*/*/summary.md
+            e2e/results/verify/*/*/junit.xml
+            e2e/results/verify/*/*/results/
           retention-days: 7
           if-no-files-found: warn
 
@@ -366,6 +387,8 @@ jobs:
         cell: ${{ fromJson(needs.plan.outputs.android_cells) }}
     env:
       NX_DAEMON: "false"
+      E2E_TELEMETRY_DISABLED: "1"
+      HOT_UPDATER_E2E_SKIP_WORKSPACE_BUILD: "1"
       E2E_PROFILE_AWS: ${{ secrets.E2E_PROFILE_AWS }}
       E2E_PROFILE_AZURE: ${{ secrets.E2E_PROFILE_AZURE }}
       E2E_PROFILE_CLOUDFLARE: ${{ secrets.E2E_PROFILE_CLOUDFLARE }}
@@ -437,6 +460,19 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Cache Gradle
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('examples/*/android/**/*.gradle*', 'examples/*/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Build workspace packages
+        run: pnpm -w build
+
       - name: Run Android E2E cell on emulator
         id: run
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
@@ -484,5 +520,7 @@ jobs:
           path: |
             e2e/results/verify/*/*/report.json
             e2e/results/verify/*/*/summary.md
+            e2e/results/verify/*/*/junit.xml
+            e2e/results/verify/*/*/results/
           retention-days: 7
           if-no-files-found: warn

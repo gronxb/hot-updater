@@ -1,18 +1,17 @@
 # Runtime Targets
 
-The `hot-updater-agent manual start` handoff is authoritative for the actual
-worktree, ports, URLs, artifact, app ID, device, and agent-device commands.
-The values below explain the repository contract; never use them to override a
-different returned handoff.
+These paths, identifiers, and control endpoints describe the repository's
+runtime contract during live `e2e mcp` QA sessions (`$e2e-qa`) on
+`examples/v0.85.0`. Always read the active session's actual ports and URLs from
+`await services.ota.ensureContext(device.unstable_raw.deviceId)` inside
+`run_code`.
 
 ## Workspace And Server
 
-- Example: `<handoff.worktreePath>/examples/v0.85.0`
-- Scenario root: `<handoff.scenarioRoot>`
-- Injected profile: `<handoff.envTargetPath>`
-- Control API: `<handoff.controlBaseUrl>`
-- Runtime config: `<handoff.runtimeConfigUrl>`
-- Update server: `<handoff.appBaseUrl>`
+- Example: `examples/v0.85.0`
+- Control API: `ctx.controlBaseUrl` (`http://127.0.0.1:<controlPort>`)
+- Runtime config: `${ctx.controlBaseUrl}/e2e/runtime-config` (Android maps device port `3107` via `adb reverse`)
+- Update server: `http://127.0.0.1:<providerPort>/hot-updater`
 
 The control server owns deploy jobs, proxy controls, runtime screen state,
 metadata waits/assertions, crash recovery assertions, and cleanup. A control

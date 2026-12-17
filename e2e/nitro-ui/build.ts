@@ -11,14 +11,16 @@ import { iosDerivedDataDir, otherNativeAppPath } from "../shared/targets.ts";
 import { prepareNitroProvider, readNitroProvider } from "./provider.ts";
 
 /** Each build/deploy gets its own Bun install, Nitrogen outputs and native build tree. */
-export async function withNitroExample<T>(
+export async function prepareNitroExample(
   repositoryRoot: string,
   env: NodeJS.ProcessEnv,
   signal: AbortSignal | undefined,
-  run: (app: string) => Promise<T>,
-): Promise<T> {
+): Promise<{ app: string; stop: () => Promise<void> }> {
   const example = path.join(repositoryRoot, "examples/nitro-ui");
   const scratch = await fs.mkdtemp(path.join(tmpdir(), "hot-updater-nitro-"));
+  const stop = async () => {
+    await fs.rm(scratch, { recursive: true, force: true });
+  };
   try {
     const files = execFileSync(
       "git",
@@ -53,9 +55,24 @@ export async function withNitroExample<T>(
       [path.join(repositoryRoot, "e2e/nitro-ui/install-checkout.mjs")],
       { cwd: scratch, env, signal },
     );
-    return await run(scratch);
+    return { app: scratch, stop };
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+}
+
+export async function withNitroExample<T>(
+  repositoryRoot: string,
+  env: NodeJS.ProcessEnv,
+  signal: AbortSignal | undefined,
+  run: (app: string) => Promise<T>,
+): Promise<T> {
+  const prepared = await prepareNitroExample(repositoryRoot, env, signal);
+  try {
+    return await run(prepared.app);
   } finally {
-    await fs.rm(scratch, { recursive: true, force: true });
+    await prepared.stop();
   }
 }
 

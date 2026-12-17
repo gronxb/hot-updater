@@ -6,9 +6,15 @@ import path from "node:path";
 import { expect, it } from "vitest";
 
 import {
+  defaultProfileShell,
   profileService,
   profileServiceCleanupReceipt,
 } from "./profile-service.ts";
+
+it("selects a platform-appropriate default shell for macOS and Linux runners", () => {
+  expect(defaultProfileShell("darwin")).toBe("/bin/zsh");
+  expect(defaultProfileShell("linux")).toBe("/bin/bash");
+});
 
 it("boots the prepared provider after restoring its env and receipts a clean shutdown", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "hu-profile-service-"));
@@ -48,7 +54,8 @@ it("boots the prepared provider after restoring its env and receipts a clean shu
     signal: AbortSignal.timeout(10_000),
   });
   try {
-    await run.next();
+    const yielded = await run.next();
+    expect(yielded).toEqual({ done: false, value: { readyUrl } });
     expect(await (await fetch(readyUrl)).text()).toBe(
       "owned provider settings",
     );

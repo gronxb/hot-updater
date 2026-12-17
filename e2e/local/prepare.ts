@@ -199,13 +199,18 @@ async function startProvider(profile: LocalProfile, signal: AbortSignal) {
   }
 }
 
-export async function withLocalEnvironment({
+export type LocalEnvironmentHandle = {
+  readonly args: string[];
+  readonly env: NodeJS.ProcessEnv;
+  readonly stop: () => Promise<void>;
+};
+
+export async function startLocalEnvironment({
   argv,
   root,
   platform,
   requestedDevice,
   env,
-  execute,
   prepared,
 }: {
   argv: readonly string[];
@@ -213,10 +218,9 @@ export async function withLocalEnvironment({
   platform: LocalPlatform;
   requestedDevice?: string;
   env: NodeJS.ProcessEnv;
-  execute: (args: string[], env: NodeJS.ProcessEnv) => Promise<number>;
   /** A worker whose e2e run already booted its device and built the workspace. */
   prepared?: { deviceId: string; signal: AbortSignal };
-}): Promise<number> {
+}): Promise<LocalEnvironmentHandle> {
   const flag = (name: string) => {
     const index = argv.indexOf(name);
     return index >= 0 ? argv[index + 1] : undefined;
@@ -253,9 +257,72 @@ export async function withLocalEnvironment({
   let useDockerS3 = env.HOT_UPDATER_E2E_LOCAL_S3 !== "node";
   let profile: LocalProfile | undefined;
   let id: string | undefined;
-  let result = 1;
-  let failure: unknown;
-  const cleanupErrors: unknown[] = [];
+  let stopped = false;
+
+  const stop = async () => {
+    if (stopped) return;
+    stopped = true;
+    const cleanupErrors: unknown[] = [];
+    try {
+      if (stopProvider)
+        await stopProvider().catch((error: unknown) =>
+          cleanupErrors.push(error),
+        );
+      if (stopLocalS3)
+        await stopLocalS3().catch((error: unknown) =>
+          cleanupErrors.push(error),
+        );
+      if (useDockerS3 && profile && id) {
+        const cleanup = (args: string[]) =>
+          localCommand("docker", args, {
+            cwd: root,
+            env,
+            capture: true,
+            signal: AbortSignal.timeout(30_000),
+          });
+        try {
+          const owner = await cleanup([
+            "inspect",
+            "--format",
+            '{{index .Config.Labels "hot-updater-e2e-run"}}',
+            profile.containerName,
+          ]);
+          if (owner.trim() === id)
+            await cleanup(["rm", "--force", profile.containerName]);
+        } catch (error) {
+          // A failure before docker run has no container to clean up.
+          if (
+            !(error instanceof Error) ||
+            !/No such (object|container)/i.test(error.message)
+          )
+            cleanupErrors.push(error);
+        }
+      }
+      if (restoreFiles)
+        await restoreFiles().catch((error: unknown) =>
+          cleanupErrors.push(error),
+        );
+      if (releaseLock && cleanupErrors.length === 0)
+        await releaseLock().catch((error: unknown) =>
+          cleanupErrors.push(error),
+        );
+    } finally {
+      process.off("SIGINT", interrupt);
+      process.off("SIGTERM", interrupt);
+    }
+    if (cleanupErrors.length) {
+      throw new AggregateError(
+        cleanupErrors,
+        [
+          "Local E2E cleanup failed; the checkout lease is retained.",
+          ...cleanupErrors.map((error) =>
+            error instanceof Error ? error.message : String(error),
+          ),
+        ].join("\n"),
+      );
+    }
+  };
+
   try {
     if (useDockerS3) {
       try {
@@ -267,7 +334,10 @@ export async function withLocalEnvironment({
           true,
         );
       } catch {
-        if (env.HOT_UPDATER_E2E_LOCAL_S3 === "docker") throw new Error("Docker is required when HOT_UPDATER_E2E_LOCAL_S3=docker");
+        if (env.HOT_UPDATER_E2E_LOCAL_S3 === "docker")
+          throw new Error(
+            "Docker is required when HOT_UPDATER_E2E_LOCAL_S3=docker",
+          );
         useDockerS3 = false;
       }
     }
@@ -319,7 +389,9 @@ export async function withLocalEnvironment({
       env,
     });
     console.log(`Local E2E: ${platform} ${device}; results: ${runDir}`);
-    if (!prepared) await command("pnpm", ["-w", "build"]);
+    if (!prepared && env.HOT_UPDATER_E2E_SKIP_WORKSPACE_BUILD !== "1") {
+      await command("pnpm", ["-w", "build"]);
+    }
     if (nitro) {
       // The Bun example is built in disposable copies. Only the local profile
       // config, env and signing pair need a directory for those copies to read.
@@ -462,56 +534,76 @@ export async function withLocalEnvironment({
       mobileArgs.push("--profile", "standalone-kysely");
     if (!mobileArgs.includes("--results-dir"))
       mobileArgs.push("--results-dir", path.join(runDir, "results"));
-    result = await execute(mobileArgs, profile.env);
+    return { args: mobileArgs, env: profile.env, stop };
+  } catch (error) {
+    try {
+      await stop();
+    } catch (cleanupError) {
+      const errors =
+        cleanupError instanceof AggregateError
+          ? [error, ...cleanupError.errors]
+          : [error, cleanupError];
+      throw new AggregateError(
+        errors,
+        [
+          "Local E2E cleanup failed; the checkout lease is retained.",
+          ...errors.map((entry) =>
+            entry instanceof Error ? entry.message : String(entry),
+          ),
+        ].join("\n"),
+      );
+    }
+    throw error;
+  }
+}
+
+export async function withLocalEnvironment({
+  argv,
+  root,
+  platform,
+  requestedDevice,
+  env,
+  execute,
+  prepared,
+}: {
+  argv: readonly string[];
+  root: string;
+  platform: LocalPlatform;
+  requestedDevice?: string;
+  env: NodeJS.ProcessEnv;
+  execute: (args: string[], env: NodeJS.ProcessEnv) => Promise<number>;
+  /** A worker whose e2e run already booted its device and built the workspace. */
+  prepared?: { deviceId: string; signal: AbortSignal };
+}): Promise<number> {
+  const local = await startLocalEnvironment({
+    argv,
+    root,
+    platform,
+    requestedDevice,
+    env,
+    prepared,
+  });
+  let failure: unknown;
+  let result = 1;
+  try {
+    result = await execute(local.args, local.env);
   } catch (error) {
     failure = error;
-  } finally {
-    if (stopProvider)
-      await stopProvider().catch((error: unknown) => cleanupErrors.push(error));
-    if (stopLocalS3)
-      await stopLocalS3().catch((error: unknown) => cleanupErrors.push(error));
-    if (useDockerS3 && profile && id) {
-      const cleanup = (args: string[]) =>
-        localCommand("docker", args, {
-          cwd: root,
-          env,
-          capture: true,
-          signal: AbortSignal.timeout(30_000),
-        });
-      try {
-        const owner = await cleanup([
-          "inspect",
-          "--format",
-          '{{index .Config.Labels "hot-updater-e2e-run"}}',
-          profile.containerName,
-        ]);
-        if (owner.trim() === id)
-          await cleanup(["rm", "--force", profile.containerName]);
-      } catch (error) {
-        // A failure before docker run has no container to clean up.
-        if (
-          !(error instanceof Error) ||
-          !/No such (object|container)/i.test(error.message)
-        )
-          cleanupErrors.push(error);
-      }
-    }
-    if (restoreFiles)
-      await restoreFiles().catch((error: unknown) => cleanupErrors.push(error));
-    if (releaseLock && cleanupErrors.length === 0)
-      await releaseLock().catch((error: unknown) => cleanupErrors.push(error));
-    process.off("SIGINT", interrupt);
-    process.off("SIGTERM", interrupt);
   }
-  if (cleanupErrors.length) {
+  try {
+    await local.stop();
+  } catch (cleanupError) {
+    if (failure === undefined) throw cleanupError;
     const errors =
-      failure === undefined ? cleanupErrors : [failure, ...cleanupErrors];
+      cleanupError instanceof AggregateError
+        ? [failure, ...cleanupError.errors]
+        : [failure, cleanupError];
     throw new AggregateError(
       errors,
       [
         "Local E2E cleanup failed; the checkout lease is retained.",
-        ...errors.map((error) =>
-          error instanceof Error ? error.message : String(error),
+        ...errors.map((entry) =>
+          entry instanceof Error ? entry.message : String(entry),
         ),
       ].join("\n"),
     );

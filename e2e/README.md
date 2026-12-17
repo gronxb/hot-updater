@@ -1,43 +1,39 @@
 # End-to-end tests
 
-Run the same 44 OTA, Remote Config, Console Insights, and bundle signing scenarios locally and in the E2E bot
-with `pnpm -w e2e`. Local mode prepares the example app, a PGlite provider and
-real S3-compatible storage. It requires no provider account, private bot setup,
-or model credentials: the scenarios are deterministic `e2e` tests, described in
-[how the suite uses e2e](mobile/README.md#how-the-suite-uses-e2e).
+Run the same 44 OTA, Remote Config, Console Insights, and bundle signing scenarios locally and in GitHub Actions (`.github/workflows/e2e.yml`) with `pnpm -w e2e` or `pnpm exec e2e`. Local mode prepares the example app, a PGlite provider, and local S3 storage (using Docker MinIO when available, or a built-in Node S3 server automatically). It requires no cloud account, secrets, Docker daemon, custom CLI, or model credentials: the scenarios are deterministic `e2e` tests, described in [how the suite uses e2e](mobile/README.md#how-the-suite-uses-e2e).
 
-## Verification without the dashboard
+## Quick start (Contributors & Maintainers)
 
-Run the repository CLI from the root. It needs Node from `.node-version`.
-A dry run expands the local selection without contacting GitHub or a device.
+### Local verification (zero secrets)
+
+Run from the repository root with the Node version in `.node-version`:
 
 ```sh
-./scripts/hot-updater-agent verify -dry-run -target all -platform full
-./scripts/hot-updater-agent verify -local -platform android -scenario release-ota-recovery
-./scripts/hot-updater-agent verify -target v0.85.0,nitro-ui -platform full
+# Check local simulators/emulators
+pnpm -w e2e -- --devices
+
+# Dry-run selection without touching a device
+pnpm -w e2e -- --platform ios --dry-run
+
+# Run a single fast scenario locally (builds Release app + PGlite + local S3)
+pnpm -w e2e -- --platform ios --scenario release-ota-recovery
+pnpm -w e2e -- --platform android --scenario release-ota-recovery
+
+# Or invoke the e2e SDK CLI directly
+pnpm exec e2e list --target v0.85.0-standalone-kysely-ios
+pnpm exec e2e run --target v0.85.0-standalone-kysely-ios --grep "^release-ota-recovery$"
 ```
 
-The local command runs each selected SDK target in its own process. It checks
-the SDK report against the checkout SHA and every requested scenario, including
-cleanup. See `e2e/results/verify/<run>/<target>/`. The first-run prerequisites
-below apply. Install the Simlock CLI on the worker and provision the farm
-connection at `~/.simlock/agent-device-farm.json`. Each run opens a unique
-session on the farm using the host's default runtime. The native recovery
-checks and loopback servers require the lease on the same Simlock worker.
-A lease on another worker is released and the run fails before installation.
+`standalone-kysely` is completely self-contained and requires no cloud credentials. For other profiles, prepare the provider, configuration, and Release build before running with `HOT_UPDATER_E2E_PROFILE` set to the matching profile name.
 
-The self-contained profile is `standalone-kysely`. For other profiles,
-prepare the provider, configuration and Release build before running with
-`HOT_UPDATER_E2E_PROFILE` set to the matching name. The CLI does not read
-private dashboard credentials. Use separate environments for different
-prepared profiles.
+### Pull Request verification on GitHub Actions
 
-Without `-local`, the CLI selects an open PR in this repository using
-`gh pr view` or `-pr <number>`. It dispatches the private verification workflow
-and waits for that run. A changed head requires another verification. Use
-`e2e` instead of `verify` to submit without waiting. The workflow must be on
-the private repository's main branch, and the selected commit must include
-this CLI. The globally installed dashboard client remains separate.
+- **Contributors**: Open a non-draft PR. Once a maintainer clicks **Approve and deploy** on `e2e-approval`, `.github/workflows/e2e.yml` runs `standalone-kysely` on `macos-15` (iOS) and `ubuntu-latest` KVM (Android) and posts a live traffic-light comment (`⚪` / `🟡` / `🟢` / `🔴`) with downloadable reports (`report.json`, `summary.md`, `junit.xml`, and failure traces/screenshots).
+- **Maintainers**: Trigger any profile, target, platform, or scenario by commenting on the PR (for example `/e2e`, `/e2e aws`, or `/e2e ios cloudflare --target nitro-ui --scenario release-ota-recovery`), or run **Actions → E2E → Run workflow** (`gh workflow run e2e.yml ...`). Inspect runs with standard `gh run list --workflow e2e.yml`, `gh run watch <run-id>`, and `gh run view <run-id> --log-failed`.
+
+### Interactive exploratory QA (`e2e mcp`)
+
+The repository ships `.mcp.json` configured with `pnpm exec e2e mcp`. Coding agents using [`$e2e-qa`](../.agents/skills/e2e-qa/SKILL.md) can open live `e2e mcp` sessions against `standalone-kysely` targets, inspect screens with `observe` / `locate`, drive OTA control APIs in `run_code` via `services.ota.ensureContext(deviceId)`, verify expectations live, and extract deterministic `test_lines`.
 
 ## PR discovery
 
@@ -316,11 +312,18 @@ the manifest to restore the original files before removing that lock.
 ## Choosing regression coverage
 
 For a change shared by the mobile clients, run the full greenfield suite on
-one provider for each supported framework’s app target, on iOS and Android.
-The verification command selects each combination in e2e.
+one provider for each supported framework’s app target, on iOS and Android (via
+PR comment `/e2e --target v0.85.0,nitro-ui` or locally with `pnpm -w e2e`):
 
 ```sh
-./scripts/hot-updater-agent verify -platform full -profile standalone-kysely -target v0.85.0,nitro-ui
+# On a PR (maintainer comment)
+/e2e --platform full --profile standalone-kysely --target v0.85.0,nitro-ui
+
+# Locally
+pnpm -w e2e -- --platform ios --target v0.85.0
+pnpm -w e2e -- --platform android --target v0.85.0
+pnpm -w e2e -- --platform ios --target nitro-ui
+pnpm -w e2e -- --platform android --target nitro-ui
 ```
 
 When a change affects the native host, also select the brownfield cases for required and optional native updates, independent instances, rollback and crash recovery. For provider-specific risk, select the scenario that reaches the relevant infrastructure. For example, `multi-asset-replacement` exercises individual object downloads and manifest reuse, and `runtime-channel-switch-reset` exercises catalog selection across channels. A passing provider connectivity probe and a passing device scenario are separate results.

@@ -19,13 +19,17 @@ add `agent.*` steps.
   target's `app` pins the bundle ID, the Release build (`appPath`), and the
   runtime URLs as `launchArguments`, which ride every relaunch of the pinned
   app.
-- [`scenarios.e2e.ts`](scenarios.e2e.ts) registers one test per scenario.
-  Its automatic worker fixture checks the engine's device ID against the
-  controller and installs the Release build once per worker. Each scenario
-  bootstraps and resets OTA state through its own `hotUpdater` fixture. Its
-  teardown runs after the scenario body, failed
-  or not: it drains control jobs, stops the app, and files the attempt's
-  records, cleanup proof always and Console Insights when the body finished.
+- [`fixtures.ts`](fixtures.ts) declares the suite's fixtures in a shared module
+  imported by the test file (so worker fixtures are never duplicated if a test
+  file reloads after a failure). Its automatic worker fixture (`otaWorker`)
+  reads the prepared OTA context yielded by `services.ota`, checks the engine's
+  device ID against the controller, and installs the Release build once per
+  worker. Each scenario bootstraps and resets OTA state through its own
+  `hotUpdater` fixture. Its teardown runs after the scenario body, failed or
+  not: it drains control jobs, stops the app, and files the attempt's records,
+  cleanup proof always and Console Insights when the body finished.
+- [`scenarios.e2e.ts`](scenarios.e2e.ts) registers one test per scenario using
+  the extended `test` from [`fixtures.ts`](fixtures.ts).
 - When the SDK `timeout` abandons a body, the body's next SDK step fails as
   `CANCELLED`. The driver never takes that for an expected launch disconnect,
   and the fixture's teardown fences the control client.
@@ -65,9 +69,11 @@ On iOS the headless scenario starts a background URLSession download while the e
 - **The OTA service** starts the control server, sets up the Android reverse
   mappings and proves cleanup after the scenarios finish. Direct runs also
   use the service to prepare their local provider and Release build.
-- **The bot** queues profile and app combinations, provisions worktrees,
-  passes the prepared provider and cached build to e2e, archives artifacts,
-  and quarantines devices after an uncertain run.
+- **GitHub Actions (`.github/workflows/e2e.yml`)** gates PR runs on
+  `e2e-approval`, runs `/e2e` PR comment or `workflow_dispatch` requests across
+  `macos-15` (iOS) and `ubuntu-latest` KVM (Android), loads optional cloud
+  credentials from `e2e-profiles`, posts traffic-light PR status comments, and
+  uploads SDK reports and failure traces.
 
 ## Running
 

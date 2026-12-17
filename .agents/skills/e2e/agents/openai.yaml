@@ -1,0 +1,4 @@
+interface:
+  display_name: "HotUpdater E2E"
+  short_description: "Run predefined E2E profiles locally (standalone-kysely) or on GitHub Actions"
+  default_prompt: "Use $e2e to run a predefined HotUpdater E2E profile: standalone-kysely by default (for everyone), or managed hosting profiles via .github/workflows/e2e.yml when authorized."

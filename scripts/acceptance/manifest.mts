@@ -31,7 +31,7 @@ export interface AcceptanceRow {
   readonly suites: readonly AcceptanceSuite[];
   /** Whether the backend caps one atomic write, so S3's over-limit case runs. */
   readonly writeLimit: boolean;
-  /** The `hot-updater-agent` profiles that cover the row; none is N/A. */
+  /** The E2E profiles that cover the row; none is N/A. */
   readonly profiles: readonly string[];
   /** How the backend's native reads relate to the logical rows S4 budgets. */
   readonly multiplier: string;

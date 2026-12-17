@@ -111,6 +111,21 @@ Follow these steps when modifying the library's code.
 
 3. **Test:** Rerun the examples or add specific tests to verify your changes work as expected.
 
+### Running E2E Tests Locally (No Secrets Required)
+
+You can run the full deterministic mobile OTA E2E suite locally without any cloud provider credentials or external bot setup (`standalone-kysely` uses local PGlite and a built-in local S3 server):
+
+```bash
+# List available local simulators/emulators
+pnpm -w e2e -- --devices
+
+# Run a focused scenario on iOS or Android
+pnpm -w e2e -- --platform ios --scenario release-ota-recovery
+pnpm -w e2e -- --platform android --scenario release-ota-recovery
+```
+
+On pull requests, GitHub Actions (`.github/workflows/e2e.yml`) runs the same suite on GitHub-hosted iOS (`macos-15`) and Android (`ubuntu-latest` KVM) runners once a maintainer approves the `e2e-approval` gate, and posts a live status comment with downloadable reports and failure traces. See [`e2e/README.md`](e2e/README.md) for details.
+
 ---
 
 ## 4. Submitting a Pull Request (PR)
