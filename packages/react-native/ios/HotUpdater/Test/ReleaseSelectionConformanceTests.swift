@@ -301,6 +301,62 @@ struct ReleaseSelectionConformanceTests {
     }
 
     @Test
+    func selectDesiredReachesOneHopFixedPoint() {
+        for (index, testCase) in cases("selectDesiredRelease").enumerated() {
+            let releaseIndices = testCase["releases"] as! [Int]
+            let rollbackIndices = testCase["rollbackReleases"] as! [Int]
+            let rollbackSet = Set(rollbackIndices)
+            guard releaseIndices.allSatisfy({ rollbackSet.contains($0) }) else {
+                continue
+            }
+            let pool = (testCase["pool"] as! [[String: Any]]).map(descriptor)
+            let catalog = ReleaseCatalog(
+                schemaVersion: 1,
+                catalogId: "catalog-1",
+                scopeKey: "v1:app-version:ios:cHJvZHVjdGlvbg",
+                generation: 1,
+                catalogHash: "sha256:" + String(repeating: "b", count: 64),
+                fallbackPolicy: testCase["fallbackPolicy"] as! String,
+                releases: releaseIndices.map { pool[$0] },
+                rollbackReleases: rollbackIndices.map { pool[$0] }
+            )
+            let input = testCase["input"] as! [String: Any]
+            let runningReleaseId: String?? = input.keys.contains("runningReleaseId")
+                ? .some(string(input["runningReleaseId"]))
+                : .none
+            guard let first = selectDesiredRelease(catalog, input: ReleaseSelectionInput(
+                builtInBundleId: input["builtInBundleId"] as! String,
+                currentBundleId: input["currentBundleId"] as! String,
+                activeReleaseId: string(input["activeReleaseId"]),
+                runningReleaseId: runningReleaseId,
+                minimumReleaseId: input["minimumReleaseId"] as! String,
+                cohort: string(input["cohort"]),
+                crashedBundleIds: input["crashedBundleIds"] as! [String]
+            )) else {
+                continue
+            }
+            let settled = selectDesiredRelease(catalog, input: ReleaseSelectionInput(
+                builtInBundleId: input["builtInBundleId"] as! String,
+                currentBundleId: first.bundleId,
+                activeReleaseId: first.releaseId,
+                runningReleaseId: .some(first.releaseId),
+                minimumReleaseId: input["minimumReleaseId"] as! String,
+                cohort: string(input["cohort"]),
+                crashedBundleIds: input["crashedBundleIds"] as! [String]
+            ))
+            if first.kind == .bundle {
+                #expect(settled?.kind == .bundle, "idempotency[\(index)] kind")
+                #expect(settled?.releaseId == first.releaseId, "idempotency[\(index)] releaseId")
+                #expect(settled?.bundleId == first.bundleId, "idempotency[\(index)] bundleId")
+                #expect(settled?.status == .update, "idempotency[\(index)] status")
+                #expect(settled?.shouldForceUpdate == false, "idempotency[\(index)] shouldForceUpdate")
+            } else {
+                #expect(settled == nil || settled?.kind == .builtin, "idempotency[\(index)] builtin")
+            }
+        }
+    }
+
+    @Test
     func authorizeTransition() {
         for (index, testCase) in cases("authorizeReleaseTransition").enumerated() {
             let result = authorizeReleaseTransition(

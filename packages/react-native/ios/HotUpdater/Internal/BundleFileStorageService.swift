@@ -1611,12 +1611,15 @@ class BundleFileStorageService: BundleStorageService {
             return nil
         }
 
+        let fallbackSelection: PersistedSelection? =
+            fallbackBundleId != nil || stableSelection?.kind == "BUILTIN" ? stableSelection : nil
+
         metadata = BundleMetadata(
             isolationKey: isolationKey,
             stableBundleId: nil,
             stagingBundleId: fallbackBundleId,
             stableSelection: nil,
-            stagingSelection: stableSelection,
+            stagingSelection: fallbackSelection,
             verificationPending: false,
             pendingTransition: nil,
             pendingSelectionTransition: nil,

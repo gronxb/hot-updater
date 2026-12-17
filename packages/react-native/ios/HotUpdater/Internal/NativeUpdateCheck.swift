@@ -1560,7 +1560,6 @@ final class NativeUpdateChecker {
             && first.generation == second.generation
             && first.catalogHash.jsEquals(second.catalogHash)
             && first.channel.jsEquals(second.channel)
-            && first.selectionContextHash.jsEquals(second.selectionContextHash)
     }
 
     private static func normalizeAndValidateCohort(_ cohort: String) throws -> String {

@@ -594,6 +594,233 @@ const selectionCases = Array.from({ length: 400 }, (_, index) => {
   };
 });
 
+const summarizeDesired = (desired: ReturnType<typeof selectDesiredRelease>) =>
+  desired === null
+    ? null
+    : {
+        bundleId: desired.bundleId,
+        kind: desired.kind,
+        releaseId: desired.releaseId,
+        shouldForceUpdate: desired.shouldForceUpdate,
+        status: desired.status,
+      };
+
+const rollbackCohortSelectionCases = (
+  [
+    {
+      name: "a rollback past an older release the cohort is not eligible for",
+      pool: [{}, { rolloutCohortCount: 0, targetCohorts: ["dogfood"] }],
+      cohort: "133",
+    },
+    {
+      name: "a rollback to an older release that targets the cohort",
+      pool: [{}, { rolloutCohortCount: 0, targetCohorts: ["dogfood"] }],
+      cohort: "dogfood",
+    },
+    {
+      name: "a rollback to the built-in bundle when no older release is eligible",
+      pool: [{ rolloutCohortCount: 0, targetCohorts: ["dogfood"] }],
+      cohort: "133",
+    },
+  ] as const
+).map(({ name, pool: overrides, cohort }) => {
+  const pool = overrides.map((override, position) => {
+    const releaseIndex = 10 + position * 2;
+    return descriptor(releaseIndex, {
+      releaseId: releaseIdOf(releaseIndex),
+      bundleId: bundleIdOf(releaseIndex + 1000),
+      ...override,
+    });
+  });
+  const newestFirst = pool.map((_, position) => position).reverse();
+  const catalog: ReleaseCatalog = {
+    catalogHash: `sha256:${"b".repeat(64)}`,
+    catalogId: "catalog-1",
+    fallbackPolicy: "BUILTIN_IF_ACTIVE_INELIGIBLE",
+    generation: 1,
+    releases: newestFirst.map((position) => pool[position]!),
+    rollbackReleases: newestFirst.map((position) => pool[position]!),
+    schemaVersion: 1,
+    scopeKey: "v1:app-version:ios:cHJvZHVjdGlvbg",
+  };
+  const activeIndex = 10 + pool.length * 2;
+  const input: ReleaseSelectionInput = {
+    activeReleaseId: releaseIdOf(activeIndex),
+    builtInBundleId: bundleIdOf(1),
+    cohort,
+    crashedBundleIds: [],
+    currentBundleId: bundleIdOf(activeIndex + 1000),
+    minimumReleaseId: bundleIdOf(1),
+  };
+  return {
+    name,
+    pool,
+    releases: newestFirst,
+    rollbackReleases: newestFirst,
+    fallbackPolicy: catalog.fallbackPolicy,
+    input,
+    desired: summarizeDesired(selectDesiredRelease(catalog, input)),
+  };
+});
+
+const idempotencySelectionCases = (() => {
+  const sharedBundlePool = [
+    descriptor(10, { releaseId: releaseIdOf(10), bundleId: bundleIdOf(1010) }),
+    descriptor(12, { releaseId: releaseIdOf(12), bundleId: bundleIdOf(1012) }),
+    descriptor(14, {
+      releaseId: releaseIdOf(14),
+      bundleId: bundleIdOf(1012),
+      rolloutCohortCount: 0,
+      targetCohorts: ["qa"],
+    }),
+  ];
+  const sharedNewestFirst = [2, 1, 0];
+  const sharedCatalog: ReleaseCatalog = {
+    catalogHash: `sha256:${"b".repeat(64)}`,
+    catalogId: "catalog-1",
+    fallbackPolicy: "BUILTIN_IF_ACTIVE_INELIGIBLE",
+    generation: 1,
+    releases: sharedNewestFirst.map((position) => sharedBundlePool[position]!),
+    rollbackReleases: sharedNewestFirst.map(
+      (position) => sharedBundlePool[position]!,
+    ),
+    schemaVersion: 1,
+    scopeKey: "v1:app-version:ios:cHJvZHVjdGlvbg",
+  };
+  const sharedInput: ReleaseSelectionInput = {
+    activeReleaseId: null,
+    builtInBundleId: bundleIdOf(1),
+    cohort: "1",
+    crashedBundleIds: [],
+    currentBundleId: bundleIdOf(1012),
+    minimumReleaseId: bundleIdOf(1),
+  };
+
+  const emptyCatalog: ReleaseCatalog = {
+    catalogHash: `sha256:${"b".repeat(64)}`,
+    catalogId: "catalog-1",
+    fallbackPolicy: "BUILTIN_IF_ACTIVE_INELIGIBLE",
+    generation: 2,
+    releases: [],
+    rollbackReleases: [],
+    schemaVersion: 1,
+    scopeKey: "v1:app-version:ios:cHJvZHVjdGlvbg",
+  };
+  const stagedDisabledInput: ReleaseSelectionInput = {
+    activeReleaseId: releaseIdOf(12),
+    builtInBundleId: bundleIdOf(1),
+    cohort: "1",
+    crashedBundleIds: [],
+    currentBundleId: bundleIdOf(1),
+    minimumReleaseId: bundleIdOf(1),
+    runningReleaseId: null,
+  };
+
+  const promotedPool: ReleaseCatalogDescriptor[] = [
+    descriptor(11, {
+      releaseId: releaseIdOf(11),
+      bundleId: bundleIdOf(1011),
+      rolloutCohortCount: 1000,
+    }),
+    descriptor(12, {
+      releaseId: releaseIdOf(12),
+      bundleId: bundleIdOf(1012),
+      rolloutCohortCount: 1000,
+    }),
+    descriptor(13, {
+      releaseId: releaseIdOf(13),
+      bundleId: bundleIdOf(1013),
+      rolloutCohortCount: 1000,
+    }),
+    descriptor(14, {
+      releaseId: releaseIdOf(14),
+      bundleId: bundleIdOf(1011),
+      rolloutCohortCount: 1000,
+      shouldForceUpdate: true,
+    }),
+  ];
+  const promotedNewestFirst = [3, 2, 1, 0];
+  const promotedCatalog: ReleaseCatalog = {
+    catalogHash: `sha256:${"b".repeat(64)}`,
+    catalogId: "catalog-1",
+    fallbackPolicy: "BUILTIN_IF_ACTIVE_INELIGIBLE",
+    generation: 3,
+    releases: promotedNewestFirst.map((position) => promotedPool[position]!),
+    rollbackReleases: promotedNewestFirst.map(
+      (position) => promotedPool[position]!,
+    ),
+    schemaVersion: 1,
+    scopeKey: "v1:app-version:ios:cHJvZHVjdGlvbg",
+  };
+  const promotedBareInput: ReleaseSelectionInput = {
+    activeReleaseId: null,
+    builtInBundleId: bundleIdOf(1),
+    cohort: "1",
+    crashedBundleIds: [],
+    currentBundleId: bundleIdOf(1012),
+    minimumReleaseId: bundleIdOf(1),
+  };
+
+  const disabledPromotedNewestFirst = [3, 2];
+  const disabledPromotedCatalog: ReleaseCatalog = {
+    ...promotedCatalog,
+    generation: 4,
+    releases: disabledPromotedNewestFirst.map(
+      (position) => promotedPool[position]!,
+    ),
+    rollbackReleases: disabledPromotedNewestFirst.map(
+      (position) => promotedPool[position]!,
+    ),
+  };
+
+  return [
+    {
+      name: "a bare bundle with a newer ineligible release sharing its bundleId",
+      pool: sharedBundlePool,
+      releases: sharedNewestFirst,
+      rollbackReleases: sharedNewestFirst,
+      fallbackPolicy: sharedCatalog.fallbackPolicy,
+      input: sharedInput,
+      desired: summarizeDesired(
+        selectDesiredRelease(sharedCatalog, sharedInput),
+      ),
+    },
+    {
+      name: "a disabled staged release while still running the built-in bundle",
+      pool: [] as ReleaseCatalogDescriptor[],
+      releases: [] as number[],
+      rollbackReleases: [] as number[],
+      fallbackPolicy: emptyCatalog.fallbackPolicy,
+      input: stagedDisabledInput,
+      desired: summarizeDesired(
+        selectDesiredRelease(emptyCatalog, stagedDisabledInput),
+      ),
+    },
+    {
+      name: "a bare bundle superseded by a newer promoted release reusing an older bundleId",
+      pool: promotedPool,
+      releases: promotedNewestFirst,
+      rollbackReleases: promotedNewestFirst,
+      fallbackPolicy: promotedCatalog.fallbackPolicy,
+      input: promotedBareInput,
+      desired: summarizeDesired(
+        selectDesiredRelease(promotedCatalog, promotedBareInput),
+      ),
+    },
+    {
+      name: "a disabled bare bundle behind a newer promoted release reusing an older bundleId",
+      pool: promotedPool,
+      releases: disabledPromotedNewestFirst,
+      rollbackReleases: disabledPromotedNewestFirst,
+      fallbackPolicy: disabledPromotedCatalog.fallbackPolicy,
+      input: promotedBareInput,
+      desired: summarizeDesired(
+        selectDesiredRelease(disabledPromotedCatalog, promotedBareInput),
+      ),
+    },
+  ];
+})();
+
 const authorizeRandom = createRandom(1528);
 const chance = (probability: number) => authorizeRandom() < probability;
 const oneOf = <T>(values: readonly T[]): T =>
@@ -684,9 +911,58 @@ describe("release selection conformance fixture", () => {
       cohort: { normalize: normalizeCohortCases, eligible: eligibilityCases },
       selectionContextHash: hashInputs,
       parseReleaseCatalog: parseCatalogCases,
-      selectDesiredRelease: selectionCases,
+      selectDesiredRelease: [
+        ...selectionCases,
+        ...rollbackCohortSelectionCases,
+        ...idempotencySelectionCases,
+      ],
       authorizeReleaseTransition: authorizeCases,
     };
     await expect(serializeFixture(fixture)).toMatchFileSnapshot(FIXTURE_PATH);
+  });
+
+  it("reaches a 1-hop fixed point for every realistic compiled catalog case", () => {
+    for (const testCase of [
+      ...selectionCases,
+      ...rollbackCohortSelectionCases,
+      ...idempotencySelectionCases,
+    ]) {
+      const rollbackSet = new Set(testCase.rollbackReleases);
+      if (
+        !testCase.releases.every((position) => rollbackSet.has(position)) ||
+        testCase.desired === null
+      ) {
+        continue;
+      }
+      const catalog: ReleaseCatalog = {
+        catalogHash: `sha256:${"b".repeat(64)}`,
+        catalogId: "catalog-1",
+        fallbackPolicy: testCase.fallbackPolicy,
+        generation: 1,
+        releases: testCase.releases.map((position) => testCase.pool[position]!),
+        rollbackReleases: testCase.rollbackReleases.map(
+          (position) => testCase.pool[position]!,
+        ),
+        schemaVersion: 1,
+        scopeKey: "v1:app-version:ios:cHJvZHVjdGlvbg",
+      };
+      const next = selectDesiredRelease(catalog, {
+        ...testCase.input,
+        activeReleaseId: testCase.desired.releaseId,
+        currentBundleId: testCase.desired.bundleId,
+        runningReleaseId: testCase.desired.releaseId,
+      });
+      if (testCase.desired.kind === "BUNDLE") {
+        expect(next).toMatchObject({
+          bundleId: testCase.desired.bundleId,
+          kind: "BUNDLE",
+          releaseId: testCase.desired.releaseId,
+          shouldForceUpdate: false,
+          status: "UPDATE",
+        });
+      } else {
+        expect(next === null || next.kind === "BUILTIN").toBe(true);
+      }
+    }
   });
 });

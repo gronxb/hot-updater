@@ -204,11 +204,33 @@ internal object ReleaseSelector {
             return !crashedBundleIds.contains(bundleId) && bundleId >= input.minimumReleaseId
         }
 
+        // When migrating a bare bundle (`activeReleaseId == null`), resolve its
+        // Release from the spine so a newer Release that reuses an older bundleId
+        // is not skipped on the first check and selected on the next.
+        val effectiveActiveReleaseId =
+            activeReleaseId
+                ?: if (hasActiveBundle) {
+                    catalog.rollbackReleases
+                        .firstOrNull { release ->
+                            release.bundleId == input.currentBundleId &&
+                                isSafeBundleRelease(release) &&
+                                isReleaseEligibleForCohort(release, input.cohort)
+                        }?.releaseId
+                        ?: catalog.rollbackReleases
+                            .firstOrNull { release ->
+                                release.bundleId == input.currentBundleId
+                            }?.releaseId
+                } else {
+                    null
+                }
+
         val running = input.runningReleaseId
         val runningReleaseId = if (running is RunningReleaseId.Explicit) running.releaseId else activeReleaseId
+        val effectiveRunningReleaseId =
+            if (running is RunningReleaseId.Explicit) running.releaseId else effectiveActiveReleaseId
 
         fun isNewerThanRunning(release: ReleaseCatalogDescriptor): Boolean {
-            if (runningReleaseId != null) return release.releaseId > runningReleaseId
+            if (effectiveRunningReleaseId != null) return release.releaseId > effectiveRunningReleaseId
             val bundleId = release.bundleId ?: return false
             return bundleId > input.currentBundleId
         }
@@ -243,38 +265,53 @@ internal object ReleaseSelector {
             )
 
         for (release in catalog.releases) {
-            if (!isReleaseEligibleForCohort(release, input.cohort)) continue
-
-            val bundleId = release.bundleId
-            val notNewer =
-                if (activeReleaseId != null) {
-                    release.releaseId <= activeReleaseId
-                } else {
-                    hasActiveBundle && (bundleId == null || bundleId <= input.currentBundleId)
-                }
-            if (notNewer) continue
-
-            if (isSafeBundleRelease(release)) {
-                return desiredBundle(release, DesiredReleaseStatus.UPDATE)
+            if (!isReleaseEligibleForCohort(release, input.cohort) || !isSafeBundleRelease(release)) {
+                continue
             }
+
+            val bundleId = requireNotNull(release.bundleId)
+            val notNewer =
+                if (effectiveActiveReleaseId != null) {
+                    release.releaseId <= effectiveActiveReleaseId
+                } else {
+                    hasActiveBundle && bundleId <= input.currentBundleId
+                }
+            if (notNewer) {
+                // Never skip past the newest safe, eligible frontier Release to pick an
+                // older Release: the next check would immediately advance to this one.
+                break
+            }
+
+            return desiredBundle(release, DesiredReleaseStatus.UPDATE)
         }
 
         if (activeReleaseId != null || hasActiveBundle) {
             val rollbackReleases = catalog.rollbackReleases
+            // Match only a safe, cohort-eligible Release for `current`: when
+            // `activeReleaseId` is null, a newer ineligible Release of the same
+            // bundle must not shadow an eligible one and force a rollback-then-update cycle.
             val current =
-                rollbackReleases.firstOrNull { release ->
-                    release.releaseId == activeReleaseId ||
-                        (activeReleaseId == null && release.bundleId == input.currentBundleId)
+                if (effectiveActiveReleaseId == null) {
+                    null
+                } else {
+                    rollbackReleases.firstOrNull { release ->
+                        release.releaseId == effectiveActiveReleaseId &&
+                            isSafeBundleRelease(release) &&
+                            isReleaseEligibleForCohort(release, input.cohort)
+                    }
                 }
-            if (current != null && isSafeBundleRelease(current) && isReleaseEligibleForCohort(current, input.cohort)) {
+            if (current != null) {
                 return desiredBundle(current, DesiredReleaseStatus.UPDATE)
             }
 
+            // Only a Release the device's cohort is eligible for: an ineligible one
+            // would stop being `current` on the next check and roll back again.
             val rollback =
                 rollbackReleases.firstOrNull { release ->
                     isSafeBundleRelease(release) &&
-                        if (activeReleaseId != null) {
-                            release.releaseId < activeReleaseId
+                        isReleaseEligibleForCohort(release, input.cohort) &&
+                        if (effectiveActiveReleaseId != null) {
+                            release.releaseId < effectiveActiveReleaseId
                         } else {
                             requireNotNull(release.bundleId) < input.currentBundleId
                         }
@@ -283,7 +320,8 @@ internal object ReleaseSelector {
                 return desiredBundle(rollback, DesiredReleaseStatus.ROLLBACK)
             }
 
-            if (input.currentBundleId <= input.minimumReleaseId) {
+            val hasStagedRelease = activeReleaseId != null && runningReleaseId != activeReleaseId
+            if (input.currentBundleId <= input.minimumReleaseId && !hasStagedRelease) {
                 return null
             }
         }
@@ -309,6 +347,9 @@ internal object ReleaseSelector {
     ): ReleaseTransitionReason {
         val activeGeneration = active?.generation
         if (active?.scopeKey == null || activeGeneration == null) {
+            if (explicitScopeSwitch && (desired.releaseId == null || desired.kind == SELECTION_KIND_BUILTIN)) {
+                return ReleaseTransitionReason.EMPTY_TARGET_SCOPE
+            }
             return ReleaseTransitionReason.FIRST_AUTHENTICATED_SELECTION
         }
 
