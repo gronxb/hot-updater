@@ -1,5 +1,15 @@
 # @hot-updater/console
 
+## 1.2.7
+
+### Patch Changes
+
+- eef8a40: Show artifact filenames alongside their kind in the native builds table and mobile cards so builds on the same channel are easier to distinguish.
+- @hot-updater/bsdiff@1.2.7
+  - @hot-updater/protocol@1.2.7
+  - @hot-updater/server@1.2.7
+  - @hot-updater/plugin-core@1.2.7
+
 ## 1.2.6
 
 ### Patch Changes
