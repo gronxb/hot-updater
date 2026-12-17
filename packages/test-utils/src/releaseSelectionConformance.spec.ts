@@ -716,6 +716,63 @@ const idempotencySelectionCases = (() => {
     runningReleaseId: null,
   };
 
+  const promotedPool: ReleaseCatalogDescriptor[] = [
+    descriptor(11, {
+      releaseId: releaseIdOf(11),
+      bundleId: bundleIdOf(1011),
+      rolloutCohortCount: 1000,
+    }),
+    descriptor(12, {
+      releaseId: releaseIdOf(12),
+      bundleId: bundleIdOf(1012),
+      rolloutCohortCount: 1000,
+    }),
+    descriptor(13, {
+      releaseId: releaseIdOf(13),
+      bundleId: bundleIdOf(1013),
+      rolloutCohortCount: 1000,
+    }),
+    descriptor(14, {
+      releaseId: releaseIdOf(14),
+      bundleId: bundleIdOf(1011),
+      rolloutCohortCount: 1000,
+      shouldForceUpdate: true,
+    }),
+  ];
+  const promotedNewestFirst = [3, 2, 1, 0];
+  const promotedCatalog: ReleaseCatalog = {
+    catalogHash: `sha256:${"b".repeat(64)}`,
+    catalogId: "catalog-1",
+    fallbackPolicy: "BUILTIN_IF_ACTIVE_INELIGIBLE",
+    generation: 3,
+    releases: promotedNewestFirst.map((position) => promotedPool[position]!),
+    rollbackReleases: promotedNewestFirst.map(
+      (position) => promotedPool[position]!,
+    ),
+    schemaVersion: 1,
+    scopeKey: "v1:app-version:ios:cHJvZHVjdGlvbg",
+  };
+  const promotedBareInput: ReleaseSelectionInput = {
+    activeReleaseId: null,
+    builtInBundleId: bundleIdOf(1),
+    cohort: "1",
+    crashedBundleIds: [],
+    currentBundleId: bundleIdOf(1012),
+    minimumReleaseId: bundleIdOf(1),
+  };
+
+  const disabledPromotedNewestFirst = [3, 2];
+  const disabledPromotedCatalog: ReleaseCatalog = {
+    ...promotedCatalog,
+    generation: 4,
+    releases: disabledPromotedNewestFirst.map(
+      (position) => promotedPool[position]!,
+    ),
+    rollbackReleases: disabledPromotedNewestFirst.map(
+      (position) => promotedPool[position]!,
+    ),
+  };
+
   return [
     {
       name: "a bare bundle with a newer ineligible release sharing its bundleId",
@@ -737,6 +794,28 @@ const idempotencySelectionCases = (() => {
       input: stagedDisabledInput,
       desired: summarizeDesired(
         selectDesiredRelease(emptyCatalog, stagedDisabledInput),
+      ),
+    },
+    {
+      name: "a bare bundle superseded by a newer promoted release reusing an older bundleId",
+      pool: promotedPool,
+      releases: promotedNewestFirst,
+      rollbackReleases: promotedNewestFirst,
+      fallbackPolicy: promotedCatalog.fallbackPolicy,
+      input: promotedBareInput,
+      desired: summarizeDesired(
+        selectDesiredRelease(promotedCatalog, promotedBareInput),
+      ),
+    },
+    {
+      name: "a disabled bare bundle behind a newer promoted release reusing an older bundleId",
+      pool: promotedPool,
+      releases: disabledPromotedNewestFirst,
+      rollbackReleases: disabledPromotedNewestFirst,
+      fallbackPolicy: disabledPromotedCatalog.fallbackPolicy,
+      input: promotedBareInput,
+      desired: summarizeDesired(
+        selectDesiredRelease(disabledPromotedCatalog, promotedBareInput),
       ),
     },
   ];

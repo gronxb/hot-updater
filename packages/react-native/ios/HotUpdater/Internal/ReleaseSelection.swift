@@ -333,9 +333,32 @@ func selectDesiredRelease(_ catalog: ReleaseCatalog, input: ReleaseSelectionInpu
         return bundleId
     }
 
+    // When migrating a bare bundle (`activeReleaseId == nil`), resolve its
+    // Release from the spine so a newer Release that reuses an older bundleId
+    // is not skipped on the first check and selected on the next.
+    let effectiveActiveReleaseId: String? = activeReleaseId ?? {
+        guard hasActiveBundle else {
+            return nil
+        }
+        if let eligible = catalog.rollbackReleases.first(where: { release in
+            guard let bundleId = safeBundleId(release) else {
+                return false
+            }
+            return bundleId.jsEquals(input.currentBundleId)
+                && isReleaseEligibleForCohort(release, cohort: input.cohort)
+        }) {
+            return eligible.releaseId
+        }
+        return catalog.rollbackReleases.first(where: { release in
+            release.bundleId?.jsEquals(input.currentBundleId) == true
+        })?.releaseId
+    }()
+
+    let effectiveRunningReleaseId: String? = input.runningReleaseId ?? effectiveActiveReleaseId
+
     func isNewerThanRunning(_ release: ReleaseCatalogDescriptor) -> Bool {
-        if let runningReleaseId {
-            return runningReleaseId.jsLess(release.releaseId)
+        if let effectiveRunningReleaseId {
+            return effectiveRunningReleaseId.jsLess(release.releaseId)
         }
         guard let bundleId = release.bundleId else {
             return false
@@ -372,21 +395,20 @@ func selectDesiredRelease(_ catalog: ReleaseCatalog, input: ReleaseSelectionInpu
     }
 
     for release in catalog.releases {
-        guard isReleaseEligibleForCohort(release, cohort: input.cohort) else {
+        guard isReleaseEligibleForCohort(release, cohort: input.cohort),
+              let bundleId = safeBundleId(release) else {
             continue
         }
-        if let activeReleaseId {
-            if !activeReleaseId.jsLess(release.releaseId) {
-                continue
+        if let effectiveActiveReleaseId {
+            if !effectiveActiveReleaseId.jsLess(release.releaseId) {
+                break
             }
-        } else if hasActiveBundle {
-            guard let bundleId = release.bundleId, input.currentBundleId.jsLess(bundleId) else {
-                continue
-            }
+        } else if hasActiveBundle && !input.currentBundleId.jsLess(bundleId) {
+            // Never skip past the newest safe, eligible frontier Release to pick an
+            // older Release: the next check would immediately advance to this one.
+            break
         }
-        if let bundleId = safeBundleId(release) {
-            return desiredBundle(release, bundleId: bundleId, status: .update)
-        }
+        return desiredBundle(release, bundleId: bundleId, status: .update)
     }
 
     if activeReleaseId != nil || hasActiveBundle {
@@ -394,15 +416,15 @@ func selectDesiredRelease(_ catalog: ReleaseCatalog, input: ReleaseSelectionInpu
         // Match only a safe, cohort-eligible Release for `current`: when
         // `activeReleaseId` is nil, a newer ineligible Release of the same
         // bundle must not shadow an eligible one and force a rollback-then-update cycle.
-        for release in rollbackReleases {
-            guard let bundleId = safeBundleId(release),
-                  isReleaseEligibleForCohort(release, cohort: input.cohort) else {
-                continue
-            }
-            let isCurrent = activeReleaseId.map { release.releaseId.jsEquals($0) }
-                ?? bundleId.jsEquals(input.currentBundleId)
-            if isCurrent {
-                return desiredBundle(release, bundleId: bundleId, status: .update)
+        if let effectiveActiveReleaseId {
+            for release in rollbackReleases {
+                guard let bundleId = safeBundleId(release),
+                      isReleaseEligibleForCohort(release, cohort: input.cohort) else {
+                    continue
+                }
+                if release.releaseId.jsEquals(effectiveActiveReleaseId) {
+                    return desiredBundle(release, bundleId: bundleId, status: .update)
+                }
             }
         }
 
@@ -413,7 +435,7 @@ func selectDesiredRelease(_ catalog: ReleaseCatalog, input: ReleaseSelectionInpu
                   isReleaseEligibleForCohort(release, cohort: input.cohort) else {
                 continue
             }
-            let isOlder = activeReleaseId.map { release.releaseId.jsLess($0) }
+            let isOlder = effectiveActiveReleaseId.map { release.releaseId.jsLess($0) }
                 ?? bundleId.jsLess(input.currentBundleId)
             if isOlder {
                 return desiredBundle(release, bundleId: bundleId, status: .rollback)

@@ -204,11 +204,33 @@ internal object ReleaseSelector {
             return !crashedBundleIds.contains(bundleId) && bundleId >= input.minimumReleaseId
         }
 
+        // When migrating a bare bundle (`activeReleaseId == null`), resolve its
+        // Release from the spine so a newer Release that reuses an older bundleId
+        // is not skipped on the first check and selected on the next.
+        val effectiveActiveReleaseId =
+            activeReleaseId
+                ?: if (hasActiveBundle) {
+                    catalog.rollbackReleases
+                        .firstOrNull { release ->
+                            release.bundleId == input.currentBundleId &&
+                                isSafeBundleRelease(release) &&
+                                isReleaseEligibleForCohort(release, input.cohort)
+                        }?.releaseId
+                        ?: catalog.rollbackReleases
+                            .firstOrNull { release ->
+                                release.bundleId == input.currentBundleId
+                            }?.releaseId
+                } else {
+                    null
+                }
+
         val running = input.runningReleaseId
         val runningReleaseId = if (running is RunningReleaseId.Explicit) running.releaseId else activeReleaseId
+        val effectiveRunningReleaseId =
+            if (running is RunningReleaseId.Explicit) running.releaseId else effectiveActiveReleaseId
 
         fun isNewerThanRunning(release: ReleaseCatalogDescriptor): Boolean {
-            if (runningReleaseId != null) return release.releaseId > runningReleaseId
+            if (effectiveRunningReleaseId != null) return release.releaseId > effectiveRunningReleaseId
             val bundleId = release.bundleId ?: return false
             return bundleId > input.currentBundleId
         }
@@ -243,20 +265,24 @@ internal object ReleaseSelector {
             )
 
         for (release in catalog.releases) {
-            if (!isReleaseEligibleForCohort(release, input.cohort)) continue
-
-            val bundleId = release.bundleId
-            val notNewer =
-                if (activeReleaseId != null) {
-                    release.releaseId <= activeReleaseId
-                } else {
-                    hasActiveBundle && (bundleId == null || bundleId <= input.currentBundleId)
-                }
-            if (notNewer) continue
-
-            if (isSafeBundleRelease(release)) {
-                return desiredBundle(release, DesiredReleaseStatus.UPDATE)
+            if (!isReleaseEligibleForCohort(release, input.cohort) || !isSafeBundleRelease(release)) {
+                continue
             }
+
+            val bundleId = requireNotNull(release.bundleId)
+            val notNewer =
+                if (effectiveActiveReleaseId != null) {
+                    release.releaseId <= effectiveActiveReleaseId
+                } else {
+                    hasActiveBundle && bundleId <= input.currentBundleId
+                }
+            if (notNewer) {
+                // Never skip past the newest safe, eligible frontier Release to pick an
+                // older Release: the next check would immediately advance to this one.
+                break
+            }
+
+            return desiredBundle(release, DesiredReleaseStatus.UPDATE)
         }
 
         if (activeReleaseId != null || hasActiveBundle) {
@@ -265,13 +291,14 @@ internal object ReleaseSelector {
             // `activeReleaseId` is null, a newer ineligible Release of the same
             // bundle must not shadow an eligible one and force a rollback-then-update cycle.
             val current =
-                rollbackReleases.firstOrNull { release ->
-                    isSafeBundleRelease(release) &&
-                        isReleaseEligibleForCohort(release, input.cohort) &&
-                        (
-                            release.releaseId == activeReleaseId ||
-                                (activeReleaseId == null && release.bundleId == input.currentBundleId)
-                        )
+                if (effectiveActiveReleaseId == null) {
+                    null
+                } else {
+                    rollbackReleases.firstOrNull { release ->
+                        release.releaseId == effectiveActiveReleaseId &&
+                            isSafeBundleRelease(release) &&
+                            isReleaseEligibleForCohort(release, input.cohort)
+                    }
                 }
             if (current != null) {
                 return desiredBundle(current, DesiredReleaseStatus.UPDATE)
@@ -283,8 +310,8 @@ internal object ReleaseSelector {
                 rollbackReleases.firstOrNull { release ->
                     isSafeBundleRelease(release) &&
                         isReleaseEligibleForCohort(release, input.cohort) &&
-                        if (activeReleaseId != null) {
-                            release.releaseId < activeReleaseId
+                        if (effectiveActiveReleaseId != null) {
+                            release.releaseId < effectiveActiveReleaseId
                         } else {
                             requireNotNull(release.bundleId) < input.currentBundleId
                         }
