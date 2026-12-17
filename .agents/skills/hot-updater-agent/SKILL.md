@@ -5,15 +5,12 @@ description: Use when an AI agent needs to run or inspect full HotUpdater E2E jo
 
 # HotUpdater Agent
 
-Use the repository CLI for verification without the dashboard service.
-`./scripts/hot-updater-agent verify -dry-run` checks the selection.
-`./scripts/hot-updater-agent verify -local -platform android` runs on a Simlock
-worker. Omit `-local` to dispatch the private Actions workflow after it has been
-deployed. The default profile is `standalone-kysely`. Other profiles require
-prepared infrastructure and binaries. See [verification](../../../e2e/README.md#verification-without-the-dashboard).
+E2E runs directly in `gronxb/hot-updater` via GitHub-hosted runners (`.github/workflows/e2e.yml`), with no separate bot repository or self-hosted runner required:
 
-The globally installed CLI and the remaining dashboard instructions below apply
-to legacy jobs and manual QA.
+- **Default PR flow**: PRs pause on the `e2e-approval` GitHub Environment until a maintainer approves, then run `standalone-kysely` on `macos-15` (iOS) and `ubuntu-latest` KVM (Android).
+- **PR comment trigger (no CLI required)**: Maintainers can comment `/e2e` (default `standalone-kysely`), `/e2e aws`, `/e2e ios cloudflare`, or `/e2e --profile supabase --target nitro-ui --scenario release-ota-recovery` (legacy `@hot-updater-e2e e2e ...` is also supported).
+- **CLI trigger**: `./scripts/hot-updater-agent verify -dry-run` checks the selection; `./scripts/hot-updater-agent verify -local -platform android` runs locally; omitting `-local` dispatches `.github/workflows/e2e.yml` on `gronxb/hot-updater`.
+- **Profile secrets**: `standalone-kysely` needs no secrets (uses PGlite + local S3). Optional cloud profiles read `E2E_PROFILE_<NAME>` (plus optional `E2E_AWS_ROLE_ARN` OIDC) from the `e2e-profiles` GitHub Environment. See [GitHub Actions E2E](../../../e2e/README.md#github-actions-e2e-without-bot).
 
 The prepared runner hands each app, profile, and platform combination to e2e.
 For local reproduction, use `pnpm -w e2e -- --devices` to see the inventory and

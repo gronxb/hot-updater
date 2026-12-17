@@ -349,6 +349,33 @@ Checkouts that advertise `profileServiceVersion: 1` accept the bot's private
 the OTA controller and stops it after controller cleanup. The bot can still
 run its profile cleanup command when the runner exits with uncertain cleanup.
 
+## GitHub Actions E2E (without Bot)
+
+`.github/workflows/e2e.yml` runs OTA verification directly on GitHub-hosted
+runners (`macos-15` for iOS, `ubuntu-latest` with KVM for Android) without any
+external bot service or self-hosted runner:
+
+1. **Maintainer approval gate (`e2e-approval` environment)**: Opening or
+   updating a non-draft PR waits for a maintainer to click **Approve and
+   deploy**, then runs `standalone-kysely` on the exact approved commit SHA
+   inside the secret-free `e2e-local` environment.
+2. **PR comment trigger (no CLI required)**: Maintainers with write/maintain/admin
+   permission can comment directly on a PR:
+   - `/e2e` — runs `standalone-kysely` on iOS and Android
+   - `/e2e aws` — runs `aws` on iOS and Android
+   - `/e2e ios cloudflare --target nitro-ui --scenario release-ota-recovery`
+   - Legacy `@hot-updater-e2e e2e ...` comments are also accepted.
+3. **Optional profile secrets (`e2e-profiles` environment)**: Configure
+   `e2e-profiles` with deployment branch restricted to `main`, and store each
+   optional profile as `E2E_PROFILE_<NAME>` (for example `E2E_PROFILE_AWS`,
+   `E2E_PROFILE_CLOUDFLARE`, `E2E_PROFILE_SUPABASE`, `E2E_PROFILE_FIREBASE`,
+   `E2E_PROFILE_AZURE`, `E2E_PROFILE_VERCEL`) as either a `.env` block or a JSON
+   object (`{ env, hotUpdaterConfig, files, serviceCommand, ... }`). For AWS
+   OIDC, set `E2E_AWS_ROLE_ARN`.
+4. **Live PR comment**: Updates a single traffic-light status comment per commit
+   SHA (`⚪` queued, `🟡` running, `🟢` passed, `🔴` failed) while preserving
+   results from earlier partial reruns at the same SHA.
+
 Checks that do not access devices:
 
 ```sh

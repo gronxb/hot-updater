@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
@@ -8,8 +9,8 @@ import { otaTargetName } from "../mobile/context.ts";
 import { runnerCatalog } from "./catalog.ts";
 
 const repo = "gronxb/hot-updater";
-const actionsRepo = "gronxb/hot-updater-e2e-bot";
-const workflow = "verify.yml";
+const actionsRepo = "gronxb/hot-updater";
+const workflow = "e2e.yml";
 
 export function parseVerify(argv: string[]) {
   const { values } = parseArgs({
@@ -131,9 +132,19 @@ function gh(args: string[], input?: unknown) {
 export function dispatchArgs(argv: string[], pr: number, sha: string) {
   if (!Number.isSafeInteger(pr) || pr < 1 || !/^[a-f0-9]{40}$/.test(sha))
     throw Error("Invalid PR revision");
+  const options = parseVerify(argv);
+  const inputs: Record<string, string> = {
+    pr: String(pr),
+    sha,
+    platform: options.platform,
+    profile: options.profile,
+  };
+  if (options.target) inputs.target = options.target;
+  if (options.track) inputs.track = options.track;
+  if (options.scenario?.length) inputs.scenario = options.scenario.join(",");
   return {
     ref: "main",
-    inputs: { pr: String(pr), sha, selection: JSON.stringify(argv) },
+    inputs,
   };
 }
 
@@ -206,17 +217,22 @@ export function verify(argv: string[]) {
       encoding: "utf8",
     }).trim();
     const runId = randomUUID();
+    const hasSimlock = existsSync(
+      path.join(homedir(), ".simlock", "agent-device-farm.json"),
+    );
     let failed = false;
     for (const cell of cells) {
       const output = path.join("e2e/results/verify", runId, cell.target);
-      const env = {
+      const env: NodeJS.ProcessEnv = {
         ...process.env,
         PATH: [
-          path.resolve("scripts/simlock"),
+          ...(hasSimlock ? [path.resolve("scripts/simlock")] : []),
           path.resolve("node_modules/.bin"),
           process.env.PATH,
         ].join(path.delimiter),
-        HOT_UPDATER_E2E_SIMLOCK_SESSION: "ota-" + randomUUID(),
+        ...(hasSimlock
+          ? { HOT_UPDATER_E2E_SIMLOCK_SESSION: "ota-" + randomUUID() }
+          : {}),
         HOT_UPDATER_E2E_SCENARIOS: cell.scenarios.join(","),
       };
       const pattern =
