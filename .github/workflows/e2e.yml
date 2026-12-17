@@ -453,16 +453,7 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
-            set -euo pipefail
-            serial=$(adb devices | awk '$2 == "device" { print $1; exit }')
-            if [[ -z "$serial" ]]; then
-              echo "No booted Android emulator found"
-              adb devices
-              exit 1
-            fi
-            export E2E_ANDROID_DEVICE="$serial"
-            echo "Using Android emulator: ${serial}"
-            node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts run-cell
+            bash -euo pipefail -c 'serial=$(adb devices | awk '\''$2 == "device" { print $1; exit }'\''); test -n "$serial"; export E2E_ANDROID_DEVICE="$serial"; echo "Using Android emulator: ${serial}"; node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts run-cell'
 
       - name: Record cell result on PR comment
         if: always()
