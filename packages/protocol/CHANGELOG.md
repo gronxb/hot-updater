@@ -1,5 +1,17 @@
 # @hot-updater/protocol
 
+## 1.1.31
+
+### Patch Changes
+
+- Backport cohort-aware rollback (#2120) and release selection / update check idempotency hardening (#2128) to 1.1:
+  - Roll back only to an older Release the device's cohort is eligible for, avoiding double rollbacks through canary or cohort-restricted Releases.
+  - Keep an eligible Release of `currentBundleId` when a newer cohort-ineligible Release shares it for unauthenticated receipts.
+  - Clear a disabled or ineligible staged Release while the app is still running the built-in bundle.
+  - Reject explicit switches to an empty target scope with `EMPTY_TARGET_SCOPE` even when the active receipt is unauthenticated.
+  - Ignore pre-transition `selectionContextHash` in receipt equality checks so repeated update checks settle in one hop.
+  - Clear `stagingSelection` on crash rollback to the built-in bundle on Android and iOS.
+
 ## 1.1.30
 
 ## 1.1.29

@@ -1,5 +1,16 @@
 # @hot-updater/server
 
+## 1.1.31
+
+### Patch Changes
+
+- Updated dependencies
+  - @hot-updater/protocol@1.1.31
+  - @hot-updater/plugin-insights@1.1.31
+  - @hot-updater/plugin-core@1.1.31
+  - @hot-updater/plugin-remote-config@1.1.31
+  - @hot-updater/plugin-api-keys@1.1.31
+
 ## 1.1.30
 
 ### Patch Changes

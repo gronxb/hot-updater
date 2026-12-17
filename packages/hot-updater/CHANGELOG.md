@@ -1,5 +1,19 @@
 # hot-updater
 
+## 1.1.31
+
+### Patch Changes
+
+- Updated dependencies
+  - @hot-updater/protocol@1.1.31
+  - @hot-updater/android-helper@1.1.31
+  - @hot-updater/cli-tools@1.1.31
+  - @hot-updater/console@1.1.31
+  - @hot-updater/server@1.1.31
+  - @hot-updater/plugin-core@1.1.31
+  - @hot-updater/apple-helper@1.1.31
+  - @hot-updater/bsdiff@1.1.31
+
 ## 1.1.30
 
 ### Patch Changes
