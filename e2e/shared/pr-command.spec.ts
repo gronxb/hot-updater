@@ -56,8 +56,12 @@ describe("parsePrE2eCommand", () => {
     ]);
   });
 
-  it("ignores non-command comments and rejects unsafe or unknown arguments", () => {
+  it("ignores non-command, quoted, and fenced comments and rejects unsafe or unknown arguments", () => {
     expect(parsePrE2eCommand("LGTM! Looks great.")).toBeNull();
+    expect(parsePrE2eCommand("> /e2e aws")).toBeNull();
+    expect(
+      parsePrE2eCommand("Example usage:\n```bash\n/e2e aws\n```"),
+    ).toBeNull();
     expect(() => parsePrE2eCommand("/e2e $(whoami)")).toThrow();
     expect(() => parsePrE2eCommand("/e2e unknown-profile")).toThrow();
   });

@@ -2,13 +2,43 @@ import { describe, expect, it, vi } from "vitest";
 
 import { runE2e } from "./run.ts";
 
-describe("shared contributor and bot entry", () => {
-  it("forwards prepared bot arguments and environment without local preparation", async () => {
-    const mobile = vi.fn().mockResolvedValue(17);
-    const local = vi.fn();
+describe("unified pnpm e2e entrypoint", () => {
+  it("routes local standalone-kysely runs directly to root e2e.config.ts", async () => {
+    const runSdk = vi.fn().mockResolvedValue(0);
+    await expect(
+      runE2e(
+        [
+          "--platform",
+          "ios",
+          "--scenario",
+          "release-ota-recovery",
+          "--device",
+          "12345678-1234-1234-1234-1234567890AB",
+        ],
+        {},
+        runSdk,
+      ),
+    ).resolves.toBe(0);
+    expect(runSdk).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        "run",
+        "--target",
+        "v0.85.0-standalone-kysely-ios",
+        "--grep",
+        "^(release-ota-recovery)$",
+      ]),
+      expect.objectContaining({
+        E2E_IOS_DEVICE: "12345678-1234-1234-1234-1234567890AB",
+        HOT_UPDATER_E2E_SCENARIOS: "release-ota-recovery",
+      }),
+    );
+  });
+
+  it("forwards prepared profile runs with HOT_UPDATER_E2E_PROFILE without local preparation", async () => {
+    const runSdk = vi.fn().mockResolvedValue(17);
     const env = {
       HOT_UPDATER_E2E_SCENARIOS: "release-ota-recovery",
-      BOT_OWNED: "yes",
+      HOT_UPDATER_E2E_PROFILE: "aws",
     };
     const args = [
       "--platform",
@@ -17,26 +47,31 @@ describe("shared contributor and bot entry", () => {
       "--device",
       "emulator-5554",
       "--run-id",
-      "bot-job",
+      "ci-job",
     ];
-    await expect(runE2e(args, env, { mobile, local })).resolves.toBe(17);
-    expect(mobile).toHaveBeenCalledWith(
-      args.filter((arg) => arg !== "--prepared"),
-      env,
+    await expect(runE2e(args, env, runSdk)).resolves.toBe(17);
+    expect(runSdk).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        "run",
+        "--target",
+        "v0.85.0-aws-android",
+        "--grep",
+        "^(release-ota-recovery)$",
+      ]),
+      expect.objectContaining({
+        E2E_ANDROID_DEVICE: "emulator-5554",
+        HOT_UPDATER_E2E_PROFILE: "aws",
+      }),
     );
-    expect(local).not.toHaveBeenCalled();
   });
 
-  it("runs the explicitly selected Nitro UI cold-launch smoke", async () => {
-    const nitro = vi.fn().mockResolvedValue(0);
-    const mobile = vi.fn();
-    const env = {
-      HOT_UPDATER_E2E_ENV_TARGET_RELATIVE_DIR: "examples/nitro-ui",
-    };
+  it("routes Nitro UI cold-launch smoke to nitro-ui-smoke targets", async () => {
+    const runSdk = vi.fn().mockResolvedValue(0);
     await expect(
       runE2e(
         [
-          "--prepared",
+          "--target",
+          "nitro-ui",
           "--platform",
           "android",
           "--device",
@@ -44,63 +79,23 @@ describe("shared contributor and bot entry", () => {
           "--scenario",
           "nitro-ui-next-launch",
         ],
-        env,
-        { nitro, mobile, local: vi.fn() },
-      ),
-    ).resolves.toBe(0);
-    expect(nitro).toHaveBeenCalledWith(
-      expect.objectContaining({
-        scenarios: ["nitro-ui-next-launch"],
-        values: expect.objectContaining({
-          device: "emulator-5556",
-        }),
-      }),
-      true,
-      env,
-    );
-    expect(mobile).not.toHaveBeenCalled();
-    const local = vi.fn().mockResolvedValue(0);
-    await expect(
-      runE2e(
-        [
-          "--target",
-          "nitro-ui",
-          "--platform",
-          "ios",
-          "--scenario",
-          "release-ota-recovery",
-        ],
         {},
-        { mobile, nitro, local },
+        runSdk,
       ),
     ).resolves.toBe(0);
-    expect(local).toHaveBeenCalledOnce();
-  });
-
-  it("routes a real provider's Nitro UI target to the shared scenario suite", async () => {
-    const nitroProvider = vi.fn().mockResolvedValue(0);
-    const env = { HOT_UPDATER_E2E_SCENARIOS: "catalog-only-no-update" };
-    const args = [
-      "--prepared",
-      "--platform",
-      "android",
-      "--device",
-      "emulator-5556",
-      "--target",
-      "nitro-ui",
-      "--profile",
-      "standalone-kysely",
-    ];
-    const mobile = vi.fn();
-    await expect(
-      runE2e(args, env, { mobile, nitroProvider, local: vi.fn() }),
-    ).resolves.toBe(0);
-    expect(nitroProvider).toHaveBeenCalledWith(args.slice(1), env, mobile);
-    const local = vi.fn().mockResolvedValue(7);
-    await expect(
-      runE2e(args.slice(1), env, { mobile, nitroProvider, local }),
-    ).resolves.toBe(7);
-    expect(local).toHaveBeenCalledOnce();
+    expect(runSdk).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        "run",
+        "--target",
+        "nitro-ui-smoke-android",
+        "--grep",
+        "^(nitro-ui-next-launch)$",
+      ]),
+      expect.objectContaining({
+        E2E_ANDROID_DEVICE: "emulator-5556",
+        HOT_UPDATER_E2E_SCENARIOS: "nitro-ui-next-launch",
+      }),
+    );
   });
 
   it("selects the same greenfield suite for every infrastructure and either app", async () => {
@@ -110,13 +105,11 @@ describe("shared contributor and bot entry", () => {
       const greenfield = output.mock.calls[0]![0];
       expect(greenfield.split("\n")).toContain("release-ota-recovery");
       expect(greenfield.split("\n")).not.toContain("nitro-ui-next-launch");
-      // Nitro UI's updates name the static framework they run on.
       const expectedByTarget = {
         "v0.85.0": greenfield,
-        "nitro-ui": [
-          greenfield,
-          "other-native-target-release-skipped",
-        ].join("\n"),
+        "nitro-ui": [greenfield, "other-native-target-release-skipped"].join(
+          "\n",
+        ),
       };
       for (const profile of [
         "standalone-kysely",
@@ -130,8 +123,6 @@ describe("shared contributor and bot entry", () => {
         "firebase",
         "supabase",
         "vercel",
-        // A user may give an infrastructure profile the same name as an app.
-        "nitro-ui",
       ]) {
         for (const [target, expected] of Object.entries(expectedByTarget)) {
           await runE2e(
@@ -146,24 +137,17 @@ describe("shared contributor and bot entry", () => {
     }
   });
 
-  it("validates a typo in a scenario before any local service starts", async () => {
-    const mobile = vi.fn();
-    const local = vi.fn();
+  it("validates a typo in a scenario before invoking e2e", async () => {
+    const runSdk = vi.fn();
     await expect(
-      runE2e(
-        ["--platform", "ios", "--scenario", "does-not-exist"],
-        {},
-        { mobile, local },
-      ),
+      runE2e(["--platform", "ios", "--scenario", "does-not-exist"], {}, runSdk),
     ).rejects.toThrow("Unknown scenario");
-    expect(local).not.toHaveBeenCalled();
-    expect(mobile).not.toHaveBeenCalled();
+    expect(runSdk).not.toHaveBeenCalled();
   });
 
-  it("prints a local plan without selecting or booting any device", async () => {
+  it("prints a local plan without invoking e2e on --dry-run", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    const mobile = vi.fn();
-    const local = vi.fn();
+    const runSdk = vi.fn();
     try {
       await expect(
         runE2e(
@@ -175,53 +159,26 @@ describe("shared contributor and bot entry", () => {
             "--dry-run",
           ],
           {},
-          { mobile, local },
+          runSdk,
         ),
       ).resolves.toBe(0);
       expect(JSON.parse(log.mock.calls[0]![0] as string)).toMatchObject({
         platform: "android",
         profile: "standalone-kysely",
+        sdkTarget: "v0.85.0-standalone-kysely-android",
         scenarios: ["release-ota-recovery"],
       });
-      expect(local).not.toHaveBeenCalled();
-      expect(mobile).not.toHaveBeenCalled();
+      expect(runSdk).not.toHaveBeenCalled();
     } finally {
       log.mockRestore();
     }
   });
 
-  it("rejects cloud profiles in local mode instead of touching caller resources", async () => {
-    const mobile = vi.fn();
-    const local = vi.fn();
+  it("rejects cloud profiles in local mode without --prepared", async () => {
+    const runSdk = vi.fn();
     await expect(
-      runE2e(
-        ["--platform", "android", "--profile", "aws"],
-        {},
-        { mobile, local },
-      ),
-    ).rejects.toThrow("Use --prepared");
-    expect(local).not.toHaveBeenCalled();
-  });
-
-  it("delegates a valid local selection once with the explicit device", async () => {
-    const mobile = vi.fn();
-    const local = vi.fn().mockResolvedValue(0);
-    const args = [
-      "--platform",
-      "android",
-      "--device",
-      "emulator-5554",
-      "--scenario",
-      "release-ota-recovery",
-    ];
-    await expect(runE2e(args, {}, { mobile, local })).resolves.toBe(0);
-    expect(local).toHaveBeenCalledWith(
-      args,
-      expect.any(String),
-      "android",
-      "emulator-5554",
-      {},
-    );
-    expect(mobile).not.toHaveBeenCalled();
+      runE2e(["--platform", "android", "--profile", "aws"], {}, runSdk),
+    ).rejects.toThrow("standalone-kysely");
+    expect(runSdk).not.toHaveBeenCalled();
   });
 });

@@ -64,7 +64,6 @@ function buildContract(target: E2eTarget) {
     dir,
     "e2e/mobile/build.ts",
     "e2e/shared",
-    "e2e/runner-contract.json",
     ...(runtime === "nitro-ui"
       ? [
           "packages/native-core",
@@ -98,6 +97,7 @@ export function runnerCatalog() {
     const cells = matrix.filter((cell) => cell.target.name === name);
     return {
       name,
+      runtime: target.runtime,
       appDir: target.appDir,
       brownfield: !!target.brownfield,
       androidPageSize: target.android.pageSize,

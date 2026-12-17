@@ -11,6 +11,10 @@
     "./*.ts",
     "../run.ts",
     "../shared/verify.ts",
+    "../shared/ci-verify.ts",
+    "../shared/ci-profile.ts",
+    "../shared/pr-command.ts",
+    "../shared/verification-comment.ts",
     "../local/**/*.ts",
     "../nitro-ui/*.ts"
   ]

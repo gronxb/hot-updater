@@ -129,7 +129,7 @@ export async function startControlServer(
     {
       cwd: repoDir,
       env: serverEnv,
-      stdio: "inherit",
+      stdio: ["ignore", 2, 2],
       detached: options.detached,
     },
   );

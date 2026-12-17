@@ -155,6 +155,7 @@
   "targets": [
     {
       "name": "brownfield-host",
+      "runtime": "react-native",
       "appDir": "examples/v0.85.0",
       "brownfield": true,
       "suite": "brownfield",
@@ -201,7 +202,6 @@
           "examples/brownfield-host",
           "e2e/mobile/build.ts",
           "e2e/shared",
-          "e2e/runner-contract.json",
           "examples/e2e-app",
           "examples/v0.85.0"
         ]
@@ -209,6 +209,7 @@
     },
     {
       "name": "nitro-ui",
+      "runtime": "nitro-ui",
       "appDir": "examples/nitro-ui",
       "brownfield": false,
       "suite": "native-target",
@@ -266,7 +267,6 @@
           "examples/nitro-ui",
           "e2e/mobile/build.ts",
           "e2e/shared",
-          "e2e/runner-contract.json",
           "packages/native-core",
           "plugins/nitro-ui",
           "e2e/nitro-ui",
@@ -278,6 +278,7 @@
     },
     {
       "name": "v0.74.1",
+      "runtime": "react-native",
       "appDir": "examples/v0.74.1",
       "brownfield": false,
       "androidPageSize": 4096,
@@ -333,13 +334,13 @@
           "examples/v0.74.1",
           "e2e/mobile/build.ts",
           "e2e/shared",
-          "e2e/runner-contract.json",
           "examples/e2e-app"
         ]
       }
     },
     {
       "name": "v0.85.0",
+      "runtime": "react-native",
       "appDir": "examples/v0.85.0",
       "brownfield": false,
       "suite": "default",
@@ -394,13 +395,13 @@
           "examples/v0.85.0",
           "e2e/mobile/build.ts",
           "e2e/shared",
-          "e2e/runner-contract.json",
           "examples/e2e-app"
         ]
       }
     },
     {
       "name": "v0.88.0",
+      "runtime": "react-native",
       "appDir": "examples/v0.88.0",
       "brownfield": false,
       "suite": "default",
@@ -455,7 +456,6 @@
           "examples/v0.88.0",
           "e2e/mobile/build.ts",
           "e2e/shared",
-          "e2e/runner-contract.json",
           "examples/e2e-app"
         ]
       }

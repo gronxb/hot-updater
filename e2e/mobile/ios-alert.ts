@@ -25,9 +25,7 @@ export function createIosAlertReader(
         const value = await client.command.alert({
           action: "get",
           platform: "ios",
-          ...(process.env.HOT_UPDATER_E2E_SIMLOCK_SESSION
-            ? {}
-            : { udid: target.deviceId }),
+          udid: target.deviceId,
         });
         signal.throwIfAborted();
         // 0.21.44 answers a read with no alert as a status, not an error.

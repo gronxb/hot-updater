@@ -2,7 +2,7 @@ import { execFile, spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { promisify } from "node:util";
+import { parseEnv, promisify } from "node:util";
 
 import { defineService } from "e2e";
 
@@ -40,6 +40,15 @@ function parseProfileService(value: unknown) {
   };
 }
 
+function killGroup(pid: number | undefined, sig: NodeJS.Signals) {
+  if (!pid) return;
+  try {
+    process.kill(-pid, sig);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+  }
+}
+
 export const profileServiceCleanupReceipt = "profile-service-cleanup";
 
 export function defaultProfileShell(
@@ -50,8 +59,8 @@ export function defaultProfileShell(
 
 export function profileService(
   descriptorPath: string,
-  resultsDir: string,
-  runId: string,
+  resultsDir?: string,
+  runId?: string,
   shell = defaultProfileShell(),
 ) {
   return defineService({
@@ -62,34 +71,58 @@ export function profileService(
         parseProfileService(
           JSON.parse(await fs.readFile(descriptorPath, "utf8")),
         );
-      const cleanup = async () => {
+      const cleanup = async (cleanupSignal?: AbortSignal) => {
         if (!cleanupCommand) return;
         try {
           await exec(shell, ["-lc", cleanupCommand], {
             cwd,
             timeout: 30_000,
+            signal: cleanupSignal,
           });
-        } catch {
-          throw new Error("Profile service cleanup command failed");
+        } catch (error) {
+          const detail =
+            error instanceof Error && "stderr" in error && error.stderr
+              ? `: ${String(error.stderr).trim()}`
+              : error instanceof Error
+                ? `: ${error.message}`
+                : "";
+          throw new Error(`Profile service cleanup command failed${detail}`);
         }
       };
+
+      let serviceEnvRaw: Buffer | undefined;
+      if (envPath) {
+        serviceEnvRaw = await fs.readFile(envPath);
+      }
+
       if (cleanupCommand) {
-        const env = envPath ? await fs.readFile(envPath) : undefined;
         try {
-          await cleanup();
+          await cleanup(signal);
         } catch {
           console.warn("Profile cleanup before startup failed");
         } finally {
-          if (env && envPath) await fs.writeFile(envPath, env, { mode: 0o600 });
+          if (serviceEnvRaw && envPath) {
+            await fs.writeFile(envPath, serviceEnvRaw, { mode: 0o600 });
+          }
         }
       }
       signal.throwIfAborted();
 
-      // The profile lives in the SDK's process group so the launcher can
-      // terminate it even if the SDK is killed before running its teardown.
+      const parsedServiceEnv = serviceEnvRaw
+        ? parseEnv(serviceEnvRaw.toString("utf8"))
+        : {};
+      const childEnv: NodeJS.ProcessEnv = {
+        ...process.env,
+        ...parsedServiceEnv,
+      };
+
+      // Detached so SIGTERM/SIGKILL cleanly reaches grandchildren, and stdout
+      // routed to stderr (fd 2) so `e2e mcp` JSON-RPC framing is never broken.
       const child = spawn(shell, ["-lc", command], {
         cwd,
-        stdio: "inherit",
+        env: childEnv,
+        detached: true,
+        stdio: ["ignore", 2, 2],
       });
       const exited = new Promise<unknown>((resolve) => {
         child.once("error", resolve);
@@ -136,22 +169,22 @@ export function profileService(
       } finally {
         stopping.abort();
         const earlyExit = child.exitCode !== null || child.signalCode !== null;
-        child.kill("SIGTERM");
-        const timeout = AbortSignal.timeout(5000);
+        killGroup(child.pid, "SIGTERM");
         const stopped = await Promise.race([
           exited.then(() => true),
-          sleep(5000, undefined, { signal: timeout, ref: false }).then(
-            () => false,
-            () => false,
-          ),
+          sleep(5000, undefined, { ref: false }).then(() => false),
         ]);
-        if (!stopped) child.kill("SIGKILL");
-        await cleanup();
-        if (started && stopped && !earlyExit)
+        if (!stopped) {
+          killGroup(child.pid, "SIGKILL");
+          await Promise.race([exited, sleep(2000, undefined, { ref: false })]);
+        }
+        await cleanup(signal.aborted ? undefined : signal);
+        if (started && stopped && !earlyExit && resultsDir && runId) {
           await fs.writeFile(
             path.join(resultsDir, profileServiceCleanupReceipt),
             JSON.stringify(runId),
           );
+        }
       }
     },
   });

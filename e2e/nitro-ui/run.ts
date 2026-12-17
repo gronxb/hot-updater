@@ -5,25 +5,20 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { localCommand } from "../local/prepare.ts";
-import { startOwnedAgentDeviceDaemon } from "../mobile/agent-device-daemon.ts";
 import { acquireAndroidReverses } from "../mobile/android-reverse.ts";
 import type { MobileContext } from "../mobile/context.ts";
-import { normalizeMobileResult, writeMobileResult } from "../mobile/result.ts";
-import {
-  type parseMobileOptions,
-  type runMobile,
-  readOptionalJson,
-  checkMobileReadiness,
-  resolveE2eCli,
-  runSdkChild,
-} from "../mobile/run.ts";
 import { publishedBin } from "../shared/published.ts";
-import { nativeAppPath, REPOSITORY_ROOT } from "../shared/targets.ts";
-import { buildNitro, prepareNitroExample, withNitroExample } from "./build.ts";
 import {
-  prepareNitroProvider,
+  type E2eTarget,
+  nativeAppPath,
+  REPOSITORY_ROOT,
+} from "../shared/targets.ts";
+import { buildNitro, prepareNitroExample } from "./build.ts";
+import {
   nitroRunChannels,
+  prepareNitroProvider,
   readNitroProvider,
+  smokeScenario,
 } from "./provider.ts";
 
 /** Port zero makes the OS allocate an exclusive loopback listener for this device run. */
@@ -41,7 +36,7 @@ async function startServer(
   const child = spawn("bun", [script], {
     cwd: app,
     env: { ...env, NITRO_QA_PORT: "0", NITRO_QA_READY_FILE: readyFile },
-    stdio: "inherit",
+    stdio: ["ignore", 2, 2],
   });
   let ended = false;
   const exited = new Promise<void>((resolve) => {
@@ -145,11 +140,11 @@ export async function startNitroProviderScenarios(
   const cancellation = new AbortController();
   const interrupt = () =>
     cancellation.abort(new Error("Nitro UI provider preparation cancelled"));
-  process.on("SIGINT", interrupt);
-  process.on("SIGTERM", interrupt);
-  const combinedSignal = signal
-    ? AbortSignal.any([cancellation.signal, signal])
-    : cancellation.signal;
+  if (!signal) {
+    process.on("SIGINT", interrupt);
+    process.on("SIGTERM", interrupt);
+  }
+  const combinedSignal = signal ?? cancellation.signal;
   let example: Awaited<ReturnType<typeof prepareNitroExample>> | undefined;
   let stopped = false;
   const stop = async () => {
@@ -158,8 +153,10 @@ export async function startNitroProviderScenarios(
     try {
       await example?.stop();
     } finally {
-      process.off("SIGINT", interrupt);
-      process.off("SIGTERM", interrupt);
+      if (!signal) {
+        process.off("SIGINT", interrupt);
+        process.off("SIGTERM", interrupt);
+      }
     }
   };
   try {
@@ -192,259 +189,218 @@ export async function startNitroProviderScenarios(
   }
 }
 
-/** The bot owns the provider lifecycle. Each scenario shard gets a writable app copy. */
-export async function runNitroProviderScenarios(
-  argv: readonly string[],
-  env: NodeJS.ProcessEnv,
-  mobile: typeof runMobile,
-): Promise<number> {
-  const prepared = await startNitroProviderScenarios(env);
-  try {
-    return await mobile(argv, prepared.env);
-  } finally {
-    await prepared.stop();
-  }
-}
+export type NitroSmokeHandle = {
+  readonly context: MobileContext & { launchArguments: string[] };
+  readonly releaseDeviceBindings: () => Promise<void>;
+  readonly stop: () => Promise<void>;
+};
 
-export async function runNitro(
-  options: ReturnType<typeof parseMobileOptions>,
-  prepared: boolean,
-  env: NodeJS.ProcessEnv = process.env,
-): Promise<number> {
-  const platform = options.values.platform as MobileContext["platform"];
-  const deviceId = options.values.device!;
+/** Prepares the Nitro UI cold-launch smoke fixture server, native build, and preview release. */
+export async function startNitroSmokeEnvironment(options: {
+  target: E2eTarget;
+  platform: MobileContext["platform"];
+  deviceId: string;
+  runId: string;
+  env: NodeJS.ProcessEnv;
+  signal: AbortSignal;
+}): Promise<NitroSmokeHandle> {
+  const { target, platform, deviceId, runId, env, signal } = options;
+  const prepared = Boolean(env.HOT_UPDATER_E2E_PROFILE);
   const headSha = execFileSync("git", ["rev-parse", "HEAD"], {
     cwd: REPOSITORY_ROOT,
     encoding: "utf8",
   }).trim();
-  if (options.values["head-sha"] && options.values["head-sha"] !== headSha)
-    throw new Error("Requested head SHA differs from the checked-out revision");
-  const runId = options.values["run-id"] ?? randomUUID();
-  const internal = path.join(
+  const resultsDir = path.join(
     REPOSITORY_ROOT,
-    "e2e/nitro-ui/.e2e",
+    "e2e/results/mobile",
+    runId,
     randomUUID(),
   );
-  const resultsDir = path.resolve(options.values["results-dir"] ?? internal);
   await fs.mkdir(resultsDir, { recursive: true });
-  await fs.writeFile(path.join(resultsDir, ".mobile-run"), runId, {
-    flag: "wx",
-  });
-  await fs.mkdir(internal, { recursive: true });
-  const context: MobileContext = {
+
+  const appPath = nativeAppPath(
+    target,
     platform,
-    deviceId,
-    headSha,
-    runId,
-    resultsDir,
-    target: options.target.name,
-    track: "greenfield",
-    profile: options.values.profile ?? "local-fixture",
-    session: options.values.session ?? `nitro-ui-${randomUUID()}`,
-    appId: "com.example.nitrohotupdateqa",
-    appPath: nativeAppPath(
-      options.target,
-      platform,
-      REPOSITORY_ROOT,
-      prepared
-        ? env
-        : {
-            HOT_UPDATER_E2E_IOS_DERIVED_DATA_PATH:
-              env.HOT_UPDATER_E2E_IOS_DERIVED_DATA_PATH,
-          },
-    ),
-    scenarioNames: options.scenarios,
-    controlBaseUrl: "",
-    testTimeoutMs: 180_000,
-    cleanupTimeoutMs: 120_000,
+    REPOSITORY_ROOT,
+    prepared
+      ? env
+      : {
+          HOT_UPDATER_E2E_IOS_DERIVED_DATA_PATH:
+            env.HOT_UPDATER_E2E_IOS_DERIVED_DATA_PATH,
+        },
+  );
+
+  const stops: (() => Promise<void>)[] = [];
+  let reverseRelease: (() => Promise<void>) | undefined;
+  let bindingsReleased = false;
+  const releaseDeviceBindings = async () => {
+    if (bindingsReleased) return;
+    bindingsReleased = true;
+    await reverseRelease?.();
   };
-  const cancellation = new AbortController();
-  const interrupt = () =>
-    cancellation.abort(new Error("Nitro UI E2E cancelled"));
-  process.on("SIGINT", interrupt);
-  process.on("SIGTERM", interrupt);
-  let releaseId: string | undefined;
-  let code: number | null = null;
-  let cleanupStatus: "passed" | "failed" = "passed";
-  const errors: string[] = [];
-  const sdkOutput = path.join(internal, "runner");
+
+  let stopped = false;
+  const stop = async () => {
+    if (stopped) return;
+    stopped = true;
+    const failures: unknown[] = [];
+    try {
+      await releaseDeviceBindings();
+    } catch (error) {
+      failures.push(error);
+    }
+    for (let i = stops.length - 1; i >= 0; i--) {
+      try {
+        await stops[i]!();
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1)
+      throw new AggregateError(failures, "Nitro UI smoke cleanup failed");
+  };
+
   try {
-    const signal = cancellation.signal;
-    if (!prepared)
+    if (!prepared) {
       await buildNitro(
-        { target: options.target, platform, deviceId, dryRun: false },
+        { target, platform, deviceId, dryRun: false },
         REPOSITORY_ROOT,
         env,
         signal,
       );
-    await fs.access(context.appPath);
-    const provider = options.values.profile
-      ? await readNitroProvider(env)
-      : undefined;
-    await withNitroExample(
+    }
+    await fs.access(appPath);
+    const provider = prepared ? await readNitroProvider(env) : undefined;
+    const example = await prepareNitroExample(
       REPOSITORY_ROOT,
       provider?.env ?? env,
       signal,
-      async (app) => {
-        const teardown: (() => Promise<void>)[] = [];
-        try {
-          const deployEnv: NodeJS.ProcessEnv = provider
-            ? await prepareNitroProvider(app, provider, cancellation.signal)
-            : {
-                ...env,
-                HOT_UPDATER_HOME: path.join(app, "cli-home"),
-                NITRO_QA_CLIENT_KEY: randomBytes(32).toString("base64url"),
-                NITRO_QA_ADMIN_TOKEN: randomBytes(32).toString("hex"),
-              };
-          const server = provider
-            ? undefined
-            : await startServer(app, deployEnv, signal);
-          if (server) {
-            teardown.push(server.stop);
-            deployEnv.NITRO_QA_PORT = server.port;
-          }
-          const baseUrl =
-            provider?.baseUrl ?? `http://127.0.0.1:${server!.port}`;
-          const { channel, preview } = provider
-            ? nitroRunChannels()
-            : { channel: "nitro-qa", preview: "nitro-qa-preview" };
-          if (provider) {
-            // Registered before deploy so errors after a partial write are also cleaned.
-            teardown.push(async () => {
-              const output = await localCommand(
-                process.execPath,
-                [
-                  publishedBin("hot-updater", "hot-updater", app),
-                  "channel",
-                  "delete",
-                  preview,
-                  "--yes",
-                  "--json",
-                ],
-                {
-                  cwd: app,
-                  env: deployEnv,
-                  capture: true,
-                  signal: AbortSignal.timeout(90_000),
-                },
-              );
-              const result = JSON.parse(output) as {
-                deleted?: boolean;
-                reason?: string;
-              };
-              if (!result.deleted && result.reason !== "not_found")
-                throw new Error(
-                  "Provider did not delete the owned preview channel",
-                );
-            });
-          }
-          if (server) {
-            // The disposable store needs this binary as its first patch base.
-            await localCommand(
-              process.execPath,
-              [
-                publishedBin("hot-updater", "hot-updater", app),
-                "native-build",
-                "import",
-                context.appPath,
-                "--channel",
-                preview,
-              ],
-              { cwd: app, env: deployEnv, signal },
-            );
-            // Change an image the binary packages: the update downloads it whole.
-            await fs.writeFile(
-              path.join(app, "src/test/builtin_reuse.png"),
-              Buffer.from(
-                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGN4ZJAKAANvAXjGVbyPAAAAAElFTkSuQmCC",
-                "base64",
-              ),
-            );
-          }
-          releaseId = await deploy(app, platform, preview, deployEnv, signal);
-          teardown.push(
-            await acquireAndroidReverses(
-              context,
-              {
-                ...deployEnv,
-                HOT_UPDATER_E2E_APP_BASE_URL: baseUrl,
-                HOT_UPDATER_E2E_ANDROID_REVERSE_HOST_PORT:
-                  server?.port ??
-                  deployEnv.HOT_UPDATER_E2E_ANDROID_REVERSE_HOST_PORT,
-              },
-              undefined,
-              false,
-            ),
-          );
-          const daemon = await startOwnedAgentDeviceDaemon(env, signal);
-          teardown.push(daemon.stop);
-          const contextFile = path.join(internal, "context.json");
-          await fs.writeFile(
-            contextFile,
-            JSON.stringify({ ...context, controlBaseUrl: baseUrl }),
-          );
-          const config = "e2e/nitro-ui/e2e.config.ts";
-          const sdkEnv = {
-            ...daemon.env,
-            HOT_UPDATER_E2E_MOBILE_CONTEXT: contextFile,
-            NITRO_QA_BASE_URL: baseUrl,
-            NITRO_QA_DEFAULT_CHANNEL: channel,
-            NITRO_QA_PUBLIC_KEY: provider?.publicKey,
-            NITRO_QA_CLIENT_KEY: provider
-              ? provider.env.HOT_UPDATER_API_KEY
-              : deployEnv.NITRO_QA_CLIENT_KEY,
-            NITRO_RELEASE_ID: releaseId,
-          };
-          await checkMobileReadiness(config, sdkEnv, signal);
-          code = await runSdkChild(
-            process.execPath,
-            [resolveE2eCli(), "run", "--config", config, "--output", sdkOutput],
-            sdkEnv,
-            signal,
-          );
-        } finally {
-          for (const stop of teardown.reverse()) {
-            try {
-              await stop();
-            } catch (error) {
-              errors.push(String(error));
-              cleanupStatus = "failed";
-            }
-          }
-        }
+    );
+    stops.push(example.stop);
+    const app = example.app;
+
+    const deployEnv: NodeJS.ProcessEnv = provider
+      ? await prepareNitroProvider(app, provider, signal)
+      : {
+          ...env,
+          HOT_UPDATER_HOME: path.join(app, "cli-home"),
+          NITRO_QA_CLIENT_KEY: randomBytes(32).toString("base64url"),
+          NITRO_QA_ADMIN_TOKEN: randomBytes(32).toString("hex"),
+        };
+    const server = provider
+      ? undefined
+      : await startServer(app, deployEnv, signal);
+    if (server) {
+      stops.push(server.stop);
+      deployEnv.NITRO_QA_PORT = server.port;
+    }
+    const baseUrl = provider?.baseUrl ?? `http://127.0.0.1:${server!.port}`;
+    const { channel, preview } = provider
+      ? nitroRunChannels()
+      : { channel: "nitro-qa", preview: "nitro-qa-preview" };
+    if (provider) {
+      stops.push(async () => {
+        const output = await localCommand(
+          process.execPath,
+          [
+            publishedBin("hot-updater", "hot-updater", app),
+            "channel",
+            "delete",
+            preview,
+            "--yes",
+            "--json",
+          ],
+          {
+            cwd: app,
+            env: deployEnv,
+            capture: true,
+            signal: AbortSignal.timeout(90_000),
+          },
+        );
+        const result = JSON.parse(output) as {
+          deleted?: boolean;
+          reason?: string;
+        };
+        if (!result.deleted && result.reason !== "not_found")
+          throw new Error("Provider did not delete the owned preview channel");
+      });
+    }
+    if (server) {
+      await localCommand(
+        process.execPath,
+        [
+          publishedBin("hot-updater", "hot-updater", app),
+          "native-build",
+          "import",
+          appPath,
+          "--channel",
+          preview,
+        ],
+        { cwd: app, env: deployEnv, signal },
+      );
+      await fs.writeFile(
+        path.join(app, "src/test/builtin_reuse.png"),
+        Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGN4ZJAKAANvAXjGVbyPAAAAAElFTkSuQmCC",
+          "base64",
+        ),
+      );
+    }
+    const releaseId = await deploy(app, platform, preview, deployEnv, signal);
+    const baseContext: MobileContext = {
+      platform,
+      deviceId,
+      headSha,
+      runId,
+      resultsDir,
+      target: target.name,
+      track: "greenfield",
+      profile: env.HOT_UPDATER_E2E_PROFILE ?? "local-fixture",
+      session: runId,
+      appId: "com.example.nitrohotupdateqa",
+      appPath,
+      scenarioNames: [smokeScenario],
+      controlBaseUrl: baseUrl,
+      nitroSmoke: { releaseId },
+      testTimeoutMs: 180_000,
+      cleanupTimeoutMs: 120_000,
+    };
+    reverseRelease = await acquireAndroidReverses(
+      baseContext,
+      {
+        ...deployEnv,
+        HOT_UPDATER_E2E_APP_BASE_URL: baseUrl,
+        HOT_UPDATER_E2E_ANDROID_REVERSE_HOST_PORT:
+          server?.port ?? deployEnv.HOT_UPDATER_E2E_ANDROID_REVERSE_HOST_PORT,
       },
+      undefined,
+      false,
     );
+
+    const launchPairs: [string, string | undefined][] = [
+      [
+        "NITRO_QA_CLIENT_KEY",
+        provider
+          ? provider.env.HOT_UPDATER_API_KEY
+          : deployEnv.NITRO_QA_CLIENT_KEY,
+      ],
+      ["NITRO_QA_BASE_URL", baseUrl],
+      ["NITRO_QA_DEFAULT_CHANNEL", channel],
+      ["NITRO_QA_PUBLIC_KEY", provider?.publicKey],
+    ];
+    const launchArguments = launchPairs.flatMap(([key, value]) => {
+      if (!value) return [];
+      return platform === "ios" ? [`-${key}`, value] : ["--es", key, value];
+    });
+
+    return {
+      context: { ...baseContext, launchArguments },
+      releaseDeviceBindings,
+      stop,
+    };
   } catch (error) {
-    errors.push(String(error));
-  } finally {
-    process.off("SIGINT", interrupt);
-    process.off("SIGTERM", interrupt);
+    await stop().catch(() => {});
+    throw error;
   }
-  const report = await readOptionalJson(path.join(sdkOutput, "report.json"));
-  if (report)
-    await fs.writeFile(
-      path.join(resultsDir, "runner-report.json"),
-      JSON.stringify(report),
-    );
-  const result = normalizeMobileResult(context, {
-    report,
-    receipt: await readOptionalJson(path.join(resultsDir, "sdk-report.json")),
-    evidence: await readOptionalJson(
-      path.join(resultsDir, "scenario-evidence.json"),
-    ),
-    cleanupEvidence: await readOptionalJson(
-      path.join(resultsDir, "cleanup-evidence.json"),
-    ),
-    nitroReleaseId: releaseId,
-    exitCode: code,
-    cancelled: cancellation.signal.aborted,
-    cleanupStatus,
-    errors,
-  });
-  await writeMobileResult(context, result);
-  console.log(
-    `Nitro UI result: ${path.join(resultsDir, "hot-updater-result.json")}`,
-  );
-  if (result.errors.length) console.error(result.errors.join("\n"));
-  return result.status === "passed" ? 0 : cancellation.signal.aborted ? 130 : 1;
 }

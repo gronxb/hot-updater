@@ -2,7 +2,7 @@
 
 The runner uses `e2e@0.26.0`, `@e2e-dev/mobile@0.13.0`, and
 `agent-device@0.21.44` to execute the 44 scenarios in
-[`../scenario-names.json`](../scenario-names.json), or the 38 of the
+[`../scenario-names.json`](../scenario-names.json), or the 40 of the
 brownfield target in
 [`../brownfield-scenario-names.json`](../brownfield-scenario-names.json). The shared control server
 prepares OTA fixtures and verifies native recovery and Console Insights.
@@ -15,10 +15,11 @@ The suite is deterministic: it declares no `agents` and no model, the replay
 cache is off, and `result.ts` rejects a report that spent model tokens. Never
 add `agent.*` steps.
 
-- [`e2e.config.ts`](e2e.config.ts) declares one `mobile()` target per run. The
-  target's `app` pins the bundle ID, the Release build (`appPath`), and the
-  runtime URLs as `launchArguments`, which ride every relaunch of the pinned
-  app.
+- [`../../e2e.config.ts`](../../e2e.config.ts) is the single unified E2E config
+  for local runs, CI, Nitro UI cold-launch smoke, and `e2e mcp`. Each target
+  declares its `bundleId`, Release build (`appPath`), and `DeviceProvider`,
+  with `services.ota` (`defineService`) managing the local provider, control
+  server, and Android `adb reverse`.
 - [`fixtures.ts`](fixtures.ts) declares the suite's fixtures in a shared module
   imported by the test file (so worker fixtures are never duplicated if a test
   file reloads after a failure). Its automatic worker fixture (`otaWorker`)

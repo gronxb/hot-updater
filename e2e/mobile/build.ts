@@ -338,12 +338,12 @@ async function runCommand(
     cwd: command.cwd,
     env: { ...env, ...command.env },
     detached: true,
-    stdio: capture ? ["inherit", "pipe", "pipe"] : "inherit",
+    stdio: capture ? ["ignore", "pipe", "pipe"] : ["ignore", 2, 2],
   });
   const chunks: Buffer[] = [];
   child.stdout?.on("data", (chunk: Buffer) => {
     chunks.push(chunk);
-    process.stdout.write(chunk);
+    process.stderr.write(chunk);
   });
   child.stderr?.on("data", (chunk: Buffer) => {
     chunks.push(chunk);
@@ -371,8 +371,10 @@ async function runCommand(
   const terminate = () => {
     cancel("SIGTERM");
   };
-  process.on("SIGINT", interrupt);
-  process.on("SIGTERM", terminate);
+  if (!signal) {
+    process.on("SIGINT", interrupt);
+    process.on("SIGTERM", terminate);
+  }
   signal?.addEventListener("abort", terminate, { once: true });
   if (signal?.aborted) terminate();
   try {
@@ -392,8 +394,10 @@ async function runCommand(
     clearTimeout(killTimer);
     // Bundler, Gradle and Xcode can leave compiler children after their wrapper exits.
     if (interruptedExitCode !== undefined) stopGroup("SIGKILL");
-    process.off("SIGINT", interrupt);
-    process.off("SIGTERM", terminate);
+    if (!signal) {
+      process.off("SIGINT", interrupt);
+      process.off("SIGTERM", terminate);
+    }
     signal?.removeEventListener("abort", terminate);
   }
 }

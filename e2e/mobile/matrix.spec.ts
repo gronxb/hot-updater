@@ -4,7 +4,11 @@ import type { DeviceRequest } from "@e2e-dev/mobile";
 import { describe, expect, it, vi } from "vitest";
 
 import { loadE2eTarget } from "../shared/targets.ts";
-import { createOtaMatrix, type OtaContext } from "./matrix.ts";
+import {
+  createOtaMatrix,
+  type OtaContext,
+  shouldBuildNativeUpgrade,
+} from "./matrix.ts";
 
 function fakeRequest(env: NodeJS.ProcessEnv = {}): DeviceRequest {
   return {
@@ -207,5 +211,113 @@ describe("createOtaMatrix defineService lifecycle", () => {
     const gen = matrix.ota.start({ signal: new AbortController().signal });
     await expect(gen.next()).rejects.toThrow("dev-2 boom");
     expect(events).toEqual(["start:dev-1", "start:dev-2", "stop:dev-1"]);
+  });
+
+  it("aborts and cleans up an in-flight ensureContext when the service shuts down", async () => {
+    const events: string[] = [];
+    const started = Promise.withResolvers<void>();
+    const finishStart = Promise.withResolvers<void>();
+    const matrix = createOtaMatrix({
+      runWorkspaceBuild: async () => {},
+      startTarget: async (deviceId, _lease, signal) => {
+        events.push(`start:${deviceId}`);
+        started.resolve();
+        await finishStart.promise;
+        expect(signal.aborted).toBe(true);
+        return {
+          context: fakeContext(deviceId),
+          stop: async () => {
+            events.push(`stop:${deviceId}`);
+          },
+        };
+      },
+    });
+    matrix.leases.set("dev-1", {
+      target: loadE2eTarget("v0.85.0"),
+      platform: "ios",
+      profile: "standalone-kysely",
+      request: fakeRequest({ HOT_UPDATER_E2E_SKIP_WORKSPACE_BUILD: "1" }),
+      stop: async () => {},
+    });
+
+    const gen = matrix.ota.start({ signal: new AbortController().signal });
+    // Clear leases before starting so we exercise the MCP lazy path.
+    const lease = matrix.leases.get("dev-1")!;
+    matrix.leases.clear();
+    const first = await gen.next();
+    matrix.leases.set("dev-1", lease);
+
+    const inflight = first.value!.ensureContext("dev-1");
+    await started.promise;
+    const shutdown = gen.return();
+    finishStart.resolve();
+    await expect(inflight).rejects.toThrow("OTA service stopped");
+    await shutdown;
+    expect(events).toEqual(["start:dev-1", "stop:dev-1"]);
+  });
+
+  it("releases device bindings idempotently before service teardown", async () => {
+    const events: string[] = [];
+    const matrix = createOtaMatrix({
+      runWorkspaceBuild: async () => {},
+      startTarget: async (deviceId) => ({
+        context: fakeContext(deviceId),
+        releaseDeviceBindings: async () => {
+          events.push(`unbind:${deviceId}`);
+        },
+        stop: async () => {
+          events.push(`stop:${deviceId}`);
+        },
+      }),
+    });
+    matrix.leases.set("dev-1", {
+      target: loadE2eTarget("v0.85.0"),
+      platform: "android",
+      profile: "standalone-kysely",
+      request: fakeRequest({ HOT_UPDATER_E2E_SKIP_WORKSPACE_BUILD: "1" }),
+      stop: async () => {},
+    });
+
+    const gen = matrix.ota.start({ signal: new AbortController().signal });
+    const first = await gen.next();
+    await first.value!.releaseDeviceBindings("dev-1");
+    await first.value!.releaseDeviceBindings("dev-1");
+    await gen.return();
+    expect(events).toEqual(["unbind:dev-1", "stop:dev-1"]);
+  });
+
+  it("skips building native-upgrade binaries when filtered out by --grep or in e2e mcp", () => {
+    const all = ["release-ota-recovery", "same-version-native-upgrade"];
+    expect(
+      shouldBuildNativeUpgrade(all, {}, [
+        "node",
+        "e2e",
+        "run",
+        "--grep",
+        "^release-ota-recovery$",
+      ]),
+    ).toBe(false);
+    expect(
+      shouldBuildNativeUpgrade(all, {}, [
+        "node",
+        "e2e",
+        "run",
+        "--grep",
+        "same-version-native-upgrade",
+      ]),
+    ).toBe(true);
+    expect(shouldBuildNativeUpgrade(all, {}, ["node", "e2e", "mcp"])).toBe(
+      false,
+    );
+    expect(
+      shouldBuildNativeUpgrade(
+        all,
+        { HOT_UPDATER_E2E_SCENARIOS: "same-version-native-upgrade" },
+        ["node", "e2e", "mcp"],
+      ),
+    ).toBe(true);
+    expect(shouldBuildNativeUpgrade(all, {}, ["node", "e2e", "run"])).toBe(
+      true,
+    );
   });
 });
