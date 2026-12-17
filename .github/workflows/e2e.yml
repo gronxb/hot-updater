@@ -229,6 +229,7 @@ jobs:
       E2E_PROFILE_STANDALONE_MONGODB: ${{ secrets.E2E_PROFILE_STANDALONE_MONGODB }}
       E2E_PROFILE_STANDALONE_DYNAMODB: ${{ secrets.E2E_PROFILE_STANDALONE_DYNAMODB }}
       E2E_PROFILE_STANDALONE_KYSELY: ${{ secrets.E2E_PROFILE_STANDALONE_KYSELY }}
+      E2E_AWS_ROLE_ARN: ${{ secrets.E2E_AWS_ROLE_ARN }}
     steps:
       - name: Checkout approved PR commit
         uses: actions/checkout@f43a0e5ff2bd294095638e18286ca9a3d1956744
@@ -247,7 +248,7 @@ jobs:
           fi
 
       - name: Configure AWS credentials via OIDC (optional)
-        if: matrix.cell.profile == 'aws' && secrets.E2E_AWS_ROLE_ARN != ''
+        if: matrix.cell.profile == 'aws' && env.E2E_AWS_ROLE_ARN != ''
         uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
         with:
           role-to-assume: ${{ secrets.E2E_AWS_ROLE_ARN }}
@@ -369,6 +370,7 @@ jobs:
       E2E_PROFILE_STANDALONE_MONGODB: ${{ secrets.E2E_PROFILE_STANDALONE_MONGODB }}
       E2E_PROFILE_STANDALONE_DYNAMODB: ${{ secrets.E2E_PROFILE_STANDALONE_DYNAMODB }}
       E2E_PROFILE_STANDALONE_KYSELY: ${{ secrets.E2E_PROFILE_STANDALONE_KYSELY }}
+      E2E_AWS_ROLE_ARN: ${{ secrets.E2E_AWS_ROLE_ARN }}
     steps:
       - name: Checkout approved PR commit
         uses: actions/checkout@f43a0e5ff2bd294095638e18286ca9a3d1956744
@@ -387,7 +389,7 @@ jobs:
           fi
 
       - name: Configure AWS credentials via OIDC (optional)
-        if: matrix.cell.profile == 'aws' && secrets.E2E_AWS_ROLE_ARN != ''
+        if: matrix.cell.profile == 'aws' && env.E2E_AWS_ROLE_ARN != ''
         uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
         with:
           role-to-assume: ${{ secrets.E2E_AWS_ROLE_ARN }}
