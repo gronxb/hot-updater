@@ -1,7 +1,7 @@
 name: E2E
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   issue_comment:
     types: [created]
@@ -54,7 +54,7 @@ jobs:
   # before running standalone-kysely on the exact reviewed commit SHA.
   approve:
     if: >-
-      github.event_name == 'pull_request_target' &&
+      github.event_name == 'pull_request' &&
       !github.event.pull_request.draft
     runs-on: ubuntu-latest
     environment: e2e-approval
@@ -69,7 +69,7 @@ jobs:
     needs: [approve]
     if: >-
       always() && (
-        (github.event_name == 'pull_request_target' && needs.approve.result == 'success') ||
+        (github.event_name == 'pull_request' && needs.approve.result == 'success') ||
         (github.event_name == 'issue_comment' &&
           github.event.issue.pull_request != null &&
           (contains(github.event.comment.body, '/e2e') || contains(github.event.comment.body, '@hot-updater-e2e'))) ||
@@ -143,7 +143,7 @@ jobs:
             fi
             sha=$(jq -r '.head.sha' <<< "$pr_meta")
             gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${COMMENT_ID}/reactions" -f content="eyes" >/dev/null || true
-          elif [[ "$EVENT_NAME" == "pull_request_target" ]]; then
+          elif [[ "$EVENT_NAME" == "pull_request" ]]; then
             pr="$APPROVED_PR"
             sha="$APPROVED_SHA"
             plan_json=$(INPUT_PLATFORM="full" INPUT_PROFILE="standalone-kysely" node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts plan)
@@ -194,7 +194,7 @@ jobs:
           HEAD_SHA="$sha" \
           ROWS_JSON="$queued_rows" \
           WORKFLOW_RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
-          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts upsert-comment
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts upsert-comment || echo "Skipping PR comment update (read-only token)"
 
   ios:
     needs: [plan]
@@ -274,7 +274,7 @@ jobs:
           CELL_JSON: ${{ toJson(matrix.cell) }}
         run: |
           ROWS_JSON=$(jq -c '[. + {provider: "Running", device: "Running"}]' <<< "$CELL_JSON") \
-          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts upsert-comment
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts upsert-comment || echo "Skipping PR comment update (read-only token)"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -325,7 +325,7 @@ jobs:
             rows=$(jq -c '[. + {provider: "Setup failed", device: "Blocked"}]' <<< "$CELL_JSON")
           fi
           ROWS_JSON="$rows" \
-          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts upsert-comment
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts upsert-comment || echo "Skipping PR comment update (read-only token)"
 
       - name: Upload SDK reports
         if: always()
@@ -422,7 +422,7 @@ jobs:
           CELL_JSON: ${{ toJson(matrix.cell) }}
         run: |
           ROWS_JSON=$(jq -c '[. + {provider: "Running", device: "Running"}]' <<< "$CELL_JSON") \
-          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts upsert-comment
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts upsert-comment || echo "Skipping PR comment update (read-only token)"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -473,7 +473,7 @@ jobs:
             rows=$(jq -c '[. + {provider: "Setup failed", device: "Blocked"}]' <<< "$CELL_JSON")
           fi
           ROWS_JSON="$rows" \
-          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts upsert-comment
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts upsert-comment || echo "Skipping PR comment update (read-only token)"
 
       - name: Upload SDK reports
         if: always()
