@@ -161,19 +161,22 @@ async function writeStatus(
   provider: string,
   device: string,
 ) {
+  const payload = JSON.stringify({
+    example: cell.example,
+    platform: cell.platform,
+    profile: cell.profile,
+    target: cell.target,
+    scenarios: cell.scenarios,
+    provider,
+    device,
+  });
   await fs.mkdir(outputDir, { recursive: true });
-  await fs.writeFile(
-    path.join(outputDir, "ci-status.json"),
-    JSON.stringify({
-      example: cell.example,
-      platform: cell.platform,
-      profile: cell.profile,
-      target: cell.target,
-      scenarios: cell.scenarios,
-      provider,
-      device,
-    }),
-  );
+  await fs.writeFile(path.join(outputDir, "ci-status.json"), payload);
+  const legacyStatusFile = process.env.CI_STATUS_FILE;
+  if (legacyStatusFile) {
+    await fs.mkdir(path.dirname(legacyStatusFile), { recursive: true });
+    await fs.writeFile(legacyStatusFile, payload);
+  }
 }
 
 async function runCell() {
