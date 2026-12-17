@@ -1,5 +1,17 @@
 # @hot-updater/protocol
 
+## 1.2.5
+
+### Patch Changes
+
+- 3d1a0e9: When the active Release is disabled, a device now rolls back only to an older Release its cohort is eligible for. Before, a device could roll back onto a Release that targets another cohort (for example a canary-only Release), then roll back a second time on the next check because that Release was not eligible as its current one. If no older Release is eligible, the device falls back to the built-in bundle as before.
+- 9f32ff0: Harden release selection, update check, and crash rollback idempotency across TypeScript, Android, and iOS:
+  - Avoid forced rollback-then-update ping-pong when a bare bundle's `bundleId` is shared with a newer cohort-ineligible Release.
+  - Clear a disabled or cohort-ineligible staged Release when the app is still running the built-in bundle instead of leaving it staged for the next launch.
+  - Reject explicit switches to an empty target scope with `EMPTY_TARGET_SCOPE` even when the active receipt is unauthenticated.
+  - Ignore pre-transition `selectionContextHash` in receipt equality checks so repeated update checks after `INSTALL`, `ADOPT_RELEASE`, or `USE_BUILTIN` settle in one hop.
+  - Clear `stagingSelection` on crash rollback to the built-in bundle and ignore empty channel strings in Standalone clients.
+
 ## 1.2.4
 
 ## 1.2.3
