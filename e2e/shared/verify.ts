@@ -92,7 +92,7 @@ export function planVerify(
           );
         return {
           example: name,
-          platform,
+          platform: platform as "ios" | "android",
           target: otaTargetName(name, profile, platform),
           profile,
           scenarios: selected,

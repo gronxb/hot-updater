@@ -109,7 +109,6 @@ describe("E2E source boundaries", () => {
       activeE2eFiles.filter(
         (file) =>
           ![
-            "e2e/runner-contract.json",
             "e2e/scenario-names.json",
             "e2e/brownfield-scenario-names.json",
             "e2e/native-target-scenario-names.json",

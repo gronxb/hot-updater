@@ -1,12 +1,14 @@
 #!/usr/bin/env node
+import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { bootLocalDevice, listLocalDevices } from "./local/devices.ts";
-import { runLocal } from "./local/prepare.ts";
-import { parseMobileOptions, runMobile } from "./mobile/run.ts";
+import { listLocalDevices } from "./local/devices.ts";
+import { nitroSmokeTargetName, otaTargetName } from "./mobile/context.ts";
+import { parseMobileOptions, resolveE2eCli } from "./mobile/options.ts";
 import { smokeScenario } from "./nitro-ui/provider.ts";
-import { runNitroProviderScenarios, runNitro } from "./nitro-ui/run.ts";
 
 const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));
 const usage = `Usage: pnpm e2e --platform ios|android [--device <ID|name>]
@@ -17,29 +19,40 @@ const usage = `Usage: pnpm e2e --platform ios|android [--device <ID|name>]
 --target runs examples/<example> (one with an e2e.json); the default is v0.85.0.
 --track brownfield is the brownfield target.
 
-Local runs prepare standalone-kysely with PGlite, S3 storage, signing keys and the Release app.
+Local runs prepare standalone-kysely with PGlite, local S3 storage, signing keys,
+and the Release app through the root e2e.config.ts.
 --suite nitro-ui explicitly selects the Nitro UI cold-launch smoke test.
 Local mode selects the only booted free device, or boots the only free device if none are booted.
---prepared runs the same suite with a caller-provided provider and native build.
+--prepared runs against a caller-provided profile and native build (HOT_UPDATER_E2E_PROFILE).
 `;
+
+export type SdkRunner = (
+  args: string[],
+  env: NodeJS.ProcessEnv,
+) => Promise<number> | number;
+
+function defaultSdkRunner(args: string[], env: NodeJS.ProcessEnv): number {
+  const result = spawnSync(process.execPath, [resolveE2eCli(), ...args], {
+    cwd: repositoryRoot,
+    env,
+    stdio: "inherit",
+  });
+  if (result.error) throw result.error;
+  return result.status ?? 1;
+}
 
 export async function runE2e(
   argv: readonly string[],
   env: NodeJS.ProcessEnv = process.env,
-  runners: {
-    mobile: typeof runMobile;
-    local: typeof runLocal;
-    nitro?: typeof runNitro;
-    nitroProvider?: typeof runNitroProviderScenarios;
-  } = { mobile: runMobile, local: runLocal },
+  runSdk: SdkRunner = defaultSdkRunner,
 ): Promise<number> {
   const args = argv.filter((arg) => arg !== "--");
   if (args.length === 1 && args[0] === "--devices") {
     await listLocalDevices(env);
     return 0;
   }
-  const prepared = argv.includes("--prepared");
-  if (argv.filter((arg) => arg === "--prepared").length > 1) {
+  const prepared = args.includes("--prepared");
+  if (args.filter((arg) => arg === "--prepared").length > 1) {
     throw new Error("Duplicate argument: --prepared");
   }
   const forwarded = args.filter((arg) => arg !== "--prepared");
@@ -57,74 +70,38 @@ export async function runE2e(
     throw new Error("--platform must be ios or android");
   const device = validated.values.device || undefined;
   const nitroTarget = validated.target.runtime === "nitro-ui";
-  const profile = validated.values.profile;
   const smoke = nitroTarget && validated.scenarios.includes(smokeScenario);
-  if (smoke && (prepared || !profile)) {
-    if (validated.flags.has("--dry-run")) {
-      console.log(
-        JSON.stringify(
-          {
-            platform,
-            target: validated.target.name,
-            scenarios: validated.scenarios,
-            prepared,
-          },
-          null,
-          2,
-        ),
-      );
-      return 0;
-    }
-    if (!prepared) {
-      validated.values.device = await bootLocalDevice(
-        platform,
-        device,
-        env,
-        AbortSignal.timeout(150_000),
-      );
-    }
-    return (runners.nitro ?? runNitro)(validated, prepared, env);
-  }
-  if (prepared && nitroTarget) {
-    if (!profile)
-      throw new Error(
-        "Run a prepared Nitro UI suite with --profile <infrastructure> or HOT_UPDATER_E2E_PROFILE",
-      );
-    if (validated.flags.has("--dry-run")) return runners.mobile(forwarded, env);
-    return (runners.nitroProvider ?? runNitroProviderScenarios)(
-      forwarded,
-      env,
-      runners.mobile,
-    );
-  }
-  if (prepared) return runners.mobile(forwarded, env);
-  if (
-    validated.values.profile &&
-    validated.values.profile !== "standalone-kysely"
-  ) {
+  const profile =
+    validated.values.profile ??
+    (prepared ? env.HOT_UPDATER_E2E_PROFILE : undefined) ??
+    (smoke ? "local-fixture" : "standalone-kysely");
+
+  if (!prepared && !smoke && profile !== "standalone-kysely") {
     throw new Error(
       "Local E2E uses standalone-kysely. Use --prepared for an externally prepared profile.",
     );
   }
-  if (forwarded.includes("--dry-run")) {
+  if (prepared && !smoke && !profile) {
+    throw new Error(
+      "Run a prepared suite with --profile <infrastructure> or HOT_UPDATER_E2E_PROFILE",
+    );
+  }
+
+  const sdkTarget = smoke
+    ? nitroSmokeTargetName(platform)
+    : otaTargetName(validated.target.name, profile, platform);
+
+  if (validated.flags.has("--dry-run")) {
     console.log(
       JSON.stringify(
         {
           platform,
           device: device ?? "resolved at execution",
-          profile: "standalone-kysely",
+          profile,
           target: validated.target.name,
+          sdkTarget,
           scenarios: validated.scenarios,
-          preparation: [
-            "workspace build",
-            "local signing key",
-            "native dependencies",
-            "fingerprint",
-            "Release build",
-            "local S3 + PGlite",
-            "mobile scenarios",
-            "owned cleanup and file restore",
-          ],
+          prepared,
         },
         null,
         2,
@@ -132,7 +109,46 @@ export async function runE2e(
     );
     return 0;
   }
-  return runners.local(forwarded, repositoryRoot, platform, device, env);
+
+  const runId = validated.values["run-id"] ?? randomUUID();
+  const output = path.resolve(
+    repositoryRoot,
+    validated.values["results-dir"] ??
+      path.join("e2e/results/runs", runId, sdkTarget),
+  );
+  const pattern =
+    "^(" +
+    validated.scenarios.map((s) => s.replaceAll(".", "\\.")).join("|") +
+    ")$";
+
+  const childEnv: NodeJS.ProcessEnv = {
+    ...env,
+    HOT_UPDATER_E2E_SCENARIOS: validated.scenarios.join(","),
+    ...(device
+      ? platform === "ios"
+        ? { E2E_IOS_DEVICE: device }
+        : { E2E_ANDROID_DEVICE: device }
+      : {}),
+    ...(prepared ? { HOT_UPDATER_E2E_PROFILE: profile } : {}),
+    ...(validated.values["profile-service"]
+      ? { HOT_UPDATER_E2E_PROFILE_SERVICE: validated.values["profile-service"] }
+      : {}),
+  };
+
+  return runSdk(
+    [
+      "run",
+      "--target",
+      sdkTarget,
+      "--output",
+      output,
+      "--grep",
+      pattern,
+      "--max-failures",
+      String(validated.scenarios.length),
+    ],
+    childEnv,
+  );
 }
 
 if (

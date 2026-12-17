@@ -11,9 +11,7 @@ import { promisify } from "node:util";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { MobileContext } from "./context.ts";
-import { mobileResultIdentity, normalizeMobileResult } from "./result.ts";
-import { resolveE2eCli } from "./run.ts";
+import { resolveE2eCli } from "./options.ts";
 
 const execFileAsync = promisify(execFile);
 const root = process.cwd();
@@ -90,7 +88,7 @@ afterEach(() => {
 
 describe("mobile scenario driver in the installed SDK", () => {
   it("asserts through the SDK's matchers and accounts for verified launch disconnects", async () => {
-    const { dir, exitCode, report } = await runFixture(
+    const { exitCode, report } = await runFixture(
       "pass",
       `${driverPreamble}
 test("result text", async ({device, screen}) => {
@@ -117,6 +115,8 @@ test("verified expected launch disconnect", async ({device, screen}) => {
 `,
     );
     expect(exitCode).toBe(0);
+    expect(report.run.status).toBe("passed");
+    expect(report.run.usage.modelTokens).toBe(0);
     const steps = report.run.results[0].attempts[0].steps.map(
       (step: { api: string; status: string }) => `${step.api}:${step.status}`,
     );
@@ -128,53 +128,6 @@ test("verified expected launch disconnect", async ({device, screen}) => {
     expect(failedSteps.map((step: { api: string }) => step.api)).toEqual([
       "device.openApp",
     ]);
-    const context: MobileContext = {
-      runId: "fixture",
-      headSha: report.run.vcs.commit,
-      profile: "fixture",
-      platform: "ios",
-      target: "v0.85.0",
-      track: "greenfield",
-      deviceId: "fixture-device",
-      session: "fixture-session",
-      resultsDir: dir,
-      appPath: "fixture.app",
-      appId: "org.example",
-      scenarioNames: ["result text", "verified expected launch disconnect"],
-      controlBaseUrl: "http://127.0.0.1:1",
-      testTimeoutMs: 30_000,
-      cleanupTimeoutMs: 30_000,
-    };
-    // The SDK's report as written: both scenarios, one verified disconnect.
-    const result = normalizeMobileResult(context, {
-      report,
-      receipt: {
-        schemaVersion: 1,
-        identity: mobileResultIdentity(context),
-        report,
-      },
-      evidence: {
-        schemaVersion: 1,
-        scenarios: context.scenarioNames.map((name, index) => ({
-          name,
-          consoleInsights: { verified: true },
-          bodyCompleted: true,
-          cleanupCompleted: true,
-          expectedLaunchFailures: index,
-        })),
-      },
-      cleanupEvidence: {
-        schemaVersion: 1,
-        attempts: context.scenarioNames.map((name) => ({
-          name,
-          cleanupCompleted: true,
-        })),
-      },
-      cleanupStatus: "passed",
-      exitCode: 0,
-    });
-    expect(result.errors).toEqual([]);
-    expect(result.status).toBe("passed");
   });
 
   it.each([
@@ -189,9 +142,9 @@ test("verified expected launch disconnect", async ({device, screen}) => {
       links: 1,
     },
   ])(
-    "accepts $title in the run's result only with the driver's count",
+    "recovers from $title and counts the expected link timeout",
     async ({ error, links }) => {
-      const { dir, exitCode, report } = await runFixture(
+      const { exitCode, report } = await runFixture(
         "link-timeout",
         `${driverPreamble}
 test("recovered link", async ({device, screen}) => {
@@ -203,60 +156,13 @@ test("recovered link", async ({device, screen}) => {
         { E2E_FAKE_LINK_ERROR: error },
       );
       expect(exitCode).toBe(0);
+      expect(report.run.status).toBe("passed");
       const attempt = report.run.results[0].attempts[0];
       const linkSteps = attempt.steps.filter(
         (step: { api: string }) => step.api === "device.openLink",
       );
       expect(linkSteps).toHaveLength(links);
       expect(linkSteps[0].status).toBe("failed");
-      const context: MobileContext = {
-        runId: "fixture",
-        headSha: report.run.vcs.commit,
-        profile: "fixture",
-        platform: "ios",
-        target: "v0.85.0",
-        track: "greenfield",
-        deviceId: "fixture-device",
-        session: "fixture-session",
-        resultsDir: dir,
-        appPath: "fixture.app",
-        appId: "org.example",
-        scenarioNames: ["recovered link"],
-        controlBaseUrl: "http://127.0.0.1:1",
-        testTimeoutMs: 30_000,
-        cleanupTimeoutMs: 30_000,
-      };
-      const resultWith = (expectedLinkTimeouts: number) =>
-        normalizeMobileResult(context, {
-          report,
-          receipt: {
-            schemaVersion: 1,
-            identity: mobileResultIdentity(context),
-            report,
-          },
-          evidence: {
-            schemaVersion: 1,
-            scenarios: [
-              {
-                name: "recovered link",
-                consoleInsights: { verified: true },
-                bodyCompleted: true,
-                cleanupCompleted: true,
-                expectedLaunchFailures: 0,
-                expectedLinkTimeouts,
-              },
-            ],
-          },
-          cleanupEvidence: {
-            schemaVersion: 1,
-            attempts: [{ name: "recovered link", cleanupCompleted: true }],
-          },
-          cleanupStatus: "passed",
-          exitCode: 0,
-        });
-      expect(resultWith(1).errors).toEqual([]);
-      expect(resultWith(1).status).toBe("passed");
-      expect(resultWith(0).status).toBe("failed");
     },
   );
 

@@ -56,8 +56,10 @@ pnpm exec e2e run --target v0.85.0-standalone-kysely-ios --grep "^release-ota-re
 1. Open a non-draft PR on `gronxb/hot-updater`.
 2. A maintainer clicks **Approve and deploy** on `e2e-approval`.
 3. GitHub-hosted `macos-15` (iOS) and `ubuntu-latest` KVM (Android) run
-   `standalone-kysely` in the secret-free `e2e-local` environment and update one
-   traffic-light status comment per commit SHA (`⚪` Queued, `🟡` Running,
+   `standalone-kysely` in the secret-free `e2e-local` environment. The final
+   `report` job always publishes a full GitHub Job Summary (`$GITHUB_STEP_SUMMARY`,
+   visible on fork PRs too) and updates one traffic-light PR comment per commit
+   SHA when the workflow token has write access (`⚪` Queued, `🟡` Running,
    `🟢` Passed, `🔴` Failed).
 
 ### Maintainer trigger (including managed hosting profiles)
@@ -97,7 +99,7 @@ Uploaded artifacts contain `report.json`, `summary.md`, `junit.xml`, and failure
 
 ## 3. Suite Manifest Contract
 
-Every target reads its authoritative scenario manifest from `e2e/shared/catalog.json`:
+Every target reads its authoritative scenario manifest directly from the checked-out JSON manifests (mirrored in `e2e/shared/catalog.json` for static PR planning):
 
 - React Native greenfield: `e2e/scenario-names.json`
 - Brownfield: `e2e/brownfield-scenario-names.json`

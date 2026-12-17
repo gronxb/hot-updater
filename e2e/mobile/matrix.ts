@@ -8,7 +8,10 @@ import { defineService } from "e2e";
 
 import { createLocalDeviceClient, prepareDevice } from "../local/devices.ts";
 import { localCommand, startLocalEnvironment } from "../local/prepare.ts";
-import { startNitroProviderScenarios } from "../nitro-ui/run.ts";
+import {
+  startNitroProviderScenarios,
+  startNitroSmokeEnvironment,
+} from "../nitro-ui/run.ts";
 import type { otaProfiles } from "../shared/catalog.ts";
 import { sameVersionNativeUpgradeScenario } from "../shared/scenarios/same-version-native-upgrade.ts";
 import { buildControlServerEnv } from "../shared/scripts/control-server.ts";
@@ -24,16 +27,23 @@ import { assertAndroidPageSize } from "./android-page-size.ts";
 import type { MobileContext } from "./context.ts";
 import { startMobileControl } from "./control-service.ts";
 import { buildAppVersionUpgrade } from "./native-upgrade.ts";
-import { freePort, parseMobileOptions } from "./run.ts";
-import { acquireSimlock } from "./simlock.ts";
+import { freePort, parseMobileOptions } from "./options.ts";
 
-type Combination = {
-  target: E2eTarget;
-  platform: MobileContext["platform"];
-  profile: (typeof otaProfiles)[number];
-};
+export type Combination =
+  | {
+      kind?: "ota";
+      target: E2eTarget;
+      platform: MobileContext["platform"];
+      profile: (typeof otaProfiles)[number];
+    }
+  | {
+      kind: "nitro-smoke";
+      target: E2eTarget;
+      platform: MobileContext["platform"];
+      profile: "local-fixture";
+    };
 
-type LeasedTarget = Combination & {
+export type LeasedTarget = Combination & {
   request: DeviceRequest;
   stop: () => Promise<void>;
 };
@@ -42,6 +52,7 @@ export type OtaContext = MobileContext & { launchArguments: string[] };
 
 export type OtaTargetHandle = {
   readonly context: OtaContext;
+  readonly releaseDeviceBindings?: () => Promise<void>;
   readonly stop: () => Promise<void>;
 };
 
@@ -55,7 +66,22 @@ export type OtaMatrixDeps = {
     lease: LeasedTarget,
     signal: AbortSignal,
   ) => Promise<OtaTargetHandle>;
+  readonly leases?: Map<string, LeasedTarget>;
 };
+
+// Process-wide registry so `e2e mcp` sessions (each loading e2e.config.ts in a
+// fresh module graph) share active device leases with the running `services.ota`.
+const GLOBAL_LEASES_KEY = Symbol.for("hot-updater.e2e.leases");
+
+function sharedLeasesMap(): Map<string, LeasedTarget> {
+  const store = globalThis as Record<symbol, unknown>;
+  let map = store[GLOBAL_LEASES_KEY] as Map<string, LeasedTarget> | undefined;
+  if (!map) {
+    map = new Map<string, LeasedTarget>();
+    store[GLOBAL_LEASES_KEY] = map;
+  }
+  return map;
+}
 
 async function runStopsInReverse(
   stops: readonly (() => Promise<void>)[],
@@ -71,6 +97,41 @@ async function runStopsInReverse(
   }
   if (failures.length === 1) throw failures[0];
   if (failures.length > 1) throw new AggregateError(failures, message);
+}
+
+/**
+ * Avoids compiling two extra Release apps when a run filters them out via
+ * `--grep` or runs interactively in `e2e mcp` without explicitly requesting
+ * `same-version-native-upgrade`.
+ */
+export function shouldBuildNativeUpgrade(
+  scenarios: readonly string[],
+  env: NodeJS.ProcessEnv,
+  argv: readonly string[] = process.argv,
+): boolean {
+  const name = sameVersionNativeUpgradeScenario.name;
+  if (!scenarios.includes(name)) return false;
+  if (env.HOT_UPDATER_E2E_SCENARIOS) return true;
+  if (argv.includes("mcp")) return false;
+  const grepValues: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!;
+    if (arg === "--grep" || arg === "-g") {
+      if (argv[i + 1]) grepValues.push(argv[++i]!);
+    } else if (arg.startsWith("--grep=")) {
+      grepValues.push(arg.slice("--grep=".length));
+    }
+  }
+  if (grepValues.length > 0) {
+    return grepValues.some((pattern) => {
+      try {
+        return new RegExp(pattern).test(name);
+      } catch {
+        return true;
+      }
+    });
+  }
+  return true;
 }
 
 async function startOtaController(
@@ -111,7 +172,7 @@ async function startOtaController(
   });
   const appPath = nativeAppPath(target, context.platform, REPOSITORY_ROOT, env);
   await fs.access(appPath);
-  if (scenarios.includes(sameVersionNativeUpgradeScenario.name)) {
+  if (shouldBuildNativeUpgrade(scenarios, env)) {
     const builds = await buildAppVersionUpgrade(
       {
         platform: context.platform,
@@ -138,8 +199,12 @@ async function startOtaController(
     scenarioNames: scenarios,
     launchArguments: runtimeLaunchArguments(context.platform, serverEnv),
   };
-  const stop = await startMobileControl(prepared, serverEnv, signal);
-  return { context: prepared, stop };
+  const control = await startMobileControl(prepared, serverEnv, signal);
+  return {
+    context: prepared,
+    releaseDeviceBindings: control.releaseDeviceBindings,
+    stop: control.stop,
+  };
 }
 
 async function defaultStartTarget(
@@ -150,6 +215,18 @@ async function defaultStartTarget(
   const { platform, target, profile, request } = lease;
   const { env } = request;
   const workSignal = AbortSignal.any([signal, request.signal]);
+
+  if (lease.kind === "nitro-smoke") {
+    return startNitroSmokeEnvironment({
+      target,
+      platform,
+      deviceId,
+      runId: request.runId,
+      env,
+      signal: workSignal,
+    });
+  }
+
   const baseArgs = [
     "--platform",
     platform,
@@ -208,6 +285,7 @@ async function defaultStartTarget(
 
     return {
       context: controller.context,
+      releaseDeviceBindings: controller.releaseDeviceBindings,
       stop: () =>
         runStopsInReverse(stops, `OTA target cleanup failed for ${deviceId}`),
     };
@@ -232,7 +310,15 @@ async function defaultStartTarget(
 }
 
 export function createOtaMatrix(deps: OtaMatrixDeps = {}) {
-  const leases = new Map<string, LeasedTarget>();
+  // Use an isolated map when tests inject deps, otherwise the process-wide
+  // registry so `e2e mcp` sessions share device leases with `services.ota`.
+  const hasCustomDeps =
+    deps.runWorkspaceBuild !== undefined ||
+    deps.startTarget !== undefined ||
+    deps.leases !== undefined;
+  const leases =
+    deps.leases ??
+    (hasCustomDeps ? new Map<string, LeasedTarget>() : sharedLeasesMap());
   const runWorkspaceBuild =
     deps.runWorkspaceBuild ??
     (async (env: NodeJS.ProcessEnv, signal: AbortSignal) => {
@@ -254,23 +340,36 @@ export function createOtaMatrix(deps: OtaMatrixDeps = {}) {
     shutdownTimeout: 180_000,
     async *start({ signal }) {
       const contexts: Record<string, OtaContext> = {};
+      const deviceReleasers = new Map<string, () => Promise<void>>();
       const pending = new Map<string, Promise<OtaContext>>();
       const stops: (() => Promise<void>)[] = [];
-      let workspaceBuilt = false;
+      const stopController = new AbortController();
+      const serviceSignal = AbortSignal.any([signal, stopController.signal]);
+      let workspaceBuildPromise: Promise<void> | undefined;
+      let shuttingDown = false;
 
       async function ensureWorkspaceBuild(env: NodeJS.ProcessEnv) {
         if (
-          workspaceBuilt ||
           env.HOT_UPDATER_E2E_PROFILE ||
           env.HOT_UPDATER_E2E_SKIP_WORKSPACE_BUILD === "1"
         ) {
           return;
         }
-        await runWorkspaceBuild(env, signal);
-        workspaceBuilt = true;
+        if (!workspaceBuildPromise) {
+          workspaceBuildPromise = runWorkspaceBuild(env, serviceSignal).catch(
+            (error) => {
+              workspaceBuildPromise = undefined;
+              throw error;
+            },
+          );
+        }
+        await workspaceBuildPromise;
       }
 
       async function ensureContext(deviceId: string): Promise<OtaContext> {
+        if (shuttingDown) {
+          throw new Error("OTA service is shutting down");
+        }
         const existing = contexts[deviceId];
         if (existing) return existing;
         const inflight = pending.get(deviceId);
@@ -278,10 +377,17 @@ export function createOtaMatrix(deps: OtaMatrixDeps = {}) {
         const lease = leases.get(deviceId);
         if (!lease) throw new Error(`No OTA device lease for ${deviceId}`);
         const work = (async () => {
-          signal.throwIfAborted();
+          serviceSignal.throwIfAborted();
           await ensureWorkspaceBuild(lease.request.env);
-          const started = await startTarget(deviceId, lease, signal);
+          const started = await startTarget(deviceId, lease, serviceSignal);
+          if (shuttingDown) {
+            await started.stop();
+            throw new Error("OTA service stopped during target startup");
+          }
           stops.push(started.stop);
+          if (started.releaseDeviceBindings) {
+            deviceReleasers.set(deviceId, started.releaseDeviceBindings);
+          }
           contexts[deviceId] = started.context;
           return started.context;
         })();
@@ -293,12 +399,24 @@ export function createOtaMatrix(deps: OtaMatrixDeps = {}) {
         }
       }
 
+      async function releaseDeviceBindings(deviceId: string): Promise<void> {
+        const releaser = deviceReleasers.get(deviceId);
+        if (!releaser) return;
+        deviceReleasers.delete(deviceId);
+        await releaser();
+      }
+
       try {
         for (const deviceId of leases.keys()) {
           await ensureContext(deviceId);
         }
-        yield { contexts, ensureContext };
+        yield { contexts, ensureContext, releaseDeviceBindings };
       } finally {
+        shuttingDown = true;
+        stopController.abort(new Error("OTA service shutting down"));
+        if (pending.size > 0) {
+          await Promise.allSettled(pending.values());
+        }
         await runStopsInReverse(stops, "OTA environment cleanup failed");
       }
     },
@@ -306,9 +424,7 @@ export function createOtaMatrix(deps: OtaMatrixDeps = {}) {
 
   function deviceProvider(combination: Combination): DeviceProvider {
     return {
-      name: process.env.HOT_UPDATER_E2E_SIMLOCK_SESSION
-        ? "Simlock"
-        : "local Hot Updater devices",
+      name: "local Hot Updater devices",
       async acquire(request: DeviceRequest) {
         const { platform, profile, target } = combination;
         const { env, signal } = request;
@@ -316,23 +432,13 @@ export function createOtaMatrix(deps: OtaMatrixDeps = {}) {
           throw new Error(
             "OTA targets require one worker per provider and app",
           );
-        if (profile !== (env.HOT_UPDATER_E2E_PROFILE ?? "standalone-kysely"))
+        if (
+          combination.kind !== "nitro-smoke" &&
+          profile !== (env.HOT_UPDATER_E2E_PROFILE ?? "standalone-kysely")
+        )
           throw new Error(
             `Provide the prepared "${profile}" environment for this target`,
           );
-        const session = env.HOT_UPDATER_E2E_SIMLOCK_SESSION;
-        if (session) {
-          const { binding, stop } = await acquireSimlock(request, session);
-          try {
-            if (platform === "android")
-              await assertAndroidPageSize(target, binding.id, env);
-            leases.set(binding.id, { ...combination, request, stop });
-            return binding;
-          } catch (error) {
-            await stop();
-            throw error;
-          }
-        }
         const daemon = await startOwnedAgentDeviceDaemon(env, signal);
         try {
           const requested =

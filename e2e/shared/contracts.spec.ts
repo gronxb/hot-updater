@@ -12,23 +12,19 @@ const controlServerPath = path.join(
   "e2e/shared/scripts/control-server.ts",
 );
 describe("E2E harness contract", () => {
-  it("exposes the mobile runner and the shared scenario manifest", async () => {
-    const contract = JSON.parse(
-      await fs.readFile(path.join(repoDir, "e2e/runner-contract.json"), "utf8"),
-    );
-    expect(contract).toEqual({
-      version: 1,
-      runners: ["mobile"],
-      resultVersion: 1,
-      profileServiceVersion: 1,
-    });
+  it("exposes the unified E2E runner and the shared scenario manifest", async () => {
     const names = JSON.parse(
       await fs.readFile(path.join(repoDir, "e2e/scenario-names.json"), "utf8"),
     );
     expect(names).toEqual(resolveSuiteScenarioNames("default"));
     const mobile = spawnSync(
       process.execPath,
-      [path.join(repoDir, "e2e/mobile/run.ts"), "--list"],
+      [
+        "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+        "--experimental-strip-types",
+        path.join(repoDir, "e2e/run.ts"),
+        "--list",
+      ],
       { cwd: repoDir, encoding: "utf8" },
     );
     expect(mobile.status, mobile.stderr).toBe(0);

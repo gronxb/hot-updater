@@ -57,9 +57,11 @@ See the [Nitro UI E2E instructions](nitro-ui/README.md) for prerequisites and th
 ## First local run
 
 Install the Node version in `.node-version`, enable Corepack, and run
-`pnpm install --frozen-lockfile` at the repository root. Start Docker with
-Linux containers enabled. The first run downloads the pinned Silo image
-from `examples-server/hono-dynamodb/docker-compose.yml`.
+`pnpm install --frozen-lockfile` at the repository root. Docker is optional:
+if Docker is running, local mode uses the pinned Silo image from
+`examples-server/hono-dynamodb/docker-compose.yml`; otherwise (or with
+`HOT_UPDATER_E2E_LOCAL_S3=node`), it automatically uses the built-in Node S3
+server (`e2e/local/s3-server.ts`).
 
 On macOS, install Xcode, its command-line tools, an iOS Simulator runtime and
 the Ruby and Bundler versions used by the example. With mise, run `mise trust`,
@@ -328,29 +330,20 @@ pnpm -w e2e -- --platform android --target nitro-ui
 
 When a change affects the native host, also select the brownfield cases for required and optional native updates, independent instances, rollback and crash recovery. For provider-specific risk, select the scenario that reaches the relevant infrastructure. For example, `multi-asset-replacement` exercises individual object downloads and manifest reuse, and `runtime-channel-switch-reset` exercises catalog selection across channels. A passing provider connectivity probe and a passing device scenario are separate results.
 
-## Prepared bot runs
+## Prepared runs
 
-The bot keeps ownership of its provider provisioning, native build cache and
-device lease. After preparation it invokes the same entry point:
+For externally prepared provider profiles, set `HOT_UPDATER_E2E_PROFILE=<profile>`
+(plus optional `HOT_UPDATER_E2E_PROFILE_SERVICE=<service.json>`), build the
+native Release app with `pnpm -w e2e:build -- --platform ios|android`, and run:
 
 ```sh
-pnpm -w e2e -- --prepared --platform ios --device <simulator-UDID> \
-  --profile <profile> --run-id <job-id> --head-sha <commit-sha> \
-  --session <unique-session> --results-dir <output-directory>
+pnpm -w e2e -- --prepared --platform ios --device <simulator-UDID> --profile <profile>
 ```
 
-`--prepared` forwards the remaining arguments and environment to the shared
-mobile runner. It does not generate local credentials or start the local
-provider. All profiles execute the same scenario definitions and result
-contract. Prepared runs supply the provider environment, signing key and built
-native app; native builds are available through `pnpm -w e2e:build -- --platform
-ios|android`. See [mobile runner details](mobile/README.md) for lifecycle,
-cancellation, evidence and binary-path settings.
-
-Checkouts that advertise `profileServiceVersion: 1` accept the bot's private
-`--profile-service` descriptor. e2e starts the selected provider service before
-the OTA controller and stops it after controller cleanup. The bot can still
-run its profile cleanup command when the runner exits with uncertain cleanup.
+`--prepared` skips local credential generation and local `standalone-kysely`
+server startup, executing the exact same scenarios through the unified root
+`e2e.config.ts`. See [mobile runner details](mobile/README.md) for lifecycle,
+cancellation, and binary-path settings.
 
 ## GitHub Actions E2E (without Bot)
 

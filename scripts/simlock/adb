@@ -1,3 +1,0 @@
-#!/bin/sh
-PATH="${PATH#*"${0%/*}":}"
-exec simlock adb "$@"

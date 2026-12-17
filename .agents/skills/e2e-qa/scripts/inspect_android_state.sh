@@ -9,31 +9,31 @@ if [[ -n "${SERIAL}" ]]; then
   ADB_ARGS+=(-s "${SERIAL}")
 fi
 
-ANDROID_DATA_DIR="/sdcard/Android/data/${PACKAGE_NAME}/files"
+STORE_REL="files/bundle-store"
 
 echo "serial=${SERIAL:-default}"
 echo "package_name=${PACKAGE_NAME}"
-echo "data_dir=${ANDROID_DATA_DIR}"
+echo "store_dir=/data/data/${PACKAGE_NAME}/${STORE_REL}"
 echo
 
 read_file() {
-  local path="$1"
-  echo "== ${path} =="
-  if adb "${ADB_ARGS[@]}" shell "[ -f '${path}' ]" >/dev/null 2>&1; then
-    adb "${ADB_ARGS[@]}" shell "cat '${path}'"
+  local rel="$1"
+  echo "== ${rel} =="
+  if adb "${ADB_ARGS[@]}" shell "run-as '${PACKAGE_NAME}' test -f '${rel}'" >/dev/null 2>&1; then
+    adb "${ADB_ARGS[@]}" shell "run-as '${PACKAGE_NAME}' cat '${rel}'"
   else
     echo "MISSING"
   fi
   echo
 }
 
-read_file "${ANDROID_DATA_DIR}/bundle-store/metadata.json"
-read_file "${ANDROID_DATA_DIR}/bundle-store/launch-report.json"
-read_file "${ANDROID_DATA_DIR}/bundle-store/crashed-history.json"
+read_file "${STORE_REL}/metadata.json"
+read_file "${STORE_REL}/launch-report.json"
+read_file "${STORE_REL}/crashed-history.json"
 
 echo "== bundle-store files =="
-if adb "${ADB_ARGS[@]}" shell "[ -d '${ANDROID_DATA_DIR}/bundle-store' ]" >/dev/null 2>&1; then
-  adb "${ADB_ARGS[@]}" shell "find '${ANDROID_DATA_DIR}/bundle-store' -maxdepth 2 -type f | sort"
+if adb "${ADB_ARGS[@]}" shell "run-as '${PACKAGE_NAME}' test -d '${STORE_REL}'" >/dev/null 2>&1; then
+  adb "${ADB_ARGS[@]}" shell "run-as '${PACKAGE_NAME}' find '${STORE_REL}' -maxdepth 2 -type f" | sort
 else
   echo "MISSING"
 fi

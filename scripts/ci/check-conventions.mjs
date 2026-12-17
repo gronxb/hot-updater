@@ -130,7 +130,7 @@ for (const dir of workspaceDirs("examples-server")) {
 const e2eFiles = walk(path.join(root, "e2e"), (name) =>
   /\.e2e\.ts$|(^|\.)e2e\.config\.ts$/u.test(name),
 );
-for (const file of [...e2eFiles, path.join(root, "e2e.mobile.config.ts")]) {
+for (const file of [...e2eFiles, path.join(root, "e2e.config.ts")]) {
   if (!fs.existsSync(file)) continue;
   const text = fs.readFileSync(file, "utf8");
   const where = relative(file);

@@ -14,11 +14,20 @@ export type ParsedPrE2eCommand = {
   args: string[];
 };
 
+function stripQuotedAndFenced(body: string): string {
+  const withoutFences = body.replace(/^```[\s\S]*?^```/gm, "");
+  return withoutFences
+    .split(/\r?\n/)
+    .filter((line) => !/^\s*>/.test(line))
+    .join("\n");
+}
+
 export function parsePrE2eCommand(
   body: string,
   catalog = runnerCatalog(),
 ): ParsedPrE2eCommand | null {
-  const match = SLASH_RE.exec(body) ?? MENTION_RE.exec(body);
+  const cleaned = stripQuotedAndFenced(body);
+  const match = SLASH_RE.exec(cleaned) ?? MENTION_RE.exec(cleaned);
   if (!match) return null;
 
   const rawTokens = (match[1] ?? "").trim().split(/\s+/).filter(Boolean);
@@ -30,7 +39,11 @@ export function parsePrE2eCommand(
   let platformSet = false;
   let profileSet = false;
 
-  const takeValue = (flag: string, inline: string | undefined, index: number) => {
+  const takeValue = (
+    flag: string,
+    inline: string | undefined,
+    index: number,
+  ) => {
     const value = inline ?? rawTokens[index + 1];
     if (!value || !SAFE_TOKEN_RE.test(value)) {
       throw new Error(`Invalid value for ${flag}`);
@@ -43,17 +56,27 @@ export function parsePrE2eCommand(
   for (let i = 0; i < rawTokens.length; i += 1) {
     const token = rawTokens[i]!;
     const eqIndex = token.indexOf("=");
-    const rawKey = (eqIndex >= 0 ? token.slice(0, eqIndex) : token).toLowerCase();
+    const rawKey = (
+      eqIndex >= 0 ? token.slice(0, eqIndex) : token
+    ).toLowerCase();
     const inlineValue = eqIndex >= 0 ? token.slice(eqIndex + 1) : undefined;
 
-    if (rawKey === "--platform" || rawKey === "-platform" || rawKey === "platform") {
+    if (
+      rawKey === "--platform" ||
+      rawKey === "-platform" ||
+      rawKey === "platform"
+    ) {
       const next = takeValue(rawKey, inlineValue, i);
       platform = next.value.toLowerCase();
       platformSet = true;
       i += next.advance;
       continue;
     }
-    if (rawKey === "--profile" || rawKey === "-profile" || rawKey === "profile") {
+    if (
+      rawKey === "--profile" ||
+      rawKey === "-profile" ||
+      rawKey === "profile"
+    ) {
       const next = takeValue(rawKey, inlineValue, i);
       profile = next.value;
       profileSet = true;
@@ -98,7 +121,10 @@ export function parsePrE2eCommand(
       platformSet = true;
       continue;
     }
-    if (!profileSet && token.split(",").every((part) => knownProfiles.has(part))) {
+    if (
+      !profileSet &&
+      token.split(",").every((part) => knownProfiles.has(part))
+    ) {
       profile = token;
       profileSet = true;
       continue;

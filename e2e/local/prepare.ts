@@ -7,7 +7,6 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { createNativeBuildPlan } from "../mobile/build.ts";
-import { runMobile } from "../mobile/run.ts";
 import { publishedBin } from "../shared/published.ts";
 import { loadE2eTarget, resolveE2eTargetName } from "../shared/targets.ts";
 import { bootLocalDevice } from "./devices.ts";
@@ -46,7 +45,9 @@ export async function localCommand(
     cwd: options.cwd,
     env: options.env,
     detached: true,
-    stdio: options.capture ? ["ignore", "pipe", "pipe"] : "inherit",
+    // Route child stdout to stderr (fd 2) so subprocess output never corrupts
+    // structured stdout protocols such as `e2e mcp` JSON-RPC framing.
+    stdio: options.capture ? ["ignore", "pipe", "pipe"] : ["ignore", 2, 2],
   });
   let output = "";
   let diagnostic = "";
@@ -237,11 +238,13 @@ export async function startLocalEnvironment({
   const cancellation = new AbortController();
   const interrupt = () =>
     cancellation.abort(new Error("Local E2E interrupted"));
-  process.on("SIGINT", interrupt);
-  process.on("SIGTERM", interrupt);
-  const signal = prepared
-    ? AbortSignal.any([cancellation.signal, prepared.signal])
-    : cancellation.signal;
+  // Only hook host process signals when no external AbortSignal owns cancellation
+  // (e.g. direct CLI calls; `defineService` passes its own lifecycle signal).
+  if (!prepared) {
+    process.on("SIGINT", interrupt);
+    process.on("SIGTERM", interrupt);
+  }
+  const signal = prepared ? prepared.signal : cancellation.signal;
   const command = (
     name: string,
     args: readonly string[],
@@ -307,8 +310,10 @@ export async function startLocalEnvironment({
           cleanupErrors.push(error),
         );
     } finally {
-      process.off("SIGINT", interrupt);
-      process.off("SIGTERM", interrupt);
+      if (!prepared) {
+        process.off("SIGINT", interrupt);
+        process.off("SIGTERM", interrupt);
+      }
     }
     if (cleanupErrors.length) {
       throw new AggregateError(
@@ -388,7 +393,7 @@ export async function startLocalEnvironment({
       storagePassword: randomBytes(24).toString("hex"),
       env,
     });
-    console.log(`Local E2E: ${platform} ${device}; results: ${runDir}`);
+    console.error(`Local E2E: ${platform} ${device}; results: ${runDir}`);
     if (!prepared && env.HOT_UPDATER_E2E_SKIP_WORKSPACE_BUILD !== "1") {
       await command("pnpm", ["-w", "build"]);
     }
@@ -610,31 +615,4 @@ export async function withLocalEnvironment({
   }
   if (failure !== undefined) throw failure;
   return result;
-}
-
-export function runLocal(
-  argv: readonly string[],
-  root: string,
-  platform: LocalPlatform,
-  requestedDevice: string | undefined,
-  env: NodeJS.ProcessEnv,
-): Promise<number> {
-  return withLocalEnvironment({
-    argv,
-    root,
-    platform,
-    requestedDevice,
-    env,
-    execute: async (args, preparedEnv) => {
-      const { parseMobileOptions } = await import("../mobile/run.ts");
-      const selected = parseMobileOptions(args, preparedEnv);
-      if (selected.target.runtime !== "nitro-ui")
-        return runMobile(args, preparedEnv);
-      const { runNitroProviderScenarios, runNitro } =
-        await import("../nitro-ui/run.ts");
-      return selected.scenarios.includes("nitro-ui-next-launch")
-        ? runNitro(selected, true, preparedEnv)
-        : runNitroProviderScenarios(args, preparedEnv, runMobile);
-    },
-  });
 }

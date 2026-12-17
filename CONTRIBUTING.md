@@ -54,7 +54,7 @@ Test the library’s functionality using the provided example applications.
 Navigate to the example application directory:
 
 ```bash
-cd examples/v0.71.19
+cd examples/v0.85.0
 ```
 
 ### 2. OTA and Infrastructure Setup
@@ -124,7 +124,7 @@ pnpm -w e2e -- --platform ios --scenario release-ota-recovery
 pnpm -w e2e -- --platform android --scenario release-ota-recovery
 ```
 
-On pull requests, GitHub Actions (`.github/workflows/e2e.yml`) runs the same suite on GitHub-hosted iOS (`macos-15`) and Android (`ubuntu-latest` KVM) runners once a maintainer approves the `e2e-approval` gate, and posts a live status comment with downloadable reports and failure traces. See [`e2e/README.md`](e2e/README.md) for details.
+On pull requests, GitHub Actions (`.github/workflows/e2e.yml`) runs the same suite on GitHub-hosted iOS (`macos-15`) and Android (`ubuntu-latest` KVM) runners once a maintainer approves the `e2e-approval` gate, and publishes results to the GitHub Actions Job Summary (plus a live PR status comment when triggered with write permissions) with downloadable reports and failure traces. See [`e2e/README.md`](e2e/README.md) for details.
 
 ---
 

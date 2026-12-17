@@ -29,8 +29,7 @@ response containing `jobId` is asynchronous and must be polled at
 
 - Default package: `com.hotupdaterexample`
 - Release artifact shape: `app-release.apk`
-- Native state is under
-  `/sdcard/Android/data/<package>/files/bundle-store`.
+- Native state is in app-private internal storage (`/data/data/<package>/files/bundle-store`), inspected via `adb shell run-as <package> ...` (see `scripts/inspect_android_state.sh`).
 - The prepared session configures the required service and control-port
   `adb reverse` mappings and removes them on stop.
 

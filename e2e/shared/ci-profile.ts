@@ -103,14 +103,15 @@ export async function prepareCiProfile(options: {
   const appPath = path.resolve(options.root, options.appDir);
   const envTargetPath = path.join(appPath, ".env.hotupdater");
 
+  const writtenFiles: string[] = [envTargetPath];
   await fs.writeFile(envTargetPath, options.config.env + "\n", { mode: 0o600 });
 
   if (options.config.hotUpdaterConfig) {
-    await fs.writeFile(
-      path.join(appPath, "hot-updater.config.ts"),
-      options.config.hotUpdaterConfig,
-      { mode: 0o600 },
-    );
+    const configPath = path.join(appPath, "hot-updater.config.ts");
+    await fs.writeFile(configPath, options.config.hotUpdaterConfig, {
+      mode: 0o600,
+    });
+    writtenFiles.push(configPath);
   }
 
   if (options.config.files) {
@@ -118,6 +119,7 @@ export async function prepareCiProfile(options: {
       const target = safeRelativePath(appPath, relPath);
       await fs.mkdir(path.dirname(target), { recursive: true });
       await fs.writeFile(target, content, { mode: 0o600 });
+      writtenFiles.push(target);
     }
   }
 
@@ -127,16 +129,11 @@ export async function prepareCiProfile(options: {
     publicKeyEncoding: { type: "spki", format: "pem" },
   });
   await fs.mkdir(path.join(appPath, "keys"), { recursive: true });
-  await fs.writeFile(
-    path.join(appPath, "keys", "private-key.pem"),
-    keyPair.privateKey,
-    { mode: 0o600 },
-  );
-  await fs.writeFile(
-    path.join(appPath, "keys", "public-key.pem"),
-    keyPair.publicKey,
-    { mode: 0o644 },
-  );
+  const privateKeyPath = path.join(appPath, "keys", "private-key.pem");
+  const publicKeyPath = path.join(appPath, "keys", "public-key.pem");
+  await fs.writeFile(privateKeyPath, keyPair.privateKey, { mode: 0o600 });
+  await fs.writeFile(publicKeyPath, keyPair.publicKey, { mode: 0o644 });
+  writtenFiles.push(privateKeyPath, publicKeyPath);
 
   let serviceDescriptorPath: string | undefined;
   if (options.config.serviceCommand) {
@@ -180,7 +177,10 @@ export async function prepareCiProfile(options: {
     serviceDescriptorPath,
     preRunCommand: options.config.preRunCommand,
     cleanup: async () => {
-      await fs.rm(tempDir, { recursive: true, force: true });
+      await Promise.allSettled([
+        fs.rm(tempDir, { recursive: true, force: true }),
+        ...writtenFiles.map((file) => fs.rm(file, { force: true })),
+      ]);
     },
   };
 }

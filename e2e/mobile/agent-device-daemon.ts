@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 const pinnedVersion = "0.21.44";
-const startupTimeoutMs = 15_000;
+const startupTimeoutMs = 60_000;
 // The pinned CLI grants its daemon 75s for graceful teardown before escalation.
 // Preserve that window in addition to our existing launch/validation overhead.
 const shutdownTimeoutMs = 75_000 + 15_000;
@@ -371,8 +371,17 @@ export async function startOwnedAgentDeviceDaemon(
         signal.throwIfAborted();
         break;
       }
-      if (Date.now() >= deadline)
-        throw new Error("Owned agent-device daemon startup timed out");
+      if (Date.now() >= deadline) {
+        const stderrText = await fs
+          .readFile(startupStderrPath, "utf8")
+          .then((text) => text.trim())
+          .catch(() => "");
+        throw new Error(
+          stderrText
+            ? `Owned agent-device daemon startup timed out (stderr=${stderrText.slice(0, 1000)})`
+            : "Owned agent-device daemon startup timed out",
+        );
+      }
       await sleep(50, undefined, { signal });
     }
   } catch (error) {

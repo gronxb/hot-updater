@@ -8,11 +8,7 @@ import type matrixConfig from "../../e2e.config.ts";
 import { createControlClient } from "../shared/control-client.ts";
 import type { ControlClient, JsonObject } from "../shared/control-client.ts";
 import { recordAttempt, recordQuarantine } from "./attempt.ts";
-import { type MobileContext, readMobileContext } from "./context.ts";
-
-export const preparedMobileContext = process.env.HOT_UPDATER_E2E_MOBILE_CONTEXT
-  ? readMobileContext()
-  : undefined;
+import type { MobileContext } from "./context.ts";
 
 export type OtaWorker = MobileContext & { launchArguments?: string[] };
 
@@ -77,9 +73,8 @@ export const test = mobileTest.extend<
     async ({ device, services }, use) => {
       const { deviceId } = device.unstable_raw;
       const context =
-        preparedMobileContext ??
-        services.ota?.contexts[deviceId] ??
-        (await services.ota?.ensureContext(deviceId));
+        services.ota.contexts[deviceId] ??
+        (await services.ota.ensureContext(deviceId));
       if (!context) {
         throw new Error(`No prepared OTA context for device ${deviceId}`);
       }
@@ -88,11 +83,19 @@ export const test = mobileTest.extend<
           `OTA controller expects device ${context.deviceId}, got ${deviceId}`,
         );
       }
-      await device.installApp(context.appPath, {
-        app: context.appId,
-        reinstall: context.platform === "ios",
-      });
-      await use(context);
+      if (!context.nitroSmoke) {
+        await device.installApp(context.appPath, {
+          app: context.appId,
+          reinstall: context.platform === "ios",
+        });
+      }
+      try {
+        await use(context);
+      } finally {
+        // Release device-bound mappings (e.g. `adb reverse`) here while the
+        // device lease is still active — before `engines.finish()` runs.
+        await services.ota.releaseDeviceBindings(deviceId);
+      }
     },
     { scope: "worker", auto: true },
   ],
@@ -117,7 +120,7 @@ export const test = mobileTest.extend<
         baseUrl: context.controlBaseUrl,
         signal: controller.signal,
         onStageTiming: (timing) =>
-          console.log(`[e2e-stage:timing] ${JSON.stringify(timing)}`),
+          console.error(`[e2e-stage:timing] ${JSON.stringify(timing)}`),
       }),
       signal: controller.signal,
       bootstrap: {},

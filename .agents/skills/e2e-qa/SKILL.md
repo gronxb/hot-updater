@@ -7,8 +7,9 @@ description: Interactively explore HotUpdater apps via the `e2e` MCP server (`pn
 
 Use `$e2e-qa` when you need to **explore the app interactively, construct or
 fill scenarios from a natural-language QA goal, reproduce a bug, or verify
-behavior live** through the official [`e2e mcp`](../../../node_modules/e2e/docs/reference/mcp.mdx)
-server.
+behavior live** through the official `e2e mcp` server (run
+`pnpm exec e2e guide mcp` or read the `e2e://guide/mcp` MCP resource for the
+full reference).
 
 For running the fixed predefined regression suite by profile, use
 [`$e2e`](../e2e/SKILL.md) instead.
@@ -37,6 +38,9 @@ The repository registers the project-local `e2e` MCP server in
 - **Codex (`.codex/config.toml`)**:
   `[mcp_servers.e2e]` → `command = "pnpm"`, `args = ["exec", "e2e", "mcp"]`.
 - **Cursor (`.cursor/mcp.json`)**: same `mcpServers.e2e` block.
+- **Node version requirement**: `e2e` requires Node `24.8+` (`.node-version` is
+  `24.22.1`, or `22.22.3+` on Node 22). Ensure your MCP client's `PATH` resolves
+  that Node version (otherwise `pnpm exec e2e mcp` exits with `Connection closed`).
 - **No model key required**: `e2e mcp` drives the app with deterministic tools
   (`open_session`, `tools`, `call`, `close_session`) — your coding agent is the
   brain.
@@ -70,9 +74,10 @@ Choose one of two session startup modes:
 
 ### Mode A — Zero-prep full OTA bootstrap (recommended)
 Open a session with a fast baseline test so `otaWorker` automatically builds
-the workspace + Release app, boots local PGlite + S3 + the OTA control server +
-Android `adb reverse`, installs the Release binary, and hands over the live
-session without tearing down:
+the workspace + Release app (skipping the extra `same-version-native-upgrade`
+dual build automatically in `e2e mcp`), boots local PGlite + S3 + the OTA
+control server + Android `adb reverse`, installs the Release binary, and hands
+over the live session without tearing down:
 
 ```text
 open_session { target: "v0.85.0-standalone-kysely-ios", test: "catalog-only-no-update" }
@@ -81,23 +86,23 @@ open_session { target: "v0.85.0-standalone-kysely-ios", test: "catalog-only-no-u
 (Use `"v0.85.0-standalone-kysely-android"` for Android, or any failing test
 name/line to stop right at the failure screen.)
 
-### Mode B — Already-installed Release build
-If the Release build is already installed on the booted simulator/emulator:
+### Mode B — Pre-built & already-installed Release build only
+Only use `open_session` without `test` when the Release build is **already
+installed** on the booted simulator/emulator and you do not need a cold native
+build (`open_session` launches `app.bundleId` immediately, and `run_code` has a
+5-minute execution limit):
 
 ```text
 open_session { target: "v0.85.0-standalone-kysely-ios" }
 ```
 
-Then start the OTA provider + control server inside the session via `run_code`:
+Then attach the OTA control server via `run_code` (passing
+`HOT_UPDATER_E2E_PROFILE=<profile>` in the MCP server env when reusing an
+already-prepared profile and build):
 
 ```js
-// call { tool: "run_code", args: { code: "..." } }
 const { deviceId } = device.unstable_raw;
 const ctx = await services.ota.ensureContext(deviceId);
-await device.installApp(ctx.appPath, {
-  app: ctx.appId,
-  reinstall: ctx.platform === "ios",
-});
 return ctx;
 ```
 

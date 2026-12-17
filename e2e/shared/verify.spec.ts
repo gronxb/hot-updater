@@ -1,10 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { expect, it } from "vitest";
 
-import { expect, it, vi } from "vitest";
-
-import { acquireSimlock, requireLocalLease } from "../mobile/simlock.ts";
 import { assertReport, parseVerify, planVerify } from "./verify.ts";
 
 it("expands the same matrix and rejects partial scenario coverage before launch", () => {
@@ -48,13 +43,6 @@ it("expands the same matrix and rejects partial scenario coverage before launch"
   ).toBe("brownfield-host-standalone-kysely-ios");
 });
 
-it("requires the lease on the native controller host", () => {
-  expect(() =>
-    requireLocalLease({ leases: [{ id: "other" }] }, "requested"),
-  ).toThrow("different worker");
-  requireLocalLease({ leases: [{ id: "requested" }] }, "requested");
-});
-
 it("checks the pinned head, completed cleanup and every requested result", () => {
   const cell = planVerify(
     parseVerify(["-scenario", "release-ota-recovery"]),
@@ -86,56 +74,4 @@ it("checks the pinned head, completed cleanup and every requested result", () =>
     expect(() =>
       assertReport({ run: { ...run, results } }, cell, "abc"),
     ).toThrow();
-});
-
-it("disconnects after a failed lease and reports the original open error", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "verify-cleanup-"));
-  try {
-    const log = path.join(dir, "calls");
-    writeFileSync(
-      path.join(dir, "simlock"),
-      `#!/bin/sh
-echo '{"platforms":[{"platform":"android","defaultRuntime":"36","runtimes":["36"]}]}'
-`,
-      { mode: 0o700 },
-    );
-    writeFileSync(
-      path.join(dir, "agent-device"),
-      `#!/bin/sh
-echo "$1" >> "$CALLS"
-case "$1" in
-open) exit 2;;
-close) exit 3;;
-esac
-`,
-      { mode: 0o700 },
-    );
-    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      await expect(
-        acquireSimlock(
-          {
-            slot: 0,
-            platform: "android",
-            env: { PATH: dir, CALLS: log },
-            signal: new AbortController().signal,
-          },
-          "test",
-        ),
-      ).rejects.toThrow("Simlock open failed (2)");
-      expect(readFileSync(log, "utf8").trim().split("\n")).toEqual([
-        "connect",
-        "open",
-        "close",
-        "disconnect",
-      ]);
-      expect(warning).toHaveBeenCalledWith(
-        expect.stringContaining("close failed"),
-      );
-    } finally {
-      warning.mockRestore();
-    }
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 });

@@ -46,6 +46,16 @@ on:
         type: string
         default: ""
 
+concurrency:
+  group: >-
+    e2e-${{ github.event_name }}-${{
+      github.event.pull_request.number ||
+      github.event.issue.number ||
+      inputs.pr ||
+      github.run_id
+    }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -64,7 +74,7 @@ jobs:
           echo "Approved PR #${{ github.event.pull_request.number }} at ${{ github.event.pull_request.head.sha }}"
 
   # Resolves and validates the target/profile/platform matrix using main's
-  # trusted scripts (never PR code) and verifies maintainer authorization.
+  # trusted scripts (reading the PR commit's static catalog.json as data only).
   plan:
     needs: [approve]
     if: >-
@@ -84,6 +94,7 @@ jobs:
       should_run: ${{ steps.resolve.outputs.should_run }}
       pr: ${{ steps.resolve.outputs.pr }}
       sha: ${{ steps.resolve.outputs.sha }}
+      cells: ${{ steps.resolve.outputs.cells }}
       ios_cells: ${{ steps.resolve.outputs.ios_cells }}
       android_cells: ${{ steps.resolve.outputs.android_cells }}
       has_ios: ${{ steps.resolve.outputs.has_ios }}
@@ -122,31 +133,19 @@ jobs:
         run: |
           set -euo pipefail
 
+          # Resolve PR number and pinned head SHA first so we can fetch its static catalog.json.
           if [[ "$EVENT_NAME" == "issue_comment" ]]; then
-            plan_json=$(COMMENT_BODY="$COMMENT_BODY_RAW" node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts plan)
-            if [[ "$(jq -r '.matched' <<< "$plan_json")" != "true" ]]; then
-              echo "Comment does not contain an E2E command; skipping."
-              echo "should_run=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            perm=$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/${COMMENT_AUTHOR}/permission" --jq '.permission' 2>/dev/null || echo "none")
-            if [[ "$perm" != "admin" && "$perm" != "maintain" && "$perm" != "write" ]]; then
-              echo "Ignoring E2E command from @${COMMENT_AUTHOR} (permission: ${perm})."
-              echo "should_run=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
             pr="$ISSUE_NUMBER"
             pr_meta=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${pr}")
             if [[ "$(jq -r '.state' <<< "$pr_meta")" != "open" ]]; then
               echo "PR #${pr} is not open."
-              exit 1
+              echo "should_run=false" >> "$GITHUB_OUTPUT"
+              exit 0
             fi
             sha=$(jq -r '.head.sha' <<< "$pr_meta")
-            gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${COMMENT_ID}/reactions" -f content="eyes" >/dev/null || true
           elif [[ "$EVENT_NAME" == "pull_request" ]]; then
             pr="$APPROVED_PR"
             sha="$APPROVED_SHA"
-            plan_json=$(INPUT_PLATFORM="full" INPUT_PROFILE="standalone-kysely" node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts plan)
           else
             pr="$DISPATCH_PR"
             if [[ ! "$pr" =~ ^[1-9][0-9]*$ ]]; then
@@ -164,7 +163,36 @@ jobs:
               echo "Requested SHA ${sha} does not match current PR head ${head_sha}."
               exit 1
             fi
-            plan_json=$(node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts plan)
+          fi
+
+          # Read static catalog.json from the target PR commit (pure data, never PR code).
+          catalog_file="${RUNNER_TEMP}/pr-catalog.json"
+          catalog_env=""
+          if gh api "repos/${GITHUB_REPOSITORY}/contents/e2e/shared/catalog.json?ref=${sha}" -H "Accept: application/vnd.github.raw+json" > "$catalog_file" 2>/dev/null && jq -e '.targets and .suites and .profiles' "$catalog_file" >/dev/null 2>&1; then
+            catalog_env="$catalog_file"
+            echo "Using PR commit catalog.json @ ${sha}"
+          else
+            echo "PR catalog.json unavailable @ ${sha}; falling back to main catalog"
+          fi
+
+          if [[ "$EVENT_NAME" == "issue_comment" ]]; then
+            plan_json=$(CATALOG_PATH="$catalog_env" COMMENT_BODY="$COMMENT_BODY_RAW" node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts plan)
+            if [[ "$(jq -r '.matched' <<< "$plan_json")" != "true" ]]; then
+              echo "Comment does not contain an E2E command; skipping."
+              echo "should_run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            perm=$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/${COMMENT_AUTHOR}/permission" --jq '.permission' 2>/dev/null || echo "none")
+            if [[ "$perm" != "admin" && "$perm" != "maintain" && "$perm" != "write" ]]; then
+              echo "Ignoring E2E command from @${COMMENT_AUTHOR} (permission: ${perm})."
+              echo "should_run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${COMMENT_ID}/reactions" -f content="eyes" >/dev/null || true
+          elif [[ "$EVENT_NAME" == "pull_request" ]]; then
+            plan_json=$(CATALOG_PATH="$catalog_env" INPUT_PLATFORM="full" INPUT_PROFILE="standalone-kysely" node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts plan)
+          else
+            plan_json=$(CATALOG_PATH="$catalog_env" node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts plan)
           fi
 
           cells=$(jq -c '.cells' <<< "$plan_json")
@@ -184,6 +212,7 @@ jobs:
             echo "should_run=true"
             echo "pr=${pr}"
             echo "sha=${sha}"
+            echo "cells=${cells}"
             echo "ios_cells=${ios_cells}"
             echo "android_cells=${android_cells}"
             echo "has_ios=${has_ios}"
@@ -211,8 +240,6 @@ jobs:
     permissions:
       contents: read
       id-token: write
-      issues: write
-      pull-requests: write
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -223,18 +250,6 @@ jobs:
       E2E_TELEMETRY_DISABLED: "1"
       HOT_UPDATER_E2E_LOCAL_S3: "node"
       HOT_UPDATER_E2E_SKIP_WORKSPACE_BUILD: "1"
-      E2E_PROFILE_AWS: ${{ secrets.E2E_PROFILE_AWS }}
-      E2E_PROFILE_AZURE: ${{ secrets.E2E_PROFILE_AZURE }}
-      E2E_PROFILE_CLOUDFLARE: ${{ secrets.E2E_PROFILE_CLOUDFLARE }}
-      E2E_PROFILE_FIREBASE: ${{ secrets.E2E_PROFILE_FIREBASE }}
-      E2E_PROFILE_SUPABASE: ${{ secrets.E2E_PROFILE_SUPABASE }}
-      E2E_PROFILE_VERCEL: ${{ secrets.E2E_PROFILE_VERCEL }}
-      E2E_PROFILE_STANDALONE_DRIZZLE: ${{ secrets.E2E_PROFILE_STANDALONE_DRIZZLE }}
-      E2E_PROFILE_STANDALONE_PRISMA: ${{ secrets.E2E_PROFILE_STANDALONE_PRISMA }}
-      E2E_PROFILE_STANDALONE_MONGODB: ${{ secrets.E2E_PROFILE_STANDALONE_MONGODB }}
-      E2E_PROFILE_STANDALONE_DYNAMODB: ${{ secrets.E2E_PROFILE_STANDALONE_DYNAMODB }}
-      E2E_PROFILE_STANDALONE_KYSELY: ${{ secrets.E2E_PROFILE_STANDALONE_KYSELY }}
-      E2E_AWS_ROLE_ARN: ${{ secrets.E2E_AWS_ROLE_ARN }}
     steps:
       - name: Checkout approved PR commit
         uses: actions/checkout@f43a0e5ff2bd294095638e18286ca9a3d1956744
@@ -252,13 +267,6 @@ jobs:
             exit 1
           fi
 
-      - name: Configure AWS credentials via OIDC (optional)
-        if: matrix.cell.profile == 'aws' && env.E2E_AWS_ROLE_ARN != ''
-        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
-        with:
-          role-to-assume: ${{ secrets.E2E_AWS_ROLE_ARN }}
-          aws-region: ${{ vars.E2E_AWS_REGION || 'ap-northeast-2' }}
-
       - name: Setup pnpm
         uses: pnpm/action-setup@eae0cfeb286e66ffb5155f1a79b90583a127a68b
 
@@ -273,17 +281,6 @@ jobs:
         with:
           ruby-version: "3.2"
 
-      - name: Mark cell running on PR comment
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ needs.plan.outputs.pr }}
-          HEAD_SHA: ${{ needs.plan.outputs.sha }}
-          WORKFLOW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          CELL_JSON: ${{ toJson(matrix.cell) }}
-        run: |
-          ROWS_JSON=$(jq -c '[. + {provider: "Running", device: "Running"}]' <<< "$CELL_JSON") \
-          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts upsert-comment || echo "Skipping PR comment update (read-only token)"
-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -292,6 +289,14 @@ jobs:
         with:
           path: ~/.agent-device/apple-runner/derived
           key: agent-device-runner-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Cache Bundler gems
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: examples/*/vendor/bundle
+          key: bundler-${{ runner.os }}-${{ hashFiles('examples/*/Gemfile.lock') }}
+          restore-keys: |
+            bundler-${{ runner.os }}-
 
       - name: Cache CocoaPods
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -304,13 +309,21 @@ jobs:
       - name: Build workspace packages
         run: pnpm -w build
 
-      - name: Boot iOS Simulator
+      - name: Boot pinned iOS Simulator
         id: sim
         run: |
           set -euo pipefail
+          # Deterministically select the newest available iOS runtime and prefer iPhone 16 / iPhone 17.
           udid=$(xcrun simctl list devices available -j | jq -r '
-            [.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.isAvailable == true and (.name | startswith("iPhone")))]
-            | last | .udid // empty
+            .devices
+            | to_entries
+            | map(select(.key | test("SimRuntime\\.iOS-")))
+            | sort_by(.key)
+            | last
+            | (.value // [])
+            | map(select(.isAvailable == true and (.name | startswith("iPhone"))))
+            | (map(select(.name == "iPhone 16" or .name == "iPhone 17")) | first) // last
+            | .udid // empty
           ')
           if [[ -z "$udid" ]]; then
             echo "No available iPhone simulator found"
@@ -322,35 +335,23 @@ jobs:
           echo "E2E_IOS_DEVICE=${udid}" >> "$GITHUB_ENV"
           echo "Booted iOS simulator: ${udid}"
 
+      - name: Configure AWS credentials via OIDC (optional)
+        if: matrix.cell.profile == 'aws'
+        env:
+          E2E_AWS_ROLE_ARN: ${{ secrets.E2E_AWS_ROLE_ARN }}
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        with:
+          role-to-assume: ${{ secrets.E2E_AWS_ROLE_ARN }}
+          aws-region: ${{ vars.E2E_AWS_REGION || 'ap-northeast-2' }}
+
       - name: Run iOS E2E cell
         id: run
         env:
           CELL_JSON: ${{ toJson(matrix.cell) }}
           EXPECTED_SHA: ${{ needs.plan.outputs.sha }}
-          CI_STATUS_FILE: ${{ runner.temp }}/ci-status-ios.json
+          E2E_ACTIVE_PROFILE_SECRET: ${{ matrix.cell.secretName != '' && secrets[matrix.cell.secretName] || '' }}
         run: |
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts run-cell
-
-      - name: Record cell result on PR comment
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ needs.plan.outputs.pr }}
-          HEAD_SHA: ${{ needs.plan.outputs.sha }}
-          WORKFLOW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          CELL_JSON: ${{ toJson(matrix.cell) }}
-          RUN_OUTCOME: ${{ steps.run.outcome }}
-          CI_STATUS_FILE: ${{ runner.temp }}/ci-status-ios.json
-        run: |
-          if [[ -f "$CI_STATUS_FILE" ]]; then
-            rows=$(jq -c --slurpfile st "$CI_STATUS_FILE" '[. + $st[0]]' <<< "$CELL_JSON")
-          elif [[ "$RUN_OUTCOME" == "success" ]]; then
-            rows=$(jq -c '[. + {provider: "Passed", device: "Passed"}]' <<< "$CELL_JSON")
-          else
-            rows=$(jq -c '[. + {provider: "Setup failed", device: "Blocked"}]' <<< "$CELL_JSON")
-          fi
-          ROWS_JSON="$rows" \
-          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts upsert-comment || echo "Skipping PR comment update (read-only token)"
 
       - name: Upload SDK reports
         if: always()
@@ -358,6 +359,7 @@ jobs:
         with:
           name: e2e-report-${{ matrix.cell.target }}-${{ github.run_attempt }}
           path: |
+            e2e/results/verify/*/*/ci-status.json
             e2e/results/verify/*/*/report.json
             e2e/results/verify/*/*/summary.md
             e2e/results/verify/*/*/junit.xml
@@ -378,8 +380,6 @@ jobs:
     permissions:
       contents: read
       id-token: write
-      issues: write
-      pull-requests: write
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -388,19 +388,9 @@ jobs:
     env:
       NX_DAEMON: "false"
       E2E_TELEMETRY_DISABLED: "1"
+      HOT_UPDATER_E2E_LOCAL_S3: "node"
+      HOT_UPDATER_E2E_ANDROID_ARCHITECTURES: "x86_64"
       HOT_UPDATER_E2E_SKIP_WORKSPACE_BUILD: "1"
-      E2E_PROFILE_AWS: ${{ secrets.E2E_PROFILE_AWS }}
-      E2E_PROFILE_AZURE: ${{ secrets.E2E_PROFILE_AZURE }}
-      E2E_PROFILE_CLOUDFLARE: ${{ secrets.E2E_PROFILE_CLOUDFLARE }}
-      E2E_PROFILE_FIREBASE: ${{ secrets.E2E_PROFILE_FIREBASE }}
-      E2E_PROFILE_SUPABASE: ${{ secrets.E2E_PROFILE_SUPABASE }}
-      E2E_PROFILE_VERCEL: ${{ secrets.E2E_PROFILE_VERCEL }}
-      E2E_PROFILE_STANDALONE_DRIZZLE: ${{ secrets.E2E_PROFILE_STANDALONE_DRIZZLE }}
-      E2E_PROFILE_STANDALONE_PRISMA: ${{ secrets.E2E_PROFILE_STANDALONE_PRISMA }}
-      E2E_PROFILE_STANDALONE_MONGODB: ${{ secrets.E2E_PROFILE_STANDALONE_MONGODB }}
-      E2E_PROFILE_STANDALONE_DYNAMODB: ${{ secrets.E2E_PROFILE_STANDALONE_DYNAMODB }}
-      E2E_PROFILE_STANDALONE_KYSELY: ${{ secrets.E2E_PROFILE_STANDALONE_KYSELY }}
-      E2E_AWS_ROLE_ARN: ${{ secrets.E2E_AWS_ROLE_ARN }}
     steps:
       - name: Checkout approved PR commit
         uses: actions/checkout@f43a0e5ff2bd294095638e18286ca9a3d1956744
@@ -417,13 +407,6 @@ jobs:
             echo "PR head changed after approval (${actual} != ${EXPECTED_SHA}); aborting."
             exit 1
           fi
-
-      - name: Configure AWS credentials via OIDC (optional)
-        if: matrix.cell.profile == 'aws' && env.E2E_AWS_ROLE_ARN != ''
-        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
-        with:
-          role-to-assume: ${{ secrets.E2E_AWS_ROLE_ARN }}
-          aws-region: ${{ vars.E2E_AWS_REGION || 'ap-northeast-2' }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@eae0cfeb286e66ffb5155f1a79b90583a127a68b
@@ -446,17 +429,6 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Mark cell running on PR comment
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ needs.plan.outputs.pr }}
-          HEAD_SHA: ${{ needs.plan.outputs.sha }}
-          WORKFLOW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          CELL_JSON: ${{ toJson(matrix.cell) }}
-        run: |
-          ROWS_JSON=$(jq -c '[. + {provider: "Running", device: "Running"}]' <<< "$CELL_JSON") \
-          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts upsert-comment || echo "Skipping PR comment update (read-only token)"
-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -473,13 +445,22 @@ jobs:
       - name: Build workspace packages
         run: pnpm -w build
 
+      - name: Configure AWS credentials via OIDC (optional)
+        if: matrix.cell.profile == 'aws'
+        env:
+          E2E_AWS_ROLE_ARN: ${{ secrets.E2E_AWS_ROLE_ARN }}
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        with:
+          role-to-assume: ${{ secrets.E2E_AWS_ROLE_ARN }}
+          aws-region: ${{ vars.E2E_AWS_REGION || 'ap-northeast-2' }}
+
       - name: Run Android E2E cell on emulator
         id: run
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
           CELL_JSON: ${{ toJson(matrix.cell) }}
           EXPECTED_SHA: ${{ needs.plan.outputs.sha }}
-          CI_STATUS_FILE: ${{ runner.temp }}/ci-status-android.json
+          E2E_ACTIVE_PROFILE_SECRET: ${{ matrix.cell.secretName != '' && secrets[matrix.cell.secretName] || '' }}
         with:
           api-level: 35
           target: google_apis
@@ -491,36 +472,59 @@ jobs:
           script: |
             bash -euo pipefail -c 'serial=$(adb devices | awk '\''$2 == "device" { print $1; exit }'\''); test -n "$serial"; export E2E_ANDROID_DEVICE="$serial"; echo "Using Android emulator: ${serial}"; node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts run-cell'
 
-      - name: Record cell result on PR comment
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ needs.plan.outputs.pr }}
-          HEAD_SHA: ${{ needs.plan.outputs.sha }}
-          WORKFLOW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          CELL_JSON: ${{ toJson(matrix.cell) }}
-          RUN_OUTCOME: ${{ steps.run.outcome }}
-          CI_STATUS_FILE: ${{ runner.temp }}/ci-status-android.json
-        run: |
-          if [[ -f "$CI_STATUS_FILE" ]]; then
-            rows=$(jq -c --slurpfile st "$CI_STATUS_FILE" '[. + $st[0]]' <<< "$CELL_JSON")
-          elif [[ "$RUN_OUTCOME" == "success" ]]; then
-            rows=$(jq -c '[. + {provider: "Passed", device: "Passed"}]' <<< "$CELL_JSON")
-          else
-            rows=$(jq -c '[. + {provider: "Setup failed", device: "Blocked"}]' <<< "$CELL_JSON")
-          fi
-          ROWS_JSON="$rows" \
-          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts upsert-comment || echo "Skipping PR comment update (read-only token)"
-
       - name: Upload SDK reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: e2e-report-${{ matrix.cell.target }}-${{ github.run_attempt }}
           path: |
+            e2e/results/verify/*/*/ci-status.json
             e2e/results/verify/*/*/report.json
             e2e/results/verify/*/*/summary.md
             e2e/results/verify/*/*/junit.xml
             e2e/results/verify/*/*/results/
           retention-days: 7
           if-no-files-found: warn
+
+  # Single aggregation job: writes $GITHUB_STEP_SUMMARY (visible on fork PRs too)
+  # and performs one race-free PR comment update with all matrix cells combined.
+  report:
+    needs: [plan, ios, android]
+    if: >-
+      always() &&
+      needs.plan.result == 'success' &&
+      needs.plan.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Checkout trusted main workflow helpers
+        uses: actions/checkout@f43a0e5ff2bd294095638e18286ca9a3d1956744
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@3235b876344d2a9aa001b8d1453c930bba69e610
+        with:
+          node-version-file: .node-version
+
+      - name: Download cell reports
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: e2e-report-*-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/e2e-reports
+          merge-multiple: false
+
+      - name: Publish Step Summary and PR status comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.plan.outputs.pr }}
+          HEAD_SHA: ${{ needs.plan.outputs.sha }}
+          PLANNED_CELLS_JSON: ${{ needs.plan.outputs.cells }}
+          REPORT_ROOT: ${{ runner.temp }}/e2e-reports
+          WORKFLOW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts report-run

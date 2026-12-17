@@ -7,14 +7,10 @@ import { e2eTargetFixture } from "../shared/target-fixtures.ts";
 import { loadE2eTarget } from "../shared/targets.ts";
 import type { MobileContext } from "./context.ts";
 import { MobileAppDriver } from "./driver.ts";
-import {
-  type HotUpdaterAttempt,
-  preparedMobileContext,
-  test,
-} from "./fixtures.ts";
+import { type HotUpdaterAttempt, test } from "./fixtures.ts";
 import { createIosAlertReader } from "./ios-alert.ts";
 
-const names = preparedMobileContext?.scenarioNames ?? [
+const names = [
   ...new Set(listSuiteNames().flatMap((suite) => listScenarioNames(suite))),
 ];
 
@@ -45,7 +41,8 @@ for (const scenarioName of names) {
     scenarioName,
     async ({ device, screen, hotUpdater, otaWorker: context }) => {
       test.skip(
-        !context.scenarioNames.includes(scenarioName),
+        Boolean(context.nitroSmoke) ||
+          !context.scenarioNames.includes(scenarioName),
         "Scenario is outside the selected app's suite",
       );
       hotUpdater.name = scenarioName;
