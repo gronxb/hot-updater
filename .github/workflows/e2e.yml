@@ -58,10 +58,6 @@ jobs:
       !github.event.pull_request.draft
     runs-on: ubuntu-latest
     environment: e2e-approval
-    outputs:
-      approved: "true"
-      pr: ${{ github.event.pull_request.number }}
-      sha: ${{ github.event.pull_request.head.sha }}
     steps:
       - name: Record approved PR revision
         run: |
@@ -114,8 +110,8 @@ jobs:
           COMMENT_ID: ${{ github.event.comment.id }}
           COMMENT_BODY_RAW: ${{ github.event.comment.body }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
-          APPROVED_PR: ${{ needs.approve.outputs.pr }}
-          APPROVED_SHA: ${{ needs.approve.outputs.sha }}
+          APPROVED_PR: ${{ github.event.pull_request.number }}
+          APPROVED_SHA: ${{ github.event.pull_request.head.sha }}
           DISPATCH_PR: ${{ inputs.pr }}
           DISPATCH_SHA: ${{ inputs.sha }}
           INPUT_PLATFORM: ${{ inputs.platform }}
@@ -125,17 +121,18 @@ jobs:
           INPUT_SCENARIO: ${{ inputs.scenario }}
         run: |
           set -euo pipefail
-          echo "should_run=false" >> "$GITHUB_OUTPUT"
 
           if [[ "$EVENT_NAME" == "issue_comment" ]]; then
             plan_json=$(COMMENT_BODY="$COMMENT_BODY_RAW" node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types e2e/shared/ci-verify.ts plan)
             if [[ "$(jq -r '.matched' <<< "$plan_json")" != "true" ]]; then
               echo "Comment does not contain an E2E command; skipping."
+              echo "should_run=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             perm=$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/${COMMENT_AUTHOR}/permission" --jq '.permission' 2>/dev/null || echo "none")
             if [[ "$perm" != "admin" && "$perm" != "maintain" && "$perm" != "write" ]]; then
               echo "Ignoring E2E command from @${COMMENT_AUTHOR} (permission: ${perm})."
+              echo "should_run=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             pr="$ISSUE_NUMBER"
