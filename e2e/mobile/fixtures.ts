@@ -76,7 +76,10 @@ export const test = mobileTest.extend<
   otaWorker: [
     async ({ device, services }, use) => {
       const { deviceId } = device.unstable_raw;
-      const context = preparedMobileContext ?? services.ota?.contexts[deviceId];
+      const context =
+        preparedMobileContext ??
+        services.ota?.contexts[deviceId] ??
+        (await services.ota?.ensureContext(deviceId));
       if (!context) {
         throw new Error(`No prepared OTA context for device ${deviceId}`);
       }

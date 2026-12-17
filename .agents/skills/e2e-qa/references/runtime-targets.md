@@ -1,14 +1,16 @@
 # Runtime Targets
 
 These paths, identifiers, and control endpoints describe the repository's
-runtime contract for local manual QA sessions on `examples/v0.85.0`. Always use
-the actual ports and URLs allocated by your local session.
+runtime contract during live `e2e mcp` QA sessions (`$e2e-qa`) on
+`examples/v0.85.0`. Always read the active session's actual ports and URLs from
+`await services.ota.ensureContext(device.unstable_raw.deviceId)` inside
+`run_code`.
 
 ## Workspace And Server
 
 - Example: `examples/v0.85.0`
-- Control API: `http://127.0.0.1:<controlPort>`
-- Runtime config: `http://127.0.0.1:<controlPort>/e2e/runtime-config` (Android maps device port `3107` via `adb reverse`)
+- Control API: `ctx.controlBaseUrl` (`http://127.0.0.1:<controlPort>`)
+- Runtime config: `${ctx.controlBaseUrl}/e2e/runtime-config` (Android maps device port `3107` via `adb reverse`)
 - Update server: `http://127.0.0.1:<providerPort>/hot-updater`
 
 The control server owns deploy jobs, proxy controls, runtime screen state,

@@ -244,34 +244,60 @@ export function createOtaMatrix(deps: OtaMatrixDeps = {}) {
     });
   const startTarget = deps.startTarget ?? defaultStartTarget;
 
-  // Engine provisioning (`DeviceProvider.acquire`) runs before `services.start`,
-  // so every selected target's device lease is already present here. Start each
-  // OTA runtime before yielding plain v8-serializable contexts, then tear down
-  // cleanly in reverse order after `yield`.
+  // In `e2e run`, engine provisioning (`DeviceProvider.acquire`) runs before
+  // `services.start`, so every leased target starts eagerly before `yield`.
+  // In `e2e mcp`, `services.start` runs before `open_session` acquires a
+  // device, so sessions call `ensureContext(deviceId)` on demand and share the
+  // same reverse-order teardown in `finally`.
   const ota = defineService({
     startupTimeout: 1_800_000,
     shutdownTimeout: 180_000,
     async *start({ signal }) {
-      const local = [...leases.values()].find(
-        ({ request }) =>
-          !request.env.HOT_UPDATER_E2E_PROFILE &&
-          request.env.HOT_UPDATER_E2E_SKIP_WORKSPACE_BUILD !== "1",
-      );
-      if (local) {
-        await runWorkspaceBuild(local.request.env, signal);
+      const contexts: Record<string, OtaContext> = {};
+      const pending = new Map<string, Promise<OtaContext>>();
+      const stops: (() => Promise<void>)[] = [];
+      let workspaceBuilt = false;
+
+      async function ensureWorkspaceBuild(env: NodeJS.ProcessEnv) {
+        if (
+          workspaceBuilt ||
+          env.HOT_UPDATER_E2E_PROFILE ||
+          env.HOT_UPDATER_E2E_SKIP_WORKSPACE_BUILD === "1"
+        ) {
+          return;
+        }
+        await runWorkspaceBuild(env, signal);
+        workspaceBuilt = true;
       }
 
-      const contexts: Record<string, OtaContext> = {};
-      const stops: (() => Promise<void>)[] = [];
-
-      try {
-        for (const [deviceId, lease] of leases) {
+      async function ensureContext(deviceId: string): Promise<OtaContext> {
+        const existing = contexts[deviceId];
+        if (existing) return existing;
+        const inflight = pending.get(deviceId);
+        if (inflight) return inflight;
+        const lease = leases.get(deviceId);
+        if (!lease) throw new Error(`No OTA device lease for ${deviceId}`);
+        const work = (async () => {
           signal.throwIfAborted();
+          await ensureWorkspaceBuild(lease.request.env);
           const started = await startTarget(deviceId, lease, signal);
           stops.push(started.stop);
           contexts[deviceId] = started.context;
+          return started.context;
+        })();
+        pending.set(deviceId, work);
+        try {
+          return await work;
+        } finally {
+          pending.delete(deviceId);
         }
-        yield { contexts };
+      }
+
+      try {
+        for (const deviceId of leases.keys()) {
+          await ensureContext(deviceId);
+        }
+        yield { contexts, ensureContext };
       } finally {
         await runStopsInReverse(stops, "OTA environment cleanup failed");
       }

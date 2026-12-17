@@ -1,0 +1,4 @@
+interface:
+  display_name: "HotUpdater E2E QA (MCP)"
+  short_description: "Explore, fill, and verify OTA QA scenarios interactively using e2e mcp"
+  default_prompt: "Use $e2e-qa to open a live e2e mcp session, explore the app, construct and verify the requested QA scenario, and optionally save a deterministic scenario test."

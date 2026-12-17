@@ -1,4 +1,0 @@
-interface:
-  display_name: "HotUpdater Agent"
-  short_description: "Run and inspect HotUpdater E2E workflows on GitHub Actions or locally"
-  default_prompt: "Use $hot-updater-agent to trigger, watch, or inspect HotUpdater E2E runs on .github/workflows/e2e.yml (via PR comments or ./scripts/hot-updater-agent) or run local deterministic E2E."

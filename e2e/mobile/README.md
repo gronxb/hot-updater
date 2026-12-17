@@ -70,10 +70,10 @@ On iOS the headless scenario starts a background URLSession download while the e
   mappings and proves cleanup after the scenarios finish. Direct runs also
   use the service to prepare their local provider and Release build.
 - **GitHub Actions (`.github/workflows/e2e.yml`)** gates PR runs on
-  `e2e-approval`, dispatches `/e2e` commands or `./scripts/hot-updater-agent`
-  requests across `macos-15` (iOS) and `ubuntu-latest` KVM (Android), loads
-  optional cloud credentials from `e2e-profiles`, posts traffic-light PR status
-  comments, and uploads SDK reports and failure traces.
+  `e2e-approval`, runs `/e2e` PR comment or `workflow_dispatch` requests across
+  `macos-15` (iOS) and `ubuntu-latest` KVM (Android), loads optional cloud
+  credentials from `e2e-profiles`, posts traffic-light PR status comments, and
+  uploads SDK reports and failure traces.
 
 ## Running
 

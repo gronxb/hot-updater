@@ -82,14 +82,19 @@ describe("createOtaMatrix defineService lifecycle", () => {
     expect(runWorkspaceBuild).toHaveBeenCalledOnce();
     expect(events).toEqual(["build", "start:dev-1", "start:dev-2"]);
 
-    // Verify yielded service value is plain v8-serializable data with no functions.
-    const roundTripped = deserialize(serialize(first.value));
+    // Verify yielded contexts are plain v8-serializable data.
+    expect(first.value && typeof first.value.ensureContext).toBe("function");
+    const roundTripped = deserialize(serialize(first.value?.contexts));
     expect(roundTripped).toEqual({
-      contexts: {
-        "dev-1": fakeContext("dev-1"),
-        "dev-2": fakeContext("dev-2"),
-      },
+      "dev-1": fakeContext("dev-1"),
+      "dev-2": fakeContext("dev-2"),
     });
+
+    // ensureContext is idempotent for already-started devices.
+    expect(await first.value?.ensureContext("dev-1")).toEqual(
+      fakeContext("dev-1"),
+    );
+    expect(events).toEqual(["build", "start:dev-1", "start:dev-2"]);
 
     await gen.return();
     expect(events).toEqual([
@@ -99,6 +104,48 @@ describe("createOtaMatrix defineService lifecycle", () => {
       "stop:dev-2",
       "stop:dev-1",
     ]);
+  });
+
+  it("supports e2e mcp ordering where a device lease arrives after services.start", async () => {
+    const events: string[] = [];
+    const runWorkspaceBuild = vi.fn(async () => {
+      events.push("build");
+    });
+    const matrix = createOtaMatrix({
+      runWorkspaceBuild,
+      startTarget: async (deviceId) => {
+        events.push(`start:${deviceId}`);
+        return {
+          context: fakeContext(deviceId),
+          stop: async () => {
+            events.push(`stop:${deviceId}`);
+          },
+        };
+      },
+    });
+
+    const gen = matrix.ota.start({ signal: new AbortController().signal });
+    const first = await gen.next();
+    expect(first.done).toBe(false);
+    expect(first.value?.contexts).toEqual({});
+    expect(runWorkspaceBuild).not.toHaveBeenCalled();
+
+    matrix.leases.set("mcp-dev-1", {
+      target: loadE2eTarget("v0.85.0"),
+      platform: "ios",
+      profile: "standalone-kysely",
+      request: fakeRequest({}),
+      stop: async () => {},
+    });
+
+    const ctx = await first.value?.ensureContext("mcp-dev-1");
+    expect(ctx).toEqual(fakeContext("mcp-dev-1"));
+    expect(await first.value?.ensureContext("mcp-dev-1")).toEqual(ctx);
+    expect(runWorkspaceBuild).toHaveBeenCalledOnce();
+    expect(events).toEqual(["build", "start:mcp-dev-1"]);
+
+    await gen.return();
+    expect(events).toEqual(["build", "start:mcp-dev-1", "stop:mcp-dev-1"]);
   });
 
   it("skips workspace build when HOT_UPDATER_E2E_SKIP_WORKSPACE_BUILD=1", async () => {
