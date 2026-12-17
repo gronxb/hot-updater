@@ -7,8 +7,8 @@ import type { DeviceProvider, DeviceRequest } from "@e2e-dev/mobile";
 import { defineService } from "e2e";
 
 import { createLocalDeviceClient, prepareDevice } from "../local/devices.ts";
-import { localCommand, withLocalEnvironment } from "../local/prepare.ts";
-import { runNitroProviderScenarios } from "../nitro-ui/run.ts";
+import { localCommand, startLocalEnvironment } from "../local/prepare.ts";
+import { startNitroProviderScenarios } from "../nitro-ui/run.ts";
 import type { otaProfiles } from "../shared/catalog.ts";
 import { sameVersionNativeUpgradeScenario } from "../shared/scenarios/same-version-native-upgrade.ts";
 import { buildControlServerEnv } from "../shared/scripts/control-server.ts";
@@ -33,9 +33,47 @@ type Combination = {
   profile: (typeof otaProfiles)[number];
 };
 
+type LeasedTarget = Combination & {
+  request: DeviceRequest;
+  stop: () => Promise<void>;
+};
+
 export type OtaContext = MobileContext & { launchArguments: string[] };
 
-async function withOtaController(
+export type OtaTargetHandle = {
+  readonly context: OtaContext;
+  readonly stop: () => Promise<void>;
+};
+
+export type OtaMatrixDeps = {
+  readonly runWorkspaceBuild?: (
+    env: NodeJS.ProcessEnv,
+    signal: AbortSignal,
+  ) => Promise<void>;
+  readonly startTarget?: (
+    deviceId: string,
+    lease: LeasedTarget,
+    signal: AbortSignal,
+  ) => Promise<OtaTargetHandle>;
+};
+
+async function runStopsInReverse(
+  stops: readonly (() => Promise<void>)[],
+  message: string,
+): Promise<void> {
+  const failures: unknown[] = [];
+  for (let i = stops.length - 1; i >= 0; i--) {
+    try {
+      await stops[i]!();
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length > 1) throw new AggregateError(failures, message);
+}
+
+async function startOtaController(
   args: readonly string[],
   env: NodeJS.ProcessEnv,
   signal: AbortSignal,
@@ -48,8 +86,7 @@ async function withOtaController(
     | "scenarioNames"
     | "resultsDir"
   >,
-  publish: (context: OtaContext) => Promise<void>,
-): Promise<number> {
+): Promise<OtaTargetHandle> {
   if (env.CONTROL_URL || env.HOT_UPDATER_E2E_CONTROL_BASE_URL)
     throw new Error("OTA targets require an owned control server");
   const { target, scenarios, values } = parseMobileOptions(args, env);
@@ -92,7 +129,7 @@ async function withOtaController(
     if (context.platform === "ios")
       serverEnv.HOT_UPDATER_E2E_IOS_BINARY_PATH = appPath;
   }
-  const prepared = {
+  const prepared: OtaContext = {
     ...context,
     resultsDir,
     appPath,
@@ -102,131 +139,141 @@ async function withOtaController(
     launchArguments: runtimeLaunchArguments(context.platform, serverEnv),
   };
   const stop = await startMobileControl(prepared, serverEnv, signal);
-  try {
-    await publish(prepared);
-  } finally {
-    await stop();
-  }
-  return 0;
+  return { context: prepared, stop };
 }
 
-export function createOtaMatrix() {
-  const leases = new Map<
-    string,
-    Combination & { request: DeviceRequest; stop: () => Promise<void> }
-  >();
+async function defaultStartTarget(
+  deviceId: string,
+  lease: LeasedTarget,
+  signal: AbortSignal,
+): Promise<OtaTargetHandle> {
+  const { platform, target, profile, request } = lease;
+  const { env } = request;
+  const workSignal = AbortSignal.any([signal, request.signal]);
+  const baseArgs = [
+    "--platform",
+    platform,
+    "--device",
+    deviceId,
+    "--target",
+    target.name,
+    "--profile",
+    profile,
+  ];
+  const stops: (() => Promise<void>)[] = [];
+  try {
+    let preparedArgs: readonly string[] = baseArgs;
+    let preparedEnv: NodeJS.ProcessEnv = env;
 
+    if (!env.HOT_UPDATER_E2E_PROFILE) {
+      const local = await startLocalEnvironment({
+        argv: baseArgs,
+        root: REPOSITORY_ROOT,
+        platform,
+        env,
+        prepared: { deviceId, signal: workSignal },
+      });
+      stops.push(local.stop);
+      preparedArgs = local.args;
+      preparedEnv = local.env;
+    }
+
+    if (target.runtime === "nitro-ui") {
+      const nitro = await startNitroProviderScenarios(preparedEnv, workSignal);
+      stops.push(nitro.stop);
+      preparedEnv = nitro.env;
+    }
+
+    const controller = await startOtaController(
+      preparedArgs,
+      preparedEnv,
+      workSignal,
+      {
+        platform,
+        target: target.name,
+        track: trackOf(target),
+        profile,
+        deviceId,
+        session: request.runId,
+        runId: request.runId,
+        headSha: execFileSync("git", ["rev-parse", "HEAD"], {
+          cwd: REPOSITORY_ROOT,
+          encoding: "utf8",
+        }).trim(),
+        testTimeoutMs: 3_600_000,
+        cleanupTimeoutMs: 120_000,
+      },
+    );
+    stops.push(controller.stop);
+
+    return {
+      context: controller.context,
+      stop: () =>
+        runStopsInReverse(stops, `OTA target cleanup failed for ${deviceId}`),
+    };
+  } catch (error) {
+    try {
+      await runStopsInReverse(
+        stops,
+        `OTA target startup rollback failed for ${deviceId}`,
+      );
+    } catch (cleanupError) {
+      const errors =
+        cleanupError instanceof AggregateError
+          ? [error, ...cleanupError.errors]
+          : [error, cleanupError];
+      throw new AggregateError(
+        errors,
+        `OTA target startup and cleanup failed for ${deviceId}`,
+      );
+    }
+    throw error;
+  }
+}
+
+export function createOtaMatrix(deps: OtaMatrixDeps = {}) {
+  const leases = new Map<string, LeasedTarget>();
+  const runWorkspaceBuild =
+    deps.runWorkspaceBuild ??
+    (async (env: NodeJS.ProcessEnv, signal: AbortSignal) => {
+      await localCommand("pnpm", ["-w", "build"], {
+        cwd: REPOSITORY_ROOT,
+        env,
+        signal,
+      });
+    });
+  const startTarget = deps.startTarget ?? defaultStartTarget;
+
+  // Engine provisioning (`DeviceProvider.acquire`) runs before `services.start`,
+  // so every selected target's device lease is already present here. Start each
+  // OTA runtime before yielding plain v8-serializable contexts, then tear down
+  // cleanly in reverse order after `yield`.
   const ota = defineService({
     startupTimeout: 1_800_000,
     shutdownTimeout: 180_000,
     async *start({ signal }) {
       const local = [...leases.values()].find(
-        ({ request }) => !request.env.HOT_UPDATER_E2E_PROFILE,
+        ({ request }) =>
+          !request.env.HOT_UPDATER_E2E_PROFILE &&
+          request.env.HOT_UPDATER_E2E_SKIP_WORKSPACE_BUILD !== "1",
       );
-      if (local)
-        await localCommand("pnpm", ["-w", "build"], {
-          cwd: REPOSITORY_ROOT,
-          env: local.request.env,
-          signal,
-        });
-
-      const active = new Map<
-        string,
-        { release: () => void; done: Promise<number> }
-      >();
-      async function release(deviceId: string) {
-        const run = active.get(deviceId);
-        if (!run) return;
-        active.delete(deviceId);
-        run.release();
-        await run.done;
+      if (local) {
+        await runWorkspaceBuild(local.request.env, signal);
       }
 
-      async function drain() {
-        const cleanups = await Promise.allSettled(
-          [...active.keys()].map(release),
-        );
-        const failures = cleanups.flatMap((cleanup) =>
-          cleanup.status === "rejected" ? [cleanup.reason] : [],
-        );
-        if (failures.length)
-          throw new AggregateError(failures, "OTA environment cleanup failed");
-      }
+      const contexts: Record<string, OtaContext> = {};
+      const stops: (() => Promise<void>)[] = [];
 
       try {
-        yield {
-          async prepare(deviceId: string): Promise<OtaContext> {
-            const lease = leases.get(deviceId);
-            if (!lease) throw new Error(`No OTA device lease for ${deviceId}`);
-            if (active.has(deviceId))
-              throw new Error(`OTA device ${deviceId} already has a worker`);
-            const { platform, target, profile, request } = lease;
-            const { env } = request;
-            const ready = Promise.withResolvers<OtaContext>();
-            const finished = Promise.withResolvers<void>();
-            const args = [
-              "--platform",
-              platform,
-              "--device",
-              deviceId,
-              "--target",
-              target.name,
-              "--profile",
-              profile,
-            ];
-            const workSignal = AbortSignal.any([signal, request.signal]);
-            const execute = async (
-              preparedArgs: readonly string[],
-              preparedEnv: NodeJS.ProcessEnv = env,
-            ) =>
-              withOtaController(
-                preparedArgs,
-                preparedEnv,
-                workSignal,
-                {
-                  platform,
-                  target: target.name,
-                  track: trackOf(target),
-                  profile,
-                  deviceId,
-                  session: request.runId,
-                  runId: request.runId,
-                  headSha: execFileSync("git", ["rev-parse", "HEAD"], {
-                    cwd: REPOSITORY_ROOT,
-                    encoding: "utf8",
-                  }).trim(),
-                  testTimeoutMs: 3_600_000,
-                  cleanupTimeoutMs: 120_000,
-                },
-                async (context) => {
-                  ready.resolve(context);
-                  await finished.promise;
-                },
-              );
-            const done = env.HOT_UPDATER_E2E_PROFILE
-              ? target.runtime === "nitro-ui"
-                ? runNitroProviderScenarios(args, env, execute)
-                : execute(args, env)
-              : withLocalEnvironment({
-                  argv: args,
-                  root: REPOSITORY_ROOT,
-                  platform,
-                  env,
-                  prepared: { deviceId, signal: workSignal },
-                  execute: async (localArgs, localEnv) => {
-                    return target.runtime === "nitro-ui"
-                      ? runNitroProviderScenarios(localArgs, localEnv, execute)
-                      : execute(localArgs, localEnv);
-                  },
-                });
-            active.set(deviceId, { release: finished.resolve, done });
-            void done.catch(ready.reject);
-            return ready.promise;
-          },
-          release,
-        };
+        for (const [deviceId, lease] of leases) {
+          signal.throwIfAborted();
+          const started = await startTarget(deviceId, lease, signal);
+          stops.push(started.stop);
+          contexts[deviceId] = started.context;
+        }
+        yield { contexts };
       } finally {
-        await drain();
+        await runStopsInReverse(stops, "OTA environment cleanup failed");
       }
     },
   });
@@ -297,5 +344,5 @@ export function createOtaMatrix() {
     };
   }
 
-  return { ota, deviceProvider };
+  return { ota, deviceProvider, leases };
 }

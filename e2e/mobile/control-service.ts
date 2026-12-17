@@ -60,7 +60,7 @@ export function otaController(context: MobileContext, env = process.env) {
     async *start({ signal }) {
       const stop = await startMobileControl(context, env, signal);
       try {
-        yield {};
+        yield { url: context.controlBaseUrl };
       } finally {
         await stop();
         await fs.writeFile(

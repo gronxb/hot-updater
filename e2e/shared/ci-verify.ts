@@ -51,7 +51,8 @@ function planFromEnv() {
       "-profile",
       process.env.INPUT_PROFILE || "standalone-kysely",
     ];
-    if (process.env.INPUT_TARGET) args.push("-target", process.env.INPUT_TARGET);
+    if (process.env.INPUT_TARGET)
+      args.push("-target", process.env.INPUT_TARGET);
     if (process.env.INPUT_TRACK) args.push("-track", process.env.INPUT_TRACK);
     if (process.env.INPUT_SCENARIO)
       args.push("-scenario", process.env.INPUT_SCENARIO);
@@ -78,8 +79,15 @@ function upsertComment() {
   const sha = process.env.HEAD_SHA ?? "";
   const runUrl = process.env.WORKFLOW_RUN_URL;
   const rows = JSON.parse(process.env.ROWS_JSON ?? "[]") as VerificationRow[];
-  if (!repo || !Number.isSafeInteger(pr) || pr < 1 || !/^[0-9a-f]{40}$/.test(sha)) {
-    throw new Error("Missing or invalid GITHUB_REPOSITORY, PR_NUMBER, or HEAD_SHA");
+  if (
+    !repo ||
+    !Number.isSafeInteger(pr) ||
+    pr < 1 ||
+    !/^[0-9a-f]{40}$/.test(sha)
+  ) {
+    throw new Error(
+      "Missing or invalid GITHUB_REPOSITORY, PR_NUMBER, or HEAD_SHA",
+    );
   }
   const marker = verificationMarker(sha);
   const existingIds = execFileSync(
@@ -163,15 +171,14 @@ async function runCell() {
     cell.target,
   );
   const pattern =
-    "^(" +
-    cell.scenarios.map((s) => s.replaceAll(".", "\\.")).join("|") +
-    ")$";
+    "^(" + cell.scenarios.map((s) => s.replaceAll(".", "\\.")).join("|") + ")$";
 
   let env: NodeJS.ProcessEnv = {
     ...process.env,
-    PATH: [path.resolve(REPOSITORY_ROOT, "node_modules/.bin"), process.env.PATH].join(
-      path.delimiter,
-    ),
+    PATH: [
+      path.resolve(REPOSITORY_ROOT, "node_modules/.bin"),
+      process.env.PATH,
+    ].join(path.delimiter),
     HOT_UPDATER_E2E_SCENARIOS: cell.scenarios.join(","),
   };
   delete env.HOT_UPDATER_E2E_SIMLOCK_SESSION;
@@ -198,14 +205,18 @@ async function runCell() {
       cleanup = prepared.cleanup;
 
       if (prepared.preRunCommand) {
-        if (runSync("/bin/bash", ["-lc", prepared.preRunCommand], { env }) !== 0) {
+        if (
+          runSync("/bin/bash", ["-lc", prepared.preRunCommand], { env }) !== 0
+        ) {
           await writeStatus(statusFile, "Provider preflight failed", "Blocked");
           throw new Error("Provider preflight failed");
         }
       }
-      if (runSync("pnpm", ["-w", "build"], { env }) !== 0) {
-        await writeStatus(statusFile, "Workspace build failed", "Blocked");
-        throw new Error("Workspace build failed");
+      if (env.HOT_UPDATER_E2E_SKIP_WORKSPACE_BUILD !== "1") {
+        if (runSync("pnpm", ["-w", "build"], { env }) !== 0) {
+          await writeStatus(statusFile, "Workspace build failed", "Blocked");
+          throw new Error("Workspace build failed");
+        }
       }
       const appPath = path.resolve(REPOSITORY_ROOT, targetMeta.appDir);
       const cli = path.join(

@@ -42,11 +42,17 @@ function parseProfileService(value: unknown) {
 
 export const profileServiceCleanupReceipt = "profile-service-cleanup";
 
+export function defaultProfileShell(
+  platform: NodeJS.Platform = process.platform,
+): string {
+  return platform === "darwin" ? "/bin/zsh" : "/bin/bash";
+}
+
 export function profileService(
   descriptorPath: string,
   resultsDir: string,
   runId: string,
-  shell = "/bin/zsh",
+  shell = defaultProfileShell(),
 ) {
   return defineService({
     startupTimeout: 180_000,
@@ -126,7 +132,7 @@ export function profileService(
       try {
         await Promise.race([ready(), unexpectedExit]);
         started = true;
-        yield {};
+        yield { readyUrl };
       } finally {
         stopping.abort();
         const earlyExit = child.exitCode !== null || child.signalCode !== null;

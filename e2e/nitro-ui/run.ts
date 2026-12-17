@@ -19,7 +19,7 @@ import {
 } from "../mobile/run.ts";
 import { publishedBin } from "../shared/published.ts";
 import { nativeAppPath, REPOSITORY_ROOT } from "../shared/targets.ts";
-import { buildNitro, withNitroExample } from "./build.ts";
+import { buildNitro, prepareNitroExample, withNitroExample } from "./build.ts";
 import {
   prepareNitroProvider,
   nitroRunChannels,
@@ -136,44 +136,73 @@ async function deploy(
   return rows[0].id;
 }
 
-/** The bot owns the provider lifecycle. Each scenario shard gets a writable app copy. */
-export async function runNitroProviderScenarios(
-  argv: readonly string[],
+/** Prepares a disposable Nitro UI app copy with provider credentials for shared OTA scenarios. */
+export async function startNitroProviderScenarios(
   env: NodeJS.ProcessEnv,
-  mobile: typeof runMobile,
-): Promise<number> {
+  signal?: AbortSignal,
+): Promise<{ env: NodeJS.ProcessEnv; stop: () => Promise<void> }> {
   const provider = await readNitroProvider(env);
   const cancellation = new AbortController();
   const interrupt = () =>
     cancellation.abort(new Error("Nitro UI provider preparation cancelled"));
   process.on("SIGINT", interrupt);
   process.on("SIGTERM", interrupt);
+  const combinedSignal = signal
+    ? AbortSignal.any([cancellation.signal, signal])
+    : cancellation.signal;
+  let example: Awaited<ReturnType<typeof prepareNitroExample>> | undefined;
+  let stopped = false;
+  const stop = async () => {
+    if (stopped) return;
+    stopped = true;
+    try {
+      await example?.stop();
+    } finally {
+      process.off("SIGINT", interrupt);
+      process.off("SIGTERM", interrupt);
+    }
+  };
   try {
-    return await withNitroExample(
+    example = await prepareNitroExample(
       REPOSITORY_ROOT,
       provider.env,
-      cancellation.signal,
-      async (app) => {
-        const childEnv = await prepareNitroProvider(
-          app,
-          provider,
-          cancellation.signal,
-        );
-        cancellation.signal.throwIfAborted();
-        return mobile(argv, {
-          ...childEnv,
-          HOT_UPDATER_E2E_APP_ID: "com.example.nitrohotupdateqa",
-          HOT_UPDATER_E2E_CHANNEL_NAMESPACE:
-            childEnv.HOT_UPDATER_E2E_CHANNEL_NAMESPACE ||
-            nitroRunChannels().channel,
-          NITRO_QA_CLIENT_KEY: provider.env.HOT_UPDATER_API_KEY,
-          NITRO_QA_PUBLIC_KEY: provider.publicKey,
-        });
-      },
+      combinedSignal,
     );
+    const childEnv = await prepareNitroProvider(
+      example.app,
+      provider,
+      combinedSignal,
+    );
+    combinedSignal.throwIfAborted();
+    return {
+      env: {
+        ...childEnv,
+        HOT_UPDATER_E2E_APP_ID: "com.example.nitrohotupdateqa",
+        HOT_UPDATER_E2E_CHANNEL_NAMESPACE:
+          childEnv.HOT_UPDATER_E2E_CHANNEL_NAMESPACE ||
+          nitroRunChannels().channel,
+        NITRO_QA_CLIENT_KEY: provider.env.HOT_UPDATER_API_KEY,
+        NITRO_QA_PUBLIC_KEY: provider.publicKey,
+      },
+      stop,
+    };
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+}
+
+/** The bot owns the provider lifecycle. Each scenario shard gets a writable app copy. */
+export async function runNitroProviderScenarios(
+  argv: readonly string[],
+  env: NodeJS.ProcessEnv,
+  mobile: typeof runMobile,
+): Promise<number> {
+  const prepared = await startNitroProviderScenarios(env);
+  try {
+    return await mobile(argv, prepared.env);
   } finally {
-    process.off("SIGINT", interrupt);
-    process.off("SIGTERM", interrupt);
+    await prepared.stop();
   }
 }
 
