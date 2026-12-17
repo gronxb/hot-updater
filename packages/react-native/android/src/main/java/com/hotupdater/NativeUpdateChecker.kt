@@ -774,7 +774,7 @@ internal class NativeUpdateChecker(
                 channel = input.targetChannel,
                 selectionContextHash = selectionContextHash,
             )
-        if (active == receipt) return null
+        if (receipt.sameSelection(active)) return null
 
         val authorization = ReleaseSelector.authorizeReleaseTransition(active, receipt, explicitScopeSwitch)
         if (!authorization.authorized) {

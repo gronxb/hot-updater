@@ -1333,12 +1333,15 @@ class BundleFileStorageService(
                 getBundleUrlForId(candidate) != null
             }
 
+        val fallbackSelection =
+            metadata.stableSelection?.takeIf { fallbackBundleId != null || it.kind == "BUILTIN" }
+
         val updatedMetadata =
             metadata.copy(
                 stableBundleId = null,
                 stagingBundleId = fallbackBundleId,
                 stableSelection = null,
-                stagingSelection = metadata.stableSelection,
+                stagingSelection = fallbackSelection,
                 pendingUpdateStrategy = null,
                 pendingTransition = null,
                 verificationPending = false,

@@ -66,7 +66,7 @@ const mutations = [
   {
     name: "missing-rollback-candidates",
     scenario:
-      "re-evaluates cohort changes and rolls back even when the predecessor rollout is closed",
+      "re-evaluates cohort changes and rolls back past a predecessor whose rollout is closed",
     implementation: "",
     responseMutation: "if (body.rollbackReleases) body.rollbackReleases = [];",
   },

@@ -61,7 +61,8 @@ export interface ReleaseCatalog {
   readonly releases: readonly ReleaseCatalogDescriptor[];
   /**
    * Enabled compatible Releases ordered newest first, where a device keeps its
-   * active Release or rolls back to the newest Release before it.
+   * active Release or rolls back to the newest Release before it that its
+   * cohort is eligible for.
    */
   readonly rollbackReleases: readonly ReleaseCatalogDescriptor[];
 }
@@ -258,23 +259,27 @@ export function selectDesiredRelease(
 
   if (activeReleaseId !== null || hasActiveBundle) {
     const { rollbackReleases } = catalog;
+    // Match only a safe, cohort-eligible Release for `current`: when
+    // `activeReleaseId` is null, a newer ineligible Release of the same bundle
+    // must not shadow an eligible one and force a rollback-then-update cycle.
     const current = rollbackReleases.find(
       (release) =>
-        release.releaseId === activeReleaseId ||
-        (activeReleaseId === null &&
-          release.bundleId === input.currentBundleId),
+        isSafeBundleRelease(release) &&
+        isReleaseEligibleForCohort(release, input.cohort) &&
+        (release.releaseId === activeReleaseId ||
+          (activeReleaseId === null &&
+            release.bundleId === input.currentBundleId)),
     );
-    if (
-      current !== undefined &&
-      isSafeBundleRelease(current) &&
-      isReleaseEligibleForCohort(current, input.cohort)
-    ) {
+    if (current !== undefined && isSafeBundleRelease(current)) {
       return desiredBundle(current, "UPDATE");
     }
 
+    // Only a Release the device's cohort is eligible for: an ineligible one
+    // would stop being `current` on the next check and roll back again.
     const rollback = rollbackReleases.find(
       (release) =>
         isSafeBundleRelease(release) &&
+        isReleaseEligibleForCohort(release, input.cohort) &&
         (activeReleaseId !== null
           ? release.releaseId < activeReleaseId
           : release.bundleId < input.currentBundleId),
@@ -283,7 +288,9 @@ export function selectDesiredRelease(
       return desiredBundle(rollback, "ROLLBACK");
     }
 
-    if (input.currentBundleId <= input.minimumReleaseId) {
+    const hasStagedRelease =
+      activeReleaseId !== null && runningReleaseId !== activeReleaseId;
+    if (input.currentBundleId <= input.minimumReleaseId && !hasStagedRelease) {
       return null;
     }
   }
@@ -367,6 +374,12 @@ export function authorizeReleaseTransition(input: {
     active.scopeKey === null ||
     active.generation === null
   ) {
+    if (
+      explicitScopeSwitch &&
+      (desired.releaseId === null || desired.kind === "BUILTIN")
+    ) {
+      return { authorized: false, reason: "EMPTY_TARGET_SCOPE" };
+    }
     return { authorized: true, reason: "FIRST_AUTHENTICATED_SELECTION" };
   }
 

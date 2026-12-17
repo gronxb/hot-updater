@@ -172,9 +172,10 @@ export function setupReleaseCatalogLifecycleTests(options: {
       ).toBeNull();
     });
 
-    it("re-evaluates cohort changes and rolls back even when the predecessor rollout is closed", async () => {
+    it("re-evaluates cohort changes and rolls back past a predecessor whose rollout is closed", async () => {
       const app = { ...device(), cohort: "staff" };
-      const first = await options.publish("831", {
+      const stable = await options.publish("830");
+      await options.publish("831", {
         rollout_cohort_count: 0,
         target_cohorts: ["staff"],
       });
@@ -185,9 +186,9 @@ export function setupReleaseCatalogLifecycleTests(options: {
       const catalog = await options.readCatalog();
       await install(catalog, app, second, "UPDATE");
       app.cohort = "1";
-      await install(catalog, app, first, "ROLLBACK");
-      // Neither Release remains eligible, and there is no older safe OTA.
-      useBuiltin(catalog, app);
+      // Neither staff Release is eligible now: the rollback skips the closed
+      // predecessor instead of landing on it and rolling back again.
+      await install(catalog, app, stable, "ROLLBACK");
       staysOn(catalog, app);
     });
 

@@ -261,18 +261,28 @@ internal object ReleaseSelector {
 
         if (activeReleaseId != null || hasActiveBundle) {
             val rollbackReleases = catalog.rollbackReleases
+            // Match only a safe, cohort-eligible Release for `current`: when
+            // `activeReleaseId` is null, a newer ineligible Release of the same
+            // bundle must not shadow an eligible one and force a rollback-then-update cycle.
             val current =
                 rollbackReleases.firstOrNull { release ->
-                    release.releaseId == activeReleaseId ||
-                        (activeReleaseId == null && release.bundleId == input.currentBundleId)
+                    isSafeBundleRelease(release) &&
+                        isReleaseEligibleForCohort(release, input.cohort) &&
+                        (
+                            release.releaseId == activeReleaseId ||
+                                (activeReleaseId == null && release.bundleId == input.currentBundleId)
+                        )
                 }
-            if (current != null && isSafeBundleRelease(current) && isReleaseEligibleForCohort(current, input.cohort)) {
+            if (current != null) {
                 return desiredBundle(current, DesiredReleaseStatus.UPDATE)
             }
 
+            // Only a Release the device's cohort is eligible for: an ineligible one
+            // would stop being `current` on the next check and roll back again.
             val rollback =
                 rollbackReleases.firstOrNull { release ->
                     isSafeBundleRelease(release) &&
+                        isReleaseEligibleForCohort(release, input.cohort) &&
                         if (activeReleaseId != null) {
                             release.releaseId < activeReleaseId
                         } else {
@@ -283,7 +293,8 @@ internal object ReleaseSelector {
                 return desiredBundle(rollback, DesiredReleaseStatus.ROLLBACK)
             }
 
-            if (input.currentBundleId <= input.minimumReleaseId) {
+            val hasStagedRelease = activeReleaseId != null && runningReleaseId != activeReleaseId
+            if (input.currentBundleId <= input.minimumReleaseId && !hasStagedRelease) {
                 return null
             }
         }
@@ -309,6 +320,9 @@ internal object ReleaseSelector {
     ): ReleaseTransitionReason {
         val activeGeneration = active?.generation
         if (active?.scopeKey == null || activeGeneration == null) {
+            if (explicitScopeSwitch && (desired.releaseId == null || desired.kind == SELECTION_KIND_BUILTIN)) {
+                return ReleaseTransitionReason.EMPTY_TARGET_SCOPE
+            }
             return ReleaseTransitionReason.FIRST_AUTHENTICATED_SELECTION
         }
 

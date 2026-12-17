@@ -251,6 +251,9 @@ data class PersistedSelection(
             "channel" to channel,
             "selectionContextHash" to selectionContextHash,
         )
+
+    fun sameSelection(other: PersistedSelection?): Boolean =
+        other != null && copy(selectionContextHash = null) == other.copy(selectionContextHash = null)
 }
 
 data class PendingSelectionTransition(

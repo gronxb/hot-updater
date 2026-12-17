@@ -57,7 +57,9 @@ tombstone with a higher generation.
 
 The compiler keeps a frontier of 11 artifacts for update and crash selection,
 plus every compatible enabled Release, so a rollback can find the predecessor
-of any active Release. Rollback candidates ignore rollout and target cohorts.
+of any active Release. A rollback selects the newest older Release the
+device's cohort is eligible for, so it never lands on a Release the next check
+would roll back again.
 The catalog is never truncated: a change whose compiled catalog exceeds
 256 KiB fails before anything is written, and the previous Releases and
 catalog stay.
