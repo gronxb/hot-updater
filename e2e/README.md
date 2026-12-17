@@ -382,3 +382,5 @@ Checks that do not access devices:
 pnpm -w e2e:test:type
 pnpm exec vitest run --project=unit:e2e
 ```
+
+<!-- e2e smoke test -->
