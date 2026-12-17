@@ -178,6 +178,8 @@ jobs:
             profile_env="e2e-profiles"
           fi
 
+          echo "Planned PR #${pr} @ ${sha}: has_ios=${has_ios} has_android=${has_android} env=${profile_env}"
+
           {
             echo "should_run=true"
             echo "pr=${pr}"
@@ -198,7 +200,11 @@ jobs:
 
   ios:
     needs: [plan]
-    if: needs.plan.outputs.should_run == 'true' && needs.plan.outputs.has_ios == 'true'
+    if: >-
+      !cancelled() &&
+      needs.plan.result == 'success' &&
+      needs.plan.outputs.should_run == 'true' &&
+      needs.plan.outputs.has_ios == 'true'
     runs-on: macos-15
     timeout-minutes: 90
     environment: ${{ needs.plan.outputs.profile_environment }}
@@ -340,7 +346,11 @@ jobs:
 
   android:
     needs: [plan]
-    if: needs.plan.outputs.should_run == 'true' && needs.plan.outputs.has_android == 'true'
+    if: >-
+      !cancelled() &&
+      needs.plan.result == 'success' &&
+      needs.plan.outputs.should_run == 'true' &&
+      needs.plan.outputs.has_android == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     environment: ${{ needs.plan.outputs.profile_environment }}
