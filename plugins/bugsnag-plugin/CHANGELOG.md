@@ -1,5 +1,14 @@
 # @hot-updater/bugsnag-plugin
 
+## 1.2.5
+
+### Patch Changes
+
+- Updated dependencies [3d1a0e9]
+- Updated dependencies [9f32ff0]
+  - @hot-updater/protocol@1.2.5
+  - @hot-updater/plugin-core@1.2.5
+
 ## 1.2.4
 
 ### Patch Changes
