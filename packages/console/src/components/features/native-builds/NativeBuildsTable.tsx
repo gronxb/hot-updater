@@ -57,6 +57,7 @@ import { ALL_CHANNELS } from "@/lib/constants";
 import {
   formatByteSize,
   nativeBuildArtifacts,
+  nativeBuildFileName,
   nativeBuildVersionLabel,
   nativeBuildChannel,
   platformLabel,
@@ -176,6 +177,26 @@ function EmptyState({
         <ArrowUpRight data-icon="inline-end" />
       </a>
     </DataTableEmpty>
+  );
+}
+
+/** Show only a recognizable artifact filename. A storage adapter can
+ * return an opaque key or a signed URL rather than a named file. */
+function ArtifactFileName({ build }: { readonly build: NativeBuildRow }) {
+  const name = nativeBuildFileName(build);
+  const suffix =
+    build.artifact_kind === "app" ? ".app.zip" : `.${build.artifact_kind}`;
+  if (!name.toLowerCase().endsWith(suffix) || /[/?#\\]/.test(name)) {
+    return null;
+  }
+  return (
+    <bdi
+      className="block min-w-0 truncate text-xs text-muted-foreground"
+      title={name}
+      translate="no"
+    >
+      {name}
+    </bdi>
   );
 }
 
@@ -337,7 +358,10 @@ function BuildRow({
       }
     >
       <TableCell>
-        <BuildIdentity build={build} inTable newer={newer} older={older} />
+        <div className="flex max-w-24 flex-col gap-1">
+          <BuildIdentity build={build} inTable newer={newer} older={older} />
+          <ArtifactFileName build={build} />
+        </div>
       </TableCell>
       <TableCell>
         <ChannelFilterButton channel={channel} onChannel={onChannel} />
@@ -413,6 +437,7 @@ function BuildCard({
         />
         <BuildIdentity build={build} />
         {older ? <OlderBuildLabel newer={newer} /> : null}
+        <ArtifactFileName build={build} />
       </div>
       <div className="flex min-w-0">
         <ChannelFilterButton channel={channel} onChannel={onChannel} />

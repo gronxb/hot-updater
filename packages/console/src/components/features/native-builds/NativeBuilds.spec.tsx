@@ -178,6 +178,41 @@ describe("NativeBuildsTable", () => {
     return row.querySelectorAll("td")[index]!.textContent;
   };
 
+  it("distinguishes artifacts on the same channel without showing signed URLs", () => {
+    const ipa = (n: number, filename: string) =>
+      build({
+        id: id(n),
+        platform: "ios",
+        artifact_kind: "ipa",
+        artifact_storage_uri: `https://cdn.example.com/private/${filename}?sig=hidden#download`,
+      });
+    render(
+      <NativeBuildsTable
+        builds={builds([
+          ipa(1, "First%20App.ipa"),
+          ipa(2, "Second.ipa"),
+          ipa(3, "opaque-key"),
+          ipa(4, "nested%2Fname.ipa"),
+        ])}
+        channel={undefined}
+        onChannel={vi.fn()}
+        paged={false}
+      />,
+    );
+
+    const [, first, second, opaque, nested] = screen.getAllByRole("row");
+    expect(cellText(first!, "Artifact")).toBe("IPAFirst App.ipa");
+    expect(cellText(second!, "Artifact")).toBe("IPASecond.ipa");
+    expect(cellText(opaque!, "Artifact")).toBe("IPA");
+    expect(cellText(nested!, "Artifact")).toBe("IPA");
+    expect(screen.getByTitle("First App.ipa").textContent).toBe(
+      "First App.ipa",
+    );
+    expect(screen.getByRole("table").innerHTML).not.toMatch(
+      /private|sig=hidden/,
+    );
+  });
+
   it("badges the marked build, from its row", () => {
     render(
       <NativeBuildsTable
@@ -209,9 +244,9 @@ describe("NativeBuildsTable", () => {
 
     expect(screen.getAllByText("Sandbox")).toHaveLength(1);
     const [tagged, untagged] = screen.getAllByRole("row").slice(1);
-    expect(cellText(tagged!, "Artifact")).toBe("APKSandbox");
+    expect(cellText(tagged!, "Artifact")).toBe("APKSandboxapp-release.apk");
     expect(cellText(tagged!, "Store")).not.toContain("Sandbox");
-    expect(cellText(untagged!, "Artifact")).toBe("APK");
+    expect(cellText(untagged!, "Artifact")).toBe("APKapp-release.apk");
   });
 
   it("tags a sandbox build's card beside its kind, on its first line", () => {
@@ -235,7 +270,7 @@ describe("NativeBuildsTable", () => {
 
       const [tagged, untagged] = screen.getAllByRole("article");
       const [header, channel] = [...tagged!.children];
-      expect(header!.textContent).toBe("APKSandbox");
+      expect(header!.textContent).toBe("APKSandboxapp-release.apk");
       expect(channel!.textContent).toBe("pr-130");
       expect(within(untagged!).queryByText("Sandbox")).toBeNull();
     } finally {
