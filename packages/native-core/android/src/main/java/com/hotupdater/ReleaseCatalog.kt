@@ -54,7 +54,8 @@ internal data class ReleaseCatalog(
     val releases: List<ReleaseCatalogDescriptor>,
     /**
      * Enabled compatible Releases ordered newest first, where a device keeps its
-     * active Release or rolls back to the newest Release before it.
+     * active Release or rolls back to the newest Release before it that its
+     * cohort is eligible for.
      */
     val rollbackReleases: List<ReleaseCatalogDescriptor>,
 )

@@ -111,7 +111,8 @@ export interface ReleaseCatalog {
   readonly releases: readonly ReleaseCatalogDescriptor[];
   /**
    * Enabled compatible Releases ordered newest first, where a device keeps its
-   * active Release or rolls back to the newest Release before it.
+   * active Release or rolls back to the newest Release before it that its
+   * cohort is eligible for.
    */
   readonly rollbackReleases: readonly ReleaseCatalogDescriptor[];
 }
@@ -359,9 +360,12 @@ export function selectDesiredRelease(
       return desiredBundle(current, "UPDATE");
     }
 
+    // Only a Release the device's cohort is eligible for: an ineligible one
+    // would stop being `current` on the next check and roll back again.
     const rollback = rollbackReleases.find(
       (release) =>
         isSafeBundleRelease(release) &&
+        isReleaseEligibleForCohort(release, input.cohort) &&
         (activeReleaseId !== null
           ? release.releaseId < activeReleaseId
           : release.bundleId < input.currentBundleId),

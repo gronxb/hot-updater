@@ -413,8 +413,11 @@ func selectDesiredRelease(_ catalog: ReleaseCatalog, input: ReleaseSelectionInpu
             return desiredBundle(current, bundleId: bundleId, status: .update)
         }
 
+        // Only a Release the device's cohort is eligible for: an ineligible one
+        // would stop being `current` on the next check and roll back again.
         for release in rollbackReleases {
-            guard let bundleId = safeBundleId(release) else {
+            guard let bundleId = safeBundleId(release),
+                  isReleaseEligibleForCohort(release, cohort: input.cohort) else {
                 continue
             }
             let isOlder = activeReleaseId.map { release.releaseId.jsLess($0) }

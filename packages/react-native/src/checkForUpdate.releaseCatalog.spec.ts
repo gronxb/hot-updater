@@ -980,7 +980,7 @@ describe("checkForUpdate Release catalog protocol", () => {
           kind: "BUNDLE",
           message: "Previous Release",
           releaseId: RELEASE_ID,
-          rolloutCohortCount: 0,
+          rolloutCohortCount: 1000,
           shouldForceUpdate: false,
           targetCohorts: [],
         },
@@ -1033,12 +1033,7 @@ describe("checkForUpdate Release catalog protocol", () => {
     });
     const catalog = createCatalog({
       releases: [],
-      rollbackReleases: [
-        {
-          ...createCatalog().releases[0]!,
-          rolloutCohortCount: 0,
-        },
-      ],
+      rollbackReleases: createCatalog().releases,
     });
     const { checkForUpdate } = await import("./checkForUpdate");
     const { client } = createClient(catalog);

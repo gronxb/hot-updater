@@ -77,7 +77,8 @@ struct ReleaseCatalog {
     /// Release descriptors ordered newest first.
     let releases: [ReleaseCatalogDescriptor]
     /// Enabled compatible Releases ordered newest first, where a device keeps
-    /// its active Release or rolls back to the newest Release before it.
+    /// its active Release or rolls back to the newest Release before it that
+    /// its cohort is eligible for.
     let rollbackReleases: [ReleaseCatalogDescriptor]
 }
 

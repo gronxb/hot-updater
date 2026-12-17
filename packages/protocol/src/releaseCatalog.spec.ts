@@ -148,7 +148,7 @@ describe("selectDesiredRelease", () => {
     });
   });
 
-  it("rolls an ineligible active Release back without applying rollout to the predecessor", () => {
+  it("rolls an ineligible active Release back past a predecessor the device is not eligible for", () => {
     const desired = selectDesiredRelease(
       catalog([descriptor(4, { rolloutCohortCount: 0 })], {
         rollbackReleases: [
@@ -167,8 +167,7 @@ describe("selectDesiredRelease", () => {
     );
 
     expect(desired).toMatchObject({
-      bundleId: bundleId(3),
-      releaseId: releaseId(3),
+      kind: "BUILTIN",
       shouldForceUpdate: true,
       status: "ROLLBACK",
     });
@@ -223,6 +222,74 @@ describe("selectDesiredRelease", () => {
         crashedBundleIds: [],
         currentBundleId: bundleId(4),
         minBundleId: bundleId(3),
+      },
+    );
+
+    expect(desired).toMatchObject({ kind: "BUILTIN", status: "ROLLBACK" });
+  });
+
+  it("rolls back past an older Release the device's cohort is not eligible for", () => {
+    const desired = selectDesiredRelease(
+      catalog([], {
+        rollbackReleases: [
+          descriptor(4, { rolloutCohortCount: 0, targetCohorts: ["qa"] }),
+          descriptor(3),
+        ],
+      }),
+      {
+        activeReleaseId: releaseId(5),
+        builtInBundleId: bundleId(0),
+        cohort: "1",
+        crashedBundleIds: [],
+        currentBundleId: bundleId(5),
+        minBundleId: bundleId(1),
+      },
+    );
+
+    expect(desired).toMatchObject({
+      releaseId: releaseId(3),
+      status: "ROLLBACK",
+    });
+  });
+
+  it("rolls back to an older Release that targets the device's cohort", () => {
+    const desired = selectDesiredRelease(
+      catalog([], {
+        rollbackReleases: [
+          descriptor(4, { rolloutCohortCount: 0, targetCohorts: ["qa"] }),
+          descriptor(3),
+        ],
+      }),
+      {
+        activeReleaseId: releaseId(5),
+        builtInBundleId: bundleId(0),
+        cohort: "qa",
+        crashedBundleIds: [],
+        currentBundleId: bundleId(5),
+        minBundleId: bundleId(1),
+      },
+    );
+
+    expect(desired).toMatchObject({
+      releaseId: releaseId(4),
+      status: "ROLLBACK",
+    });
+  });
+
+  it("falls back to the built-in bundle when no older Release is eligible", () => {
+    const desired = selectDesiredRelease(
+      catalog([], {
+        rollbackReleases: [
+          descriptor(4, { rolloutCohortCount: 0, targetCohorts: ["qa"] }),
+        ],
+      }),
+      {
+        activeReleaseId: releaseId(5),
+        builtInBundleId: bundleId(0),
+        cohort: "1",
+        crashedBundleIds: [],
+        currentBundleId: bundleId(5),
+        minBundleId: bundleId(1),
       },
     );
 
