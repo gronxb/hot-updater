@@ -132,6 +132,61 @@ esac
   }
 });
 
+it("routes status, wait, reason, log, and cancel to GitHub Actions e2e.yml via gh", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "verify-workflow-cmds-"));
+  try {
+    writeFileSync(
+      path.join(dir, "gh"),
+      `#!/bin/sh
+echo "$*" >> "$LOG"
+case "$1 $2" in
+ "run list") echo '[{"databaseId":777,"displayTitle":"E2E","event":"issue_comment","status":"completed","conclusion":"success","headBranch":"main","headSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:05:00Z","url":"https://github.com/gronxb/hot-updater/actions/runs/777"}]';;
+ "run watch") exit 0;;
+ "run view") printf "line1\\nline2\\nline3\\n";;
+ "run cancel") exit 0;;
+ *) exit 1;;
+esac
+`,
+      { mode: 0o700 },
+    );
+    const log = path.join(dir, "calls");
+    const env = {
+      ...process.env,
+      PATH: dir + ":" + process.env.PATH,
+      LOG: log,
+    };
+    const statusJson = execFileSync(
+      "./scripts/hot-updater-agent",
+      ["-json", "status", "-limit", "5"],
+      { env, encoding: "utf8" },
+    );
+    expect(JSON.parse(statusJson)).toHaveLength(1);
+    execFileSync("./scripts/hot-updater-agent", ["wait", "777"], { env });
+    const reasonOut = execFileSync(
+      "./scripts/hot-updater-agent",
+      ["reason", "777", "-tail", "2"],
+      { env, encoding: "utf8" },
+    );
+    expect(reasonOut.trim().split("\n")).toEqual(["line2", "line3"]);
+    execFileSync("./scripts/hot-updater-agent", ["log", "777"], { env });
+    execFileSync("./scripts/hot-updater-agent", ["cancel", "777"], { env });
+    const calls = readFileSync(log, "utf8").trim().split("\n");
+    expect(calls[0]).toContain(
+      "run list --repo gronxb/hot-updater --workflow e2e.yml --limit 5",
+    );
+    expect(calls[1]).toBe(
+      "run watch 777 --repo gronxb/hot-updater --exit-status",
+    );
+    expect(calls[2]).toBe(
+      "run view 777 --repo gronxb/hot-updater --log-failed",
+    );
+    expect(calls[3]).toBe("run view 777 --repo gronxb/hot-updater --log");
+    expect(calls[4]).toBe("run cancel 777 --repo gronxb/hot-updater");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 it("disconnects after a failed lease and reports the original open error", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "verify-cleanup-"));
   try {

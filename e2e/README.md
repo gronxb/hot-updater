@@ -33,11 +33,12 @@ private dashboard credentials. Use separate environments for different
 prepared profiles.
 
 Without `-local`, the CLI selects an open PR in this repository using
-`gh pr view` or `-pr <number>`. It dispatches the private verification workflow
-and waits for that run. A changed head requires another verification. Use
-`e2e` instead of `verify` to submit without waiting. The workflow must be on
-the private repository's main branch, and the selected commit must include
-this CLI. The globally installed dashboard client remains separate.
+`gh pr view` or `-pr <number>`. It dispatches `.github/workflows/e2e.yml` on
+`gronxb/hot-updater` and waits for that run. A changed head requires another
+verification. Use `e2e` instead of `verify` to submit without waiting, and use
+`status`, `wait`, `reason`, `log`, or `cancel` to inspect or manage runs.
+Maintainers can also trigger the same workflow without the CLI by commenting
+`/e2e` on a PR.
 
 ## PR discovery
 

@@ -1,6 +1,6 @@
 ---
 name: manual-qa
-description: Execute a caller's natural-language HotUpdater QA scenario on `examples/v0.85.0` with profile-scoped infrastructure prepared by `hot-updater-agent` and app interactions driven through `agent-device`. Use for AI-led manual OTA QA rather than the full E2E runner.
+description: Execute a caller's natural-language HotUpdater QA scenario locally on `examples/v0.85.0` with local `standalone-kysely` infrastructure (PGlite + local S3 + Release build) and app interactions driven through `agent-device`. Use for AI-led manual OTA QA rather than the full E2E workflow.
 ---
 
 # Hot Updater Manual QA
@@ -9,46 +9,55 @@ The only required caller input is a natural-language scenario. Accept the
 user's intent directly; never require or reinterpret it as a file name from
 `e2e/shared/scenarios`.
 
-Always load and follow
-[$hot-updater-agent](../hot-updater-agent/SKILL.md) and
-[$agent-device](../agent-device/SKILL.md), then read
+For automated regression verification on GitHub Actions (`.github/workflows/e2e.yml`),
+use [$hot-updater-agent](../hot-updater-agent/SKILL.md) instead of manual QA.
+For interactive manual QA on a local simulator/emulator, load
+[$agent-device](../agent-device/SKILL.md) and read
 [references/runtime-targets.md](references/runtime-targets.md).
 
 ## Defaults
 
-- Profile: `standalone-kysely`.
+- Profile: `standalone-kysely` (local PGlite + local S3, no secrets or external bot needed).
 - Platforms: iOS, then Android, strictly sequential.
-- Environment target: `examples/v0.85.0/.env.hotupdater`.
-- Git target: the exact current `HEAD` SHA.
-- Lease: two hours.
+- Target app: `examples/v0.85.0`.
+- Git target: the exact current working tree (`HEAD`).
 
-Honor explicit profile, platform, ref, environment target, or lease overrides.
-Never ask for them when the defaults are sufficient.
+Honor explicit profile, platform, or target overrides. Never ask for them when
+the defaults are sufficient.
 
-## Start The Prepared Environment
+## Prepare The Local Environment
 
-For each platform, run from the repository root:
+The legacy `hot-updater-agent manual start` bot lease no longer exists. Prepare
+the local simulator/emulator and Release build directly from the repository root:
+
+1. Check available devices:
 
 ```bash
-hot-updater-agent -json manual start standalone-kysely \
-  -platform ios \
-  -ref "$(git rev-parse HEAD)" \
-  -env-target examples/v0.85.0/.env.hotupdater \
-  -ttl 2h
+pnpm -w e2e -- --devices
 ```
 
-The command waits for readiness. Treat the returned JSON handoff as the only
-source of truth. It includes:
+2. Build workspace packages, export the signing public key, generate the
+   fingerprint, and build the Release artifact for the chosen platform (or let
+   `pnpm -w e2e -- --platform <ios|android> --scenario <name>` prepare a clean
+   local `standalone-kysely` environment automatically):
 
-- session ID, status, expiry, resolved ref, and log path;
-- retained worktree, scenario root, and injected env target;
-- control, runtime-config, and update-server URLs;
-- platform, device ID, app ID, release artifact path, and agent-device session;
-- exact `boot`, `install`, `open`, `snapshot`, and `close` commands;
-- the exact cleanup command.
+```bash
+pnpm -w build
+pnpm -w e2e:build -- --platform <ios|android>
+```
 
-Do not reconstruct fixed ports, paths, app IDs, devices, or agent-device flags.
-Use the values and commands returned for this session.
+3. For a focused one-scenario baseline or quick control-server bootstrap, you
+   can also run a single deterministic scenario locally via:
+
+```bash
+./scripts/hot-updater-agent verify -local -platform <ios|android> -scenario release-ota-recovery
+```
+
+When driving an ad-hoc manual session directly with `agent-device`, start the
+local provider (`examples-server/hono-kysely`) and control server
+(`e2e/shared/scripts/control-server.ts`) on free loopback ports, preserve
+mutable files in `examples/v0.85.0`, and configure Android `adb reverse` when
+testing on Android (see [references/runtime-targets.md](references/runtime-targets.md)).
 
 ## Turn Natural Language Into A Manual Plan
 
@@ -65,8 +74,7 @@ regression suite. If a required expectation is genuinely ambiguous after
 inspecting the app and control contracts, stop and name the ambiguity instead
 of inventing a pass condition.
 
-Use the prepared worktree to discover how to carry out the plan. Read only the
-relevant parts of:
+Read only the relevant parts of:
 
 - `examples/v0.85.0/src/e2eApp` for routes, actions, testIDs, and visible
   evidence;
@@ -76,27 +84,26 @@ relevant parts of:
 - `e2e/shared/scenarios` only as optional implementation examples for a similar
   step, never as the accepted input vocabulary or an exact script to run.
 
-Do not create an automated scenario file or run the full E2E suite.
+Do not create an automated scenario file or run the full E2E suite unless asked.
 
 ## Execute With Control APIs And Agent Device
 
-- Before the first app step, run the returned `bootCommand`, `installCommand`,
-  and `openCommand` in that order.
-- Use the returned agent-device session/device binding for every app command.
+- Install the Release artifact and open the app with runtime launch arguments
+  (`HOT_UPDATER_E2E_RUNTIME_CONFIG_URL` / `HOT_UPDATER_E2E_APP_BASE_URL`).
+- Use an explicit `agent-device` session/device binding for every app command.
   Open the focused route for the intended action or evidence, take an
   interactive snapshot, then use refs/selectors with `--settle` for mutations.
-- Verify named expectations with agent-device `wait`, `get`, `is`, `find`, or
+- Verify named expectations with `agent-device` `wait`, `get`, `is`, `find`, or
   settled diffs. A screenshot or bare snapshot alone is not a pass condition.
-- POST infrastructure/deploy/state operations to
-  `<handoff.controlBaseUrl><path>`. For responses containing `jobId`, poll
-  `GET /e2e/jobs/<jobId>` until `succeeded`; fail on `failed` or `cancelled`.
+- POST infrastructure/deploy/state operations to `<controlBaseUrl><path>`. For
+  responses containing `jobId`, poll `GET /e2e/jobs/<jobId>` until `succeeded`;
+  fail on `failed` or `cancelled`.
 - Record every returned Bundle ID, Release ID, authority, scope, generation,
   cohort, marker, and other value needed by a later assertion. Never continue
   with an empty or guessed value.
 - Before a fresh launch, POST `/e2e/prepare-app-launch`; for reload, close the
-  app, prepare the launch, then reopen it. Use
-  `/e2e/reset-local-app-state` only when the user's precondition requires a
-  clean local state.
+  app, prepare the launch, then reopen it. Use `/e2e/reset-local-app-state` only
+  when the user's precondition requires a clean local state.
 - For mapped action results, mirror `driver.ts`: reset the relevant
   `/e2e/screen-state` field to `idle`, perform the UI action, and wait through
   `runtimeConfigUrl` until the field reaches the expected value. Reattach
@@ -131,18 +138,16 @@ control response, or native state.
 Always clean up in a `finally`-style path, including assertion failure or user
 interruption:
 
-1. Run the returned `closeCommand` if the app/session was opened.
-2. Run `hot-updater-agent manual stop <session-id>`.
-3. Confirm `hot-updater-agent manual status <session-id>` is `stopped` (or
-   `expired` if the lease elapsed).
-
-Do not start Android until the iOS session has stopped. A manual session owns
-an exclusive dashboard E2E lease, so leaving it ready blocks queued E2E work.
+1. Close the `agent-device` session and terminate the app.
+2. Call `POST <controlBaseUrl>/e2e/cleanup` and stop any locally started
+   control server, provider server, local S3 server, and Android `adb reverse`
+   mappings.
+3. Restore any modified files in `examples/v0.85.0` (`.env.hotupdater`,
+   `hot-updater.config.ts`, `keys/`, `fingerprint.json`).
 
 ## Reporting
 
-Report the user's scenario, resolved manual plan, profile, platform, prepared
-commit, session ID, deployed Release/Bundle pairs, saved runtime variables,
-each assertion and evidence source, final status, and cleanup result. On
-failure include the failing stage, control response or snapshot evidence, and
-the session log path.
+Report the user's scenario, resolved manual plan, profile, platform, commit SHA,
+deployed Release/Bundle pairs, saved runtime variables, each assertion and
+evidence source, final status, and cleanup result. On failure include the
+failing stage and control response or snapshot evidence.

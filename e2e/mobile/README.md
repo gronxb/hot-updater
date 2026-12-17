@@ -69,9 +69,11 @@ On iOS the headless scenario starts a background URLSession download while the e
 - **The OTA service** starts the control server, sets up the Android reverse
   mappings and proves cleanup after the scenarios finish. Direct runs also
   use the service to prepare their local provider and Release build.
-- **The bot** queues profile and app combinations, provisions worktrees,
-  passes the prepared provider and cached build to e2e, archives artifacts,
-  and quarantines devices after an uncertain run.
+- **GitHub Actions (`.github/workflows/e2e.yml`)** gates PR runs on
+  `e2e-approval`, dispatches `/e2e` commands or `./scripts/hot-updater-agent`
+  requests across `macos-15` (iOS) and `ubuntu-latest` KVM (Android), loads
+  optional cloud credentials from `e2e-profiles`, posts traffic-light PR status
+  comments, and uploads SDK reports and failure traces.
 
 ## Running
 

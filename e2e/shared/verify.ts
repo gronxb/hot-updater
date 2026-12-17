@@ -200,12 +200,184 @@ function run(command: string, args: string[], env = process.env) {
   return child.status ?? 1;
 }
 
-export function verify(argv: string[]) {
-  const [mode, ...args] = argv;
-  if (mode !== "verify" && mode !== "e2e")
-    throw Error(
-      "Use hot-updater-agent verify [-pr N] [-target name|all] [-platform full|ios|android] [-profile name] [-scenario name] [-local] [-dry-run]",
+const usage = `Usage:
+  hot-updater-agent verify [-pr N] [-target name|all] [-platform full|ios|android] [-profile name] [-track greenfield|brownfield] [-scenario name] [-local] [-dry-run]
+  hot-updater-agent e2e    [-pr N] [-target name|all] [-platform full|ios|android] [-profile name] [-track greenfield|brownfield] [-scenario name] [-wait]
+  hot-updater-agent [-json] status [-limit N] [-pr N]
+  hot-updater-agent wait   <run-id>
+  hot-updater-agent reason <run-id> [-tail N]
+  hot-updater-agent log    <run-id> [-tail N]
+  hot-updater-agent cancel <run-id>
+
+All remote commands target .github/workflows/${workflow} on ${actionsRepo} via gh CLI.`;
+
+function positiveInt(
+  value: string | undefined,
+  fallback: number,
+  name: string,
+) {
+  if (value === undefined) return fallback;
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0)
+    throw Error(`${name} must be a positive integer`);
+  return parsed;
+}
+
+function requireRunId(value: string | undefined): string {
+  if (!value || !/^[1-9][0-9]*$/.test(value))
+    throw Error("Provide a numeric GitHub Actions workflow run ID");
+  return value;
+}
+
+function runStatus(args: string[], jsonOutput: boolean): number {
+  const { values } = parseArgs({
+    args: args.map((arg) => (/^-[a-z]/.test(arg) ? "-" + arg : arg)),
+    options: {
+      limit: { type: "string" },
+      pr: { type: "string" },
+      json: { type: "boolean" },
+    },
+  });
+  const limit = positiveInt(values.limit, 10, "limit");
+  const asJson = jsonOutput || Boolean(values.json);
+  const ghArgs = [
+    "run",
+    "list",
+    "--repo",
+    actionsRepo,
+    "--workflow",
+    workflow,
+    "--limit",
+    String(limit),
+    "--json",
+    "databaseId,displayTitle,event,status,conclusion,headBranch,headSha,createdAt,updatedAt,url",
+  ];
+  const runs = gh(ghArgs) as {
+    databaseId: number;
+    displayTitle: string;
+    event: string;
+    status: string;
+    conclusion: string | null;
+    headBranch: string;
+    headSha: string;
+    createdAt: string;
+    updatedAt: string;
+    url: string;
+  }[];
+  if (values.pr) {
+    if (!/^[1-9][0-9]*$/.test(values.pr)) throw Error("Invalid PR number");
+    const pr = gh([
+      "pr",
+      "view",
+      values.pr,
+      "--repo",
+      repo,
+      "--json",
+      "number,headRefName,headRefOid,url",
+    ]) as {
+      number: number;
+      headRefName: string;
+      headRefOid: string;
+      url: string;
+    };
+    const filtered = runs.filter(
+      (r) =>
+        r.headBranch === pr.headRefName ||
+        r.headSha === pr.headRefOid ||
+        r.displayTitle.includes(`#${pr.number}`),
     );
+    if (asJson) {
+      console.log(JSON.stringify({ pr, runs: filtered }, null, 2));
+      return 0;
+    }
+    for (const r of filtered) {
+      console.log(
+        `${r.databaseId}\t${r.status}\t${r.conclusion ?? "-"}\t${r.event}\t${r.headSha.slice(0, 7)}\t${r.url}`,
+      );
+    }
+    return 0;
+  }
+  if (asJson) {
+    console.log(JSON.stringify(runs, null, 2));
+    return 0;
+  }
+  for (const r of runs) {
+    console.log(
+      `${r.databaseId}\t${r.status}\t${r.conclusion ?? "-"}\t${r.event}\t${r.headSha.slice(0, 7)}\t${r.url}`,
+    );
+  }
+  return 0;
+}
+
+function runWait(args: string[]): number {
+  const { positionals } = parseArgs({
+    args: args.map((arg) => (/^-[a-z]/.test(arg) ? "-" + arg : arg)),
+    options: { tail: { type: "string" } },
+    allowPositionals: true,
+  });
+  const runId = requireRunId(positionals[0]);
+  return run("gh", [
+    "run",
+    "watch",
+    runId,
+    "--repo",
+    actionsRepo,
+    "--exit-status",
+  ]);
+}
+
+function runLogs(args: string[], failedOnly: boolean): number {
+  const { values, positionals } = parseArgs({
+    args: args.map((arg) => (/^-[a-z]/.test(arg) ? "-" + arg : arg)),
+    options: { tail: { type: "string" } },
+    allowPositionals: true,
+  });
+  const runId = requireRunId(positionals[0]);
+  const tail = values.tail ? positiveInt(values.tail, 240, "tail") : undefined;
+  const output = execFileSync(
+    "gh",
+    [
+      "run",
+      "view",
+      runId,
+      "--repo",
+      actionsRepo,
+      failedOnly ? "--log-failed" : "--log",
+    ],
+    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+  );
+  const trimmed = output.endsWith("\n") ? output.slice(0, -1) : output;
+  const lines = trimmed ? trimmed.split("\n") : [];
+  const sliced = tail ? lines.slice(-tail) : lines;
+  if (sliced.length > 0) process.stdout.write(`${sliced.join("\n")}\n`);
+  return 0;
+}
+
+function runCancel(args: string[]): number {
+  const runId = requireRunId(args[0]);
+  return run("gh", ["run", "cancel", runId, "--repo", actionsRepo]);
+}
+
+export function verify(argv: string[]) {
+  let jsonOutput = false;
+  const rest = [...argv];
+  while (rest[0] === "-json" || rest[0] === "--json") {
+    jsonOutput = true;
+    rest.shift();
+  }
+  const [mode, ...args] = rest;
+  if (!mode || mode === "-h" || mode === "--help" || mode === "help") {
+    console.log(usage);
+    return 0;
+  }
+  if (mode === "status") return runStatus(args, jsonOutput);
+  if (mode === "wait") return runWait(args);
+  if (mode === "reason") return runLogs(args, true);
+  if (mode === "log") return runLogs(args, false);
+  if (mode === "cancel") return runCancel(args);
+  if (mode !== "verify" && mode !== "e2e") {
+    throw Error(`Unsupported command "${mode}".\n\n${usage}`);
+  }
   const options = parseVerify(args);
   if (options.local || options["dry-run"]) {
     const cells = planVerify(options);
