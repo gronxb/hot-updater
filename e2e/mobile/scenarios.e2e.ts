@@ -10,6 +10,7 @@ import type { ControlClient, JsonObject } from "../shared/control-client.ts";
 import {
   getScenarioDefinition,
   listScenarioNames,
+  listSuiteNames,
 } from "../shared/scenarios.ts";
 import { e2eTargetFixture } from "../shared/target-fixtures.ts";
 import { loadE2eTarget } from "../shared/targets.ts";
@@ -22,7 +23,7 @@ const prepared = process.env.HOT_UPDATER_E2E_MOBILE_CONTEXT
   ? readMobileContext()
   : undefined;
 const names = prepared?.scenarioNames ?? [
-  ...new Set([...listScenarioNames(), ...listScenarioNames("brownfield")]),
+  ...new Set(listSuiteNames().flatMap((suite) => listScenarioNames(suite))),
 ];
 
 type OtaWorker = MobileContext & { launchArguments?: string[] };

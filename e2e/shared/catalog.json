@@ -1,0 +1,464 @@
+{
+  "version": 1,
+  "profiles": [
+    "standalone-kysely",
+    "standalone-drizzle",
+    "standalone-prisma",
+    "standalone-dynamodb",
+    "standalone-mongodb",
+    "aws",
+    "azure",
+    "cloudflare",
+    "firebase",
+    "supabase",
+    "vercel"
+  ],
+  "defaultTarget": "v0.85.0",
+  "brownfieldTarget": "brownfield-host",
+  "suites": {
+    "default": [
+      "startup-hang-recovery",
+      "headless-launch-keeps-staged-bundle",
+      "interrupted-launch-retries-bundle",
+      "launch-status-after-session-install",
+      "release-ota-recovery",
+      "multi-asset-replacement",
+      "bspatch-builtin-to-diff-ota",
+      "bspatch-consecutive-diff-ota",
+      "bspatch-disabled-chain-rollback",
+      "bspatch-manifest-diff-fallback",
+      "store-install-patches-from-built-in",
+      "store-install-built-in-mismatch-downloads",
+      "store-install-patches-from-marked-build",
+      "runtime-channel-switch-reset",
+      "numeric-cohort-rollout",
+      "target-cohorts-only",
+      "target-cohorts-rollout-interaction",
+      "targeted-cohort-switchback",
+      "force-update-auto-reload",
+      "skipped-force-update-propagates",
+      "disabled-bundle-rollback-to-builtin",
+      "disabled-bundle-rollback-to-previous-ota",
+      "same-version-native-upgrade",
+      "fingerprint-initial-install",
+      "catalog-only-no-update",
+      "same-bundle-release-adoption",
+      "ota-after-going-back-to-a-build",
+      "size-aware-artifact-selection",
+      "asset-heavy-ota-uses-archive",
+      "stale-catalog-after-newer-generation",
+      "slow-old-artifact-after-newer-install",
+      "failed-download-same-generation-retry",
+      "failed-verification-not-redownloaded",
+      "resumed-background-archive-download",
+      "download-before-link-expiry",
+      "republished-crashed-bundle-skipped",
+      "crash-then-next-safe-update",
+      "post-content-crash-native-recovery",
+      "post-content-crash-native-rollback",
+      "runtime-channel-crash-restore",
+      "ten-crash-history-safe-bundle",
+      "remote-config-fetch-activate",
+      "foreign-signing-key-refused",
+      "release-label-in-app"
+    ],
+    "brownfield": [
+      "startup-hang-recovery",
+      "interrupted-launch-retries-bundle",
+      "launch-status-after-session-install",
+      "release-ota-recovery",
+      "multi-asset-replacement",
+      "bspatch-builtin-to-diff-ota",
+      "bspatch-consecutive-diff-ota",
+      "bspatch-disabled-chain-rollback",
+      "bspatch-manifest-diff-fallback",
+      "runtime-channel-switch-reset",
+      "numeric-cohort-rollout",
+      "target-cohorts-only",
+      "target-cohorts-rollout-interaction",
+      "targeted-cohort-switchback",
+      "disabled-bundle-rollback-to-builtin",
+      "disabled-bundle-rollback-to-previous-ota",
+      "fingerprint-initial-install",
+      "catalog-only-no-update",
+      "same-bundle-release-adoption",
+      "size-aware-artifact-selection",
+      "asset-heavy-ota-uses-archive",
+      "stale-catalog-after-newer-generation",
+      "slow-old-artifact-after-newer-install",
+      "failed-download-same-generation-retry",
+      "failed-verification-not-redownloaded",
+      "resumed-background-archive-download",
+      "download-before-link-expiry",
+      "republished-crashed-bundle-skipped",
+      "crash-then-next-safe-update",
+      "runtime-channel-crash-restore",
+      "ten-crash-history-safe-bundle",
+      "remote-config-fetch-activate",
+      "foreign-signing-key-refused",
+      "release-label-in-app",
+      "brownfield-native-required-update",
+      "brownfield-native-minor-update",
+      "brownfield-instances-update-independently",
+      "brownfield-instance-rollback-isolated",
+      "brownfield-instance-crash-rolls-back-only-itself",
+      "brownfield-instance-load-crash-rolls-back-only-itself"
+    ],
+    "native-target": [
+      "startup-hang-recovery",
+      "headless-launch-keeps-staged-bundle",
+      "interrupted-launch-retries-bundle",
+      "launch-status-after-session-install",
+      "release-ota-recovery",
+      "multi-asset-replacement",
+      "bspatch-builtin-to-diff-ota",
+      "bspatch-consecutive-diff-ota",
+      "bspatch-disabled-chain-rollback",
+      "bspatch-manifest-diff-fallback",
+      "store-install-patches-from-built-in",
+      "store-install-built-in-mismatch-downloads",
+      "store-install-patches-from-marked-build",
+      "runtime-channel-switch-reset",
+      "numeric-cohort-rollout",
+      "target-cohorts-only",
+      "target-cohorts-rollout-interaction",
+      "targeted-cohort-switchback",
+      "force-update-auto-reload",
+      "skipped-force-update-propagates",
+      "disabled-bundle-rollback-to-builtin",
+      "disabled-bundle-rollback-to-previous-ota",
+      "same-version-native-upgrade",
+      "fingerprint-initial-install",
+      "catalog-only-no-update",
+      "same-bundle-release-adoption",
+      "ota-after-going-back-to-a-build",
+      "size-aware-artifact-selection",
+      "asset-heavy-ota-uses-archive",
+      "stale-catalog-after-newer-generation",
+      "slow-old-artifact-after-newer-install",
+      "failed-download-same-generation-retry",
+      "failed-verification-not-redownloaded",
+      "resumed-background-archive-download",
+      "download-before-link-expiry",
+      "republished-crashed-bundle-skipped",
+      "crash-then-next-safe-update",
+      "post-content-crash-native-recovery",
+      "post-content-crash-native-rollback",
+      "runtime-channel-crash-restore",
+      "ten-crash-history-safe-bundle",
+      "remote-config-fetch-activate",
+      "foreign-signing-key-refused",
+      "release-label-in-app",
+      "other-native-target-release-skipped"
+    ]
+  },
+  "targets": [
+    {
+      "name": "brownfield-host",
+      "appDir": "examples/v0.85.0",
+      "brownfield": true,
+      "suite": "brownfield",
+      "matrix": {
+        "ios": [
+          "standalone-kysely",
+          "standalone-drizzle",
+          "standalone-prisma",
+          "standalone-dynamodb",
+          "standalone-mongodb",
+          "aws",
+          "azure",
+          "cloudflare",
+          "firebase",
+          "supabase",
+          "vercel"
+        ],
+        "android": [
+          "standalone-kysely",
+          "standalone-drizzle",
+          "standalone-prisma",
+          "standalone-dynamodb",
+          "standalone-mongodb",
+          "aws",
+          "azure",
+          "cloudflare",
+          "firebase",
+          "supabase",
+          "vercel"
+        ]
+      },
+      "build": {
+        "artifacts": [
+          {
+            "kind": "directory",
+            "relativePath": "ios/build/Build/Products/Release-iphonesimulator/HotUpdaterExample.app"
+          },
+          {
+            "kind": "file",
+            "relativePath": "android/app/build/outputs/apk/release/app-release.apk"
+          }
+        ],
+        "inputs": [
+          "examples/brownfield-host",
+          "e2e/mobile/build.ts",
+          "e2e/shared",
+          "e2e/runner-contract.json",
+          "examples/e2e-app",
+          "examples/v0.85.0"
+        ]
+      }
+    },
+    {
+      "name": "nitro-ui",
+      "appDir": "examples/nitro-ui",
+      "brownfield": false,
+      "suite": "native-target",
+      "exclusive": [
+        "nitro-ui-next-launch"
+      ],
+      "matrix": {
+        "ios": [
+          "standalone-kysely",
+          "standalone-drizzle",
+          "standalone-prisma",
+          "standalone-dynamodb",
+          "standalone-mongodb",
+          "aws",
+          "azure",
+          "cloudflare",
+          "firebase",
+          "supabase",
+          "vercel"
+        ],
+        "android": [
+          "standalone-kysely",
+          "standalone-drizzle",
+          "standalone-prisma",
+          "standalone-dynamodb",
+          "standalone-mongodb",
+          "aws",
+          "azure",
+          "cloudflare",
+          "firebase",
+          "supabase",
+          "vercel"
+        ]
+      },
+      "build": {
+        "artifacts": [
+          {
+            "kind": "directory",
+            "relativePath": "ios/build/Build/Products/Release-iphonesimulator/NitroUI.app"
+          },
+          {
+            "kind": "file",
+            "relativePath": "android/app/build/outputs/apk/release/app-release.apk"
+          },
+          {
+            "kind": "directory",
+            "relativePath": "ios/build/OtherBuild/NitroUI.app"
+          },
+          {
+            "kind": "file",
+            "relativePath": "android/app/build/outputs/apk/other-build/app-release.apk"
+          }
+        ],
+        "inputs": [
+          "examples/nitro-ui",
+          "e2e/mobile/build.ts",
+          "e2e/shared",
+          "e2e/runner-contract.json",
+          "packages/native-core",
+          "plugins/nitro-ui",
+          "e2e/nitro-ui",
+          "packages/protocol",
+          "e2e/local/prepare.ts",
+          "e2e/run.ts"
+        ]
+      }
+    },
+    {
+      "name": "v0.74.1",
+      "appDir": "examples/v0.74.1",
+      "brownfield": false,
+      "androidPageSize": 4096,
+      "suite": "default",
+      "matrix": {
+        "ios": [
+          "standalone-kysely",
+          "standalone-drizzle",
+          "standalone-prisma",
+          "standalone-dynamodb",
+          "standalone-mongodb",
+          "aws",
+          "azure",
+          "cloudflare",
+          "firebase",
+          "supabase",
+          "vercel"
+        ],
+        "android": [
+          "standalone-kysely",
+          "standalone-drizzle",
+          "standalone-prisma",
+          "standalone-dynamodb",
+          "standalone-mongodb",
+          "aws",
+          "azure",
+          "cloudflare",
+          "firebase",
+          "supabase",
+          "vercel"
+        ]
+      },
+      "build": {
+        "artifacts": [
+          {
+            "kind": "directory",
+            "relativePath": "ios/build/Build/Products/Release-iphonesimulator/HotUpdaterExample.app"
+          },
+          {
+            "kind": "file",
+            "relativePath": "android/app/build/outputs/apk/release/app-release.apk"
+          },
+          {
+            "kind": "directory",
+            "relativePath": "ios/build/OtherBuild/HotUpdaterExample.app"
+          },
+          {
+            "kind": "file",
+            "relativePath": "android/app/build/outputs/apk/other-build/app-release.apk"
+          }
+        ],
+        "inputs": [
+          "examples/v0.74.1",
+          "e2e/mobile/build.ts",
+          "e2e/shared",
+          "e2e/runner-contract.json",
+          "examples/e2e-app"
+        ]
+      }
+    },
+    {
+      "name": "v0.85.0",
+      "appDir": "examples/v0.85.0",
+      "brownfield": false,
+      "suite": "default",
+      "matrix": {
+        "ios": [
+          "standalone-kysely",
+          "standalone-drizzle",
+          "standalone-prisma",
+          "standalone-dynamodb",
+          "standalone-mongodb",
+          "aws",
+          "azure",
+          "cloudflare",
+          "firebase",
+          "supabase",
+          "vercel"
+        ],
+        "android": [
+          "standalone-kysely",
+          "standalone-drizzle",
+          "standalone-prisma",
+          "standalone-dynamodb",
+          "standalone-mongodb",
+          "aws",
+          "azure",
+          "cloudflare",
+          "firebase",
+          "supabase",
+          "vercel"
+        ]
+      },
+      "build": {
+        "artifacts": [
+          {
+            "kind": "directory",
+            "relativePath": "ios/build/Build/Products/Release-iphonesimulator/HotUpdaterExample.app"
+          },
+          {
+            "kind": "file",
+            "relativePath": "android/app/build/outputs/apk/release/app-release.apk"
+          },
+          {
+            "kind": "directory",
+            "relativePath": "ios/build/OtherBuild/HotUpdaterExample.app"
+          },
+          {
+            "kind": "file",
+            "relativePath": "android/app/build/outputs/apk/other-build/app-release.apk"
+          }
+        ],
+        "inputs": [
+          "examples/v0.85.0",
+          "e2e/mobile/build.ts",
+          "e2e/shared",
+          "e2e/runner-contract.json",
+          "examples/e2e-app"
+        ]
+      }
+    },
+    {
+      "name": "v0.88.0",
+      "appDir": "examples/v0.88.0",
+      "brownfield": false,
+      "suite": "default",
+      "matrix": {
+        "ios": [
+          "standalone-kysely",
+          "standalone-drizzle",
+          "standalone-prisma",
+          "standalone-dynamodb",
+          "standalone-mongodb",
+          "aws",
+          "azure",
+          "cloudflare",
+          "firebase",
+          "supabase",
+          "vercel"
+        ],
+        "android": [
+          "standalone-kysely",
+          "standalone-drizzle",
+          "standalone-prisma",
+          "standalone-dynamodb",
+          "standalone-mongodb",
+          "aws",
+          "azure",
+          "cloudflare",
+          "firebase",
+          "supabase",
+          "vercel"
+        ]
+      },
+      "build": {
+        "artifacts": [
+          {
+            "kind": "directory",
+            "relativePath": "ios/build/Build/Products/Release-iphonesimulator/HotUpdaterExample.app"
+          },
+          {
+            "kind": "file",
+            "relativePath": "android/app/build/outputs/apk/release/app-release.apk"
+          },
+          {
+            "kind": "directory",
+            "relativePath": "ios/build/OtherBuild/HotUpdaterExample.app"
+          },
+          {
+            "kind": "file",
+            "relativePath": "android/app/build/outputs/apk/other-build/app-release.apk"
+          }
+        ],
+        "inputs": [
+          "examples/v0.88.0",
+          "e2e/mobile/build.ts",
+          "e2e/shared",
+          "e2e/runner-contract.json",
+          "examples/e2e-app"
+        ]
+      }
+    }
+  ]
+}

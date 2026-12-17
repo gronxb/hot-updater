@@ -20,6 +20,7 @@ import {
   type LocalPlatform,
   type LocalProfile,
 } from "./profile.ts";
+import { startLocalS3Server } from "./s3-server.ts";
 
 function stopGroup(child: ChildProcess, signal: NodeJS.Signals) {
   if (!child.pid) return;
@@ -248,19 +249,28 @@ export async function withLocalEnvironment({
   let releaseLock: (() => Promise<void>) | undefined;
   let restoreFiles: (() => Promise<void>) | undefined;
   let stopProvider: (() => Promise<void>) | undefined;
+  let stopLocalS3: (() => Promise<void>) | undefined;
+  let useDockerS3 = env.HOT_UPDATER_E2E_LOCAL_S3 !== "node";
   let profile: LocalProfile | undefined;
   let id: string | undefined;
   let result = 1;
   let failure: unknown;
   const cleanupErrors: unknown[] = [];
   try {
-    await command(
-      "docker",
-      ["info", "--format", "{{.ServerVersion}}"],
-      root,
-      env,
-      true,
-    );
+    if (useDockerS3) {
+      try {
+        await command(
+          "docker",
+          ["info", "--format", "{{.ServerVersion}}"],
+          root,
+          env,
+          true,
+        );
+      } catch {
+        if (env.HOT_UPDATER_E2E_LOCAL_S3 === "docker") throw new Error("Docker is required when HOT_UPDATER_E2E_LOCAL_S3=docker");
+        useDockerS3 = false;
+      }
+    }
     if (platform === "ios") {
       await command("xcodebuild", ["-version"], root, env, true);
       if (!nitro) await command("bundle", ["--version"], root, env, true);
@@ -392,43 +402,51 @@ export async function withLocalEnvironment({
         await runBuild(build);
     }
 
-    const image = siloImage(
-      await fs.readFile(
-        path.join(root, "examples-server/hono-dynamodb/docker-compose.yml"),
-        "utf8",
-      ),
-    );
-    await command(
-      "docker",
-      [
-        "run",
-        "--detach",
-        "--name",
-        profile.containerName,
-        "--label",
-        `hot-updater-e2e-run=${id}`,
-        "--publish",
-        `127.0.0.1:${storagePort}:9000`,
-        "--env",
-        "MINIO_ROOT_USER",
-        "--env",
-        "MINIO_ROOT_PASSWORD",
-        image,
-        "server",
-        "/data",
-      ],
-      root,
-      {
-        ...profile.env,
-        MINIO_ROOT_USER: profile.env.AWS_ACCESS_KEY_ID,
-        MINIO_ROOT_PASSWORD: profile.env.AWS_SECRET_ACCESS_KEY,
-      },
-      true,
-    );
-    await waitForHttp(
-      `http://127.0.0.1:${storagePort}/minio/health/ready`,
-      signal,
-    );
+    if (useDockerS3) {
+      const image = siloImage(
+        await fs.readFile(
+          path.join(root, "examples-server/hono-dynamodb/docker-compose.yml"),
+          "utf8",
+        ),
+      );
+      await command(
+        "docker",
+        [
+          "run",
+          "--detach",
+          "--name",
+          profile.containerName,
+          "--label",
+          `hot-updater-e2e-run=${id}`,
+          "--publish",
+          `127.0.0.1:${storagePort}:9000`,
+          "--env",
+          "MINIO_ROOT_USER",
+          "--env",
+          "MINIO_ROOT_PASSWORD",
+          image,
+          "server",
+          "/data",
+        ],
+        root,
+        {
+          ...profile.env,
+          MINIO_ROOT_USER: profile.env.AWS_ACCESS_KEY_ID,
+          MINIO_ROOT_PASSWORD: profile.env.AWS_SECRET_ACCESS_KEY,
+        },
+        true,
+      );
+      await waitForHttp(
+        `http://127.0.0.1:${storagePort}/minio/health/ready`,
+        signal,
+      );
+    } else {
+      const s3 = await startLocalS3Server({
+        port: storagePort,
+        dataDir: path.join(runDir, "s3"),
+      });
+      stopLocalS3 = s3.stop;
+    }
     await createBucket(profile, signal);
     await cliCommand(
       ["db", "migrate", "src/db.ts", "--yes"],
@@ -450,7 +468,9 @@ export async function withLocalEnvironment({
   } finally {
     if (stopProvider)
       await stopProvider().catch((error: unknown) => cleanupErrors.push(error));
-    if (profile && id) {
+    if (stopLocalS3)
+      await stopLocalS3().catch((error: unknown) => cleanupErrors.push(error));
+    if (useDockerS3 && profile && id) {
       const cleanup = (args: string[]) =>
         localCommand("docker", args, {
           cwd: root,

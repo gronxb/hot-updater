@@ -9,6 +9,7 @@ import { defineService } from "e2e";
 import { createLocalDeviceClient, prepareDevice } from "../local/devices.ts";
 import { localCommand, withLocalEnvironment } from "../local/prepare.ts";
 import { runNitroProviderScenarios } from "../nitro-ui/run.ts";
+import type { otaProfiles } from "../shared/catalog.ts";
 import { sameVersionNativeUpgradeScenario } from "../shared/scenarios/same-version-native-upgrade.ts";
 import { buildControlServerEnv } from "../shared/scripts/control-server.ts";
 import { runtimeLaunchArguments } from "../shared/scripts/runtime-launch-arguments.ts";
@@ -24,20 +25,7 @@ import type { MobileContext } from "./context.ts";
 import { startMobileControl } from "./control-service.ts";
 import { buildAppVersionUpgrade } from "./native-upgrade.ts";
 import { freePort, parseMobileOptions } from "./run.ts";
-
-export const otaProfiles = [
-  "standalone-kysely",
-  "standalone-drizzle",
-  "standalone-prisma",
-  "standalone-dynamodb",
-  "standalone-mongodb",
-  "aws",
-  "azure",
-  "cloudflare",
-  "firebase",
-  "supabase",
-  "vercel",
-] as const;
+import { acquireSimlock } from "./simlock.ts";
 
 type Combination = {
   target: E2eTarget;
@@ -245,7 +233,9 @@ export function createOtaMatrix() {
 
   function deviceProvider(combination: Combination): DeviceProvider {
     return {
-      name: "local Hot Updater devices",
+      name: process.env.HOT_UPDATER_E2E_SIMLOCK_SESSION
+        ? "Simlock"
+        : "local Hot Updater devices",
       async acquire(request: DeviceRequest) {
         const { platform, profile, target } = combination;
         const { env, signal } = request;
@@ -257,6 +247,19 @@ export function createOtaMatrix() {
           throw new Error(
             `Provide the prepared "${profile}" environment for this target`,
           );
+        const session = env.HOT_UPDATER_E2E_SIMLOCK_SESSION;
+        if (session) {
+          const { binding, stop } = await acquireSimlock(request, session);
+          try {
+            if (platform === "android")
+              await assertAndroidPageSize(target, binding.id, env);
+            leases.set(binding.id, { ...combination, request, stop });
+            return binding;
+          } catch (error) {
+            await stop();
+            throw error;
+          }
+        }
         const daemon = await startOwnedAgentDeviceDaemon(env, signal);
         try {
           const requested =

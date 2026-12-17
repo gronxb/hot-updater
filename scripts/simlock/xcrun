@@ -1,0 +1,6 @@
+#!/bin/sh
+PATH="${PATH#*"${0%/*}":}"
+if [ "$1" = simctl ]; then
+  exec simlock "$@"
+fi
+exec /usr/bin/xcrun "$@"
