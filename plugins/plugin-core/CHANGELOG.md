@@ -1,5 +1,12 @@
 # @hot-updater/plugin-core
 
+## 1.2.6
+
+### Patch Changes
+
+- Updated dependencies [86117c0]
+  - @hot-updater/protocol@1.2.6
+
 ## 1.2.5
 
 ### Patch Changes
