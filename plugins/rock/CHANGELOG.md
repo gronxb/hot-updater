@@ -1,5 +1,12 @@
 # @hot-updater/rnef
 
+## 1.2.7
+
+### Patch Changes
+
+- @hot-updater/cli-tools@1.2.7
+  - @hot-updater/plugin-core@1.2.7
+
 ## 1.2.6
 
 ### Patch Changes

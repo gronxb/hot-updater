@@ -1,5 +1,7 @@
 # @hot-updater/test-utils
 
+## 1.2.7
+
 ## 1.2.6
 
 ### Patch Changes
