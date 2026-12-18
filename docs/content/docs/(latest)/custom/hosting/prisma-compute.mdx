@@ -1,0 +1,399 @@
+---
+title: "Prisma Compute"
+description: Deploy Hot Updater server to Prisma Compute with Prisma Postgres and a storage bucket.
+icon: prisma
+---
+
+[Prisma Compute](https://www.prisma.io/compute) runs the server on Bun. The
+deploy in this guide also creates the server's
+[Prisma Postgres](https://www.prisma.io/postgres) database and an
+S3-compatible [bucket](https://www.prisma.io/docs/storage) for bundles in the
+same project.
+
+## Prerequisites
+
+- Node.js 22.23.4+, 24.22.1+, or 26.12.1+
+- [Bun](https://bun.com) to build the server and run it locally
+- Prisma account at [console.prisma.io](https://console.prisma.io)
+
+## Installation
+
+Install required dependencies.
+
+```package-install
+npm install @hot-updater/server @hot-updater/aws hono
+```
+
+Install Drizzle ORM with PostgreSQL driver.
+
+```package-install
+npm install drizzle-orm pg
+```
+
+Install [Prisma Composer](https://www.prisma.io/docs/composer), which declares
+the service, its database and its bucket in TypeScript.
+
+```package-install
+npm install @prisma/composer @prisma/composer-prisma-cloud
+```
+
+```package-install
+npm install -D hot-updater drizzle-kit prisma typescript @types/pg @types/bun
+```
+
+The `prisma` package is the CLI that deploys to Prisma Compute. This guide
+stores Hot Updater's data through the Drizzle adapter and does not use the
+[Prisma adapter](/docs/custom/database/prisma).
+
+## Build configuration
+
+Composer loads the project as ES modules, and Prisma Compute runs one bundled
+file:
+
+```jsonc title="package.json (excerpt)"
+{
+  "type": "module", // [!code ++]
+  "scripts": {
+    "build": "bun build src/index.ts --target=bun --outfile dist/server.mjs" // [!code ++]
+  }
+}
+```
+
+```jsonc title="tsconfig.json"
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "types": ["bun"]
+  },
+  "include": ["module.ts", "src", "hot-updater-schema.ts"]
+}
+```
+
+## Service definition
+
+Declare the server as a Compute service that depends on a PostgreSQL database
+and a bucket. `entry` is the file the build script writes.
+
+```typescript title="src/service.ts"
+import node from "@prisma/composer/node";
+import { bucket, compute, rawPostgres } from "@prisma/composer-prisma-cloud";
+
+export default compute({
+  name: "server",
+  deps: { db: rawPostgres(), bundles: bucket() },
+  build: node({ module: import.meta.url, entry: "../dist/server.mjs" }),
+});
+```
+
+The root module provisions the database and the bucket and passes them to the
+service. Its name is the name of the app on Prisma Compute.
+
+```typescript title="module.ts"
+import { appRoot } from "@prisma/composer";
+import { bucket, rawPostgres } from "@prisma/composer-prisma-cloud";
+import server from "./src/service.ts";
+
+export default appRoot("hot-updater-server", ({ provision }) => {
+  const db = provision(rawPostgres({ name: "database" }));
+  const bundles = provision(bucket({ name: "bundles" }));
+  provision(server, { deps: { db, bundles } });
+});
+```
+
+```typescript title="prisma.config.ts"
+import { defineConfig as composer } from "@prisma/composer/config";
+import { nodeBuild } from "@prisma/composer/node/control";
+import { prismaCloud, prismaState } from "@prisma/composer-prisma-cloud/control";
+import { definePrismaConfig } from "prisma/config";
+
+export default definePrismaConfig({
+  composer: composer({
+    entry: "./module.ts",
+    extensions: [prismaCloud(), nodeBuild()],
+    state: prismaState(),
+  }),
+});
+```
+
+## Database setup
+
+On Prisma Compute, `service.load()` returns the database's connection string
+and the bucket's credentials, and `service.port()` returns the port to listen
+on. The `hot-updater` and `drizzle-kit` commands run on your machine, where the
+same values come from `.env.hotupdater`. Read both in one place:
+
+```typescript title="src/config.ts"
+import { existsSync } from "node:fs";
+import service from "./service";
+
+function loadConfig() {
+  if (existsSync(".env.hotupdater")) {
+    process.loadEnvFile(".env.hotupdater");
+    return {
+      port: 3000,
+      databaseUrl: process.env.DATABASE_URL!,
+      storage: {
+        endpoint: process.env.S3_ENDPOINT!,
+        bucketName: process.env.S3_BUCKET!,
+        accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+        secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+      },
+    };
+  }
+
+  const { db, bundles } = service.load();
+  return {
+    port: service.port(),
+    databaseUrl: db.url,
+    storage: {
+      endpoint: bundles.url,
+      bucketName: bundles.bucket,
+      accessKeyId: bundles.accessKeyId,
+      secretAccessKey: bundles.secretAccessKey,
+    },
+  };
+}
+
+export const config = loadConfig();
+```
+
+Create the database connection file with Drizzle's transaction-capable
+`node-postgres` driver.
+
+```typescript title="src/drizzle.ts"
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
+import * as schema from "../hot-updater-schema"; // [!code ++]
+import { config } from "./config";
+
+const pool = new Pool({
+  connectionString: config.databaseUrl,
+  idleTimeoutMillis: 1000,
+});
+
+pool.on("error", (error) => {
+  console.error("Idle database connection failed", error.message);
+});
+
+export const db = drizzle({ client: pool, schema }); // [!code ++]
+```
+
+Prisma Compute suspends a service between requests. A pool with `pg`'s default
+settings still holds its connection at that point, and a connection that the
+database closes during the suspension fails the next request.
+`idleTimeoutMillis` closes idle connections after one second, and the `error`
+listener keeps the server running when the database closes one first.
+
+## Hot Updater configuration
+
+Create the Hot Updater instance.
+
+```typescript title="src/hotUpdater.ts"
+import { createHotUpdater } from "@hot-updater/server";
+import { drizzleAdapter } from "@hot-updater/server/adapters/drizzle";
+import { apiKeys, insights } from "@hot-updater/server/plugins";
+import { s3Storage } from "@hot-updater/aws";
+import { config } from "./config";
+import { db } from "./drizzle";
+
+export const hotUpdater = createHotUpdater({
+  database: drizzleAdapter({ db, provider: "postgresql" }),
+  plugins: [insights(), apiKeys()],
+  storage: s3Storage({
+    region: "auto",
+    endpoint: config.storage.endpoint,
+    credentials: {
+      accessKeyId: config.storage.accessKeyId,
+      secretAccessKey: config.storage.secretAccessKey,
+    },
+    bucketName: config.storage.bucketName,
+  }),
+});
+```
+
+## Server setup
+
+Create the server entry point with Hono and `Bun.serve`.
+
+```typescript title="src/index.ts"
+import { Hono } from "hono";
+import { bearerAuth } from "hono/bearer-auth"; // [!code ++]
+import { config } from "./config";
+import { hotUpdater } from "./hotUpdater"; // [!code ++]
+
+const adminToken = process.env.HOT_UPDATER_ADMIN_TOKEN;
+if (!adminToken) {
+  throw new Error("HOT_UPDATER_ADMIN_TOKEN is required");
+}
+
+const app = new Hono();
+
+app.use("/hot-updater/admin/*", bearerAuth({ token: adminToken })); // [!code ++]
+app.mount("/hot-updater/admin", hotUpdater.handlers.admin); // [!code ++]
+app.mount("/hot-updater", hotUpdater.handlers.client); // [!code ++]
+
+Bun.serve({
+  port: config.port,
+  hostname: "0.0.0.0",
+  fetch: app.fetch,
+});
+```
+
+<Callout type="warn">
+With Hono `mount()`, client routes such as `/hot-updater/release-catalogs/*` and
+`/hot-updater/artifacts/*` are usually exposed for React Native clients,
+but that is a deployment choice. `/hot-updater/version` is always mounted for
+diagnostics. The specific admin middleware and mount must be registered before
+the broader client mount. Omit both to deploy a client-only server.
+</Callout>
+
+## Schema generation
+
+Create `.env.hotupdater` with the admin token and add the file to
+`.gitignore`. The database and bucket values are added after the first deploy.
+
+```dotenv title=".env.hotupdater"
+HOT_UPDATER_ADMIN_TOKEN=replace-with-a-secret
+```
+
+Generate the Drizzle schema.
+
+```bash
+npx hot-updater db generate src/hotUpdater.ts --yes
+```
+
+The command writes `hot-updater-schema.ts` at the project root. Add the
+highlighted lines to `src/drizzle.ts` now that the file exists. Then configure
+Drizzle Kit to read the database URL from `.env.hotupdater`:
+
+```typescript title="drizzle.config.ts"
+import { defineConfig } from "drizzle-kit";
+
+process.loadEnvFile(".env.hotupdater");
+
+export default defineConfig({
+  schema: "./hot-updater-schema.ts", // [!code ++]
+  out: "./drizzle",
+  dialect: "postgresql",
+  dbCredentials: {
+    url: process.env.DATABASE_URL!,
+  },
+});
+```
+
+## Deploy
+
+Sign in, then create the Prisma project and link this directory to it. Use the
+same name as in `module.ts`. `--region` sets where the database and the server
+run.
+
+```bash
+npx prisma auth login
+npx prisma project create hot-updater-server --region eu-central-1
+```
+
+Store the admin token as a production variable of the project. It reaches the
+server as `process.env.HOT_UPDATER_ADMIN_TOKEN`.
+
+```bash
+npx prisma project env add HOT_UPDATER_ADMIN_TOKEN=replace-with-a-secret --role production
+```
+
+Build and deploy:
+
+```bash
+npm run build
+npx prisma deploy
+```
+
+The first deploy creates the database, the bucket and the service, and prints
+the public URL and the IDs:
+
+```text
+hot-updater-server.server: https://xxxxxxxxxxxxxxxxxxxxxxxx.fra.prisma.build
+
+Address                      Deployed
+hot-updater-server.database  postgres-database db_xxxxxxxxxxxxxxxxxxxxxxxx
+hot-updater-server.bundles   bucket bkt_xxxxxxxxxxxxxxxxxxxxxxxx
+hot-updater-server.server    compute-service cps_xxxxxxxxxxxxxxxxxxxxxxxx
+```
+
+The server is running, but its handlers answer `503` until the database is
+bootstrapped.
+
+## Bootstrap the database
+
+Create a connection string and a bucket access key for the commands that run
+on your machine. Use the database and bucket IDs from the deploy output. Each
+command prints its secret once.
+
+```bash
+npx prisma postgres connection create db_xxxxxxxxxxxxxxxxxxxxxxxx --name local
+npx prisma bucket key create bkt_xxxxxxxxxxxxxxxxxxxxxxxx --name cli
+```
+
+Add the values to `.env.hotupdater`:
+
+```dotenv title=".env.hotupdater"
+HOT_UPDATER_ADMIN_TOKEN=replace-with-a-secret
+DATABASE_URL=postgres://user:password@pooled.db.prisma.io:5432/postgres?sslmode=require
+S3_ENDPOINT=https://t3.storage.dev
+S3_ACCESS_KEY_ID=your-access-key-id
+S3_SECRET_ACCESS_KEY=your-secret-access-key
+S3_BUCKET=your-bucket-name
+```
+
+Apply the schema, write the settings rows and create the client API key:
+
+```bash
+npx drizzle-kit push
+npx hot-updater db migrate src/hotUpdater.ts
+npx hot-updater api-key create --name "Production app" src/hotUpdater.ts
+```
+
+`db migrate` writes the settings rows the server checks before its first
+request. Save the key printed by `api-key create` for the app, and
+[configure `x-api-key`](/docs/custom/quick-start#bootstrap-the-schema-and-api-key).
+`insights()` records the app's Insights events.
+
+Your Hot Updater server is available at
+`https://xxxxxxxxxxxxxxxxxxxxxxxx.fra.prisma.build/hot-updater`. Check that it
+answers:
+
+```bash
+curl https://xxxxxxxxxxxxxxxxxxxxxxxx.fra.prisma.build/hot-updater/version
+```
+
+After a change to the server, run `npm run build` and `npx prisma deploy`
+again. The database, the bucket and the URL stay the same.
+
+## Development
+
+Run the server locally. With `.env.hotupdater` present it uses the same
+database and bucket as the deployed server.
+
+```bash
+bun src/index.ts
+```
+
+The server runs at `http://localhost:3000`.
+
+## CLI configuration
+
+[Connect the React Native project's CLI](/docs/custom/cli-configuration) to the
+verified deployment URL with `/hot-updater/admin` as its base path. Keep the
+admin token in the deploy environment, match the server's storage adapter and
+bucket configuration, and list the server's plugins. For `s3Storage` in
+`hot-updater.config.ts`, use the `S3_*` values of a bucket access key as
+`endpoint`, `credentials` and `bucketName`, with `region: "auto"`.
+
+For the mobile app, use the client root ending in `/hot-updater` and its client
+API key through [Set up your app](/docs/get-started/app-setup). Run
+[Test an OTA update](/docs/get-started/test-ota) against the deployed server;
+a successful host deployment alone does not verify the mobile update path.
