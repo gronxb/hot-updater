@@ -6,7 +6,11 @@ export interface InsightsRetentionDays {
   readonly dailyDays: number;
 }
 
-/** `insights()`'s defaults, for a server that does not report its periods. */
+/**
+ * Fallback retention for older servers that do not expose `GET /retention`
+ * (which kept raw events for 90 days by default). Current servers always report
+ * their configured periods via `GET /retention`.
+ */
 export const DEFAULT_INSIGHTS_RETENTION: InsightsRetentionDays = {
   rawDays: 90,
   dailyDays: 400,

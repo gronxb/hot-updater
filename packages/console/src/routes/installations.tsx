@@ -26,7 +26,12 @@ import {
   useInsightsRetention,
 } from "@/lib/insights-api";
 import { formatDays } from "@/lib/insights-retention";
-import { DEFAULT_EVENT_RANGE, eventRangeBounds } from "@/lib/insights-view";
+import {
+  DEFAULT_EVENT_RANGE,
+  EVENT_RANGES,
+  eventRangeBounds,
+  eventRanges,
+} from "@/lib/insights-view";
 
 import {
   type InsightsPaginationState,
@@ -73,7 +78,17 @@ function InstallationsPage() {
   const hasSelection = search.installId !== undefined;
   const hasLookup = hasSearchQuery || hasSelection;
   const eventsBefore = search.eventsBefore ?? initialEventsBefore;
-  const eventsRange = search.eventsRange ?? DEFAULT_EVENT_RANGE;
+  const requestedRange = search.eventsRange ?? DEFAULT_EVENT_RANGE;
+  const availableRanges = EVENT_RANGES.filter(
+    (value, position) =>
+      position === 0 ||
+      eventRanges[value].durationMs <= retention.rawDays * 86_400_000,
+  );
+  const eventsRange = availableRanges.includes(requestedRange)
+    ? requestedRange
+    : availableRanges.at(-1)!;
+  const effectiveEventsCursor =
+    eventsRange === requestedRange ? search.eventsCursor : undefined;
   const historyBefore = search.historyBefore ?? initialHistoryBefore;
 
   const updateSearch = (
@@ -114,7 +129,7 @@ function InstallationsPage() {
   const events = useInsightsEventsQuery(
     {
       ...eventRangeBounds(eventsRange, eventsBefore),
-      cursor: search.eventsCursor,
+      cursor: effectiveEventsCursor,
       limit: 20,
     },
     !hasLookup,
@@ -248,8 +263,11 @@ function InstallationsPage() {
               error={events.error}
               eventsLocation={{
                 eventsBefore,
-                eventsCursor: search.eventsCursor,
-                eventsRange: search.eventsRange,
+                eventsCursor: effectiveEventsCursor,
+                eventsRange:
+                  eventsRange === requestedRange
+                    ? search.eventsRange
+                    : eventsRange,
               }}
               history={events.data}
               isFetching={events.isFetching}
@@ -259,9 +277,10 @@ function InstallationsPage() {
                 updateSearch(
                   {
                     eventsCursor: events.data.nextCursor,
+                    ...(eventsRange === requestedRange ? {} : { eventsRange }),
                   },
                   true,
-                  { eventsBack: pushCursor(eventsBack, search.eventsCursor) },
+                  { eventsBack: pushCursor(eventsBack, effectiveEventsCursor) },
                 );
               }}
               onPrevious={() => {
@@ -269,6 +288,7 @@ function InstallationsPage() {
                 updateSearch(
                   {
                     eventsCursor: previous.cursor,
+                    ...(eventsRange === requestedRange ? {} : { eventsRange }),
                   },
                   true,
                   { eventsBack: previous.stack },

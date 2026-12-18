@@ -94,6 +94,9 @@ export class LambdaEdgeDeployer {
       publicKeyId: string;
       ssmParameterName: string;
       ssmRegion: string;
+      insightsRawDays?: string;
+      insightsDailyDays?: string;
+      insightsHttpResponse?: string;
     },
   ): Promise<{ lambdaName: string; functionArn: string }> {
     const cwd = getCwd();
@@ -111,6 +114,9 @@ export class LambdaEdgeDeployer {
       SSM_PARAMETER_NAME: config.ssmParameterName,
       SSM_REGION: config.ssmRegion,
       S3_BUCKET_NAME: config.bucketName,
+      INSIGHTS_RAW_DAYS: config.insightsRawDays ?? "",
+      INSIGHTS_DAILY_DAYS: config.insightsDailyDays ?? "",
+      INSIGHTS_HTTP_RESPONSE: config.insightsHttpResponse ?? "",
     });
     await fs.writeFile(indexPath, code);
 

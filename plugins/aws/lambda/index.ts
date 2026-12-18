@@ -1,5 +1,9 @@
 import { createHotUpdater } from "@hot-updater/server";
-import { apiKeys, insights, remoteConfig } from "@hot-updater/server/plugins";
+import {
+  apiKeys,
+  insightsFromEnv,
+  remoteConfig,
+} from "@hot-updater/server/plugins";
 import type { CloudFrontRequestHandler } from "aws-lambda";
 import { Hono } from "hono";
 import type { Callback, CloudFrontRequest } from "hono/lambda-edge";
@@ -17,10 +21,23 @@ declare global {
     SSM_PARAMETER_NAME: string;
     SSM_REGION: string;
     S3_BUCKET_NAME: string;
+    INSIGHTS_RAW_DAYS?: string;
+    INSIGHTS_DAILY_DAYS?: string;
+    INSIGHTS_HTTP_RESPONSE?: string;
   };
 }
 
 export const HOT_UPDATER_BASE_PATH = "/";
+
+const readOptionalDefine = (
+  read: () => string | undefined,
+): string | undefined => {
+  try {
+    return read();
+  } catch {
+    return undefined;
+  }
+};
 
 const CLOUDFRONT_KEY_PAIR_ID = HotUpdater.CLOUDFRONT_KEY_PAIR_ID;
 const DYNAMODB_REGION = HotUpdater.DYNAMODB_REGION;
@@ -28,6 +45,17 @@ const DYNAMODB_TABLE_NAME = HotUpdater.DYNAMODB_TABLE_NAME;
 const SSM_PARAMETER_NAME = HotUpdater.SSM_PARAMETER_NAME;
 const SSM_REGION = HotUpdater.SSM_REGION;
 const S3_BUCKET_NAME = HotUpdater.S3_BUCKET_NAME;
+const INSIGHTS_ENV = {
+  HOT_UPDATER_INSIGHTS_RAW_DAYS: readOptionalDefine(
+    () => HotUpdater.INSIGHTS_RAW_DAYS,
+  ),
+  HOT_UPDATER_INSIGHTS_DAILY_DAYS: readOptionalDefine(
+    () => HotUpdater.INSIGHTS_DAILY_DAYS,
+  ),
+  HOT_UPDATER_INSIGHTS_HTTP_RESPONSE: readOptionalDefine(
+    () => HotUpdater.INSIGHTS_HTTP_RESPONSE,
+  ),
+} as const;
 
 type Bindings = {
   callback: Callback;
@@ -53,7 +81,7 @@ const getHotUpdater = (distributionDomainName: string) => {
 
   const hotUpdater = createHotUpdater({
     database,
-    plugins: [insights(), apiKeys(), remoteConfig()],
+    plugins: [insightsFromEnv(INSIGHTS_ENV), apiKeys(), remoteConfig()],
     storage: s3Storage({
       bucketName: S3_BUCKET_NAME,
       region: SSM_REGION,

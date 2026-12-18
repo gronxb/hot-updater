@@ -31,9 +31,10 @@ verifying reports and reading them.
 
 ## Options
 
-| Option  | Type      | Default | Description                                                  |
-| ------- | --------- | ------- | ------------------------------------------------------------ |
-| `debug` | `boolean` | `false` | Also report from debug builds, where `__DEV__` is `true`.    |
+| Option         | Type                          | Default    | Description                                                                                                                   |
+| -------------- | ----------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `debug`        | `boolean`                     | `false`    | Also report from debug builds, where `__DEV__` is `true`.                                                                     |
+| `httpResponse` | `"errors" \| "all" \| "none"` | `"errors"` | Which reports attach the latest HTTP response snapshot (`"errors"` attaches only on `UPDATE_FAILED` without storage writes). |
 
 A debug build sends nothing by default, so development sessions stay out of
 production Insights. To test reporting from one, create the plugin with
@@ -103,11 +104,12 @@ installations. See [how the server counts reports](/docs/guides/insights#what-th
 
 ### HTTP responses
 
-The plugin keeps the latest catalog or artifact response (`200`, `304`, or an
-error) and attaches it to the next report it sends anyway, as
-`metadata.httpResponse`. It sends no extra request or report, and keeps only
-one response per app version and channel, so it is a snapshot, not a request
-log.
+By default (`httpResponse: "errors"`), the plugin keeps the latest catalog or
+artifact response in memory (without writing to device storage) and attaches it
+as `metadata.httpResponse` only when reporting `UPDATE_FAILED`. Pass
+`httpResponse: "all"` (alongside `insights({ httpResponse: "all" })` on the
+server) to capture and attach snapshots on healthy launches and downloads too,
+or `httpResponse: "none"` to disable HTTP response capture entirely.
 
 The snapshot has `resource`, `path`, `status`, the raw `body` (up to 4 KiB,
 with `bodyTruncated`), and `receivedAtMs`. An empty body is `""`, and one that
@@ -220,7 +222,7 @@ field:
 | `fromBundleId`, `fromReleaseId` | The bundle and Release the app ran before the transition; for `UPDATE_FAILED`, the ones it runs. For `UNCHANGED`, `fromBundleId` is `null`, and `fromReleaseId` is the Release a same-bundle adoption replaced, or `null`. |
 | `toBundleId`, `toReleaseId`     | The bundle and Release the transition moved to; for `UNCHANGED`, the ones the app runs; for `UPDATE_FAILED`, the update's target, or the running bundle for a failed check. `toReleaseId` is `null` without a Release. |
 | `updateStrategy`                | `appVersion` or `fingerprint`; `null` for `UNCHANGED`.                                                                                                                 |
-| `metadata`                      | Optional `httpResponse` snapshot for any report, plus details by report type below.                                                                                 |
+| `metadata`                      | Optional `httpResponse` snapshot (attached only on `UPDATE_FAILED` under the default `httpResponse: "errors"` policy), plus details by report type below. |
 
 | Report              | `metadata`                                                                                                                                                  |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -329,8 +329,22 @@ export async function parseBundleEventRequest(
   return requireEvent(payload);
 }
 
+/**
+ * Which events persist `metadata.http_response` snapshots:
+ * - `"errors"` (default): persist only on `UPDATE_FAILED` reports, avoiding
+ *   duplicating multi-KB 200 OK catalog JSON across every successful event and
+ *   400-day installation head.
+ * - `"all"`: persist on every report that carries `metadata.httpResponse`.
+ * - `"none"`: never persist `http_response`.
+ */
+export type InsightsHttpResponsePolicy = "errors" | "all" | "none";
+
+export const DEFAULT_INSIGHTS_HTTP_RESPONSE: InsightsHttpResponsePolicy =
+  "errors";
+
 export function createBundleEventRow(
   input: CreateBundleEventRequest,
+  options?: { readonly httpResponse?: InsightsHttpResponsePolicy },
 ): BundleEventRow {
   input = requireEvent(input);
   const base = {
@@ -346,7 +360,10 @@ export function createBundleEventRow(
     to_release_id: input.toReleaseId,
     user_id: input.userId ?? null,
   };
-  const response = input.metadata?.httpResponse;
+  const policy = options?.httpResponse ?? DEFAULT_INSIGHTS_HTTP_RESPONSE;
+  const keepResponse =
+    policy === "all" || (policy === "errors" && input.type === "UPDATE_FAILED");
+  const response = keepResponse ? input.metadata?.httpResponse : undefined;
   const metadata = {
     ...(response
       ? {

@@ -37,5 +37,19 @@ Worker variables.
 Fill them in worker/wrangler.json with the verified resource identities. Use
 the provider-reported Worker URL for the client base URL and deployment record.
 
+Optional runtime Worker variables (preserve existing values on deploy via
+`keep_vars: true`; not required for setup):
+
+- `HOT_UPDATER_INSIGHTS_RAW_DAYS`: whole days (≥ 1, default `30`) to keep raw
+  Insights events and hourly rollups.
+- `HOT_UPDATER_INSIGHTS_DAILY_DAYS`: whole days (≥ `rawDays`, default `400`) to
+  keep daily rollups, distributions, and installation heads.
+- `HOT_UPDATER_INSIGHTS_HTTP_RESPONSE`: `"errors"` (default, stores HTTP
+  response snapshots only on `UPDATE_FAILED`), `"all"`, or `"none"`.
+- `HOT_UPDATER_D1_MAX_BYTES`: positive integer D1 size cap in bytes (default
+  `10000000000` for Workers Paid 10 GB; set `500000000` on the 500 MB Free
+  plan) used for proactive Insights headroom shedding and `hot-updater doctor`
+  warnings.
+
 An MCP login does not supply D1/R2 credentials to the local Hot Updater CLI.
 Prepare that local access before claiming future CLI deploys are configured.

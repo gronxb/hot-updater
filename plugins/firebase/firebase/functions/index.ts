@@ -1,5 +1,9 @@
 import { createHotUpdater } from "@hot-updater/server";
-import { apiKeys, insights, remoteConfig } from "@hot-updater/server/plugins";
+import {
+  apiKeys,
+  insightsFromEnv,
+  remoteConfig,
+} from "@hot-updater/server/plugins";
 import { getApps, initializeApp } from "firebase-admin/app";
 import { onRequest } from "firebase-functions/v2/https";
 import { Hono } from "hono";
@@ -32,7 +36,7 @@ const hotUpdater = createHotUpdater({
     ...adminOptions,
     databaseId: HotUpdater.FIRESTORE_DATABASE_ID,
   }),
-  plugins: [insights(), apiKeys(), remoteConfig()],
+  plugins: [insightsFromEnv(process.env), apiKeys(), remoteConfig()],
   storage: firebaseStorage({
     ...adminOptions,
     storageBucket,

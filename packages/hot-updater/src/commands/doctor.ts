@@ -5,11 +5,16 @@ import {
   type ConfigResponse,
   getBundleSigningPublicKey,
   getCwd,
+  getHotUpdaterEnvValue,
   loadConfig,
   p,
+  readHotUpdaterEnv,
   readPackageUp,
 } from "@hot-updater/cli-tools";
-import type { PluginClientPlugin } from "@hot-updater/plugin-core";
+import type {
+  ConfiguredDatabase,
+  PluginClientPlugin,
+} from "@hot-updater/plugin-core";
 import { merge } from "es-toolkit";
 import fg from "fast-glob";
 import {
@@ -625,11 +630,59 @@ async function checkNativeStatus({
   };
 }
 
+const DATABASE_SIZE_BYTES = Symbol.for("@hot-updater/database-size-bytes");
+const D1_DEFAULT_MAX_BYTES = 10_000_000_000;
+const DATABASE_SIZE_WARN_RATIO = 0.8;
+
+const formatBytes = (bytes: number): string => {
+  if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(2)} GB`;
+  if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(1)} MB`;
+  return `${Math.round(bytes / 1_000)} KB`;
+};
+
+const checkDatabaseStorageSize = async (
+  cwd: string,
+  database: ConfiguredDatabase,
+): Promise<ReleaseCatalogStatus["issues"][number] | null> => {
+  const readSize = Reflect.get(database, DATABASE_SIZE_BYTES);
+  if (typeof readSize !== "function") return null;
+  const usedBytes = readSize();
+  if (
+    typeof usedBytes !== "number" ||
+    !Number.isFinite(usedBytes) ||
+    usedBytes <= 0
+  ) {
+    return null;
+  }
+  const env = await readHotUpdaterEnv(cwd).catch(() => undefined);
+  const rawMax = getHotUpdaterEnvValue(env ?? {}, "HOT_UPDATER_D1_MAX_BYTES");
+  const parsedMax =
+    rawMax && /^\d+$/u.test(rawMax.trim()) ? Number(rawMax.trim()) : undefined;
+  const limitBytes =
+    parsedMax !== undefined && Number.isSafeInteger(parsedMax) && parsedMax > 0
+      ? parsedMax
+      : D1_DEFAULT_MAX_BYTES;
+  if (usedBytes < limitBytes * DATABASE_SIZE_WARN_RATIO) return null;
+  const percent = Math.min(100, Math.floor((usedBytes / limitBytes) * 100));
+  return {
+    type: "warning",
+    code: "DATABASE_NEAR_LIMIT",
+    message: `The database is at ${formatBytes(usedBytes)} (${percent}% of its ${formatBytes(limitBytes)} limit).`,
+    resolution:
+      "Lower Insights retention (HOT_UPDATER_INSIGHTS_RAW_DAYS) and run `npx hot-updater insights prune --raw-days 14` before writes are blocked.",
+    fixability: "command",
+    commands: ["npx hot-updater insights prune --raw-days 14"],
+  };
+};
+
 /**
  * The server's release catalogs and artifact records, when
  * hot-updater.config.ts names a database.
  */
-async function checkServer(context: DoctorContext): Promise<{
+async function checkServer(
+  cwd: string,
+  context: DoctorContext,
+): Promise<{
   releaseCatalogs?: ReleaseCatalogStatus;
   artifacts?: ArtifactStatus;
 }> {
@@ -639,7 +692,13 @@ async function checkServer(context: DoctorContext): Promise<{
   } catch (error) {
     return { releaseCatalogs: releaseCatalogsUnchecked(error) };
   }
-  return server === null ? {} : await checkServerData(server.core);
+  if (server === null) return {};
+  const data = await checkServerData(server.core);
+  const sizeWarning = await checkDatabaseStorageSize(cwd, server.database);
+  if (sizeWarning !== null && data.releaseCatalogs !== undefined) {
+    data.releaseCatalogs.issues.push(sizeWarning);
+  }
+  return data;
 }
 
 /**
@@ -795,7 +854,7 @@ async function checkProject(
       }
     }
 
-    const { releaseCatalogs, artifacts } = await checkServer(context);
+    const { releaseCatalogs, artifacts } = await checkServer(cwd, context);
     if (releaseCatalogs) details.releaseCatalogs = releaseCatalogs;
     if (artifacts) details.artifacts = artifacts;
 

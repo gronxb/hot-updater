@@ -1,5 +1,8 @@
 import type { DatabaseAdapter, PhysicalTable } from "../../database/adapter";
-import type { AggregateBatching } from "../../types/databaseConfig";
+import type {
+  AggregateBatching,
+  StorageHealthController,
+} from "../../types/databaseConfig";
 import { coreModule, HOT_UPDATER_SCHEMA_VERSION } from "../core/schema";
 import { aggregateBatchingModule } from "../database/aggregateBatching";
 import type { ModelShape } from "../database/definitions";
@@ -140,6 +143,8 @@ export interface EngineDatabaseOptions {
    * migrator refuses a v0 database.
    */
   readonly readSettings?: () => Promise<ReadonlyMap<string, unknown>>;
+  /** Optional storage headroom signal passed through to `EngineDatabase`. */
+  readonly storageHealth?: StorageHealthController;
 }
 
 /**
@@ -156,6 +161,7 @@ export const createEngineDatabase = ({
   aggregateBatching,
   retry,
   readSettings: readStored,
+  storageHealth,
 }: EngineDatabaseOptions): ToolingDatabase => {
   const fenced = withSchemaFence(adapter, name, coreSettings);
   const createMigrator = ({ schema, settings, ordered } = coreTarget) =>
@@ -187,6 +193,7 @@ export const createEngineDatabase = ({
     ...(onCachedRoutesChange === undefined ? {} : { onCachedRoutesChange }),
     ...(aggregateBatching ? { aggregateBatching } : {}),
     ...(retry === undefined ? {} : { retry }),
+    ...(storageHealth === undefined ? {} : { storageHealth }),
     ...(adapter.dispose === undefined
       ? {}
       : { dispose: () => adapter.dispose!() }),

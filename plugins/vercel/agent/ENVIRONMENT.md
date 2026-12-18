@@ -31,3 +31,12 @@ such as Neon's `DATABASE_URL`, suits serverless connections. Vercel's
 production domain must stay publicly reachable: Deployment Protection on
 production blocks devices. Record the verified production URL in
 deployment.json. Do not guess it from the project name.
+
+Optional Vercel Project environment variables (not required for setup):
+
+- `HOT_UPDATER_INSIGHTS_RAW_DAYS`: whole days (≥ 1, default `30`) to keep raw
+  Insights events and hourly rollups.
+- `HOT_UPDATER_INSIGHTS_DAILY_DAYS`: whole days (≥ `rawDays`, default `400`) to
+  keep daily rollups, distributions, and installation heads.
+- `HOT_UPDATER_INSIGHTS_HTTP_RESPONSE`: `"errors"` (default, stores HTTP
+  response snapshots only on `UPDATE_FAILED`), `"all"`, or `"none"`.
