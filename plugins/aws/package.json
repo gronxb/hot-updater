@@ -1,7 +1,7 @@
 {
   "name": "@hot-updater/aws",
   "type": "module",
-  "version": "1.2.7",
+  "version": "1.2.8",
   "description": "AWS storage and database adapters for Hot Updater",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",

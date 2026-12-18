@@ -1,5 +1,13 @@
 # @hot-updater/mock
 
+## 1.2.8
+
+### Patch Changes
+
+- Updated dependencies [426eee3]
+  - @hot-updater/plugin-core@1.2.8
+  - @hot-updater/protocol@1.2.8
+
 ## 1.2.7
 
 ### Patch Changes

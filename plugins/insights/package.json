@@ -1,7 +1,7 @@
 {
   "name": "@hot-updater/plugin-insights",
   "type": "module",
-  "version": "1.2.7",
+  "version": "1.2.8",
   "description": "Launch, download and update failure reporting for Hot Updater",
   "exports": {
     "./client": {
