@@ -256,7 +256,7 @@ code:
 - `HOT_UPDATER_INSIGHTS_RAW_DAYS` — whole days for raw events and hourly rollups (default `30`).
 - `HOT_UPDATER_INSIGHTS_DAILY_DAYS` — whole days for daily rollups and installation heads (default `400`, must be `>= rawDays`).
 - `HOT_UPDATER_INSIGHTS_HTTP_RESPONSE` — `"errors"` (default, stores `http_response` only on `UPDATE_FAILED`), `"all"`, or `"none"`.
-- `HOT_UPDATER_D1_MAX_BYTES` (Cloudflare D1 only) — database size limit in bytes for proactive 92% headroom shedding (default `10000000000` for Workers Paid; set `524288000` on Workers Free).
+- `HOT_UPDATER_D1_MAX_BYTES` (Cloudflare D1 only) — database size limit in bytes for proactive 92% headroom shedding (default `10000000000` for Workers Paid; set `500000000` on Workers Free).
 
 On a self-hosted server, change the periods or `httpResponse` policy directly on
 the plugin (or use `insightsFromEnv(process.env)`), in both the server's
@@ -278,7 +278,8 @@ MongoDB delete it with their native TTL features (which `hot-updater db migrate`
 or the managed setup turns on), and SQL databases (D1, Supabase, Postgres,
 MySQL, SQLite) delete up to 500 expired rows per table during writes (hourly in
 steady state, every 10 seconds while draining a backlog). To drain a backlog
-immediately on SQL databases, run:
+immediately on SQL databases (on Supabase databases locked in read-only mode
+`25006`, temporarily lift read-only mode in the Supabase Dashboard first), run:
 
 ```bash
 npx hot-updater insights prune --raw-days 14 --dry-run

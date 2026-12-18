@@ -677,6 +677,23 @@ describe("sql core", () => {
     // (only Supabase maps it in supabaseExecutor).
     expect(classifySqlError(withCode({ code: "25006" }))).toBeUndefined();
     expect(classifySqlError(withCode({ code: "ECONNRESET" }))).toBeUndefined();
+    expect(classifySqlError(withCode({ code: "08006" }))).toBeUndefined();
+    expect(classifySqlError(withCode({ code: "57P01" }))).toBeUndefined();
+    expect(classifySqlError(withCode({ code: "22P02" }))).toBe("rejected");
+    expect(classifySqlError(withCode({ code: "23502" }))).toBe("rejected");
+    expect(classifySqlError(withCode({ code: "42601" }))).toBe("rejected");
+    expect(classifySqlError(withCode({ code: "54000" }))).toBe("rejected");
+    expect(classifySqlError(withCode({ errno: 1406 }))).toBe("rejected");
+    expect(classifySqlError(withCode({ code: "SQLITE_TOOBIG" }))).toBe(
+      "rejected",
+    );
+    expect(
+      classifySqlError(
+        Object.assign(new Error('invalid input syntax for type: "disk full"'), {
+          code: "22P02",
+        }),
+      ),
+    ).toBe("rejected");
   });
 
   it("bounds same-day pruning to limit on both SQLite and PGlite for single and composite PKs", async () => {

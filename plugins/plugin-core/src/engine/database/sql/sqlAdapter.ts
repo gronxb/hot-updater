@@ -20,7 +20,9 @@ import {
 } from "../../../database/values";
 import {
   DatabaseStorageFullError,
+  DatabaseTransactionError,
   isDatabaseStorageFullError,
+  isDatabaseTransactionError,
 } from "../../../serverPlugin/errors";
 import {
   createTableStatements,
@@ -93,6 +95,10 @@ const STORAGE_FULL = codes(
 );
 const STORAGE_FULL_MESSAGE =
   /exceeded maximum db size|database or disk is full|no space left on device|disk full|storage (?:size )?limit|project size limit/iu;
+const REJECTED = codes(
+  "23502 23514 42501 42601 42703 42P01 42804 42883 1048 1054 1064 1146 1264 1364 1406 3819 ER_BAD_NULL_ERROR ER_NO_SUCH_TABLE ER_BAD_FIELD_ERROR ER_PARSE_ERROR ER_DATA_TOO_LONG ER_CHECK_CONSTRAINT_VIOLATED SQLITE_ERROR SQLITE_TOOBIG SQLITE_READONLY SQLITE_MISMATCH SQLITE_ABORT SQLITE_AUTH SQLITE_CONSTRAINT_NOTNULL SQLITE_CONSTRAINT_CHECK SQLITE:1 SQLITE:8 SQLITE:18 SQLITE:20 SQLITE:23 SQLITE:275 SQLITE:1299",
+);
+const REJECTED_SQLSTATE_CLASS = /^(?:22|42|54)[0-9A-Z]{3}$/u;
 
 /** Driver codes on an error and its causes: SQLSTATE, MySQL errno, SQLite codes. */
 const codesOf = (error: unknown, depth = 0): string[] => {
@@ -114,24 +120,46 @@ const messagesOf = (error: unknown, depth = 0): string[] => {
   return [...own, ...messagesOf(record.cause, depth + 1)];
 };
 
-/** A constraint names the failed op; a transient error asks the engine to retry; storage_full means capacity is exhausted. */
+/**
+ * A constraint names the failed op; a transient error asks the engine to retry;
+ * storage_full means capacity is exhausted; rejected means the SQL engine
+ * deterministically refused the write without committing.
+ */
 export const classifySqlError = (
   error: unknown,
-): "constraint" | "retry" | "storage_full" | undefined => {
+): "constraint" | "retry" | "storage_full" | "rejected" | undefined => {
   if (isDatabaseStorageFullError(error)) return "storage_full";
   const found = codesOf(error);
   if (found.some((code) => STORAGE_FULL.has(code))) return "storage_full";
   if (found.some((code) => UNIQUE.has(code))) return "constraint";
   if (found.some((code) => RETRY.has(code))) return "retry";
-  return messagesOf(error).some((message) => STORAGE_FULL_MESSAGE.test(message))
-    ? "storage_full"
-    : undefined;
+  if (
+    found.some(
+      (code) => REJECTED.has(code) || REJECTED_SQLSTATE_CLASS.test(code),
+    )
+  ) {
+    return "rejected";
+  }
+  if (messagesOf(error).some((message) => STORAGE_FULL_MESSAGE.test(message))) {
+    return "storage_full";
+  }
+  return undefined;
 };
 
 const toStorageFullError = (error: unknown): DatabaseStorageFullError =>
   error instanceof DatabaseStorageFullError
     ? error
     : new DatabaseStorageFullError(undefined, { cause: error });
+
+const toTransactionError = (error: unknown): DatabaseTransactionError =>
+  error instanceof DatabaseTransactionError
+    ? error
+    : new DatabaseTransactionError(
+        error instanceof Error && error.message.trim().length > 0
+          ? error.message
+          : String(error),
+        { cause: error },
+      );
 
 /** Adds a parameter to a statement and returns its placeholder. */
 type Bind = (value: unknown, column?: PhysicalColumn) => string;
@@ -549,6 +577,8 @@ export const createSqlAdapter = ({
         if (kind === "constraint" && executor.batch) {
           return { ok: false, failedOp: 0 };
         }
+        if (isDatabaseTransactionError(error)) throw error;
+        if (kind === "rejected") throw toTransactionError(error);
         throw error;
       }
     },

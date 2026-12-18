@@ -38,7 +38,7 @@ const ALLOCATING_WRITE_SQL = /^\s*(?:INSERT|UPDATE|REPLACE)\b/iu;
 export interface D1WorkerDatabaseOptions {
   /**
    * Maximum D1 database size in bytes for proactive headroom protection
-   * (default 10 GB for Workers Paid; set `524288000` for the 500 MB Free cap).
+   * (default 10 GB for Workers Paid; set `500000000` for the 500 MB Free cap).
    */
   readonly maxBytes?: number;
   /** Clock for tests; defaults to `Date.now`. */

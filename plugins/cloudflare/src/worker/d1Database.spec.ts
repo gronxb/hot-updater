@@ -1,6 +1,11 @@
 import { DatabaseSync } from "node:sqlite";
 
-import { isDatabaseStorageFullError } from "@hot-updater/plugin-core";
+import {
+  DatabaseAmbiguousCommitError,
+  DatabaseTransactionError,
+  isDatabaseStorageFullError,
+  isDatabaseTransactionError,
+} from "@hot-updater/plugin-core";
 import { createHotUpdater } from "@hot-updater/server";
 import {
   createBundleFixture,
@@ -117,7 +122,43 @@ it("classifies D1 'Exceeded maximum DB size' as DatabaseStorageFullError, not ge
     ),
   );
   await expect(core.ensureChannel("other-7500")).rejects.toSatisfy(
-    (error: unknown) => !isDatabaseStorageFullError(error),
+    (error: unknown) =>
+      !isDatabaseStorageFullError(error) &&
+      isDatabaseTransactionError(error) &&
+      !(error instanceof DatabaseAmbiguousCommitError),
+  );
+
+  failures.push(new Error("D1_ERROR: string or blob too big: SQLITE_TOOBIG"));
+  await expect(core.ensureChannel("too-big")).rejects.toBeInstanceOf(
+    DatabaseTransactionError,
+  );
+
+  failures.push(new Error("D1_ERROR: Network connection lost."));
+  await expect(core.ensureChannel("lost-conn")).rejects.toBeInstanceOf(
+    DatabaseAmbiguousCommitError,
+  );
+
+  // Truncated response array (length mismatch) stays ambiguous.
+  const truncatedDb = createD1TestDatabase(
+    new DatabaseSync(":memory:"),
+    d1SchemaStatements(),
+  );
+  const truncatedCore = createHotUpdater({
+    database: d1Database({
+      prepare: (sql) => ({
+        bind: (...params) => ({
+          sql,
+          params,
+          all: async () => truncatedDb.run(sql, params),
+        }),
+      }),
+      batch: async () => [],
+    }),
+    storage: createReleaseCatalogTestStorage(),
+    clientAccess: "public",
+  }).core;
+  await expect(truncatedCore.ensureChannel("truncated")).rejects.toBeInstanceOf(
+    DatabaseAmbiguousCommitError,
   );
 });
 

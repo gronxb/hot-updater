@@ -1,14 +1,24 @@
-import type { Bundle } from "@hot-updater/plugin-core";
+import {
+  type Bundle,
+  DatabaseAmbiguousCommitError,
+  DatabaseConflictError,
+  DatabaseConstraintError,
+  DatabaseStorageFullError,
+  DatabaseTransactionError,
+  ReleaseCatalogMutationError,
+} from "@hot-updater/plugin-core";
 import {
   createReleaseCatalogScopeKey,
   encodeChannelKey,
 } from "@hot-updater/protocol";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createDatabaseHarness } from "./database.testFixtures";
 import {
   commitDeployment,
+  deleteUploadedBundleObjects,
   type DeploymentWrite,
+  isDefiniteCommitRejection,
   prepareAndCommitBundles,
 } from "./deployTransaction";
 
@@ -232,5 +242,73 @@ describe("Release deployment transaction", () => {
     await expect(
       harness.core.getReleaseCatalogRow(scopeKey("ios")),
     ).resolves.toBeNull();
+  });
+
+  it("distinguishes definite commit rejections from same-realm and cross-realm ambiguous commit errors", () => {
+    expect(isDefiniteCommitRejection(new DatabaseTransactionError("400"))).toBe(
+      true,
+    );
+    expect(isDefiniteCommitRejection(new DatabaseStorageFullError())).toBe(
+      true,
+    );
+    expect(
+      isDefiniteCommitRejection(
+        new DatabaseConstraintError("unique", "bundles"),
+      ),
+    ).toBe(true);
+    expect(isDefiniteCommitRejection(new DatabaseConflictError("busy"))).toBe(
+      true,
+    );
+    expect(
+      isDefiniteCommitRejection(
+        new ReleaseCatalogMutationError("INVALID_SCOPE", "bad"),
+      ),
+    ).toBe(true);
+    expect(
+      isDefiniteCommitRejection(
+        new DatabaseAmbiguousCommitError("The commit outcome is unknown."),
+      ),
+    ).toBe(false);
+    expect(
+      isDefiniteCommitRejection(
+        Object.assign(
+          new Error("unknown", {
+            cause: new DatabaseTransactionError("nested"),
+          }),
+          { name: "DatabaseAmbiguousCommitError" },
+        ),
+      ),
+    ).toBe(false);
+    expect(isDefiniteCommitRejection(new Error("ECONNRESET"))).toBe(false);
+  });
+
+  it("deletes unique per-bundle objects and reports remaining URIs on failure or missing delete", async () => {
+    const deleteFn = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("AccessDenied"));
+    expect(
+      await deleteUploadedBundleObjects({ delete: deleteFn }, [
+        "r2://bucket/b1/bundle.tar.br",
+        "r2://bucket/b1/manifest.json",
+        "r2://bucket/b1/bundle.tar.br",
+      ]),
+    ).toEqual({
+      deleted: ["r2://bucket/b1/bundle.tar.br"],
+      remaining: [
+        { storageUri: "r2://bucket/b1/manifest.json", error: "AccessDenied" },
+      ],
+    });
+    expect(
+      await deleteUploadedBundleObjects({}, ["r2://bucket/b2/bundle.tar.br"]),
+    ).toEqual({
+      deleted: [],
+      remaining: [
+        {
+          storageUri: "r2://bucket/b2/bundle.tar.br",
+          error: "storage adapter does not support delete",
+        },
+      ],
+    });
   });
 });

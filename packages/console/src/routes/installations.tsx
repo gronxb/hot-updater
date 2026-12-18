@@ -87,6 +87,8 @@ function InstallationsPage() {
   const eventsRange = availableRanges.includes(requestedRange)
     ? requestedRange
     : availableRanges.at(-1)!;
+  const effectiveEventsCursor =
+    eventsRange === requestedRange ? search.eventsCursor : undefined;
   const historyBefore = search.historyBefore ?? initialHistoryBefore;
 
   const updateSearch = (
@@ -127,7 +129,7 @@ function InstallationsPage() {
   const events = useInsightsEventsQuery(
     {
       ...eventRangeBounds(eventsRange, eventsBefore),
-      cursor: eventsRange === requestedRange ? search.eventsCursor : undefined,
+      cursor: effectiveEventsCursor,
       limit: 20,
     },
     !hasLookup,
@@ -261,8 +263,11 @@ function InstallationsPage() {
               error={events.error}
               eventsLocation={{
                 eventsBefore,
-                eventsCursor: search.eventsCursor,
-                eventsRange: search.eventsRange,
+                eventsCursor: effectiveEventsCursor,
+                eventsRange:
+                  eventsRange === requestedRange
+                    ? search.eventsRange
+                    : eventsRange,
               }}
               history={events.data}
               isFetching={events.isFetching}
@@ -272,9 +277,10 @@ function InstallationsPage() {
                 updateSearch(
                   {
                     eventsCursor: events.data.nextCursor,
+                    ...(eventsRange === requestedRange ? {} : { eventsRange }),
                   },
                   true,
-                  { eventsBack: pushCursor(eventsBack, search.eventsCursor) },
+                  { eventsBack: pushCursor(eventsBack, effectiveEventsCursor) },
                 );
               }}
               onPrevious={() => {
@@ -282,6 +288,7 @@ function InstallationsPage() {
                 updateSearch(
                   {
                     eventsCursor: previous.cursor,
+                    ...(eventsRange === requestedRange ? {} : { eventsRange }),
                   },
                   true,
                   { eventsBack: previous.stack },

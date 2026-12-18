@@ -47,7 +47,7 @@ Optional runtime Worker variables (preserve existing values on deploy via
 - `HOT_UPDATER_INSIGHTS_HTTP_RESPONSE`: `"errors"` (default, stores HTTP
   response snapshots only on `UPDATE_FAILED`), `"all"`, or `"none"`.
 - `HOT_UPDATER_D1_MAX_BYTES`: positive integer D1 size cap in bytes (default
-  `10000000000` for Workers Paid 10 GB; set `524288000` on the 500 MB Free
+  `10000000000` for Workers Paid 10 GB; set `500000000` on the 500 MB Free
   plan) used for proactive Insights headroom shedding and `hot-updater doctor`
   warnings.
 

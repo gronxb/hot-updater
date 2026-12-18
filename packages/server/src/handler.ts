@@ -1,6 +1,7 @@
 import {
   HotUpdaterSchemaMigrationRequiredError,
   isDatabaseStorageFullError,
+  isDatabaseTransactionError,
 } from "@hot-updater/plugin-core";
 
 import type { MountedEndpoint } from "./assembly/assemblePlugins";
@@ -159,6 +160,22 @@ const createRequestHandler =
           {
             headers: { "cache-control": "private, no-store" },
             status: 507,
+          },
+        );
+      }
+      if (privateResponses && isDatabaseTransactionError(error)) {
+        console.error("Hot Updater admin transaction rejected:", error);
+        return Response.json(
+          {
+            code: "DATABASE_TRANSACTION_REJECTED",
+            error:
+              error instanceof Error && error.message.trim().length > 0
+                ? error.message
+                : "The database rejected the transaction; no changes were committed.",
+          },
+          {
+            headers: { "cache-control": "private, no-store" },
+            status: 500,
           },
         );
       }

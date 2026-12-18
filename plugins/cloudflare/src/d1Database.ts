@@ -13,6 +13,7 @@ import {
   createD1Database,
   D1ExecutionError,
   type D1ResultLike,
+  isReadOnlySqlStatement,
   toSqlResult,
 } from "./d1Executor";
 import { d1SchemaSql } from "./d1Schema";
@@ -61,10 +62,15 @@ export const d1Database = (config: D1DatabaseConfig): ToolingDatabase => {
       statements.length === 1
         ? { account_id: config.accountId, ...encode(first) }
         : { account_id: config.accountId, batch: statements.map(encode) };
+    const isReadOnly = statements.every((statement) =>
+      isReadOnlySqlStatement(statement.sql),
+    );
     // cloudflare@4 predates the D1 REST API's parameterized batch body type.
+    // Disable SDK retries on writes so a timed-out batch is never resent blindly.
     const page = await cloudflare.d1.database.query(
       config.databaseId,
       body as unknown as Parameters<typeof cloudflare.d1.database.query>[1],
+      isReadOnly ? undefined : { maxRetries: 0 },
     );
     const results = [];
     for await (const resultPage of page.iterPages()) {

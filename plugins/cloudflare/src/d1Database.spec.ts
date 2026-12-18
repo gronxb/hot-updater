@@ -3,7 +3,10 @@ import { DatabaseSync } from "node:sqlite";
 import { createMigrator, generateSchema } from "@hot-updater/cli-tools";
 import type { DeployReleasePolicy } from "@hot-updater/plugin-core";
 import {
+  DatabaseAmbiguousCommitError,
   DatabaseConstraintError,
+  DatabaseStorageFullError,
+  DatabaseTransactionError,
   definePlugin,
   defineTable,
 } from "@hot-updater/plugin-core";
@@ -27,6 +30,8 @@ type Body = {
 const state = vi.hoisted(() => ({
   database: undefined as ReturnType<typeof createD1TestDatabase> | undefined,
   bodies: [] as Body[],
+  options: [] as unknown[],
+  nextBatchError: undefined as unknown,
 }));
 
 /** The REST API over `node:sqlite`, recording each request body. */
@@ -34,8 +39,14 @@ vi.mock("cloudflare", () => ({
   default: class MockCloudflare {
     readonly d1 = {
       database: {
-        query: async (_databaseId: string, body: Body) => {
+        query: async (_databaseId: string, body: Body, opts?: unknown) => {
           state.bodies.push(body);
+          state.options.push(opts);
+          if (body.batch !== undefined && state.nextBatchError !== undefined) {
+            const err = state.nextBatchError;
+            state.nextBatchError = undefined;
+            throw err;
+          }
           const result = state.database!.batch(
             body.batch ?? [{ sql: body.sql!, params: body.params ?? [] }],
           );
@@ -108,6 +119,8 @@ beforeEach(() => {
     d1SchemaStatements(),
   );
   state.bodies = [];
+  state.options = [];
+  state.nextBatchError = undefined;
 });
 
 it("binds every value as JSON text and reads it back with json_extract", async () => {
@@ -201,4 +214,94 @@ it("migrates an empty database's tables, write guard included, through the API",
   await expect(
     hotUpdater.core.getRelease(deployed!.release!.id),
   ).resolves.toEqual(deployed!.release);
+});
+
+it("classifies definite D1 REST 4xx rejections as DatabaseTransactionError / DatabaseStorageFullError and keeps timeouts/5xx ambiguous", async () => {
+  const client = core();
+  state.nextBatchError = Object.assign(
+    new Error(
+      '400 {"errors":[{"code":7500,"message":"Exceeded maximum DB size"}]}',
+    ),
+    { status: 400 },
+  );
+  await expect(client.ensureChannel("full")).rejects.toSatisfy(
+    (error: unknown) =>
+      error instanceof DatabaseStorageFullError &&
+      error instanceof DatabaseTransactionError &&
+      !(error instanceof DatabaseAmbiguousCommitError),
+  );
+
+  state.nextBatchError = Object.assign(
+    new Error(
+      '400 {"errors":[{"code":7500,"message":"too many SQL variables"}]}',
+    ),
+    { status: 400 },
+  );
+  await expect(client.ensureChannel("bad-request")).rejects.toSatisfy(
+    (error: unknown) =>
+      error instanceof DatabaseTransactionError &&
+      !(error instanceof DatabaseStorageFullError) &&
+      !(error instanceof DatabaseAmbiguousCommitError),
+  );
+
+  state.nextBatchError = Object.assign(new Error("503 Service Unavailable"), {
+    status: 503,
+  });
+  await expect(client.ensureChannel("server-err")).rejects.toBeInstanceOf(
+    DatabaseAmbiguousCommitError,
+  );
+
+  state.nextBatchError = Object.assign(new Error("408 Request Timeout"), {
+    status: 408,
+  });
+  await expect(client.ensureChannel("timeout")).rejects.toBeInstanceOf(
+    DatabaseAmbiguousCommitError,
+  );
+
+  // Ambiguous overload/timeout/5xx envelopes must NEVER become definite.
+  state.nextBatchError = Object.assign(
+    new Error(
+      '400 {"errors":[{"code":7429,"message":"D1 DB is overloaded. Requests queued for too long."}]}',
+    ),
+    {
+      status: 400,
+      errors: [
+        {
+          code: 7429,
+          message: "D1 DB is overloaded. Requests queued for too long.",
+        },
+      ],
+    },
+  );
+  await expect(client.ensureChannel("overloaded")).rejects.toBeInstanceOf(
+    DatabaseAmbiguousCommitError,
+  );
+
+  state.nextBatchError = Object.assign(
+    new Error(
+      '400 {"errors":[{"code":7500,"message":"D1 DB storage timeout"}]}',
+    ),
+    { status: 400 },
+  );
+  await expect(client.ensureChannel("storage-timeout")).rejects.toBeInstanceOf(
+    DatabaseAmbiguousCommitError,
+  );
+
+  state.nextBatchError = Object.assign(
+    new Error("500 D1_EXEC_ERROR: internal error"),
+    { status: 500 },
+  );
+  await expect(client.ensureChannel("http500-exec")).rejects.toBeInstanceOf(
+    DatabaseAmbiguousCommitError,
+  );
+
+  state.nextBatchError = Object.assign(new Error("503 SQLITE_ABORT: aborted"), {
+    status: 503,
+  });
+  await expect(client.ensureChannel("http503-abort")).rejects.toBeInstanceOf(
+    DatabaseAmbiguousCommitError,
+  );
+
+  // Write batches pass { maxRetries: 0 }.
+  expect(state.options).toContainEqual({ maxRetries: 0 });
 });

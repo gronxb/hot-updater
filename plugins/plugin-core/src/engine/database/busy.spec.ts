@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { isDatabaseBusyError } from "./busy";
 import {
+  DatabaseAmbiguousCommitError,
   DatabaseConflictError,
   DatabaseStorageFullError,
   DatabaseTransactionError,
+  isDatabaseAmbiguousCommitError,
   isDatabaseStorageFullError,
+  isDatabaseTransactionError,
 } from "./errors";
 
 const failure = (message: string, fields: object) =>
@@ -69,5 +72,32 @@ describe("isDatabaseStorageFullError", () => {
     });
     expect(isDatabaseStorageFullError(foreign)).toBe(true);
     expect(isDatabaseStorageFullError(new Error("unrelated"))).toBe(false);
+  });
+});
+
+describe("isDatabaseTransactionError", () => {
+  it("matches instances, subclasses, cross-package errors, and stops at DatabaseAmbiguousCommitError", () => {
+    const direct = new DatabaseTransactionError("rejected");
+    const full = new DatabaseStorageFullError();
+    expect(full).toBeInstanceOf(DatabaseTransactionError);
+    expect(isDatabaseTransactionError(direct)).toBe(true);
+    expect(isDatabaseTransactionError(full)).toBe(true);
+    expect(isDatabaseStorageFullError(direct)).toBe(false);
+    const sameRealmAmbig = new DatabaseAmbiguousCommitError("unknown", {
+      cause: direct,
+    });
+    const crossRealmAmbig = Object.assign(
+      new Error("unknown", { cause: full }),
+      {
+        name: "DatabaseAmbiguousCommitError",
+        [Symbol.for("@hot-updater/plugin-core/database-ambiguous-commit")]:
+          true,
+      },
+    );
+    expect(isDatabaseAmbiguousCommitError(sameRealmAmbig)).toBe(true);
+    expect(isDatabaseAmbiguousCommitError(crossRealmAmbig)).toBe(true);
+    expect(isDatabaseTransactionError(sameRealmAmbig)).toBe(false);
+    expect(isDatabaseTransactionError(crossRealmAmbig)).toBe(false);
+    expect(isDatabaseStorageFullError(crossRealmAmbig)).toBe(false);
   });
 });
