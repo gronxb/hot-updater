@@ -2,6 +2,7 @@ import {
   compareUtf8,
   DatabaseBundleNotFoundError,
   DatabaseStorageFullError,
+  DatabaseTransactionError,
   ReleaseCatalogCompilationError,
   ReleaseCatalogMutationError,
   ReleaseManagementError,
@@ -78,6 +79,9 @@ const refusal = (status: number, value: unknown, fallback: string): Error => {
   }
   if (code === "DATABASE_STORAGE_FULL") {
     return new DatabaseStorageFullError(message);
+  }
+  if (code === "DATABASE_TRANSACTION_REJECTED") {
+    return new DatabaseTransactionError(message);
   }
   if (code === "BUNDLE_NOT_FOUND" && isRecord(value)) {
     const id = /"([^"]+)"/u.exec(message)?.[1] ?? "";

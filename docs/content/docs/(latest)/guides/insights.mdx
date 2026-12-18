@@ -346,7 +346,7 @@ into the bundle):
 | `HOT_UPDATER_INSIGHTS_RAW_DAYS`      | `30`       | Whole days (≥ 1) to keep raw events and hourly rollups                                      |
 | `HOT_UPDATER_INSIGHTS_DAILY_DAYS`    | `400`      | Whole days (≥ `rawDays`) to keep daily rollups, distributions, and installation heads       |
 | `HOT_UPDATER_INSIGHTS_HTTP_RESPONSE` | `"errors"` | `"errors"` (`UPDATE_FAILED` only), `"all"` (also set `httpResponse: "all"` on client), or `"none"` |
-| `HOT_UPDATER_D1_MAX_BYTES`           | `10000000000` | Cloudflare D1 only: database size cap in bytes (`524288000` for D1 Free 500 MB) for proactive headroom shedding and `hot-updater doctor` warnings |
+| `HOT_UPDATER_D1_MAX_BYTES`           | `10000000000` | Cloudflare D1 only: database size cap in bytes (`500000000` for D1 Free 500 MB) for proactive headroom shedding and `hot-updater doctor` warnings |
 
 Keep `insights({ retention })` in `hot-updater.config.ts` aligned with the
 server's environment variables so CLI commands and Console read the same
@@ -388,9 +388,12 @@ partition limit, or MongoDB Atlas storage quotas):
 To recover a full SQL database (D1, Supabase, Postgres, Neon, MySQL, SQLite)
 immediately:
 
-1. Lower `HOT_UPDATER_INSIGHTS_RAW_DAYS` on your server (for example `14` or
+1. If your database is in disk-quota read-only mode (for example Supabase
+   PostgreSQL `25006`), temporarily lift read-only mode in the provider
+   dashboard first so `DELETE` statements can run.
+2. Lower `HOT_UPDATER_INSIGHTS_RAW_DAYS` on your server (for example `14` or
    `7`) and align `insights({ retention })` in `hot-updater.config.ts`.
-2. Drain expired rows in bounded batches from the CLI:
+3. Drain expired rows in bounded batches from the CLI:
 
 ```bash
 npx hot-updater insights prune --raw-days 14 --dry-run

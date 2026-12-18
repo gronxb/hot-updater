@@ -1,4 +1,6 @@
 import {
+  DatabaseStorageFullError,
+  DatabaseTransactionError,
   ReleaseCatalogCompilationError,
   ReleaseManagementError,
   type Deployment,
@@ -224,6 +226,45 @@ describe("admin API protocol 2 routes", () => {
       code: "CATALOG_OVERSIZE",
       error: message,
     });
+  });
+
+  it("answers a definite database transaction rejection with DATABASE_TRANSACTION_REJECTED and storage full with 507", async () => {
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const txMessage =
+        '400 {"errors":[{"code":7500,"message":"too many SQL variables"}]}';
+      const txResponse = await routes.deployReleases!(
+        {},
+        post("/releases", { deployments: [deployment] }),
+        apiWith({
+          deploy: vi.fn(async () => {
+            throw new DatabaseTransactionError(txMessage);
+          }),
+        }),
+      );
+      expect(txResponse.status).toBe(500);
+      await expect(txResponse.json()).resolves.toEqual({
+        code: "DATABASE_TRANSACTION_REJECTED",
+        error: txMessage,
+      });
+
+      const fullResponse = await routes.deployReleases!(
+        {},
+        post("/releases", { deployments: [deployment] }),
+        apiWith({
+          deploy: vi.fn(async () => {
+            throw new DatabaseStorageFullError("full");
+          }),
+        }),
+      );
+      expect(fullResponse.status).toBe(507);
+      await expect(fullResponse.json()).resolves.toEqual({
+        code: "DATABASE_STORAGE_FULL",
+        error: "full",
+      });
+    } finally {
+      errorLog.mockRestore();
+    }
   });
 
   it("pages releases by key and names the next cursor on a full page", async () => {

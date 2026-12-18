@@ -133,8 +133,9 @@ const countHead = (
 };
 
 /**
- * Where each period's rows go, each with its retention: hours for 90 days,
- * days for 13 months, and a release's lifetime counters kept.
+ * Where each period's rows go, each with its retention: hours for the raw
+ * retention period (30 days by default), days for 13 months, and a release's
+ * lifetime counters kept.
  */
 const PERIOD_MODELS = {
   hour: { counters: "insights_overview", sketches: "insights_sketches" },

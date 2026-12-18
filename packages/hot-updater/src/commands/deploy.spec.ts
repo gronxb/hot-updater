@@ -277,6 +277,9 @@ import type {
 import {
   createMemoryAdapter,
   createStorageUri,
+  DatabaseAmbiguousCommitError,
+  DatabaseStorageFullError,
+  DatabaseTransactionError,
   ReleaseCatalogCompilationError,
   ReleaseCatalogMutationError,
 } from "@hot-updater/plugin-core";
@@ -3033,5 +3036,238 @@ describe("deploy rollout wiring", () => {
     expect((await databaseHarness.releases())[0]).toMatchObject({
       target_app_version: "1.7.0",
     });
+  });
+
+  it("deletes uploaded per-bundle archive and manifest (never shared assets) when commit is definitely rejected", async () => {
+    const rejection = new DatabaseTransactionError(
+      '400 {"errors":[{"code":7500,"message":"too many SQL variables"}]}',
+    );
+    databaseHarness.deploy.mockRejectedValueOnce(rejection);
+
+    try {
+      await deploy({
+        channel: "production",
+        forceUpdate: false,
+        interactive: false,
+        platform: "ios",
+        targetAppVersion: "1.0.x",
+      });
+      expect(process.exitCode).toBe(1);
+    } finally {
+      process.exitCode = undefined;
+    }
+
+    expect(mockCli.p.log.error).toHaveBeenCalledWith(rejection.message);
+    expect(mockStorageAdapter.delete).toHaveBeenCalledTimes(2);
+    expect(mockStorageAdapter.delete.mock.calls).toEqual([
+      [{ storageUri: "s3://bundles/bundles/bundle-123/bundle.tar.br" }],
+      [{ storageUri: "s3://bundles/bundles/bundle-123/manifest.json" }],
+    ]);
+    // Shared content-addressed /assets/* objects must never be deleted.
+    expect(
+      mockStorageAdapter.put.mock.calls.some(([input]) =>
+        String(input.key).startsWith("assets/"),
+      ),
+    ).toBe(true);
+    expect(
+      mockStorageAdapter.delete.mock.calls.some(([input]) =>
+        String(input.storageUri).includes("/assets/"),
+      ),
+    ).toBe(false);
+    expect(mockCli.p.log.info).toHaveBeenCalledWith(
+      "Removed 2 unreferenced bundle objects from storage.",
+    );
+    expect(databaseHarness.dispose).toHaveBeenCalledOnce();
+  });
+
+  it("cleans up all platforms' per-bundle objects on multi-platform storage-full rejection and lists remaining URIs if delete fails", async () => {
+    const fullError = new DatabaseStorageFullError();
+    const refusingDatabase: EngineDatabase & {
+      readonly core: HotUpdaterCoreApi;
+    } = {
+      ...harnessDatabase,
+      core: {
+        ...databaseHarness.core,
+        deploy: async () => {
+          throw fullError;
+        },
+      },
+    };
+    mockLoadServer.mockResolvedValue(
+      testServer({ database: refusingDatabase, storage: mockStorageAdapter }),
+    );
+    mockBuildAdapter.build.mockImplementation(async ({ platform }) => ({
+      buildPath: "/mock/build",
+      bundleId: platform === "ios" ? "bundle-ios" : "bundle-android",
+      stdout: null,
+    }));
+    mockStorageAdapter.delete
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("R2 delete failed"))
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("R2 timeout"));
+
+    try {
+      await deploy({
+        channel: "production",
+        forceUpdate: false,
+        interactive: false,
+        targetAppVersion: "1.0.x",
+      });
+      expect(process.exitCode).toBe(1);
+    } finally {
+      process.exitCode = undefined;
+    }
+
+    expect(mockCli.p.log.error).toHaveBeenCalledWith(fullError.message);
+    expect(mockStorageAdapter.delete.mock.calls).toEqual([
+      [{ storageUri: "s3://bundles/bundles/bundle-ios/bundle.tar.br" }],
+      [{ storageUri: "s3://bundles/bundles/bundle-ios/manifest.json" }],
+      [{ storageUri: "s3://bundles/bundles/bundle-android/bundle.tar.br" }],
+      [{ storageUri: "s3://bundles/bundles/bundle-android/manifest.json" }],
+    ]);
+    expect(mockCli.p.log.warn).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "s3://bundles/bundles/bundle-ios/manifest.json (R2 delete failed)",
+      ),
+    );
+    expect(mockCli.p.log.warn).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "s3://bundles/bundles/bundle-android/manifest.json (R2 timeout)",
+      ),
+    );
+    expect(refusingDatabase.dispose).toHaveBeenCalledOnce();
+  });
+
+  it("cleans up platform 1's per-bundle objects when platform 2 fails before commit starts", async () => {
+    mockBuildAdapter.build
+      .mockResolvedValueOnce({
+        buildPath: "/mock/build",
+        bundleId: "bundle-ios",
+        stdout: null,
+      })
+      .mockRejectedValueOnce(new Error("android build failed"));
+    const exit = vi.spyOn(process, "exit").mockImplementationOnce(() => {
+      throw new Error("process.exit");
+    });
+
+    try {
+      await expect(
+        deploy({
+          channel: "production",
+          forceUpdate: false,
+          interactive: false,
+          targetAppVersion: "1.0.x",
+        }),
+      ).rejects.toThrow("process.exit");
+      expect(exit).toHaveBeenCalledWith(1);
+      expect(mockStorageAdapter.delete.mock.calls).toEqual([
+        [{ storageUri: "s3://bundles/bundles/bundle-ios/bundle.tar.br" }],
+        [{ storageUri: "s3://bundles/bundles/bundle-ios/manifest.json" }],
+      ]);
+      expect(databaseHarness.deploy).not.toHaveBeenCalled();
+      expect(databaseHarness.dispose).toHaveBeenCalledOnce();
+    } finally {
+      exit.mockRestore();
+    }
+  });
+
+  it("cleans up platform 1's per-bundle objects and disposes server BEFORE process.exit(1) when platform 2 fails signing validation", async () => {
+    mockBuildAdapter.build.mockResolvedValueOnce({
+      buildPath: "/mock/build",
+      bundleId: "bundle-ios",
+      stdout: null,
+    });
+    vi.mocked(validateSigningConfig)
+      .mockResolvedValueOnce({
+        isValid: true,
+        issues: [],
+        nativePublicKeys: {
+          android: { exists: false, paths: [] },
+          ios: { exists: false, paths: [] },
+        },
+        signingEnabled: false,
+      })
+      .mockResolvedValueOnce({
+        isValid: false,
+        issues: [
+          {
+            code: "PUBLIC_KEY_MISMATCH",
+            message: "Android signing key mismatch",
+            platform: "android",
+            resolution: "Rebuild Android",
+            type: "error",
+          },
+        ],
+        nativePublicKeys: {
+          android: { exists: false, paths: [] },
+          ios: { exists: false, paths: [] },
+        },
+        signingEnabled: true,
+      });
+
+    let deletedBeforeExit: unknown[] = [];
+    let disposedBeforeExit = 0;
+    const exit = vi.spyOn(process, "exit").mockImplementationOnce(() => {
+      deletedBeforeExit = [...mockStorageAdapter.delete.mock.calls];
+      disposedBeforeExit = databaseHarness.dispose.mock.calls.length;
+      throw new Error("process.exit");
+    });
+
+    try {
+      await expect(
+        deploy({
+          channel: "production",
+          forceUpdate: false,
+          interactive: false,
+          targetAppVersion: "1.0.x",
+        }),
+      ).rejects.toThrow("process.exit");
+      expect(exit).toHaveBeenCalledWith(1);
+      expect(deletedBeforeExit).toEqual([
+        [{ storageUri: "s3://bundles/bundles/bundle-ios/bundle.tar.br" }],
+        [{ storageUri: "s3://bundles/bundles/bundle-ios/manifest.json" }],
+      ]);
+      expect(disposedBeforeExit).toBe(1);
+    } finally {
+      exit.mockRestore();
+    }
+  });
+
+  it("does NOT delete uploaded bundle objects when the commit outcome is ambiguous", async () => {
+    const ambiguous = new DatabaseAmbiguousCommitError(
+      "The commit outcome is unknown.",
+    );
+    const ambiguousDatabase: EngineDatabase & {
+      readonly core: HotUpdaterCoreApi;
+    } = {
+      ...harnessDatabase,
+      core: {
+        ...databaseHarness.core,
+        deploy: async () => {
+          throw ambiguous;
+        },
+      },
+    };
+    mockLoadServer.mockResolvedValue(
+      testServer({ database: ambiguousDatabase, storage: mockStorageAdapter }),
+    );
+    mockBuildAdapter.build.mockImplementation(async ({ platform }) => ({
+      buildPath: "/mock/build",
+      bundleId: platform === "ios" ? "bundle-ios" : "bundle-android",
+      stdout: null,
+    }));
+
+    await expect(
+      deploy({
+        channel: "production",
+        forceUpdate: false,
+        interactive: false,
+        targetAppVersion: "1.0.x",
+      }),
+    ).rejects.toBe(ambiguous);
+
+    expect(mockStorageAdapter.delete).not.toHaveBeenCalled();
+    expect(ambiguousDatabase.dispose).toHaveBeenCalledOnce();
   });
 });

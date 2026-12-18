@@ -1,6 +1,8 @@
 import {
   DatabaseStorageFullError,
+  DatabaseTransactionError,
   isDatabaseStorageFullError,
+  isDatabaseTransactionError,
   ReleaseCatalogCompilationError,
   ReleaseManagementError,
 } from "@hot-updater/plugin-core";
@@ -358,6 +360,32 @@ describe("createStandaloneCoreApi", () => {
     }
     expect(caught).toBeInstanceOf(DatabaseStorageFullError);
     expect(isDatabaseStorageFullError(caught)).toBe(true);
+    expect((caught as Error).message).toBe(message);
+  });
+
+  it("reconstructs DatabaseTransactionError from DATABASE_TRANSACTION_REJECTED", async () => {
+    const message =
+      '400 {"errors":[{"code":7500,"message":"too many SQL variables"}]}';
+    server.use(
+      version(2),
+      http.post(`${BASE_URL}/releases`, () =>
+        HttpResponse.json(
+          { code: "DATABASE_TRANSACTION_REJECTED", error: message },
+          { status: 500 },
+        ),
+      ),
+    );
+    const core = createStandaloneCoreApi({ baseUrl: BASE_URL });
+
+    let caught: unknown;
+    try {
+      await core.deploy([]);
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(DatabaseTransactionError);
+    expect(caught).not.toBeInstanceOf(DatabaseStorageFullError);
+    expect(isDatabaseTransactionError(caught)).toBe(true);
     expect((caught as Error).message).toBe(message);
   });
 

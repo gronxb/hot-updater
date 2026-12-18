@@ -1,6 +1,11 @@
 import { DatabaseSync } from "node:sqlite";
 
-import { isDatabaseStorageFullError } from "@hot-updater/plugin-core";
+import {
+  DatabaseAmbiguousCommitError,
+  DatabaseTransactionError,
+  isDatabaseStorageFullError,
+  isDatabaseTransactionError,
+} from "@hot-updater/plugin-core";
 import { createHotUpdater } from "@hot-updater/server";
 import {
   createBundleFixture,
@@ -225,7 +230,55 @@ it("classifies D1 'Exceeded maximum DB size' as DatabaseStorageFullError, not ge
     ),
   );
   await expect(core.ensureChannel("other-7500")).rejects.toSatisfy(
-    (error: unknown) => !isDatabaseStorageFullError(error),
+    (error: unknown) =>
+      !isDatabaseStorageFullError(error) &&
+      isDatabaseTransactionError(error) &&
+      !(error instanceof DatabaseAmbiguousCommitError),
+  );
+});
+
+it("classifies definite D1 binding batch rejections as DatabaseTransactionError while keeping transient and truncated batch errors ambiguous", async () => {
+  const failures: Error[] = [];
+  const { binding } = failingBinding("write", failures);
+  const core = await deployedCore(binding);
+
+  failures.push(d1Error("string or blob too big: SQLITE_TOOBIG"));
+  let caught: unknown;
+  try {
+    await core.ensureChannel("too-big");
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toBeInstanceOf(DatabaseTransactionError);
+  expect(caught).not.toBeInstanceOf(DatabaseAmbiguousCommitError);
+
+  failures.push(d1Error("Network connection lost."));
+  await expect(core.ensureChannel("lost-conn")).rejects.toBeInstanceOf(
+    DatabaseAmbiguousCommitError,
+  );
+
+  // Truncated response array (length mismatch) has an unknown outcome.
+  const sqlite = createD1TestDatabase(
+    new DatabaseSync(":memory:"),
+    d1SchemaStatements(),
+  );
+  const truncatedBinding: D1Like = {
+    prepare: (sql) => ({
+      bind: (...params) => ({
+        sql,
+        params,
+        all: async () => sqlite.run(sql, params),
+      }),
+    }),
+    batch: async () => [],
+  };
+  const truncatedCore = createHotUpdater({
+    database: d1Database(truncatedBinding),
+    storage: createReleaseCatalogTestStorage(),
+    clientAccess: "public",
+  }).core;
+  await expect(truncatedCore.ensureChannel("truncated")).rejects.toBeInstanceOf(
+    DatabaseAmbiguousCommitError,
   );
 });
 

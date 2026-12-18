@@ -22,6 +22,11 @@ vi.mock("@/lib/console-features-api", async (importOriginal) => ({
   useConsoleFeature: () => true,
 }));
 
+const { mockRetention, observedEventCursors } = vi.hoisted(() => ({
+  mockRetention: { rawDays: 90, dailyDays: 400 },
+  observedEventCursors: [] as (string | undefined)[],
+}));
+
 vi.mock("@/lib/insights-api", () => {
   const installation = {
     installId: "install-1",
@@ -53,8 +58,11 @@ vi.mock("@/lib/insights-api", () => {
     isLoading: false,
   });
   return {
-    useInsightsEventsQuery: page,
-    useInsightsRetention: () => ({ rawDays: 90, dailyDays: 400 }),
+    useInsightsEventsQuery: (input: { cursor?: string }) => {
+      observedEventCursors.push(input.cursor);
+      return page(input);
+    },
+    useInsightsRetention: () => mockRetention,
     useInsightsInstallationsQuery: page,
     useInsightsInstallationEventsQuery: page,
     useInsightsInstallationQuery: () => ({
@@ -111,6 +119,9 @@ const previous = (label: string) =>
 
 afterEach(() => {
   cleanup();
+  mockRetention.rawDays = 90;
+  mockRetention.dailyDays = 400;
+  observedEventCursors.length = 0;
   window.history.replaceState(null, "", "/");
 });
 
@@ -221,6 +232,57 @@ describe("Insights pagination across browser reloads", () => {
     ).toBeDefined();
     expect(params().get("eventsRange")).toBe("30d");
     expect(params().get("eventsBefore")).toBe(eventsBefore);
+    unmount();
+  });
+
+  it("paginates properly when rawDays < 7 clamps default range and when URL holds a stale out-of-range eventsRange", async () => {
+    // 1. Server with rawDays = 3 clamps default 7d -> 24h; Next must still send cursor "second" & "third".
+    mockRetention.rawDays = 3;
+    window.history.replaceState(null, "", "/installations?eventsBefore=100");
+    let unmount = await mountPage();
+    expect(observedEventCursors.at(-1)).toBeUndefined();
+
+    next("All events");
+    await expectPage("All events", 2);
+    expect(observedEventCursors.at(-1)).toBe("second");
+    expect(new URLSearchParams(window.location.search).get("eventsRange")).toBe(
+      "24h",
+    );
+
+    next("All events");
+    await expectPage("All events", 3);
+    expect(observedEventCursors.at(-1)).toBe("third");
+
+    previous("All events");
+    await expectPage("All events", 2);
+    expect(observedEventCursors.at(-1)).toBe("second");
+
+    previous("All events");
+    await expectPage("All events", 1);
+    expect(observedEventCursors.at(-1)).toBeUndefined();
+    unmount();
+
+    // 2. Stale URL ?eventsRange=90d&eventsCursor=stale on a 30-day server drops stale cursor and paginates on clamped 30d.
+    mockRetention.rawDays = 30;
+    observedEventCursors.length = 0;
+    window.history.replaceState(
+      null,
+      "",
+      "/installations?eventsBefore=100&eventsRange=90d&eventsCursor=stale",
+    );
+    unmount = await mountPage();
+    expect(observedEventCursors.at(-1)).toBeUndefined();
+
+    next("All events");
+    await expectPage("All events", 2);
+    expect(observedEventCursors.at(-1)).toBe("second");
+    expect(new URLSearchParams(window.location.search).get("eventsRange")).toBe(
+      "30d",
+    );
+
+    previous("All events");
+    await expectPage("All events", 1);
+    expect(observedEventCursors.at(-1)).toBeUndefined();
     unmount();
   });
 });

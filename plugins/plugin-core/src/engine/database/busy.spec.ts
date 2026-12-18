@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { isDatabaseBusyError } from "./busy";
 import {
+  DatabaseAmbiguousCommitError,
   DatabaseConflictError,
   DatabaseStorageFullError,
   DatabaseTransactionError,
+  isDatabaseAmbiguousCommitError,
   isDatabaseStorageFullError,
+  isDatabaseTransactionError,
 } from "./errors";
 
 const failure = (message: string, fields: object) =>
@@ -69,5 +72,43 @@ describe("isDatabaseStorageFullError", () => {
     });
     expect(isDatabaseStorageFullError(foreign)).toBe(true);
     expect(isDatabaseStorageFullError(new Error("unrelated"))).toBe(false);
+  });
+});
+
+describe("isDatabaseTransactionError", () => {
+  it("matches instances, subclasses (DatabaseStorageFullError), symbol-branded copies, and causes", () => {
+    const direct = new DatabaseTransactionError("rejected");
+    const full = new DatabaseStorageFullError();
+    expect(full).toBeInstanceOf(DatabaseTransactionError);
+    expect(isDatabaseTransactionError(direct)).toBe(true);
+    expect(isDatabaseTransactionError(full)).toBe(true);
+    expect(isDatabaseStorageFullError(direct)).toBe(false);
+    expect(
+      isDatabaseTransactionError(new Error("wrapped", { cause: direct })),
+    ).toBe(true);
+    const foreign = Object.assign(new Error("foreign"), {
+      [Symbol.for("@hot-updater/plugin-core/database-transaction")]: true,
+    });
+    expect(isDatabaseTransactionError(foreign)).toBe(true);
+    expect(isDatabaseTransactionError(new Error("unrelated"))).toBe(false);
+
+    // An ambiguous commit error (same-realm or cross-realm) must NEVER be
+    // misclassified as definite even if its cause chain contains one.
+    const sameRealmAmbig = new DatabaseAmbiguousCommitError("unknown", {
+      cause: direct,
+    });
+    const crossRealmAmbig = Object.assign(
+      new Error("unknown", { cause: full }),
+      {
+        name: "DatabaseAmbiguousCommitError",
+        [Symbol.for("@hot-updater/plugin-core/database-ambiguous-commit")]:
+          true,
+      },
+    );
+    expect(isDatabaseAmbiguousCommitError(sameRealmAmbig)).toBe(true);
+    expect(isDatabaseAmbiguousCommitError(crossRealmAmbig)).toBe(true);
+    expect(isDatabaseTransactionError(sameRealmAmbig)).toBe(false);
+    expect(isDatabaseTransactionError(crossRealmAmbig)).toBe(false);
+    expect(isDatabaseStorageFullError(crossRealmAmbig)).toBe(false);
   });
 });

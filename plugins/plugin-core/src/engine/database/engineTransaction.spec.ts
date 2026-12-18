@@ -737,4 +737,28 @@ describe("engine transactions", () => {
     ).rejects.toBeInstanceOf(DatabaseStorageFullError);
     expect(writes).toHaveLength(1);
   });
+
+  it("rethrows DatabaseTransactionError directly without retrying or wrapping as DatabaseAmbiguousCommitError", async () => {
+    const { db, faults, writes } = await setup({
+      retry: { attempts: 4, baseDelayMs: 0, maxDelayMs: 0 },
+    });
+    const rejection = new DatabaseTransactionError(
+      '400 {"errors":[{"code":7500,"message":"too many SQL variables"}]}',
+    );
+    faults.inject = () => {
+      throw rejection;
+    };
+    let caught: unknown;
+    try {
+      await db.transaction(async (tx) => {
+        tx.create("counters", { id: "rejected", value: 1, on_call: false });
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBe(rejection);
+    expect(caught).toBeInstanceOf(DatabaseTransactionError);
+    expect(caught).not.toBeInstanceOf(DatabaseAmbiguousCommitError);
+    expect(writes).toHaveLength(1);
+  });
 });

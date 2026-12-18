@@ -117,7 +117,9 @@ export {
   DatabaseStorageFullError,
   DatabaseTransactionError,
   DEFAULT_DATABASE_STORAGE_FULL_MESSAGE,
+  isDatabaseAmbiguousCommitError,
   isDatabaseStorageFullError,
+  isDatabaseTransactionError,
   type ConstraintReason,
 } from "./serverPlugin/errors";
 export { isDatabaseBusyError } from "./serverPlugin/busy";

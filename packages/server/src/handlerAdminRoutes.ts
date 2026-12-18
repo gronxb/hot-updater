@@ -15,6 +15,7 @@ import {
   type ReleasePolicyPatch,
   DatabaseRowReferencedError,
   isDatabaseStorageFullError,
+  isDatabaseTransactionError,
   type IosDeviceOutcome,
   type IosDeviceStatus,
 } from "@hot-updater/plugin-core";
@@ -113,6 +114,19 @@ export const answer = async (
               : "Database storage limit reached.",
         },
         507,
+      );
+    }
+    if (isDatabaseTransactionError(error)) {
+      console.error("Hot Updater admin transaction rejected:", error);
+      return json(
+        {
+          code: "DATABASE_TRANSACTION_REJECTED",
+          error:
+            error instanceof Error && error.message.trim().length > 0
+              ? error.message
+              : "The database rejected the transaction; no changes were committed.",
+        },
+        500,
       );
     }
     throw error;

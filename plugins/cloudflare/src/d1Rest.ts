@@ -1,7 +1,12 @@
 import type { Lazy, SqlResult, SqlStatement } from "@hot-updater/plugin-core";
 import Cloudflare from "cloudflare";
 
-import { D1ExecutionError, type D1ResultLike, toSqlResult } from "./d1Executor";
+import {
+  D1ExecutionError,
+  type D1ResultLike,
+  isReadOnlySqlStatement,
+  toSqlResult,
+} from "./d1Executor";
 
 export interface D1RestConfig {
   readonly databaseId: string;
@@ -50,10 +55,15 @@ export const d1RestRunner = (config: D1RestConfig) => {
         ? { account_id: config.accountId, ...encode(first) }
         : { account_id: config.accountId, batch: statements.map(encode) };
     const cloudflare = await connect();
+    const isReadOnly = statements.every((statement) =>
+      isReadOnlySqlStatement(statement.sql),
+    );
     // cloudflare@4 predates the D1 REST API's parameterized batch body type.
+    // Disable SDK retries on writes so a timed-out batch is never resent blindly.
     const page = await cloudflare.d1.database.query(
       config.databaseId,
       body as unknown as Parameters<typeof cloudflare.d1.database.query>[1],
+      isReadOnly ? undefined : { maxRetries: 0 },
     );
     const results = [];
     for await (const resultPage of page.iterPages()) {
