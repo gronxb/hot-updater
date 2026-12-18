@@ -1,6 +1,6 @@
 {
   "name": "@hot-updater/bsdiff",
-  "version": "1.2.7",
+  "version": "1.2.8",
   "description": "BSDIFF40 patches for compatible Hermes bytecode in Hot Updater bundles",
   "license": "MIT AND BSD-2-Clause AND bzip2-1.0.6",
   "type": "module",
