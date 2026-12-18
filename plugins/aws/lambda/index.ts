@@ -29,6 +29,16 @@ declare global {
 
 export const HOT_UPDATER_BASE_PATH = "/";
 
+const readOptionalDefine = (
+  read: () => string | undefined,
+): string | undefined => {
+  try {
+    return read();
+  } catch {
+    return undefined;
+  }
+};
+
 const CLOUDFRONT_KEY_PAIR_ID = HotUpdater.CLOUDFRONT_KEY_PAIR_ID;
 const DYNAMODB_REGION = HotUpdater.DYNAMODB_REGION;
 const DYNAMODB_TABLE_NAME = HotUpdater.DYNAMODB_TABLE_NAME;
@@ -36,9 +46,15 @@ const SSM_PARAMETER_NAME = HotUpdater.SSM_PARAMETER_NAME;
 const SSM_REGION = HotUpdater.SSM_REGION;
 const S3_BUCKET_NAME = HotUpdater.S3_BUCKET_NAME;
 const INSIGHTS_ENV = {
-  HOT_UPDATER_INSIGHTS_RAW_DAYS: HotUpdater.INSIGHTS_RAW_DAYS,
-  HOT_UPDATER_INSIGHTS_DAILY_DAYS: HotUpdater.INSIGHTS_DAILY_DAYS,
-  HOT_UPDATER_INSIGHTS_HTTP_RESPONSE: HotUpdater.INSIGHTS_HTTP_RESPONSE,
+  HOT_UPDATER_INSIGHTS_RAW_DAYS: readOptionalDefine(
+    () => HotUpdater.INSIGHTS_RAW_DAYS,
+  ),
+  HOT_UPDATER_INSIGHTS_DAILY_DAYS: readOptionalDefine(
+    () => HotUpdater.INSIGHTS_DAILY_DAYS,
+  ),
+  HOT_UPDATER_INSIGHTS_HTTP_RESPONSE: readOptionalDefine(
+    () => HotUpdater.INSIGHTS_HTTP_RESPONSE,
+  ),
 } as const;
 
 type Bindings = {
