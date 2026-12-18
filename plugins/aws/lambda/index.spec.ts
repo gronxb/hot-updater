@@ -1,3 +1,8 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
+
+import { transformEnv } from "@hot-updater/cli-tools";
 import type { CloudFrontRequest, CloudFrontRequestEvent } from "aws-lambda";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,15 +12,17 @@ const ORIGIN_HOST = "hot-updater-test.s3.us-east-1.amazonaws.com";
 const databaseMocks = vi.hoisted(() => ({
   dynamoDB: vi.fn(() => ({ name: "dynamoDB" })),
 }));
-const serverMocks = vi.hoisted(() => ({ createHotUpdater: vi.fn() }));
-
-const fakeHotUpdaterHandler = vi.fn(
-  async () =>
-    new Response(JSON.stringify({ ok: true }), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    }),
-);
+const serverMocks = vi.hoisted(() => ({
+  createHotUpdater: vi.fn(),
+  fakeHotUpdaterHandler: vi.fn(
+    async () =>
+      new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+  ),
+}));
+const { fakeHotUpdaterHandler } = serverMocks;
 
 vi.mock("../src/dynamoDB", () => ({
   dynamoDB: databaseMocks.dynamoDB,
@@ -39,7 +46,7 @@ vi.mock("@hot-updater/server", async () => {
     createHotUpdater: serverMocks.createHotUpdater.mockReturnValue({
       handlers: {
         admin: vi.fn(),
-        client: fakeHotUpdaterHandler,
+        client: serverMocks.fakeHotUpdaterHandler,
       },
     }),
   };
@@ -169,5 +176,80 @@ describe("aws lambda entrypoint", () => {
       status: "200",
     });
     expect(parseResponseBody(response?.body)).toEqual({ ok: true });
+  });
+
+  it("loads after transformEnv when optional INSIGHTS_* defines are omitted and HotUpdater global is absent", async () => {
+    const lambdaEntry = path.join(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "index.ts",
+    );
+    const runTransformed = async (env: Record<string, string>) => {
+      const transformed = transformEnv(lambdaEntry, env)
+        .replace(/^import[\s\S]*?from\s+["'][^"']+["'];?\s*$/gmu, "")
+        .replace(/^export\s+const\s+/gmu, "const ");
+      const insightsFromEnvSpy = vi.fn((source: Record<string, unknown>) => ({
+        id: "insights",
+        source,
+      }));
+      let mountedHandler:
+        | ((request: Request, distributionDomainName: string) => unknown)
+        | undefined;
+      class FakeHono {
+        mount(
+          _path: string,
+          fn: (request: Request, distributionDomainName: string) => unknown,
+        ) {
+          mountedHandler = fn;
+        }
+      }
+      const context = vm.createContext({
+        Map,
+        createHotUpdater: () => ({
+          handlers: { client: fakeHotUpdaterHandler },
+        }),
+        insightsFromEnv: insightsFromEnvSpy,
+        apiKeys: () => ({ id: "apiKeys" }),
+        remoteConfig: () => ({ id: "remoteConfig" }),
+        Hono: FakeHono,
+        handle: () => vi.fn(),
+        cloudFrontDownloadUrl: () => vi.fn(),
+        dynamoDB: () => ({ name: "dynamoDB" }),
+        s3Storage: () => ({ name: "s3Storage", protocol: "s3" }),
+      });
+      vm.runInContext(transformed, context);
+      await mountedHandler?.(
+        new Request(`https://${DISTRIBUTION_HOST}/`),
+        DISTRIBUTION_HOST,
+      );
+      return insightsFromEnvSpy.mock.lastCall?.[0];
+    };
+
+    const baseDefines = {
+      CLOUDFRONT_KEY_PAIR_ID: "KTEST",
+      DYNAMODB_REGION: "us-east-1",
+      DYNAMODB_TABLE_NAME: "hot-updater-metadata",
+      SSM_PARAMETER_NAME: "/hot-updater/test",
+      SSM_REGION: "us-east-1",
+      S3_BUCKET_NAME: "hot-updater-test",
+    };
+
+    await expect(runTransformed(baseDefines)).resolves.toEqual({
+      HOT_UPDATER_INSIGHTS_RAW_DAYS: undefined,
+      HOT_UPDATER_INSIGHTS_DAILY_DAYS: undefined,
+      HOT_UPDATER_INSIGHTS_HTTP_RESPONSE: undefined,
+    });
+
+    await expect(
+      runTransformed({
+        ...baseDefines,
+        INSIGHTS_RAW_DAYS: "14",
+        INSIGHTS_DAILY_DAYS: "90",
+        INSIGHTS_HTTP_RESPONSE: "none",
+      }),
+    ).resolves.toEqual({
+      HOT_UPDATER_INSIGHTS_RAW_DAYS: "14",
+      HOT_UPDATER_INSIGHTS_DAILY_DAYS: "90",
+      HOT_UPDATER_INSIGHTS_HTTP_RESPONSE: "none",
+    });
   });
 });
