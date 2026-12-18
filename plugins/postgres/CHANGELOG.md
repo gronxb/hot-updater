@@ -1,5 +1,14 @@
 # @hot-updater/postgres
 
+## 1.1.32
+
+### Patch Changes
+
+- Updated dependencies [9d40069]
+  - @hot-updater/plugin-core@1.1.32
+  - @hot-updater/server@1.1.32
+  - @hot-updater/protocol@1.1.32
+
 ## 1.1.31
 
 ### Patch Changes

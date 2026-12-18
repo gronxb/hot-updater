@@ -1,5 +1,7 @@
 # @hot-updater/protocol
 
+## 1.1.32
+
 ## 1.1.31
 
 ### Patch Changes
