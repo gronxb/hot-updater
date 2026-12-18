@@ -33,6 +33,15 @@ provides them. They are separate from the `HOT_UPDATER_*` local plugin settings.
 Keep `verify_jwt=false` as specified in SETUP.md; the function authenticates
 client requests itself.
 
+Optional Edge Function environment variables (not required for setup):
+
+- `HOT_UPDATER_INSIGHTS_RAW_DAYS`: whole days (≥ 1, default `30`) to keep raw
+  Insights events and hourly rollups.
+- `HOT_UPDATER_INSIGHTS_DAILY_DAYS`: whole days (≥ `rawDays`, default `400`) to
+  keep daily rollups, distributions, and installation heads.
+- `HOT_UPDATER_INSIGHTS_HTTP_RESPONSE`: `"errors"` (default, stores HTTP
+  response snapshots only on `UPDATE_FAILED`), `"all"`, or `"none"`.
+
 Record the verified Function base URL in deployment.json. Do not guess it from
 a display name. An authenticated MCP connection does not configure local CLI
 service credentials automatically.

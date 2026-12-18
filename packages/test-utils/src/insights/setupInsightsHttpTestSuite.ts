@@ -86,23 +86,45 @@ export const setupInsightsHttpTestSuite = (options: {
     });
 
     it.each([
-      { type: "UNCHANGED", status: 200, body: '{"releases":[]}' },
-      { type: "UNCHANGED", status: 304, body: "" },
+      {
+        type: "UNCHANGED",
+        status: 200,
+        body: '{"releases":[]}',
+        keepsHttpResponse: false,
+      },
+      {
+        type: "UNCHANGED",
+        status: 304,
+        body: "",
+        keepsHttpResponse: false,
+      },
       {
         type: "UPDATE_FAILED",
         status: 503,
         body: '{"error":"Database unavailable"}',
+        keepsHttpResponse: true,
       },
       {
         type: "UPDATE_DOWNLOADED",
         status: 200,
         body: '{"artifactProtocolVersion":1}',
+        keepsHttpResponse: false,
       },
-      { type: "UPDATE_APPLIED", status: 200, body: "{}" },
-      { type: "RECOVERED", status: 502, body: null },
+      {
+        type: "UPDATE_APPLIED",
+        status: 200,
+        body: "{}",
+        keepsHttpResponse: false,
+      },
+      {
+        type: "RECOVERED",
+        status: 502,
+        body: null,
+        keepsHttpResponse: false,
+      },
     ])(
-      "keeps HTTP $status diagnostics on an existing $type report",
-      async ({ type, status, body }) => {
+      "keeps HTTP $status diagnostics only on failures under default policy ($type)",
+      async ({ type, status, body, keepsHttpResponse }) => {
         const client = options.getClient();
         const installId = `install-${crypto.randomUUID()}`;
         const channel = `http-${crypto.randomUUID()}`;
@@ -158,25 +180,32 @@ export const setupInsightsHttpTestSuite = (options: {
           // A failed check does not replace the installation's running state.
           expect(installation.status).toBe(404);
         } else {
-          expect(await installation.json()).toMatchObject({
-            latestStatus: type,
-            httpResponse,
-          });
+          const installationBody = (await installation.json()) as Record<
+            string,
+            unknown
+          >;
+          expect(installationBody).toMatchObject({ latestStatus: type });
+          expect(installationBody.httpResponse).toBeUndefined();
         }
         const history = await client.admin(
           `/installations/${encodeURIComponent(installId)}/events`,
         );
-        const data = ((await history.json()) as { data: unknown[] }).data;
+        const data = (
+          (await history.json()) as { data: Record<string, unknown>[] }
+        ).data;
         // An installation's first report is kept, an UNCHANGED one as the
         // installation first seen.
         expect(data).toHaveLength(1);
         expect(data[0]).toMatchObject({
           type,
-          httpResponse,
+          ...(keepsHttpResponse ? { httpResponse } : {}),
           ...(type === "UNCHANGED"
             ? { change: { kinds: ["first_seen"] } }
             : {}),
         });
+        if (!keepsHttpResponse) {
+          expect(data[0]?.httpResponse).toBeUndefined();
+        }
       },
     );
 

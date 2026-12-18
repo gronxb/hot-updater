@@ -1561,7 +1561,7 @@ export const setupReadBudgetTestSuite = (
       expect(await most(122)).toBeLessThanOrEqual(2);
     });
 
-    it("prune: deletes 5 expired events reading no more rows with 60 more events stored", async (context) => {
+    it("prune: deletes 5 expired events reading no more rows with 60 more events on the same expired day", async (context) => {
       const { adapter, written } = created;
       if (written === undefined) return context.skip();
       const events = tables.find(({ name }) => name === "bundle_events")!;
@@ -1572,7 +1572,17 @@ export const setupReadBudgetTestSuite = (
         return (await written.rows()).reduce((sum, rows) => sum + rows, 0);
       };
       const before = await prune();
-      await store(200, 60);
+      // Add 60 more expired events on the SAME day (T0 - DAY) so any scan of
+      // the full expired day grows proportionally and fails this budget.
+      for (let n = 200; n < 260; n += 1) {
+        await seeded.insights.recordEvent(
+          eventOf(400 + n, {
+            install_id: `expired-install-${n}`,
+            user_id: null,
+            received_at_ms: T0 - DAY + 12 * 3_600_000 + n * 1_000,
+          }),
+        );
+      }
       expect(await prune()).toBeLessThanOrEqual(before);
     });
   });

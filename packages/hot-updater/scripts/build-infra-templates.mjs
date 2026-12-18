@@ -354,10 +354,14 @@ export const migrate = async ({ database, plugins }: HotUpdaterAPI) => {
     ];
     await save(
       path.join(lambda, "index.cjs"),
-      transformEnv(
-        path.join(lambda, "index.cjs"),
-        Object.fromEntries(inputs.map((name) => [name, placeholder(name)])),
-      ),
+      transformEnv(path.join(lambda, "index.cjs"), {
+        ...Object.fromEntries(inputs.map((name) => [name, placeholder(name)])),
+        // Optional Insights overrides stay empty in the prebuilt agent
+        // scaffold (no placeholder so doctor --scope scaffold never flags them).
+        INSIGHTS_RAW_DAYS: "",
+        INSIGHTS_DAILY_DAYS: "",
+        INSIGHTS_HTTP_RESPONSE: "",
+      }),
     );
     await save(path.join(lambda, "package.json"), {
       name: "hot-updater-edge",

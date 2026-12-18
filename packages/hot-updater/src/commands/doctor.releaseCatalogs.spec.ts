@@ -736,4 +736,42 @@ describe("doctor's release catalog check", () => {
       },
     });
   });
+
+  it("warns passively when the database reports a size at or above 80% of its limit", async () => {
+    const DATABASE_SIZE_BYTES = Symbol.for("@hot-updater/database-size-bytes");
+    let reportedBytes = 7_500_000_000;
+    const database = Object.assign(Object.create(harness.database), {
+      [DATABASE_SIZE_BYTES]: () => reportedBytes,
+    });
+    vi.mocked(loadConfig).mockResolvedValue({
+      database,
+      plugins: [],
+    } as never);
+    vi.mocked(loadServer).mockImplementation(async () =>
+      testServer({ database }),
+    );
+
+    await expect(doctor()).resolves.toMatchObject({
+      success: true,
+      details: { releaseCatalogs: { issues: [] } },
+    });
+
+    reportedBytes = 8_500_000_000;
+    await expect(doctor()).resolves.toMatchObject({
+      success: true,
+      details: {
+        releaseCatalogs: {
+          issues: [
+            {
+              type: "warning",
+              code: "DATABASE_NEAR_LIMIT",
+              message:
+                "The database is at 8.50 GB (85% of its 10.00 GB limit).",
+              commands: ["npx hot-updater insights prune --raw-days 14"],
+            },
+          ],
+        },
+      },
+    });
+  });
 });

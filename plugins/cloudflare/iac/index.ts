@@ -106,7 +106,7 @@ const deployWorker = async (
 
     await wrangler("d1", "migrations", "apply", d1DatabaseName, "--remote");
 
-    await wrangler("deploy", "--name", workerName);
+    await wrangler("deploy", "--name", workerName, "--keep-vars");
     const secretWrangler = createWrangler({
       stdio: "pipe",
       cloudflareApiToken: apiToken,

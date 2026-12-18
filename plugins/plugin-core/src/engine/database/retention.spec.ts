@@ -8,8 +8,9 @@ import {
 import { createMemoryAdapter } from "../../database/memoryAdapter";
 import { createDatabaseEngine } from "./database";
 import { NegativeGaugeError } from "./engineAggregates";
+import { DatabaseStorageFullError } from "./errors";
 import { resolveSchema, type SchemaModule } from "./resolveSchema";
-import { pruneDuringWrites } from "./retention";
+import { createRetentionController, pruneDuringWrites } from "./retention";
 import { defineAggregate, defineTable, type ModuleSchema } from "./schema";
 
 const DAY = 86_400_000;
@@ -154,7 +155,7 @@ describe("retention", () => {
     expect(pruneDuringWrites(adapter, kepts, options)).toBe(adapter);
   });
 
-  it("prunes again in a minute while a pass finds a full batch, else in an hour", async () => {
+  it("prunes again in 10 seconds while a pass finds a full batch, else in an hour", async () => {
     const { tables } = resolveSchema([module({ events })]);
     const memory = createMemoryAdapter();
     const prune = vi.fn(async () => 500);
@@ -169,20 +170,165 @@ describe("retention", () => {
     };
 
     await writeAt(0);
-    await writeAt(30_000);
+    await writeAt(5_000);
     expect(prune).toHaveBeenCalledTimes(1);
     expect(prune.mock.calls[0]).toEqual([tables[0], 10 * DAY, 500]);
-    await writeAt(31_000);
+    await writeAt(6_000);
     expect(prune).toHaveBeenCalledTimes(2);
 
     prune.mockResolvedValue(3);
-    await writeAt(61_000);
+    await writeAt(11_000);
     await writeAt(30 * 60_000);
     expect(prune).toHaveBeenCalledTimes(3);
     await writeAt(31 * 60_000);
     expect(prune).toHaveBeenCalledTimes(4);
     const [row] = await memory.get(lease, [["retention.nextPassAt"]]);
     expect(row).toMatchObject({ value: String(now + 3_600_000) });
+  });
+
+  it("narrows 10-second backlog sweeps to full tables while still sweeping all tables hourly", async () => {
+    const { tables } = resolveSchema([module({ events, latest })]);
+    const memory = createMemoryAdapter();
+    const calls: string[] = [];
+    let eventsReturn = 500;
+    const prune = vi.fn(async (table: PhysicalTable) => {
+      calls.push(table.name);
+      return table.name === "events" ? eventsReturn : 1;
+    });
+    let now = 100 * DAY;
+    const adapter = pruneDuringWrites({ ...memory, prune }, tables, {
+      leaseTable: lease,
+      now: () => now,
+    });
+
+    // Initial full sweep: `events` hits PASS_LIMIT, `latest` does not.
+    await adapter.write([]);
+    expect(calls).toEqual(["events", "latest"]);
+
+    // 10s backlog pass narrows to `events` only; `events` stays at 500.
+    calls.length = 0;
+    now += 10_001;
+    await adapter.write([]);
+    expect(calls).toEqual(["events"]);
+
+    // After an hour of sustained `events` backlog (`events` still returns 500),
+    // the hourly full sweep still prunes `latest` so smaller tables never starve.
+    calls.length = 0;
+    now += 3_600_001;
+    await adapter.write([]);
+    expect(calls).toEqual(["events", "latest"]);
+
+    // Next 10s backlog pass narrows back to `events`, which now drains (< 500).
+    calls.length = 0;
+    eventsReturn = 2;
+    now += 10_001;
+    await adapter.write([]);
+    expect(calls).toEqual(["events"]);
+
+    // Backlog cleared: next write after 10s is quiet, and hourly sweep runs both.
+    calls.length = 0;
+    now += 10_001;
+    await adapter.write([]);
+    expect(calls).toEqual([]);
+    calls.length = 0;
+    now += 3_600_001;
+    await adapter.write([]);
+    expect(calls).toEqual(["events", "latest"]);
+  });
+
+  it("falls back 500->50 in prunePass on storage-full and rotates emergencyCursor past failing tables", async () => {
+    const { tables, models } = resolveSchema([module({ events, latest })]);
+    const memory = createMemoryAdapter();
+    const seen: Array<{ table: string; limit: number }> = [];
+    let failEventsAlways = false;
+    const prune = vi.fn(
+      async (table: PhysicalTable, _before: number, limit: number) => {
+        seen.push({ table: table.name, limit });
+        if (table.name === "events" && (failEventsAlways || limit === 500)) {
+          throw new DatabaseStorageFullError("temp space full");
+        }
+        return table.name === "events" ? 50 : 12;
+      },
+    );
+    let now = 100 * DAY;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const random = vi.spyOn(Math, "random").mockReturnValue(0);
+    const controller = createRetentionController({ ...memory, prune }, tables, {
+      leaseTable: lease,
+      now: () => now,
+    });
+    const entries = [...models.values()];
+    const pass = await controller.prunePass(entries, {
+      cutoffs: { events: now, latest: now },
+      limit: 500,
+    });
+    expect(pass).toEqual({
+      deleted: { events: 50, latest: 12 },
+      total: 62,
+      more: true,
+      moreTables: ["events"],
+    });
+    expect(seen).toEqual([
+      { table: "events", limit: 500 },
+      { table: "events", limit: 50 },
+      { table: "latest", limit: 500 },
+    ]);
+
+    // When `events` fails both 500 and 50 in emergencyPrune, cursor rotates to `latest`.
+    seen.length = 0;
+    failEventsAlways = true;
+    expect(await controller.emergencyPrune()).toBe(0);
+    now += 20_000;
+    expect(await controller.emergencyPrune()).toBe(12);
+    expect(seen).toEqual([
+      { table: "events", limit: 500 },
+      { table: "events", limit: 50 },
+      { table: "latest", limit: 500 },
+    ]);
+    warn.mockRestore();
+    random.mockRestore();
+  });
+
+  it("runs rate-limited lease-free emergency pruning with 500->50 fallback when storage is full", async () => {
+    const { tables } = resolveSchema([module({ events, latest })]);
+    const memory = createMemoryAdapter();
+    const pruneLimits: Array<{ table: string; limit: number }> = [];
+    const prune = vi.fn(
+      async (table: PhysicalTable, _before: number, limit: number) => {
+        pruneLimits.push({ table: table.name, limit });
+        if (table.name === "events" && limit === 500) {
+          throw new DatabaseStorageFullError("temp space full");
+        }
+        return table.name === "events" ? 50 : 0;
+      },
+    );
+    let now = 100 * DAY;
+    const fullWrite = vi.fn(async () => {
+      throw new DatabaseStorageFullError();
+    });
+    const controller = createRetentionController(
+      { ...memory, write: fullWrite, prune },
+      tables,
+      { leaseTable: lease, now: () => now },
+    );
+    const random = vi.spyOn(Math, "random").mockReturnValue(0);
+
+    await expect(controller.adapter.write([])).rejects.toThrow(
+      DatabaseStorageFullError,
+    );
+    expect(pruneLimits).toEqual([
+      { table: "events", limit: 500 },
+      { table: "events", limit: 50 },
+    ]);
+
+    now += 10_000;
+    expect(await controller.emergencyPrune()).toBe(0);
+    expect(pruneLimits).toHaveLength(2);
+
+    now += 10_000;
+    expect(await controller.emergencyPrune()).toBe(50);
+    expect(pruneLimits).toHaveLength(4);
+    random.mockRestore();
   });
 
   it("writes even when its pass fails", async () => {

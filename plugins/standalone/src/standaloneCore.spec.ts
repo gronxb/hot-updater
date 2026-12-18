@@ -1,4 +1,8 @@
 import {
+  DatabaseStorageFullError,
+  DatabaseTransactionError,
+  isDatabaseStorageFullError,
+  isDatabaseTransactionError,
   ReleaseCatalogCompilationError,
   ReleaseManagementError,
 } from "@hot-updater/plugin-core";
@@ -329,6 +333,60 @@ describe("createStandaloneCoreApi", () => {
       code: "CATALOG_OVERSIZE",
       message,
     });
+  });
+
+  it("reconstructs DatabaseStorageFullError from HTTP 507 DATABASE_STORAGE_FULL", async () => {
+    const message = "Database storage is full. Run hot-updater insights prune.";
+    server.use(
+      version(2),
+      http.post(`${BASE_URL}/releases/:id/promote`, () =>
+        HttpResponse.json(
+          { code: "DATABASE_STORAGE_FULL", error: message },
+          { status: 507 },
+        ),
+      ),
+    );
+    const core = createStandaloneCoreApi({ baseUrl: BASE_URL });
+
+    let caught: unknown;
+    try {
+      await core.promoteRelease({
+        expectedRevision: 1,
+        releaseId: "release-1",
+        targetChannel: "beta",
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(DatabaseStorageFullError);
+    expect(isDatabaseStorageFullError(caught)).toBe(true);
+    expect((caught as Error).message).toBe(message);
+  });
+
+  it("reconstructs DatabaseTransactionError from DATABASE_TRANSACTION_REJECTED", async () => {
+    const message =
+      '400 {"errors":[{"code":7500,"message":"too many SQL variables"}]}';
+    server.use(
+      version(2),
+      http.post(`${BASE_URL}/releases`, () =>
+        HttpResponse.json(
+          { code: "DATABASE_TRANSACTION_REJECTED", error: message },
+          { status: 500 },
+        ),
+      ),
+    );
+    const core = createStandaloneCoreApi({ baseUrl: BASE_URL });
+
+    let caught: unknown;
+    try {
+      await core.deploy([]);
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(DatabaseTransactionError);
+    expect(caught).not.toBeInstanceOf(DatabaseStorageFullError);
+    expect(isDatabaseTransactionError(caught)).toBe(true);
+    expect((caught as Error).message).toBe(message);
   });
 
   it("lists release scopes by limit and cursor, and asks for an upgrade where the route is missing", async () => {

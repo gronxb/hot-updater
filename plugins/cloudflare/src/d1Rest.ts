@@ -1,7 +1,12 @@
 import type { Lazy, SqlResult, SqlStatement } from "@hot-updater/plugin-core";
 import Cloudflare from "cloudflare";
 
-import { D1ExecutionError, type D1ResultLike, toSqlResult } from "./d1Executor";
+import {
+  D1ExecutionError,
+  type D1ResultLike,
+  isReadOnlySqlStatement,
+  toSqlResult,
+} from "./d1Executor";
 
 export interface D1RestConfig {
   readonly databaseId: string;
@@ -39,6 +44,7 @@ export const d1RestRunner = (config: D1RestConfig) => {
       client = undefined;
       throw error;
     }));
+  let lastSizeBytes: number | undefined;
   const batch = async (
     statements: readonly SqlStatement[],
   ): Promise<SqlResult[]> => {
@@ -49,15 +55,29 @@ export const d1RestRunner = (config: D1RestConfig) => {
         ? { account_id: config.accountId, ...encode(first) }
         : { account_id: config.accountId, batch: statements.map(encode) };
     const cloudflare = await connect();
+    const isReadOnly = statements.every((statement) =>
+      isReadOnlySqlStatement(statement.sql),
+    );
     // cloudflare@4 predates the D1 REST API's parameterized batch body type.
+    // Disable SDK retries on writes so a timed-out batch is never resent blindly.
     const page = await cloudflare.d1.database.query(
       config.databaseId,
       body as unknown as Parameters<typeof cloudflare.d1.database.query>[1],
+      isReadOnly ? undefined : { maxRetries: 0 },
     );
     const results = [];
     for await (const resultPage of page.iterPages()) {
       for (const result of resultPage.result) {
-        results.push(toSqlResult(result as D1ResultLike));
+        const d1Result = result as D1ResultLike;
+        const sizeAfter = d1Result.meta?.size_after;
+        if (
+          typeof sizeAfter === "number" &&
+          Number.isFinite(sizeAfter) &&
+          sizeAfter > 0
+        ) {
+          lastSizeBytes = sizeAfter;
+        }
+        results.push(toSqlResult(d1Result));
       }
     }
     if (results.length !== statements.length) throw new D1ExecutionError();
@@ -66,5 +86,6 @@ export const d1RestRunner = (config: D1RestConfig) => {
   return {
     query: async (statement: SqlStatement) => (await batch([statement]))[0]!,
     batch,
+    getLastSizeBytes: () => lastSizeBytes,
   };
 };

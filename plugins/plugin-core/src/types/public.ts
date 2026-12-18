@@ -15,6 +15,7 @@ export {
   type ConfiguredDatabase,
   type EngineDatabase,
   type RemoteDatabase,
+  type StorageHealthController,
 } from "./databaseConfig";
 export type {
   BundlePatchRow,

@@ -219,7 +219,15 @@ export const assemblePlugins = (
   for (const plugin of plugins) {
     const instance = checkInstance(
       plugin,
-      plugin.init({ db: engine.database(plugin), core: reads, now }),
+      plugin.init({
+        db: engine.database(plugin),
+        core: reads,
+        now,
+        prune: engine.prune(plugin),
+        ...(engine.storageHealth === undefined
+          ? {}
+          : { storageHealth: engine.storageHealth }),
+      }),
     );
     if (instance.clientAuth !== undefined) {
       if (clientAuth !== undefined) {

@@ -245,7 +245,8 @@ deployed bundle.
 
 **All events** lists downloads, launches of a new bundle, crashes, update
 failures, and changes such as a first report or a new app version, newest
-first, over up to 90 days. A launch that changes nothing isn't listed; it
+first, kept for 30 days by default (up to 90 days per query when retention is
+increased). A launch that changes nothing isn't listed; it
 counts in App usage and shows as the installation's latest report.
 
 Search by **user ID or installation ID** to open an installation: its latest
@@ -268,6 +269,10 @@ npx hot-updater insights events --bundle <id> --outcome crashed
 # What does this user's device run?
 npx hot-updater insights installations <install-or-user-id>
 npx hot-updater insights events --install <install-id>
+
+# Prune expired rows immediately (SQL backends)
+npx hot-updater insights prune --dry-run
+npx hot-updater insights prune --raw-days 14 --yes
 ```
 
 | Option                     | Meaning                                                                                      |
@@ -310,33 +315,94 @@ See the [React Native Insights reference](/docs/react-native-api/insights#what-i
 
 | Data                                                 | Kept by default                 |
 | ---------------------------------------------------- | ------------------------------- |
-| Raw events, hourly totals, and the failure breakdown | 90 days                         |
+| Raw events, hourly totals, and the failure breakdown | 30 days                         |
 | Daily totals and distributions                       | 13 months (400 days)            |
 | An installation's latest report                      | 13 months after it last reports |
 | Lifetime counts per release (Bundles list)           | Forever                         |
 
-On a self-hosted server, change the periods on the plugin, in both the server's
-`createHotUpdater` and `hot-updater.config.ts`, so the CLI prunes as the
-server does:
+By default (`httpResponse: "errors"`), the server persists `metadata.http_response`
+snapshots only on `UPDATE_FAILED` reports so successful updates and 400-day
+installation heads do not duplicate multi-KB catalog JSON responses.
+
+On a self-hosted server, change the periods or HTTP response policy on the
+plugin in both the server's `createHotUpdater` and `hot-updater.config.ts`, so
+the CLI prunes as the server does:
 
 ```ts
-insights({ retention: { rawDays: 30, dailyDays: 400 } });
+insights({
+  retention: { rawDays: 14, dailyDays: 400 },
+  httpResponse: "errors", // "errors" (default) | "all" | "none"
+});
 ```
 
-- Both are whole days, at least 1, with `dailyDays` at least `rawDays`.
-- On DynamoDB, Firestore, and MongoDB, rows already written keep the expiry
-  they were written with.
-- Managed servers use the defaults; keep `plugins` in their config as init
-  wrote it.
+On managed servers (Cloudflare Workers, Supabase Edge Functions, Vercel, Azure
+Functions, Firebase Functions), set these optional runtime environment
+variables without editing prebuilt server bundles (on AWS Lambda@Edge, set
+them in `.env.hotupdater` before running `hot-updater init` so they are baked
+into the bundle):
+
+| Variable                             | Default    | Meaning                                                                                     |
+| ------------------------------------ | ---------- | ------------------------------------------------------------------------------------------- |
+| `HOT_UPDATER_INSIGHTS_RAW_DAYS`      | `30`       | Whole days (≥ 1) to keep raw events and hourly rollups                                      |
+| `HOT_UPDATER_INSIGHTS_DAILY_DAYS`    | `400`      | Whole days (≥ `rawDays`) to keep daily rollups, distributions, and installation heads       |
+| `HOT_UPDATER_INSIGHTS_HTTP_RESPONSE` | `"errors"` | `"errors"` (`UPDATE_FAILED` only), `"all"` (also set `httpResponse: "all"` on client), or `"none"` |
+| `HOT_UPDATER_D1_MAX_BYTES`           | `10000000000` | Cloudflare D1 only: database size cap in bytes (`500000000` for D1 Free 500 MB) for proactive headroom shedding and `hot-updater doctor` warnings |
+
+Keep `insights({ retention })` in `hot-updater.config.ts` aligned with the
+server's environment variables so CLI commands and Console read the same
+retention periods.
+
+- Both retention periods are whole days, at least 1, with `dailyDays` at least
+  `rawDays`.
+- On DynamoDB, Firestore, Cosmos DB, and MongoDB, rows already written keep the
+  expiry they were written with.
 
 Expired data leaves without a scheduler:
 
-| Database                     | How expired data is deleted                                                                     |
-| ---------------------------- | ----------------------------------------------------------------------------------------------- |
-| DynamoDB, Firestore, MongoDB | Their TTL features, which `hot-updater db migrate` or the managed setup turns on                 |
-| SQL databases, D1, Supabase  | Up to 500 expired rows a table during writes, hourly                                            |
+| Database                                | How expired data is deleted                                                                              |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| DynamoDB, Firestore, Cosmos DB, MongoDB | Their TTL features, which `hot-updater db migrate` or the managed setup turns on                         |
+| SQL databases, D1, Supabase             | Up to 500 expired rows per table during writes (hourly, or every 10 seconds per backlogged table)        |
 
 A Console view that reaches past what is kept shows **Partial history**.
+
+### Sizing and recovering a full database
+
+With the default `httpResponse: "errors"` policy, a stored raw event row plus
+its indexes takes roughly 500–900 bytes on SQL databases (compared to 2.5–4 KB
+when storing full `200 OK` catalog JSON bodies on every event), and an
+installation head takes roughly 300–450 bytes.
+
+When a database reaches its storage limit (for example Cloudflare D1's 10 GB
+Paid / 500 MB Free cap, Supabase/Neon Postgres disk quotas, Cosmos DB's 20 GB
+partition limit, or MongoDB Atlas storage quotas):
+
+- `POST /events` automatically sheds incoming Insights reports (returning `204`
+  with `x-hot-updater-insights-dropped: storage-full` or `storage-headroom`)
+  and triggers rate-limited lease-free emergency pruning so analytics traffic
+  does not keep hammering a full database or block core OTA releases.
+- On Cloudflare D1 Workers, passive `meta.size_after` tracking starts shedding
+  Insights writes at 92% of `HOT_UPDATER_D1_MAX_BYTES` while preserving core
+  deploy headroom, and `hot-updater doctor` warns at 80%.
+
+To recover a full SQL database (D1, Supabase, Postgres, Neon, MySQL, SQLite)
+immediately:
+
+1. If your database is in disk-quota read-only mode (for example Supabase
+   PostgreSQL `25006`), temporarily lift read-only mode in the provider
+   dashboard first so `DELETE` statements can run.
+2. Lower `HOT_UPDATER_INSIGHTS_RAW_DAYS` on your server (for example `14` or
+   `7`) and align `insights({ retention })` in `hot-updater.config.ts`.
+3. Drain expired rows in bounded batches from the CLI:
+
+```bash
+npx hot-updater insights prune --raw-days 14 --dry-run
+npx hot-updater insights prune --raw-days 14 --yes
+```
+
+On SQLite and Cloudflare D1, deleted rows immediately free pages for reuse so
+`hot-updater deploy` and writes succeed again; reported DB file size shrinks as
+background compaction or `VACUUM` runs.
 
 ## What Insights writes
 
@@ -371,16 +437,16 @@ So 10,000 devices that open the app every day cost about 360,000 WRU a day.
 `POST /events` takes one report of at most 16 KB. Unknown fields are ignored,
 so a newer SDK's report still records on an older server.
 
-| Status | Meaning                                                 |
-| ------ | ------------------------------------------------------- |
-| `204`  | Recorded, or already recorded under the same `eventId`  |
-| `400`  | A missing or invalid field                              |
-| `413`  | The body is larger than 16 KB                           |
-| `503`  | The database is busy; retry after `Retry-After` seconds |
+| Status | Meaning                                                                                     |
+| ------ | ------------------------------------------------------------------------------------------- |
+| `204`  | Recorded, already recorded under the same `eventId`, or shed under storage pressure (`x-hot-updater-insights-dropped`) |
+| `400`  | A missing or invalid field                                                                  |
+| `413`  | The body is larger than 16 KB                                                               |
+| `503`  | The database is busy; retry after `Retry-After` seconds                                     |
 
 ### Admin routes and API
 
-The admin handler serves the Console's reads:
+The admin handler serves the Console's reads and maintenance operations:
 
 - `GET /overview`
 - `GET /events` (at most 90 days per request)
@@ -388,6 +454,7 @@ The admin handler serves the Console's reads:
 - `GET /installations?userId=`
 - `GET /failures`
 - `GET /retention`
+- `POST /prune` (one bounded prune pass on SQL backends)
 
 `GET /failures?platform=ios&channel=production&releaseId=<id>` answers a
 release's failures since its first report. Add `start` and `end` in epoch

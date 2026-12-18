@@ -658,7 +658,7 @@ describe("Cloudflare init discovery", () => {
     expect(mocks.log.success).not.toHaveBeenCalledWith("Done! 🎉");
     expect(commands).toEqual([
       ["d1", "migrations", "apply", "ota", "--remote"],
-      ["deploy", "--name", "hot-updater"],
+      ["deploy", "--name", "hot-updater", "--keep-vars"],
       ["secret", "put", "R2_ACCESS_KEY_ID", "--name", "hot-updater"],
       ["secret", "put", "R2_SECRET_ACCESS_KEY", "--name", "hot-updater"],
     ]);

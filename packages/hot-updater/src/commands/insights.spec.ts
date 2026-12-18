@@ -19,6 +19,7 @@ import {
   handleInsightsFailures,
   handleInsightsInstallations,
   handleInsightsOverview,
+  handleInsightsPrune,
 } from "./insights";
 
 const { log, printBanner } = vi.hoisted(() => ({
@@ -35,7 +36,16 @@ const { log, printBanner } = vi.hoisted(() => ({
 vi.mock("@hot-updater/cli-tools", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@hot-updater/cli-tools")>()),
   loadConfig: vi.fn(),
-  p: { confirm: vi.fn(), isCancel: vi.fn(() => false), log },
+  p: {
+    confirm: vi.fn(),
+    isCancel: vi.fn(() => false),
+    log,
+    spinner: vi.fn(() => ({
+      start: vi.fn(),
+      message: vi.fn(),
+      stop: vi.fn(),
+    })),
+  },
 }));
 
 vi.mock("@/utils/printBanner", () => ({ printBanner }));
@@ -473,5 +483,62 @@ describe("hot-updater insights over standaloneRepository", () => {
       "The server runs without insights(): its admin API serves no Insights routes. Add insights() to the plugins of createHotUpdater on the server, and deploy it.",
     );
     expect(process.exitCode).toBe(1);
+  });
+
+  it("prunes expired Insights rows via CLI locally and through standaloneRepository", async () => {
+    const serverDatabase = createDatabase();
+    await seed(serverDatabase);
+    vi.setSystemTime(Date.now() + 20 * 86_400_000);
+
+    // 1. Dry-run locally over direct database (both JSON and human output)
+    configure({ database: serverDatabase, plugins: [insights()] });
+    await handleInsightsPrune({ rawDays: 14, dryRun: true, json: true });
+    expect(jsonOutput()).toMatchObject({
+      dryRun: true,
+      rawDays: 14,
+      dailyDays: 400,
+    });
+    log.message.mockClear();
+    await handleInsightsPrune({ rawDays: 14, dryRun: true });
+    expect(messages()).toContain("Insights prune plan (dry run)");
+    expect(messages()).toContain("bundle_events");
+
+    // 2. `--json` without `--yes` does NOT silently delete without confirmation.
+    const remote = remoteOf(serverOver(serverDatabase));
+    configure({ database: remote, plugins: [insights()] });
+    process.exitCode = undefined;
+    await handleInsightsPrune({ rawDays: 14, json: true });
+    expect(process.exitCode).toBe(1);
+    const pruneBodiesBeforeConfirm = remote.fetchAdmin.mock.calls
+      .filter(([p]) => p === "/prune")
+      .map(([, init]) => JSON.parse(String(init?.body)));
+    expect(pruneBodiesBeforeConfirm).toEqual([
+      expect.objectContaining({ dryRun: true }),
+    ]);
+    process.exitCode = undefined;
+
+    // 3. Real multi-pass prune (`batchSize: 1`) over standaloneRepository narrows
+    //    `tables` on pass 2+ so already-empty tables are not re-queried.
+    remote.fetchAdmin.mockClear();
+    log.message.mockClear();
+    await handleInsightsPrune({ rawDays: 14, batchSize: 1, yes: true });
+    expect(messages()).toContain("Insights prune");
+    expect(messages()).toContain("bundle_events");
+    const pruneCalls = remote.fetchAdmin.mock.calls
+      .filter(([p]) => p === "/prune")
+      .map(([, init]) => JSON.parse(String(init?.body)));
+    expect(pruneCalls.length).toBeGreaterThanOrEqual(3);
+    expect(pruneCalls[1]?.tables).toBeUndefined();
+    expect(Array.isArray(pruneCalls[2]?.tables)).toBe(true);
+    expect(pruneCalls[2].tables.length).toBeLessThan(11);
+
+    // 4. Re-running with nothing left reports zero deletions cleanly in JSON.
+    await handleInsightsPrune({ rawDays: 14, yes: true, json: true });
+    expect(jsonOutput()).toMatchObject({
+      dryRun: false,
+      rawDays: 14,
+      passes: 1,
+      total: 0,
+    });
   });
 });

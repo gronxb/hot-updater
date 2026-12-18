@@ -79,6 +79,7 @@ import {
   handleInsightsFailures,
   handleInsightsInstallations,
   handleInsightsOverview,
+  handleInsightsPrune,
   INSIGHTS_OUTCOMES,
   INSIGHTS_WINDOWS,
 } from "./commands/insights";
@@ -1073,6 +1074,33 @@ insightsCommand
   .option("--json", "output the installations as JSON")
   .action((id: string, serverPath: string | undefined, options) =>
     handleInsightsInstallations(id, { ...options, serverPath }),
+  );
+
+insightsCommand
+  .command("prune")
+  .description("Delete expired Insights rows in bounded batches (SQL backends)")
+  .option(
+    "--raw-days <days>",
+    "keep raw events and hourly rollups for this many whole days",
+    integerFrom(1, 36_500),
+  )
+  .option(
+    "--daily-days <days>",
+    "keep daily rollups and installation heads for this many whole days",
+    integerFrom(1, 36_500),
+  )
+  .option(
+    "--batch-size <n>",
+    "rows deleted per table in each batch, from 1 to 5000",
+    integerFrom(1, 5_000),
+    500,
+  )
+  .option("--dry-run", "show retention cutoffs without deleting rows")
+  .option("-y, --yes", "skip the confirmation prompt")
+  .option("--json", "output the prune result as JSON")
+  .argument("[serverPath]", SERVER_PATH_HELP)
+  .action((serverPath: string | undefined, options) =>
+    handleInsightsPrune({ ...options, serverPath }),
   );
 
 const bundleCommand = program.command("bundle").description("Manage bundles");

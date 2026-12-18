@@ -18,9 +18,20 @@ export type D1DatabaseConfig = D1RestConfig;
  * from another. Every provider's database factory sets the same key.
  */
 const DATABASE_TARGET = Symbol.for("@hot-updater/database-target");
+/**
+ * Passively observed database size in bytes (from D1 `meta.size_after`), read
+ * by `hot-updater doctor` without issuing extra API requests or needing extra
+ * token permissions.
+ */
+const DATABASE_SIZE_BYTES = Symbol.for("@hot-updater/database-size-bytes");
 
 /** `target` under {@link DATABASE_TARGET}, to spread into the database. */
 const marked = (target: string) => ({ [DATABASE_TARGET]: target });
+
+/** Size reader under {@link DATABASE_SIZE_BYTES}, to spread into the database. */
+const sizeReader = (read: () => number | undefined) => ({
+  [DATABASE_SIZE_BYTES]: read,
+});
 
 /**
  * Hot Updater's database on D1 through the Cloudflare REST API, for the CLI
@@ -30,17 +41,24 @@ const marked = (target: string) => ({ [DATABASE_TARGET]: target });
  * database migrates with the Worker's migrations when `hot-updater init` runs
  * again.
  */
-export const d1Database = (config: D1DatabaseConfig): ToolingDatabase => ({
-  ...createD1Database(d1RestRunner(config)),
-  ...marked(`d1/${config.databaseId}`),
-  generateSchema: ((version, _name, target = coreTarget) => {
-    if (version !== "latest" && version !== coreSettings["schema.core"]) {
-      throw new Error(`Invalid version ${version}`);
-    }
-    const timestamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
-    return {
-      code: d1SchemaSql(target),
-      path: `migrations/${timestamp}_hot-updater.sql`,
-    };
-  }) satisfies SchemaGenerator,
-});
+export const d1Database = (config: D1DatabaseConfig): ToolingDatabase => {
+  const runner = d1RestRunner(config);
+  return {
+    ...createD1Database(runner),
+    ...marked(`d1/${config.databaseId}`),
+    ...sizeReader(() => runner.getLastSizeBytes()),
+    generateSchema: ((version, _name, target = coreTarget) => {
+      if (version !== "latest" && version !== coreSettings["schema.core"]) {
+        throw new Error(`Invalid version ${version}`);
+      }
+      const timestamp = new Date()
+        .toISOString()
+        .replace(/\D/g, "")
+        .slice(0, 14);
+      return {
+        code: d1SchemaSql(target),
+        path: `migrations/${timestamp}_hot-updater.sql`,
+      };
+    }) satisfies SchemaGenerator,
+  };
+};

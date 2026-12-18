@@ -31,7 +31,10 @@ import {
   DatabaseConflictError,
   DatabaseConstraintError,
   DatabaseTransactionError,
+  isDatabaseStorageFullError,
+  isDatabaseTransactionError,
 } from "./errors";
+import { HotUpdaterSchemaMigrationRequiredError } from "./fence";
 import type { ResolvedModel, ResolvedSchema } from "./resolveSchema";
 
 /** A row this attempt read changed while it ran; the attempt reruns. */
@@ -597,6 +600,14 @@ export const createTransactions = ({
         try {
           outcome = await adapter.write(ops);
         } catch (cause) {
+          if (
+            isDatabaseStorageFullError(cause) ||
+            isDatabaseTransactionError(cause) ||
+            cause instanceof DatabaseConstraintError ||
+            cause instanceof HotUpdaterSchemaMigrationRequiredError
+          ) {
+            throw cause;
+          }
           throw new DatabaseAmbiguousCommitError(
             "The commit outcome is unknown.",
             { cause },

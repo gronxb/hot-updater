@@ -8,6 +8,7 @@ import {
   type loadConfig,
   loadPlatformConfigs,
   INVALID_SIGNING_NEXT_STEP,
+  isPrintedTaskError,
   ISSUE_SIGNING_KEY_COMMAND,
   p,
   prepareBundleSigning,
@@ -32,6 +33,10 @@ import {
   assertStorageOperations,
   createBundleStorageKey,
   createStorageRootUriWithPath,
+  DatabaseConflictError,
+  DatabaseConstraintError,
+  isDatabaseStorageFullError,
+  isDatabaseTransactionError,
   ReleaseCatalogCompilationError,
   ReleaseCatalogMutationError,
   semverSatisfies,
@@ -102,9 +107,20 @@ import {
 import { getConsolePort, openConsole, withConsoleSession } from "./console";
 import {
   commitDeployment,
+  deleteUploadedBundleObjects,
   type DeploymentWrite,
+  isDefiniteCommitRejection,
   prepareAndCommitBundles,
 } from "./deployTransaction";
+
+const isHandledDeployRefusal = (error: unknown): boolean =>
+  isDatabaseStorageFullError(error) ||
+  isDatabaseTransactionError(error) ||
+  error instanceof DatabaseConstraintError ||
+  error instanceof DatabaseConflictError ||
+  error instanceof ReleaseCatalogMutationError ||
+  (error instanceof ReleaseCatalogCompilationError &&
+    error.code === "CATALOG_OVERSIZE");
 
 type DeployStorageAdapter = StorageAdapterWith<
   "put" | "get" | "exists" | "delete"
@@ -112,6 +128,10 @@ type DeployStorageAdapter = StorageAdapterWith<
 
 class DeployAbortedError extends Error {
   override readonly name = "DeployAbortedError";
+}
+
+class DeployExitError extends Error {
+  override readonly name = "DeployExitError";
 }
 
 class MultiPlatformDatabaseBoundaryError extends Error {
@@ -646,6 +666,7 @@ const deployPlatform = async ({
   core,
   database,
   deferAutoPatches,
+  onUploadedBundleObject,
   options,
   persistDeployment,
   platform,
@@ -657,6 +678,7 @@ const deployPlatform = async ({
   core: HotUpdaterCoreApi;
   database: ConfiguredDatabase;
   deferAutoPatches: boolean;
+  onUploadedBundleObject: (storageUri: string) => void;
   /** Where bundles are uploaded: the config's storage. */
   storageAdapter: StorageAdapter;
   options: DeployOptions;
@@ -687,10 +709,10 @@ const deployPlatform = async ({
     prepareBundleSigning(config.signing, {
       cwd,
       secrets: config.secrets,
-    }).catch((error: unknown) => {
+    }).catch((error: unknown): never => {
       // The E2E refusal check reads both lines.
       reportSigningRefusal(error);
-      return process.exit(1);
+      throw new DeployExitError();
     }),
   ]);
   ensureNoConflicts(buildAdapter, cwd);
@@ -737,7 +759,7 @@ const deployPlatform = async ({
     }
     if (errors.length > 0) {
       p.log.error(DEPLOYMENT_BLOCKED);
-      process.exit(1);
+      throw new DeployExitError();
     }
     for (const warning of warnings) {
       p.log.warn(
@@ -761,13 +783,13 @@ const deployPlatform = async ({
       s.error(
         "fingerprint.json not found. Run:\nnpx hot-updater fingerprint create",
       );
-      process.exit(1);
+      throw new DeployExitError();
     }
     try {
       assertNativeSdkEmbedsFingerprint(cwd, fingerprintConfig);
     } catch (error) {
       s.error(error instanceof Error ? error.message : String(error));
-      process.exit(1);
+      throw new DeployExitError();
     }
     const newFingerprint = await nativeFingerprint(cwd, {
       platform,
@@ -801,7 +823,7 @@ const deployPlatform = async ({
         }
       }
 
-      process.exit(1);
+      throw new DeployExitError();
     }
 
     target.fingerprintHash = newFingerprint.hash;
@@ -884,7 +906,7 @@ const deployPlatform = async ({
         "Target app version not found. Pass -t <targetAppVersion>, such as 1.x.x.",
       );
     }
-    process.exit(1);
+    throw new DeployExitError();
   }
 
   if (
@@ -1069,11 +1091,12 @@ const deployPlatform = async ({
             };
 
             updateUploadProgress();
-            await putStorageFile(
+            const archiveUpload = await putStorageFile(
               storageAdapter,
               createBundleStorageKey(bundleId),
               taskRef.archivePath,
             );
+            onUploadedBundleObject(archiveUpload.storageUri);
             uploadedStepCount += 1;
             updateUploadProgress();
             const manifestUpload = await putStorageFile(
@@ -1082,6 +1105,7 @@ const deployPlatform = async ({
               taskRef.manifestPath,
             );
             taskRef.manifestStorageUri = manifestUpload.storageUri;
+            onUploadedBundleObject(manifestUpload.storageUri);
             uploadedStepCount += 1;
             updateUploadProgress();
 
@@ -1157,6 +1181,9 @@ const deployPlatform = async ({
               },
             });
           } catch (e) {
+            if (isHandledDeployRefusal(e) || isDefiniteCommitRejection(e)) {
+              throw e;
+            }
             if (e instanceof Error) {
               p.log.error(e.message);
             }
@@ -1263,8 +1290,11 @@ const deployPlatform = async ({
 
     return { bundleId: confirmedBundleId, platform, runDeferredPatches };
   } catch (e) {
+    if (isHandledDeployRefusal(e) || isDefiniteCommitRejection(e)) {
+      throw e;
+    }
     reportUnexpectedError(e);
-    process.exit(1);
+    throw new DeployExitError();
   }
 };
 
@@ -1329,6 +1359,34 @@ export const deploy = async (options: DeployOptions): Promise<void> => {
   const database = server.database;
   const core = server.core;
 
+  const uploadedBundleUris: string[] = [];
+  let commitStarted = false;
+  const cleanupUploadedObjects = async (
+    storageAdapter: StorageAdapter,
+  ): Promise<void> => {
+    if (uploadedBundleUris.length === 0) return;
+    const uris = uploadedBundleUris.splice(0, uploadedBundleUris.length);
+    const result = await deleteUploadedBundleObjects(storageAdapter, uris);
+    if (result.remaining.length > 0) {
+      const header =
+        result.deleted.length > 0
+          ? `Removed ${result.deleted.length} unreferenced bundle object${result.deleted.length === 1 ? "" : "s"}, but could not delete:`
+          : "Could not delete uploaded bundle objects after deployment was rejected:";
+      p.log.warn(
+        [
+          header,
+          ...result.remaining.map(
+            ({ storageUri, error }) => `- ${storageUri} (${error})`,
+          ),
+        ].join("\n"),
+      );
+    } else if (result.deleted.length > 0) {
+      p.log.info(
+        `Removed ${result.deleted.length} unreferenced bundle object${result.deleted.length === 1 ? "" : "s"} from storage.`,
+      );
+    }
+  };
+
   const deployPlatforms = async (
     storageAdapter: StorageAdapter,
     persistDeployment: (input: DeploymentWrite) => Promise<void>,
@@ -1343,6 +1401,9 @@ export const deploy = async (options: DeployOptions): Promise<void> => {
         core,
         database,
         deferAutoPatches: platforms.length > 1,
+        onUploadedBundleObject: (storageUri) => {
+          uploadedBundleUris.push(storageUri);
+        },
         options,
         persistDeployment,
         platform,
@@ -1360,8 +1421,9 @@ export const deploy = async (options: DeployOptions): Promise<void> => {
     return preparedResults;
   };
 
+  const storageAdapter = server.storage;
+  let shouldExitWithError = false;
   try {
-    const storageAdapter = server.storage;
     const rolloutPercentage = normalizeRolloutPercentage(options.rollout);
     // The schema fence (and a self-hosted server's admin protocol) is
     // checked before anything is built or uploaded.
@@ -1384,15 +1446,21 @@ export const deploy = async (options: DeployOptions): Promise<void> => {
     if (platforms.length > 1) {
       const committed = await prepareAndCommitBundles({
         core,
+        onBeforeCommit: () => {
+          commitStarted = true;
+        },
         prepare: (persistDeployment) =>
           deployPlatforms(storageAdapter, persistDeployment),
       });
+      uploadedBundleUris.length = 0;
       preparedResults = committed.results;
       commitResults = committed.commitResults;
     } else {
       const committed: ReleaseCatalogMutationResult[] = [];
       preparedResults = await deployPlatforms(storageAdapter, async (input) => {
+        commitStarted = true;
         committed.push(await commitDeployment({ core, ...input }));
+        uploadedBundleUris.length = 0;
       });
       commitResults = committed;
     }
@@ -1434,20 +1502,34 @@ export const deploy = async (options: DeployOptions): Promise<void> => {
 
     p.outro(summarizeDeploymentResults(results));
   } catch (error) {
-    if (error instanceof DeployAbortedError) return;
-    // A refusal core words for the user, such as a catalog a later Hot
-    // Updater wrote: its message, without a stack.
-    if (
-      error instanceof ReleaseCatalogMutationError ||
-      (error instanceof ReleaseCatalogCompilationError &&
-        error.code === "CATALOG_OVERSIZE")
-    ) {
-      p.log.error(error.message);
-      process.exitCode = 1;
-      return;
+    if (error instanceof DeployExitError) {
+      if (!commitStarted) {
+        await cleanupUploadedObjects(storageAdapter);
+      }
+      shouldExitWithError = true;
+    } else {
+      if (!commitStarted || isDefiniteCommitRejection(error)) {
+        if (isHandledDeployRefusal(error)) {
+          if (!isPrintedTaskError(error)) {
+            p.log.error(
+              error instanceof Error
+                ? error.message
+                : "Database rejected the deployment; no changes were committed.",
+            );
+          }
+          await cleanupUploadedObjects(storageAdapter);
+          process.exitCode = 1;
+          return;
+        }
+        await cleanupUploadedObjects(storageAdapter);
+      }
+      if (error instanceof DeployAbortedError) return;
+      throw error;
     }
-    throw error;
   } finally {
     await server.dispose();
+  }
+  if (shouldExitWithError) {
+    process.exit(1);
   }
 };

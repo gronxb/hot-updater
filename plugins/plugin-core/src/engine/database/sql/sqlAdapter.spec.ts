@@ -406,7 +406,7 @@ describe("sql core", () => {
       (render) => render(() => "$1"),
     );
     expect(postgres).toBe(
-      'DELETE FROM "conformance_expiring" WHERE ("conformance_expiring"."at", "conformance_expiring"."received", "conformance_expiring"."id") <= (SELECT b."at", b."received", b."id" FROM (SELECT i."at", i."received", i."id" FROM "conformance_expiring" i WHERE i."at" <= $1 ORDER BY i."at" ASC, i."received" ASC, i."id" ASC LIMIT 10) b ORDER BY b."at" DESC, b."received" DESC, b."id" DESC LIMIT 1) AND "conformance_expiring"."at" <= $1',
+      'DELETE FROM "conformance_expiring" WHERE EXISTS (SELECT * FROM (SELECT i."id" FROM "conformance_expiring" i WHERE i."at" <= $1 ORDER BY i."at" ASC, i."received" ASC, i."id" ASC LIMIT 10) b WHERE b."id" = "conformance_expiring"."id") AND "conformance_expiring"."at" + 0 <= $1',
     );
     const [entries, rows] = pruneStatements(
       "mysql",
@@ -719,7 +719,7 @@ describe("sql core", () => {
     },
   );
 
-  it("classifies constraint and transient driver errors", () => {
+  it("classifies constraint, transient, and storage-full driver errors", () => {
     const withCode = (fields: Record<string, unknown>) =>
       Object.assign(new Error("driver"), fields);
     expect(classifySqlError(withCode({ code: "23505" }))).toBe("constraint");
@@ -733,6 +733,157 @@ describe("sql core", () => {
         new Error("wrapped", { cause: withCode({ code: "40001" }) }),
       ),
     ).toBe("retry");
+    expect(classifySqlError(withCode({ code: "SQLITE_FULL" }))).toBe(
+      "storage_full",
+    );
+    expect(classifySqlError(withCode({ errcode: 13 }))).toBe("storage_full");
+    expect(classifySqlError(withCode({ code: "53100" }))).toBe("storage_full");
+    expect(classifySqlError(withCode({ errno: 1114 }))).toBe("storage_full");
+    expect(classifySqlError(withCode({ errno: 1021 }))).toBe("storage_full");
+    expect(
+      classifySqlError(
+        new Error("outer", {
+          cause: new Error("Exceeded maximum DB size"),
+        }),
+      ),
+    ).toBe("storage_full");
+    // PG 25006 (read-only transaction) must NOT be classified globally because
+    // read replicas and read-only roles also raise 25006.
+    expect(classifySqlError(withCode({ code: "25006" }))).toBeUndefined();
     expect(classifySqlError(withCode({ code: "ECONNRESET" }))).toBeUndefined();
+    expect(classifySqlError(withCode({ code: "08006" }))).toBeUndefined();
+    expect(classifySqlError(withCode({ code: "57P01" }))).toBeUndefined();
+    // Deterministic SQL rejection codes map to "rejected".
+    expect(classifySqlError(withCode({ code: "22P02" }))).toBe("rejected");
+    expect(classifySqlError(withCode({ code: "23502" }))).toBe("rejected");
+    expect(classifySqlError(withCode({ code: "42601" }))).toBe("rejected");
+    expect(classifySqlError(withCode({ code: "54000" }))).toBe("rejected");
+    expect(classifySqlError(withCode({ errno: 1406 }))).toBe("rejected");
+    expect(classifySqlError(withCode({ code: "SQLITE_TOOBIG" }))).toBe(
+      "rejected",
+    );
+    expect(classifySqlError(withCode({ errcode: 18 }))).toBe("rejected");
+    // Exact REJECTED SQLSTATE takes precedence over STORAGE_FULL_MESSAGE text.
+    expect(
+      classifySqlError(
+        Object.assign(new Error('invalid input syntax for type: "disk full"'), {
+          code: "22P02",
+        }),
+      ),
+    ).toBe("rejected");
+  });
+
+  it("bounds same-day pruning to limit on both SQLite and PGlite for single and composite PKs", async () => {
+    const compositeTable: PhysicalTable = {
+      name: "composite_expiring",
+      columns: [
+        { name: "scope", type: "string", nullable: false, maxLength: 32 },
+        { name: "bucket", type: "integer", nullable: false },
+        { name: "shard", type: "integer", nullable: false },
+        { name: "hits", type: "integer", nullable: false },
+        { name: "_v", type: "integer", nullable: false, default: 0 },
+      ],
+      key: ["scope", "bucket", "shard"],
+      indexes: [],
+      retention: { column: "bucket", ms: 1 },
+    };
+
+    // SQLite EXPLAIN QUERY PLAN check
+    const sqlite = new DatabaseSync(":memory:");
+    const sqliteExec = sqliteExecutor(sqlite);
+    const sqliteAdapter = createSqlAdapter({ executor: sqliteExec });
+    await sqliteAdapter.migrations!.apply([
+      conformanceExpiring,
+      compositeTable,
+    ]);
+    await sqliteAdapter.write(
+      Array.from({ length: 200 }, (_, n) => ({
+        type: "insert" as const,
+        table: conformanceExpiring,
+        row: {
+          id: `e-${String(n).padStart(4, "0")}`,
+          grp: "g",
+          at: 1_000,
+          tags: ["t1"],
+          _v: 0,
+        },
+      })),
+    );
+    await sqliteAdapter.write(
+      Array.from({ length: 200 }, (_, n) => ({
+        type: "insert" as const,
+        table: compositeTable,
+        row: { scope: `s-${n}`, bucket: 1_000, shard: n % 8, hits: 1, _v: 0 },
+      })),
+    );
+    for (const table of [conformanceExpiring, compositeTable]) {
+      for (const render of pruneStatements("sqlite", table, "", 10)) {
+        const sql = render(() => "?");
+        const params = (sql.match(/\?/gu) ?? []).map(() => 1_000);
+        const plan = (
+          await sqliteExec.execute({
+            sql: `EXPLAIN QUERY PLAN ${sql}`,
+            params,
+          })
+        ).rows.map(({ detail }) => String(detail));
+        expect(plan.join("\n")).not.toMatch(/\bSCAN\b/u);
+      }
+    }
+    expect(await sqliteAdapter.prune!(conformanceExpiring, 1_000, 10)).toBe(10);
+    expect(await sqliteAdapter.prune!(compositeTable, 1_000, 10)).toBe(10);
+    sqlite.close();
+
+    // PGlite EXPLAIN (ANALYZE, FORMAT JSON) check with 6,000 same-day rows
+    // (large enough that PostgreSQL chooses Nested Loop Semi Join without
+    // overriding planner settings, proving an expired day never full-scans).
+    const pg = new PGlite();
+    const pgExec = pgliteExecutor(pg);
+    const pgAdapter = createSqlAdapter({ executor: pgExec });
+    await pgAdapter.migrations!.apply([conformanceExpiring, compositeTable]);
+    await pg.exec(`
+      INSERT INTO "${conformanceExpiring.name}" ("id", "grp", "at", "tags", "_v")
+      SELECT 'e-' || lpad(g::text, 5, '0'), 'g', 1000, '["t1"]', 0
+      FROM generate_series(1, 6000) g;
+      INSERT INTO "${conformanceExpiring.name}__byTag" ("tags", "id")
+      SELECT 't1', 'e-' || lpad(g::text, 5, '0')
+      FROM generate_series(1, 6000) g;
+      INSERT INTO "${compositeTable.name}" ("scope", "bucket", "shard", "hits", "_v")
+      SELECT 's-' || g::text, 1000, g % 8, 1, 0
+      FROM generate_series(1, 6000) g;
+    `);
+    await pg.exec("VACUUM ANALYZE");
+    const assertBoundedPgPlan = async (table: PhysicalTable) => {
+      const statements = pruneStatements("postgresql", table, "", 10);
+      for (const render of statements) {
+        let index = 0;
+        const sql = render(() => `$${(index += 1)}`);
+        const params = Array.from({ length: index }, () => 1_000);
+        await pg.exec("BEGIN");
+        const { rows } = await pgExec.execute({
+          sql: `EXPLAIN (ANALYZE, FORMAT JSON) ${sql}`,
+          params,
+        });
+        await pg.exec("ROLLBACK");
+        interface PgPlan {
+          readonly "Actual Rows"?: number;
+          readonly "Actual Loops"?: number;
+          readonly "Rows Removed by Filter"?: number;
+          readonly Plans?: readonly PgPlan[];
+        }
+        const inspect = (node: PgPlan) => {
+          expect(node["Rows Removed by Filter"] ?? 0).toBe(0);
+          expect(
+            (node["Actual Rows"] ?? 0) * (node["Actual Loops"] ?? 1),
+          ).toBeLessThanOrEqual(20);
+          for (const child of node.Plans ?? []) inspect(child);
+        };
+        inspect((rows[0]!["QUERY PLAN"] as [{ Plan: PgPlan }])[0].Plan);
+      }
+    };
+    await assertBoundedPgPlan(conformanceExpiring);
+    await assertBoundedPgPlan(compositeTable);
+    expect(await pgAdapter.prune!(conformanceExpiring, 1_000, 10)).toBe(10);
+    expect(await pgAdapter.prune!(compositeTable, 1_000, 10)).toBe(10);
+    await pg.close();
   });
 });

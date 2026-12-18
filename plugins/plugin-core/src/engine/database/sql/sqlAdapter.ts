@@ -20,6 +20,12 @@ import {
 } from "../../../database/values";
 import { readSqlSchemaState } from "../../db/sqlSchemaState";
 import {
+  DatabaseStorageFullError,
+  DatabaseTransactionError,
+  isDatabaseStorageFullError,
+  isDatabaseTransactionError,
+} from "../errors";
+import {
   createTableStatements,
   isMultiIndex,
   pruneStatements,
@@ -86,10 +92,26 @@ const UNIQUE = codes(
 const RETRY = codes(
   "40001 40P01 1213 1205 SQLITE_BUSY SQLITE_BUSY_SNAPSHOT SQLITE_LOCKED SQLITE:5 SQLITE:517 SQLITE:6",
 );
+const STORAGE_FULL = codes(
+  "53100 1114 1021 ER_RECORD_FILE_FULL ER_DISK_FULL SQLITE_FULL SQLITE:13",
+);
+const STORAGE_FULL_MESSAGE =
+  /exceeded maximum db size|database or disk is full|no space left on device|disk full|storage (?:size )?limit|project size limit/iu;
+/**
+ * Deterministic SQL rejection codes whose transaction is guaranteed rolled back
+ * without committing (data/type errors, NOT NULL / CHECK violations, syntax or
+ * permission errors, program limits, oversized rows). Never includes transient
+ * connection, timeout, shutdown, or internal errors.
+ */
+const REJECTED = codes(
+  "23502 23514 42501 42601 42703 42P01 42804 42883 1048 1054 1064 1146 1264 1364 1406 3819 ER_BAD_NULL_ERROR ER_NO_SUCH_TABLE ER_BAD_FIELD_ERROR ER_PARSE_ERROR ER_DATA_TOO_LONG ER_CHECK_CONSTRAINT_VIOLATED SQLITE_ERROR SQLITE_TOOBIG SQLITE_READONLY SQLITE_MISMATCH SQLITE_ABORT SQLITE_AUTH SQLITE_CONSTRAINT_NOTNULL SQLITE_CONSTRAINT_CHECK SQLITE:1 SQLITE:8 SQLITE:18 SQLITE:20 SQLITE:23 SQLITE:275 SQLITE:1299",
+);
+/** PostgreSQL SQLSTATE classes for data exceptions (22), syntax/access (42), and program limits (54). */
+const REJECTED_SQLSTATE_CLASS = /^(?:22|42|54)[0-9A-Z]{3}$/u;
 
 /** Driver codes on an error and its causes: SQLSTATE, MySQL errno, SQLite codes. */
 const codesOf = (error: unknown, depth = 0): string[] => {
-  if (typeof error !== "object" || error === null || depth > 3) return [];
+  if (typeof error !== "object" || error === null || depth > 8) return [];
   const record = error as Record<string, unknown>;
   const named = ["code", "errno", "sqlState", "extendedCode"].flatMap((field) =>
     record[field] === undefined ? [] : [String(record[field])],
@@ -100,14 +122,53 @@ const codesOf = (error: unknown, depth = 0): string[] => {
   return [...named, ...sqlite, ...codesOf(record.cause, depth + 1)];
 };
 
-/** A constraint names the failed op; a transient error asks the engine to retry. */
+const messagesOf = (error: unknown, depth = 0): string[] => {
+  if (typeof error !== "object" || error === null || depth > 8) return [];
+  const record = error as Record<string, unknown>;
+  const own = typeof record.message === "string" ? [record.message] : [];
+  return [...own, ...messagesOf(record.cause, depth + 1)];
+};
+
+/**
+ * A constraint names the failed op; a transient error asks the engine to retry;
+ * storage_full means capacity is exhausted; rejected means the SQL engine
+ * deterministically refused the write without committing.
+ */
 export const classifySqlError = (
   error: unknown,
-): "constraint" | "retry" | undefined => {
+): "constraint" | "retry" | "storage_full" | "rejected" | undefined => {
+  if (isDatabaseStorageFullError(error)) return "storage_full";
   const found = codesOf(error);
+  if (found.some((code) => STORAGE_FULL.has(code))) return "storage_full";
   if (found.some((code) => UNIQUE.has(code))) return "constraint";
-  return found.some((code) => RETRY.has(code)) ? "retry" : undefined;
+  if (found.some((code) => RETRY.has(code))) return "retry";
+  if (
+    found.some(
+      (code) => REJECTED.has(code) || REJECTED_SQLSTATE_CLASS.test(code),
+    )
+  ) {
+    return "rejected";
+  }
+  if (messagesOf(error).some((message) => STORAGE_FULL_MESSAGE.test(message))) {
+    return "storage_full";
+  }
+  return undefined;
 };
+
+const toStorageFullError = (error: unknown): DatabaseStorageFullError =>
+  error instanceof DatabaseStorageFullError
+    ? error
+    : new DatabaseStorageFullError(undefined, { cause: error });
+
+const toTransactionError = (error: unknown): DatabaseTransactionError =>
+  error instanceof DatabaseTransactionError
+    ? error
+    : new DatabaseTransactionError(
+        error instanceof Error && error.message.trim().length > 0
+          ? error.message
+          : String(error),
+        { cause: error },
+      );
 
 /** Adds a parameter to a statement and returns its placeholder. */
 type Bind = (value: unknown, column?: PhysicalColumn) => string;
@@ -519,11 +580,14 @@ export const createSqlAdapter = ({
           return { ok: false, failedOp: error.index };
         }
         const kind = classifySqlError(error);
+        if (kind === "storage_full") throw toStorageFullError(error);
         if (kind === "retry") return { ok: false, retry: true };
         // A batch checked unique fields ahead; a constraint there is among the ops themselves.
         if (kind === "constraint" && executor.batch) {
           return { ok: false, failedOp: 0 };
         }
+        if (isDatabaseTransactionError(error)) throw error;
+        if (kind === "rejected") throw toTransactionError(error);
         throw error;
       }
     },
@@ -535,16 +599,23 @@ export const createSqlAdapter = ({
         tablePrefix,
         limit,
       ).map((render) => sql((bind) => render(() => bind(before))));
-      const results = executor.batch
-        ? await executor.batch(statements)
-        : await executor.transaction(async (connection) => {
-            const done: SqlResult[] = [];
-            for (const statement of statements) {
-              done.push(await connection.execute(statement));
-            }
-            return done;
-          });
-      return results.at(-1)?.changes ?? 0;
+      try {
+        const results = executor.batch
+          ? await executor.batch(statements)
+          : await executor.transaction(async (connection) => {
+              const done: SqlResult[] = [];
+              for (const statement of statements) {
+                done.push(await connection.execute(statement));
+              }
+              return done;
+            });
+        return results.at(-1)?.changes ?? 0;
+      } catch (error) {
+        if (classifySqlError(error) === "storage_full") {
+          throw toStorageFullError(error);
+        }
+        throw error;
+      }
     },
 
     migrations: {

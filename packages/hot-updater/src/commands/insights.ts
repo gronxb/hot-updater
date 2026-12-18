@@ -15,7 +15,11 @@ import {
 import { printBanner } from "@/utils/printBanner";
 
 import { ui } from "../utils/cli-ui";
-import { requirePlugin, withPluginServer } from "./utils/open-server";
+import {
+  confirmAction,
+  requirePlugin,
+  withPluginServer,
+} from "./utils/open-server";
 
 /** The console's words for an outcome, and the read's. */
 export const INSIGHTS_OUTCOMES = {
@@ -55,6 +59,14 @@ export interface InsightsEventsOptions extends InsightsCommandOptions {
 export interface InsightsInstallationsOptions extends InsightsCommandOptions {
   readonly limit?: number;
   readonly cursor?: string;
+}
+
+export interface InsightsPruneOptions extends InsightsCommandOptions {
+  readonly rawDays?: number;
+  readonly dailyDays?: number;
+  readonly batchSize?: number;
+  readonly dryRun?: boolean;
+  readonly yes?: boolean;
 }
 
 const INSIGHTS = {
@@ -486,4 +498,143 @@ export const handleInsightsInstallations = (
         ),
       );
     }
+  });
+
+export const handleInsightsPrune = (
+  options: InsightsPruneOptions = {},
+): Promise<void> =>
+  withInsights(options, async (reads) => {
+    if (typeof reads.prune !== "function") {
+      throw new Error(
+        "This server or Insights plugin version does not support manual pruning.",
+      );
+    }
+    const batchSize = options.batchSize ?? 500;
+    const plan = await reads.prune({
+      ...(options.rawDays === undefined ? {} : { rawDays: options.rawDays }),
+      ...(options.dailyDays === undefined
+        ? {}
+        : { dailyDays: options.dailyDays }),
+      limit: batchSize,
+      dryRun: true,
+    });
+    const tableNames = Object.keys(plan.cutoffs);
+    if (options.dryRun) {
+      const payload = {
+        dryRun: true,
+        rawDays: plan.rawDays,
+        dailyDays: plan.dailyDays,
+        batchSize,
+        cutoffs: plan.cutoffs,
+      };
+      if (options.json) return printJson(payload);
+      p.log.message(
+        ui.block(ui.title("Insights prune plan (dry run)"), [
+          ui.kv("Raw retention", `${plan.rawDays} days`),
+          ui.kv("Daily retention", `${plan.dailyDays} days`),
+          ui.kv("Batch size", count(batchSize)),
+          ui.table(
+            [
+              { key: "table", label: "Table" },
+              {
+                key: "cutoff",
+                label: "Delete rows on or before",
+                format: ui.muted,
+              },
+            ],
+            tableNames.map((table) => ({
+              table,
+              cutoff: dateText(plan.cutoffs[table]!),
+            })),
+          ),
+        ]),
+      );
+      return;
+    }
+
+    if (
+      !(await confirmAction(
+        `Delete expired Insights rows older than ${plan.rawDays}d (raw) / ${plan.dailyDays}d (daily) in batches of ${batchSize}?`,
+        options.yes,
+      ))
+    ) {
+      return;
+    }
+
+    const totals: Record<string, number> = Object.fromEntries(
+      tableNames.map((table) => [table, 0]),
+    );
+    let activeTables = tableNames;
+    let totalDeleted = 0;
+    let passes = 0;
+    const spinner = options.json ? null : p.spinner();
+    spinner?.start("Pruning expired Insights rows...");
+    try {
+      for (;;) {
+        const pass = await reads.prune({
+          rawDays: plan.rawDays,
+          dailyDays: plan.dailyDays,
+          limit: batchSize,
+          ...(passes === 0 ? {} : { tables: activeTables }),
+          dryRun: false,
+        });
+        passes += 1;
+        totalDeleted += pass.total;
+        for (const [table, removed] of Object.entries(pass.deleted)) {
+          totals[table] = (totals[table] ?? 0) + removed;
+        }
+        spinner?.message(
+          `Pruned ${count(totalDeleted)} rows (${passes} ${passes === 1 ? "pass" : "passes"})...`,
+        );
+        if (!pass.more || pass.total === 0) break;
+        activeTables =
+          pass.moreTables !== undefined
+            ? [...pass.moreTables]
+            : activeTables.filter(
+                (table) => (pass.deleted[table] ?? 0) >= batchSize,
+              );
+        if (activeTables.length === 0) break;
+      }
+      spinner?.stop(`Pruned ${count(totalDeleted)} expired Insights rows.`);
+    } catch (error) {
+      spinner?.stop("Insights prune failed.");
+      throw error;
+    }
+
+    const summary = {
+      dryRun: false,
+      rawDays: plan.rawDays,
+      dailyDays: plan.dailyDays,
+      batchSize,
+      passes,
+      total: totalDeleted,
+      deleted: totals,
+    };
+    if (options.json) return printJson(summary);
+    const nonZero = Object.entries(totals).filter(([, removed]) => removed > 0);
+    p.log.message(
+      ui.block(ui.title("Insights prune"), [
+        ui.kv("Raw retention", `${plan.rawDays} days`),
+        ui.kv("Daily retention", `${plan.dailyDays} days`),
+        ui.kv("Passes", count(passes)),
+        ui.kv("Deleted", ui.success(count(totalDeleted))),
+        ...(nonZero.length === 0
+          ? [ui.muted("No expired rows matched the cutoff.")]
+          : [
+              ui.table(
+                [
+                  { key: "table", label: "Table" },
+                  { key: "deleted", label: "Deleted" },
+                ],
+                nonZero.map(([table, deleted]) => ({
+                  table,
+                  deleted: count(deleted),
+                })),
+              ),
+              ui.muted(
+                "On SQLite/D1, freed pages are reused immediately for new writes; reported DB file size shrinks as background compaction or VACUUM runs.",
+              ),
+            ]),
+      ]),
+    );
   });
