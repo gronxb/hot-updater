@@ -784,4 +784,62 @@ describe("aggregate batching", () => {
     await log.engine.flush();
     expect(warn).toHaveBeenCalledTimes(1);
   });
+
+  it("drains pending logs when flush overlaps a weaker non-forced commit compaction", async () => {
+    const shared = createMemoryAdapter();
+    await shared.migrations?.apply(batched.tables);
+
+    // Another worker compacts first, advancing the shared lease's `next` into the future.
+    const other = await setup({
+      adapter: shared,
+      batching: { windowMs: 60_000 },
+    });
+    await open(other.db, "seed", "A");
+    await other.engine.flush();
+
+    // A fresh worker has local `nextDue = 0` so its first commit triggers a
+    // non-forced `compact(false, 1)`. Hold that lease read open while `flush()`
+    // starts concurrently, then release it.
+    let releaseLeaseRead!: () => void;
+    let leaseReadStarted!: () => void;
+    const leaseReadHeld = new Promise<void>((resolve) => {
+      leaseReadStarted = resolve;
+    });
+    let paused = false;
+    const heldAdapter: DatabaseAdapter = {
+      ...shared,
+      async get(queryTable, keys) {
+        if (!paused && queryTable.name === "aggregate_lease") {
+          paused = true;
+          leaseReadStarted();
+          await new Promise<void>((resolve) => {
+            releaseLeaseRead = resolve;
+          });
+        }
+        return shared.get(queryTable, keys);
+      },
+    };
+    const worker = await setup({
+      adapter: heldAdapter,
+      batching: { windowMs: 60_000 },
+    });
+
+    const commitPromise = open(worker.db, "i1", "B");
+    await leaseReadHeld;
+
+    const flushPromise = worker.engine.flush();
+    releaseLeaseRead();
+    await Promise.all([commitPromise, flushPromise]);
+
+    expect(await logRows(shared)).toEqual([]);
+    expect(
+      (
+        await worker.db.findAggregates("distribution", {
+          index: "byRelease",
+          where: { release: "B" },
+          limit: 10,
+        })
+      ).rows,
+    ).toEqual([{ release: "B", installations: 1 }]);
+  });
 });

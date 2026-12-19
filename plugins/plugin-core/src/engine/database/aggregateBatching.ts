@@ -402,7 +402,15 @@ export const createAggregateBatches = ({
   };
 
   let nextDue = 0;
-  let compacting: Promise<void> | undefined;
+  let localLogWrites = 0;
+  let compacting:
+    | {
+        readonly promise: Promise<void>;
+        readonly force: boolean;
+        readonly groups: number;
+        readLogWrites: number;
+      }
+    | undefined;
   /** Log rows this process read, by `[log table's index, id]`, for the deletes after a group. */
   const known = new Map<string, StoredRow>();
   /**
@@ -631,7 +639,11 @@ export const createAggregateBatches = ({
    * rows before the next; the next compaction is due at once when some are
    * left. The lease release clears the applied list once its rows are gone.
    */
-  const run = async (force: boolean, groups: number) => {
+  const run = async (
+    force: boolean,
+    groups: number,
+    onReadLogs?: () => void,
+  ) => {
     let held = await takeLease(force);
     if (held === undefined) return;
     let pending = true;
@@ -643,7 +655,7 @@ export const createAggregateBatches = ({
       for (let group = 0; ; group += 1) {
         clear = await deleteApplied(held);
         if (!clear || !pending || group === groups) break;
-        const { logs, more } = carried ?? (await readLogs());
+        const { logs, more } = carried ?? (onReadLogs?.(), await readLogs());
         if (logs.length === 0) {
           pending = false;
           break;
@@ -695,23 +707,59 @@ export const createAggregateBatches = ({
     });
   };
 
+  /** Starts one compaction run and clears `compacting` when it settles. */
+  const startCompaction = (force: boolean, groups: number): Promise<void> => {
+    const entry: {
+      promise: Promise<void>;
+      readonly force: boolean;
+      readonly groups: number;
+      readLogWrites: number;
+    } = {
+      promise: undefined as unknown as Promise<void>,
+      force,
+      groups,
+      readLogWrites: 0,
+    };
+    const started: Promise<void> = run(force, groups, () => {
+      entry.readLogWrites = localLogWrites;
+    })
+      .catch(warn("compaction"))
+      .finally(() => {
+        if (compacting?.promise === started) compacting = undefined;
+      });
+    entry.promise = started;
+    compacting = entry;
+    return started;
+  };
+
   /** One compaction at a time in this process; never rejects. */
-  const compact = (force: boolean, groups: number): Promise<void> =>
-    shareRun(
-      () => compacting,
-      (run) => {
-        if (compacting === run) compacting = undefined;
+  const compact = async (force: boolean, groups: number): Promise<void> => {
+    const observedWrites = localLogWrites;
+    const joined = compacting;
+    if (joined === undefined) {
+      return startCompaction(force, groups);
+    }
+    await shareRun(
+      () => compacting?.promise,
+      (current) => {
+        if (compacting?.promise === current) compacting = undefined;
       },
-      () => {
-        const started: Promise<void> = run(force, groups)
-          .catch(warn("compaction"))
-          .finally(() => {
-            if (compacting === started) compacting = undefined;
-          });
-        compacting = started;
-        return started;
-      },
+      () => startCompaction(force, groups),
     );
+    const needsFollowUp =
+      (force && !joined.force) ||
+      groups > joined.groups ||
+      (force && observedWrites > joined.readLogWrites);
+    if (
+      needsFollowUp &&
+      (await hasPending().catch((error: unknown) => {
+        warn("read")(error);
+        return false;
+      }))
+    ) {
+      return compact(force, groups);
+    }
+  };
 
   let checking: Promise<boolean> | undefined;
   /** Whether any log row waits; reads at once share one check. */
@@ -786,8 +834,11 @@ export const createAggregateBatches = ({
           open = false;
         }
       });
-      if (changes.size > 0 && now() >= nextDue) {
-        await compact(false, GROUPS.commit);
+      if (changes.size > 0) {
+        localLogWrites += 1;
+        if (now() >= nextDue) {
+          await compact(false, GROUPS.commit);
+        }
       }
       return result;
     },

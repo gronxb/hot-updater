@@ -5,7 +5,7 @@ import {
   setupClientPlugin,
   setupClientPlugins,
 } from "@hot-updater/test-utils/client";
-import { beforeEach, describe, expect, expectTypeOf, it } from "vitest";
+import { beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import {
   remoteConfig,
@@ -18,7 +18,7 @@ const HOUR_MS = 3_600_000;
 
 let storage: ClientPluginTestStorage;
 let requests: ClientPluginTestRequest[];
-let responses: (() => Response)[];
+let responses: (() => Response | Promise<Response>)[];
 let clock: number;
 let channel: string;
 
@@ -393,6 +393,41 @@ describe("remoteConfig() client plugin", () => {
       config.fetch().then(() => config.activate()),
     ]);
     expect(requests).toHaveLength(1);
+  });
+
+  it("starts a fresh request when the device context changes mid-fetch and ignores late older responses", async () => {
+    const { config } = launch({ minimumFetchIntervalMs: HOUR_MS });
+    let resolveProd!: (response: Response) => void;
+    let resolveBeta!: (response: Response) => void;
+    responses.push(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveProd = resolve;
+        }),
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveBeta = resolve;
+        }),
+    );
+
+    const prodFetch = config.fetch();
+    channel = "beta";
+    const betaFetchAndActivate = config.fetchAndActivate();
+
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests[0]!.url).toContain("channel=production");
+    expect(requests[1]!.url).toContain("channel=beta");
+
+    // Beta finishes first and activates; late production response must not overwrite it.
+    resolveBeta(values({ version: 2, values: { banner: "beta" } }, '"beta"'));
+    await expect(betaFetchAndActivate).resolves.toBe(true);
+    expect(config.getString("banner")).toBe("beta");
+
+    resolveProd(values({ version: 1, values: { banner: "prod" } }, '"prod"'));
+    await prodFetch;
+    expect(await config.activate()).toBe(false);
+    expect(config.getString("banner")).toBe("beta");
+    expect(config.lastFetchStatus).toBe("success");
   });
 
   it("rejects failed fetches, records the status, and keeps the active values", async () => {

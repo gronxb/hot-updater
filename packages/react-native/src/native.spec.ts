@@ -878,6 +878,112 @@ describe("notifyAppReady", () => {
     expect(nativeModuleMock.updateBundle).toHaveBeenCalledTimes(2);
   });
 
+  it("does not coalesce or skip stageBundle calls for the same bundleId on different channels", async () => {
+    nativeModuleMock.getBundleId.mockReturnValue("bundle-100");
+    let resolveFirst!: (value: unknown) => void;
+    let resolveSecond!: (value: unknown) => void;
+    nativeModuleMock.updateBundle
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecond = resolve;
+          }),
+      );
+
+    const { getChannel, stageBundle } = await import("./native");
+    const base = {
+      assets: {},
+      bundleId: "bundle-789",
+      manifestFileHash: "sig:manifest",
+      manifestUrl: "https://example.com/manifest.json",
+      status: "UPDATE" as const,
+    };
+
+    const prodInstall = stageBundle({ ...base, channel: "production" });
+    const betaInstall = stageBundle({ ...base, channel: "beta" });
+
+    expect(nativeModuleMock.updateBundle).toHaveBeenCalledTimes(2);
+    resolveFirst({ delivery: "manifest", patchFallback: false });
+    resolveSecond({ delivery: "manifest", patchFallback: false });
+    await Promise.all([prodInstall, betaInstall]);
+    expect(getChannel()).toBe("beta");
+
+    // Once installed on beta, staging the same bundleId on production must not be skipped.
+    nativeModuleMock.getBundleId.mockReturnValue("bundle-789");
+    nativeModuleMock.updateBundle.mockResolvedValueOnce({
+      delivery: "manifest",
+      patchFallback: false,
+    });
+    await expect(
+      stageBundle({
+        ...base,
+        channel: "production",
+        shouldSkipCurrentBundleIdCheck: true,
+      }),
+    ).resolves.toEqual({ delivery: "manifest", patchFallback: false });
+    expect(nativeModuleMock.updateBundle).toHaveBeenCalledTimes(3);
+  });
+
+  it("prevents a pre-reset stageBundle from clobbering resetChannel state or a newer in-flight install", async () => {
+    nativeModuleMock.getBundleId.mockReturnValue("bundle-100");
+    nativeModuleMock.resetChannel.mockResolvedValue(true);
+    let resolvePreReset!: (value: unknown) => void;
+    let resolvePostReset!: (value: unknown) => void;
+    nativeModuleMock.updateBundle
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolvePreReset = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolvePostReset = resolve;
+          }),
+      );
+
+    const { getChannel, resetChannel, stageBundle } = await import("./native");
+    const params = {
+      assets: {},
+      bundleId: "bundle-789",
+      channel: "beta",
+      manifestFileHash: "sig:manifest",
+      manifestUrl: "https://example.com/manifest.json",
+      status: "UPDATE" as const,
+    };
+
+    const preReset = stageBundle(params);
+    await expect(resetChannel()).resolves.toBe(true);
+    expect(getChannel()).toBe("production");
+
+    // Start a post-reset install for the same bundleId & channel.
+    const postReset = stageBundle(params);
+    expect(nativeModuleMock.updateBundle).toHaveBeenCalledTimes(2);
+
+    // Pre-reset install resolves late: must not overwrite reset channel or clear postReset's in-flight entry.
+    resolvePreReset({ delivery: "manifest", patchFallback: false });
+    await preReset;
+    expect(getChannel()).toBe("production");
+
+    // A duplicate call while postReset is still running must still coalesce with postReset.
+    const coalesced = stageBundle(params);
+    expect(nativeModuleMock.updateBundle).toHaveBeenCalledTimes(2);
+
+    resolvePostReset({ delivery: "archive", patchFallback: false });
+    await expect(Promise.all([postReset, coalesced])).resolves.toEqual([
+      { delivery: "archive", patchFallback: false },
+      { delivery: "archive", patchFallback: false },
+    ]);
+    expect(getChannel()).toBe("beta");
+  });
+
   it("invalidates cached bundle getters after resetChannel succeeds", async () => {
     nativeModuleMock.getConstants.mockReturnValue({
       APP_VERSION: null,
