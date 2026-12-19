@@ -1,6 +1,6 @@
 {
   "name": "@hot-updater/standalone",
-  "version": "1.2.8",
+  "version": "1.2.9",
   "type": "module",
   "description": "Standalone storage and database adapters for Hot Updater",
   "sideEffects": false,

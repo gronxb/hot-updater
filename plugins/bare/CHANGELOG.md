@@ -1,5 +1,11 @@
 # @hot-updater/bare
 
+## 1.2.9
+
+### Patch Changes
+
+- @hot-updater/protocol@1.2.9
+
 ## 1.2.8
 
 ### Patch Changes
