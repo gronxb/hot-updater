@@ -227,6 +227,75 @@ describe("Release Catalog persistent cache", () => {
     expect(nativeMocks.write).not.toHaveBeenCalled();
   });
 
+  it("clears a previously cached catalog when the server answers 404 x-hot-updater-catalog: none", async () => {
+    const partition = createReleaseCatalogCachePartition(input());
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(response(200, JSON.stringify(catalog), '"v1"'))
+      .mockResolvedValueOnce(
+        new Response(null, {
+          headers: { "x-hot-updater-catalog": "none" },
+          status: 404,
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(fetchReleaseCatalogWithCache(input())).resolves.toEqual(
+      catalog,
+    );
+    expect(cache.has(partition)).toBe(true);
+
+    await expect(fetchReleaseCatalogWithCache(input())).resolves.toBeNull();
+    expect(nativeMocks.remove).toHaveBeenCalledWith(partition);
+    expect(cache.has(partition)).toBe(false);
+  });
+
+  it("never overwrites a newer cached generation when an older concurrent response settles late", async () => {
+    const partition = createReleaseCatalogCachePartition(input());
+    const catalogGen2: ReleaseCatalog = {
+      ...catalog,
+      catalogHash: `sha256:${"b".repeat(64)}`,
+      generation: 2,
+    };
+    let resolveFirst!: (value: Response) => void;
+    let resolveSecond!: (value: Response) => void;
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveSecond = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(response(304));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const first = fetchReleaseCatalogWithCache(input());
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const second = fetchReleaseCatalogWithCache(input());
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+
+    // Newer generation settles and persists first; older generation settles later.
+    resolveSecond(response(200, JSON.stringify(catalogGen2), '"v2"'));
+    await expect(second).resolves.toEqual(catalogGen2);
+
+    resolveFirst(response(200, JSON.stringify(catalog), '"v1"'));
+    await expect(first).resolves.toEqual(catalog);
+
+    // Persistent cache must still hold generation 2 and ETag "v2".
+    expect(cache.get(partition)).toContain('"v2"');
+    await expect(fetchReleaseCatalogWithCache(input())).resolves.toEqual(
+      catalogGen2,
+    );
+    expect(requestHeadersAt(fetchMock, 2).get("if-none-match")).toBe('"v2"');
+  });
+
   it("throws the HTTP status of any other 404", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(response(404)));
 

@@ -168,6 +168,7 @@ export const createTransactions = ({
     const read = new Map<string, StoredRow | null>();
     /** Rows of rooted ranges: their root guards them, so they need no check of their own. */
     const ranged = new Map<string, StoredRow>();
+    let hasRangeRead = false;
     const writes = new Map<string, Pending>();
     /** Deleted keys, children before their parents. */
     const deleted: string[] = [];
@@ -375,6 +376,7 @@ export const createTransactions = ({
           await reads.findOne(root, lookup),
         );
         const found = await reads.findMany(name, input);
+        hasRangeRead = true;
         const rows = await complete(model, found.rows);
         for (const row of rows) {
           ranged.set(idOf(name, rowKey(model.table, row)), row);
@@ -445,7 +447,13 @@ export const createTransactions = ({
         : fn(tx));
       if (failure) throw failure.error;
       const ops = compile(writes, read, deleted);
-      return { result, read, ops, aggregates: [...aggregates.values()] };
+      return {
+        result,
+        read,
+        ops,
+        aggregates: [...aggregates.values()],
+        hasRangeRead,
+      };
     } catch (error) {
       throw failure?.error instanceof StaleReadError ? failure.error : error;
     } finally {
@@ -590,7 +598,11 @@ export const createTransactions = ({
         lost = undefined;
         if (failures >= attempts) break;
         const ops = [...run.ops, ...aggregates];
-        if (ops.length <= 1 && ops.every(({ type }) => type === "check")) {
+        if (
+          !run.hasRangeRead &&
+          ops.length <= 1 &&
+          ops.every(({ type }) => type === "check")
+        ) {
           return run.result;
         }
         if (!adapter.fits(ops)) {

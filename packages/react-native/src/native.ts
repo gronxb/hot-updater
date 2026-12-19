@@ -71,6 +71,9 @@ class HotUpdaterSessionState {
     Promise<BundleDelivery | null>
   >();
   private lastInstalledBundleId: string | null = null;
+  private lastInstalledChannel: string | null = null;
+  private lastInstalledReleaseId: string | null = null;
+  private resetEpoch = 0;
   private readonly activeBundleSnapshotCache = new Map<
     ActiveBundleSnapshotCacheKey,
     ActiveBundleSnapshotCacheValues[ActiveBundleSnapshotCacheKey]
@@ -94,29 +97,55 @@ class HotUpdaterSessionState {
     return this.currentChannel !== this.defaultChannel;
   }
 
-  hasInstalledBundle(bundleId: string): boolean {
-    return this.lastInstalledBundleId === bundleId;
+  getResetEpoch(): number {
+    return this.resetEpoch;
   }
 
-  getInflightUpdate(
+  hasInstalledBundle(
     bundleId: string,
-  ): Promise<BundleDelivery | null> | undefined {
-    return this.inflightUpdates.get(bundleId);
+    channel: string,
+    releaseId?: string | null,
+  ): boolean {
+    if (
+      this.lastInstalledBundleId !== bundleId ||
+      this.lastInstalledChannel !== channel
+    ) {
+      return false;
+    }
+    return releaseId === undefined || this.lastInstalledReleaseId === releaseId;
   }
 
-  trackInflightUpdate(
+  getInflightUpdate(key: string): Promise<BundleDelivery | null> | undefined {
+    return this.inflightUpdates.get(key);
+  }
+
+  trackInflightUpdate(key: string, promise: Promise<BundleDelivery | null>) {
+    this.inflightUpdates.set(key, promise);
+  }
+
+  clearInflightUpdate(key: string, promise: Promise<BundleDelivery | null>) {
+    if (this.inflightUpdates.get(key) === promise) {
+      this.inflightUpdates.delete(key);
+    }
+  }
+
+  markBundleInstalled(
     bundleId: string,
-    promise: Promise<BundleDelivery | null>,
+    channel?: string,
+    releaseId?: string | null,
+    expectedResetEpoch?: number,
   ) {
-    this.inflightUpdates.set(bundleId, promise);
-  }
-
-  clearInflightUpdate(bundleId: string) {
-    this.inflightUpdates.delete(bundleId);
-  }
-
-  markBundleInstalled(bundleId: string, channel?: string) {
+    if (
+      expectedResetEpoch !== undefined &&
+      expectedResetEpoch !== this.resetEpoch
+    ) {
+      this.clearActiveBundleSnapshotCache();
+      return;
+    }
+    const effectiveChannel = channel ?? this.currentChannel;
     this.lastInstalledBundleId = bundleId;
+    this.lastInstalledChannel = effectiveChannel;
+    this.lastInstalledReleaseId = releaseId ?? null;
     if (channel) {
       this.currentChannel = channel;
     }
@@ -124,8 +153,11 @@ class HotUpdaterSessionState {
   }
 
   resetChannelState() {
+    this.resetEpoch += 1;
     this.currentChannel = this.defaultChannel;
     this.lastInstalledBundleId = null;
+    this.lastInstalledChannel = null;
+    this.lastInstalledReleaseId = null;
     this.inflightUpdates.clear();
     this.clearActiveBundleSnapshotCache();
   }
@@ -393,11 +425,14 @@ export const commitReleaseSelection = async (input: {
   readonly selection: PersistedSelectionReceipt;
   readonly guard: ReleaseSelectionGuard;
 }): Promise<boolean> => {
+  const startResetEpoch = sessionState.getResetEpoch();
   const ok = await HotUpdaterNative.commitReleaseSelection(input);
   if (ok)
     sessionState.markBundleInstalled(
       input.selection.bundleId,
       input.selection.channel,
+      input.selection.releaseId,
+      startResetEpoch,
     );
   return ok;
 };
@@ -438,14 +473,24 @@ export async function stageBundle(
 ): Promise<BundleDelivery | null> {
   const updateBundleId = params.bundleId;
   const status = params.status;
+  const targetChannel = params.channel;
+  const effectiveChannel = targetChannel ?? sessionState.getChannel();
+  const targetReleaseId = (
+    params.selection as { releaseId?: string | null } | undefined
+  )?.releaseId;
   const currentBundleId = status === "UPDATE" ? getFreshBundleId() : undefined;
 
-  // If native is still on the same bundle we installed in this session,
-  // skip re-download. Native state can move back to the built-in bundle after
-  // rollback/reset, so check a fresh native bundle id before using this guard.
+  // If native is still on the same bundle, channel, and release we installed in
+  // this session, skip re-download. Native state can move back to the built-in
+  // bundle after rollback/reset, so check a fresh native bundle id before using
+  // this guard.
   if (
     status === "UPDATE" &&
-    sessionState.hasInstalledBundle(updateBundleId) &&
+    sessionState.hasInstalledBundle(
+      updateBundleId,
+      effectiveChannel,
+      targetReleaseId,
+    ) &&
     currentBundleId === updateBundleId
   ) {
     return null;
@@ -465,58 +510,69 @@ export async function stageBundle(
     );
   }
 
-  // In-flight guard: return the same promise if the same bundle is already updating.
-  const existing = sessionState.getInflightUpdate(updateBundleId);
+  // In-flight guard: coalesce concurrent calls only for the same bundle,
+  // target channel, and release so cross-channel or release updates never collide.
+  const inflightKey = JSON.stringify([
+    updateBundleId,
+    effectiveChannel,
+    targetReleaseId ?? null,
+  ]);
+  const existing = sessionState.getInflightUpdate(inflightKey);
   if (existing) return existing;
 
-  const targetChannel = params.channel;
+  const startResetEpoch = sessionState.getResetEpoch();
 
-  const promise = (async () => {
-    try {
-      const selection = params.selection;
-      const common = {
-        bundleId: updateBundleId,
-        channel: targetChannel,
-        manifestFileHash: params.manifestFileHash,
-        manifestUrl: params.manifestUrl,
-        ...(params.archiveUrl ? { archiveUrl: params.archiveUrl } : {}),
-        ...(selection === undefined ? {} : { selection }),
-      };
-      const staged =
-        "assets" in params
-          ? // Legacy: artifact protocol v1, where every file comes with its
-            // URL, and the `filesUrl` form earlier releases documented, which
-            // native `updateBundle` keeps accepting.
-            await HotUpdaterNative.updateBundle({
-              ...common,
-              assets: params.assets as Record<string, ArtifactAsset>,
-              ...(params.filesUrl ? { filesUrl: params.filesUrl } : {}),
-              ...(params.filesUrl && params.requestHeaders
-                ? { requestHeaders: params.requestHeaders }
-                : {}),
-              ...(params.filesUrl && params.requestTimeout
-                ? { requestTimeout: params.requestTimeout }
-                : {}),
-            })
-          : await HotUpdaterNative.installArtifact({
-              ...common,
-              filesUrl: params.filesUrl,
-              ...(params.patch ? { patch: params.patch } : {}),
-              ...(params.requestHeaders
-                ? { requestHeaders: params.requestHeaders }
-                : {}),
-              ...(params.requestTimeout
-                ? { requestTimeout: params.requestTimeout }
-                : {}),
-            });
-      sessionState.markBundleInstalled(updateBundleId, targetChannel);
-      return readBundleDelivery(staged);
-    } finally {
-      sessionState.clearInflightUpdate(updateBundleId);
-    }
-  })();
+  const run = async (): Promise<BundleDelivery | null> => {
+    const selection = params.selection;
+    const common = {
+      bundleId: updateBundleId,
+      channel: targetChannel,
+      manifestFileHash: params.manifestFileHash,
+      manifestUrl: params.manifestUrl,
+      ...(params.archiveUrl ? { archiveUrl: params.archiveUrl } : {}),
+      ...(selection === undefined ? {} : { selection }),
+    };
+    const staged =
+      "assets" in params
+        ? // Legacy: artifact protocol v1, where every file comes with its
+          // URL, and the `filesUrl` form earlier releases documented, which
+          // native `updateBundle` keeps accepting.
+          await HotUpdaterNative.updateBundle({
+            ...common,
+            assets: params.assets as Record<string, ArtifactAsset>,
+            ...(params.filesUrl ? { filesUrl: params.filesUrl } : {}),
+            ...(params.filesUrl && params.requestHeaders
+              ? { requestHeaders: params.requestHeaders }
+              : {}),
+            ...(params.filesUrl && params.requestTimeout
+              ? { requestTimeout: params.requestTimeout }
+              : {}),
+          })
+        : await HotUpdaterNative.installArtifact({
+            ...common,
+            filesUrl: params.filesUrl,
+            ...(params.patch ? { patch: params.patch } : {}),
+            ...(params.requestHeaders
+              ? { requestHeaders: params.requestHeaders }
+              : {}),
+            ...(params.requestTimeout
+              ? { requestTimeout: params.requestTimeout }
+              : {}),
+          });
+    sessionState.markBundleInstalled(
+      updateBundleId,
+      targetChannel,
+      targetReleaseId,
+      startResetEpoch,
+    );
+    return readBundleDelivery(staged);
+  };
 
-  sessionState.trackInflightUpdate(updateBundleId, promise);
+  const promise: Promise<BundleDelivery | null> = run().finally(() => {
+    sessionState.clearInflightUpdate(inflightKey, promise);
+  });
+
+  sessionState.trackInflightUpdate(inflightKey, promise);
   return promise;
 }
 

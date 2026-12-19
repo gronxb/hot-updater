@@ -49,6 +49,84 @@ let lastParsedCache:
     })
   | null = null;
 
+type PartitionCacheState = {
+  readonly catalogId: string;
+  readonly scopeKey: string;
+  readonly generation: number;
+  readonly sequence: number;
+};
+
+let fetchSequence = 0;
+const partitionCacheState = new Map<string, PartitionCacheState>();
+const partitionWriteQueues = new Map<string, Promise<void>>();
+
+const enqueuePartitionCacheUpdate = (
+  partition: string,
+  operation: () => Promise<void>,
+): Promise<void> => {
+  const previous = partitionWriteQueues.get(partition) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(operation);
+  const tracked = next.finally(() => {
+    if (partitionWriteQueues.get(partition) === tracked) {
+      partitionWriteQueues.delete(partition);
+    }
+  });
+  partitionWriteQueues.set(partition, tracked);
+  return tracked;
+};
+
+const clearPartitionCache = async (partition: string, sequence: number) => {
+  await enqueuePartitionCacheUpdate(partition, async () => {
+    const current = partitionCacheState.get(partition);
+    if (current !== undefined && sequence < current.sequence) {
+      return;
+    }
+    await removeNativeReleaseCatalogCache(partition);
+    partitionCacheState.delete(partition);
+    if (lastParsedCache?.partition === partition) {
+      lastParsedCache = null;
+    }
+  });
+};
+
+const persistPartitionCache = async (
+  partition: string,
+  sequence: number,
+  catalog: ReleaseCatalog,
+  etag: string,
+  serialized: string,
+) => {
+  await enqueuePartitionCacheUpdate(partition, async () => {
+    const current = partitionCacheState.get(partition);
+    if (current !== undefined) {
+      if (sequence < current.sequence) {
+        return;
+      }
+      if (
+        current.catalogId === catalog.catalogId &&
+        current.scopeKey === catalog.scopeKey &&
+        catalog.generation < current.generation
+      ) {
+        return;
+      }
+    }
+    if (await writeNativeReleaseCatalogCache(partition, serialized)) {
+      partitionCacheState.set(partition, {
+        catalogId: catalog.catalogId,
+        scopeKey: catalog.scopeKey,
+        generation: catalog.generation,
+        sequence,
+      });
+      lastParsedCache = {
+        catalog,
+        etag,
+        partition,
+        serialized,
+      };
+    }
+  });
+};
+
 type FetchReleaseCatalogInput = {
   readonly baseURL: string;
   readonly expectedScope: ExpectedReleaseCatalogScope;
@@ -143,13 +221,38 @@ const fetchCatalogResponse = (
 const readValidatedCache = async (
   partition: string,
   expectedScope: ExpectedReleaseCatalogScope,
+  sequence: number,
 ): Promise<CachedCatalog | null> => {
   const value = await readNativeReleaseCatalogCache(partition);
-  if (value === null) return null;
+  if (value === null) {
+    const existing = partitionCacheState.get(partition);
+    if (existing !== undefined && existing.sequence < sequence) {
+      partitionCacheState.delete(partition);
+      if (lastParsedCache?.partition === partition) {
+        lastParsedCache = null;
+      }
+    }
+    return null;
+  }
 
   const cached = parseCache(value, expectedScope, partition);
   if (cached === null) {
-    await removeNativeReleaseCatalogCache(partition);
+    await clearPartitionCache(partition, sequence);
+    return null;
+  }
+  const existing = partitionCacheState.get(partition);
+  if (
+    existing === undefined ||
+    (existing.catalogId === cached.catalog.catalogId &&
+      existing.scopeKey === cached.catalog.scopeKey &&
+      cached.catalog.generation > existing.generation)
+  ) {
+    partitionCacheState.set(partition, {
+      catalogId: cached.catalog.catalogId,
+      scopeKey: cached.catalog.scopeKey,
+      generation: cached.catalog.generation,
+      sequence: existing?.sequence ?? 0,
+    });
   }
   return cached;
 };
@@ -158,10 +261,15 @@ const consumeSuccessfulResponse = async (
   { response, body }: Awaited<ReturnType<typeof fetchCatalogResponse>>,
   input: FetchReleaseCatalogInput,
   partition: string,
+  sequence: number,
+  hadCachedEntry: boolean,
 ): Promise<ReleaseCatalog | null> => {
   // The server marks the 404 of a scope that has no catalog yet: no update,
   // not a failure. Any other 404 is a wrong baseURL or route.
   if (isEmptyCatalogResponse(response)) {
+    if (hadCachedEntry || partitionCacheState.has(partition)) {
+      await clearPartitionCache(partition, sequence);
+    }
     return null;
   }
   if (response.status !== 200) {
@@ -170,7 +278,7 @@ const consumeSuccessfulResponse = async (
 
   const catalog = parseReleaseCatalog(body!, input.expectedScope);
   if (catalog === null) {
-    await removeNativeReleaseCatalogCache(partition);
+    await clearPartitionCache(partition, sequence);
     throw new InvalidUpdateResponseError("Received an invalid Release catalog");
   }
 
@@ -178,19 +286,12 @@ const consumeSuccessfulResponse = async (
   if (isValidETag(etag)) {
     const serialized = serializeCache(etag, body!);
     if (getUtf8ByteLength(serialized) > MAX_RELEASE_CATALOG_CACHE_ENTRY_BYTES) {
-      await removeNativeReleaseCatalogCache(partition);
+      await clearPartitionCache(partition, sequence);
       return catalog;
     }
-    if (await writeNativeReleaseCatalogCache(partition, serialized)) {
-      lastParsedCache = {
-        catalog,
-        etag,
-        partition,
-        serialized,
-      };
-    }
+    await persistPartitionCache(partition, sequence, catalog, etag, serialized);
   } else {
-    await removeNativeReleaseCatalogCache(partition);
+    await clearPartitionCache(partition, sequence);
   }
   return catalog;
 };
@@ -203,15 +304,32 @@ export const fetchReleaseCatalogWithCache = async (
   input: FetchReleaseCatalogInput,
 ): Promise<ReleaseCatalog | null> => {
   const partition = createReleaseCatalogCachePartition(input);
-  const cached = await readValidatedCache(partition, input.expectedScope);
+  const sequence = (fetchSequence += 1);
+  const cached = await readValidatedCache(
+    partition,
+    input.expectedScope,
+    sequence,
+  );
   const response = await fetchCatalogResponse(input, cached?.etag);
 
   if (response.response.status === 304) {
     if (cached !== null) return cached.catalog;
 
     const repairResponse = await fetchCatalogResponse(input);
-    return consumeSuccessfulResponse(repairResponse, input, partition);
+    return consumeSuccessfulResponse(
+      repairResponse,
+      input,
+      partition,
+      sequence,
+      false,
+    );
   }
 
-  return consumeSuccessfulResponse(response, input, partition);
+  return consumeSuccessfulResponse(
+    response,
+    input,
+    partition,
+    sequence,
+    cached !== null,
+  );
 };

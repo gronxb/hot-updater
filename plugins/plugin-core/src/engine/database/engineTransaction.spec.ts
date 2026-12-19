@@ -116,7 +116,10 @@ const setup = async (
 ) => {
   const memory = createMemoryAdapter();
   await memory.migrations?.apply(schema.tables);
-  const faults: { inject?: (ops: readonly WriteOp[]) => Fault } = {};
+  const faults: {
+    inject?: (ops: readonly WriteOp[]) => Fault;
+    beforeQuery?: (tableName: string) => Promise<void>;
+  } = {};
   const writes: (readonly WriteOp[])[] = [];
   const { maxOps } = options;
   const adapter: DatabaseAdapter = {
@@ -125,6 +128,10 @@ const setup = async (
     ...(maxOps === undefined
       ? {}
       : { fits: (ops: readonly WriteOp[]) => ops.length <= maxOps }),
+    async query(queryTable, request) {
+      await faults.beforeQuery?.(queryTable.name);
+      return memory.query(queryTable, request);
+    },
     async write(ops) {
       writes.push(ops);
       const fault = faults.inject?.(ops);
@@ -655,6 +662,66 @@ describe("engine transactions", () => {
       ["increment", "catalogs", ["c1"]],
       ["delete", "releases", ["c1", "r1"]],
     ]);
+  });
+
+  it("checks the root of a read-only rooted range transaction and reruns on a concurrent write", async () => {
+    const { db, faults, memory, writes } = await setup();
+    await db.transaction(async (tx) => {
+      const catalog = (await tx.findOne("catalogs", { id: "c1" }))!;
+      tx.create("releases", { catalog_id: "c1", id: "r1" });
+      tx.update("catalogs", catalog, { latest: "r1" });
+    });
+    const [catalogRow] = (await memory.get(table("catalogs"), [["c1"]])) as [
+      StoredRow,
+    ];
+    writes.length = 0;
+
+    // Commit a concurrent writer after tx.findMany verified the root row
+    // but before the range query executes, so the first attempt sees a torn
+    // catalog/releases pair and must verify the root check and rerun.
+    let injected = false;
+    faults.beforeQuery = async (tableName) => {
+      if (injected || tableName !== "releases") return;
+      injected = true;
+      await memory.write([
+        {
+          type: "insert",
+          table: table("releases"),
+          row: { catalog_id: "c1", id: "r2", _v: 0 },
+        },
+        {
+          type: "patch",
+          table: table("catalogs"),
+          key: ["c1"],
+          set: { latest: "r2" },
+          guard: { v: Number(catalogRow._v) },
+          previous: catalogRow,
+        },
+      ]);
+    };
+
+    let runs = 0;
+    const snapshot = await db.transaction(async (tx) => {
+      runs += 1;
+      const catalog = (await tx.findOne("catalogs", { id: "c1" }))!;
+      const { rows } = await tx.findMany("releases", {
+        index: "byCatalog",
+        where: { catalog_id: "c1" },
+        limit: 10,
+      });
+      return { latest: catalog.latest, ids: rows.map((row) => row.id) };
+    });
+
+    expect(runs).toBe(2);
+    expect(snapshot).toEqual({ latest: "r2", ids: ["r1", "r2"] });
+    expect(
+      writes.some(
+        (batch) =>
+          batch.length === 1 &&
+          batch[0]!.type === "check" &&
+          batch[0]!.table.name === "catalogs",
+      ),
+    ).toBe(true);
   });
 
   it("rejects writes over the adapter's atomic limit before sending them", async () => {

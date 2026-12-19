@@ -44,13 +44,19 @@ const startForegroundTimeout = (
   let remaining = ms;
   let startedAt = 0;
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  let done = false;
   const run = () => {
-    if (timeoutId !== undefined) return;
+    if (done || timeoutId !== undefined) return;
     startedAt = Date.now();
-    timeoutId = setTimeout(onTimeout, remaining);
+    timeoutId = setTimeout(() => {
+      done = true;
+      timeoutId = undefined;
+      subscription?.remove?.();
+      onTimeout();
+    }, remaining);
   };
   const pause = () => {
-    if (timeoutId === undefined) return;
+    if (done || timeoutId === undefined) return;
     clearTimeout(timeoutId);
     timeoutId = undefined;
     remaining = Math.max(0, remaining - (Date.now() - startedAt));
@@ -61,9 +67,13 @@ const startForegroundTimeout = (
   });
   if (AppState.currentState !== "background") run();
   return () => {
+    done = true;
     // React Native before 0.65 returns no subscription.
     subscription?.remove?.();
-    if (timeoutId !== undefined) clearTimeout(timeoutId);
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId);
+      timeoutId = undefined;
+    }
   };
 };
 

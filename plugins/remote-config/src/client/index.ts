@@ -298,7 +298,12 @@ const createRemoteConfigClient = <TDefaults extends RemoteConfigDefaults>(
     : fetched === null
       ? "no-fetch-yet"
       : "success";
-  let inFlight: Promise<void> | null = null;
+  let inFlight: {
+    readonly contextKey: string;
+    readonly promise: Promise<void>;
+  } | null = null;
+  let fetchSequence = 0;
+  let appliedFetchSequence = 0;
   let snapshot: Readonly<Record<string, RemoteConfigValue>> | null = null;
   const listeners = new Set<() => void>();
 
@@ -339,31 +344,42 @@ const createRemoteConfigClient = <TDefaults extends RemoteConfigDefaults>(
 
   const fetchFromServer = async (
     device: RemoteConfigDeviceContext,
+    contextKey: string,
+    sequence: number,
   ): Promise<void> => {
-    const contextKey = JSON.stringify(device);
+    const sentFetched = fetched;
+    const recordFailure = () => {
+      if (sequence >= appliedFetchSequence) {
+        appliedFetchSequence = sequence;
+        setStatus("failure");
+      }
+    };
     let response: Response;
     try {
       response = await context.fetch(remoteConfigRequestPath(device), {
         headers:
-          fetched === null || fetched.etag === null
+          sentFetched === null || sentFetched.etag === null
             ? {}
-            : { "if-none-match": fetched.etag },
+            : { "if-none-match": sentFetched.etag },
       });
     } catch (error) {
-      setStatus("failure");
+      recordFailure();
       throw new Error("[HotUpdater] Remote Config could not be fetched.", {
         cause: error,
       });
     }
     const fetchedAtMs = context.now();
-    if (response.status === 304 && fetched !== null) {
-      fetched = { ...fetched, context: contextKey, fetchedAtMs };
-      store(FETCHED_KEY, JSON.stringify(fetched));
-      setStatus("success");
+    if (response.status === 304 && sentFetched !== null) {
+      if (sequence >= appliedFetchSequence) {
+        appliedFetchSequence = sequence;
+        fetched = { ...sentFetched, context: contextKey, fetchedAtMs };
+        store(FETCHED_KEY, JSON.stringify(fetched));
+        setStatus("success");
+      }
       return;
     }
     if (!response.ok) {
-      setStatus("failure");
+      recordFailure();
       throw new Error(
         response.status === 404
           ? "[HotUpdater] The server answered 404 to GET /remote-config: it runs without the remoteConfig() plugin."
@@ -374,38 +390,51 @@ const createRemoteConfigClient = <TDefaults extends RemoteConfigDefaults>(
       await response.json().catch(() => null),
     );
     if (body === null) {
-      setStatus("failure");
+      recordFailure();
       throw new Error(
         "[HotUpdater] The server's GET /remote-config answer is not Remote Config values.",
       );
     }
-    fetched = {
-      version: body.version,
-      values: body.values,
-      etag: response.headers.get("etag"),
-      context: contextKey,
-      fetchedAtMs,
-    };
-    store(FETCHED_KEY, JSON.stringify(fetched));
-    setStatus("success");
+    if (sequence >= appliedFetchSequence) {
+      appliedFetchSequence = sequence;
+      fetched = {
+        version: body.version,
+        values: body.values,
+        etag: response.headers.get("etag"),
+        context: contextKey,
+        fetchedAtMs,
+      };
+      store(FETCHED_KEY, JSON.stringify(fetched));
+      setStatus("success");
+    }
   };
 
   // Checked before joining a running fetch, so every shared one is a request.
   const fetchValues = (options?: RemoteConfigFetchOptions): Promise<void> => {
     const device = deviceContext(context);
+    const contextKey = JSON.stringify(device);
     if (
       options?.force !== true &&
       inFlight === null &&
       fetched !== null &&
-      fetched.context === JSON.stringify(device) &&
+      fetched.context === contextKey &&
       context.now() - fetched.fetchedAtMs < minimumFetchIntervalMs
     ) {
       return Promise.resolve();
     }
-    inFlight ??= fetchFromServer(device).finally(() => {
-      inFlight = null;
-    });
-    return inFlight;
+    if (inFlight !== null && inFlight.contextKey === contextKey) {
+      return inFlight.promise;
+    }
+    const sequence = (fetchSequence += 1);
+    const promise = fetchFromServer(device, contextKey, sequence).finally(
+      () => {
+        if (inFlight?.promise === promise) {
+          inFlight = null;
+        }
+      },
+    );
+    inFlight = { contextKey, promise };
+    return promise;
   };
 
   const activate = async (): Promise<boolean> => {
