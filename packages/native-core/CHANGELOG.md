@@ -1,5 +1,7 @@
 # @hot-updater/native-core
 
+## 1.2.9
+
 ## 1.2.8
 
 ## 1.2.7
