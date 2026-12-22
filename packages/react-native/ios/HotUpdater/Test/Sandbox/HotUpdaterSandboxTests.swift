@@ -237,6 +237,16 @@ private func settle() async {
     }
 }
 
+/// Waits for work that takes as long as the disk does, such as the copy a switch
+/// makes before it ends. Gives up after ten seconds, so the expectation after it fails.
+@MainActor
+private func waitUntil(_ done: () -> Bool) async {
+    let deadline = Date().addingTimeInterval(10)
+    while !done(), Date() < deadline {
+        try? await Task.sleep(nanoseconds: 2_000_000)
+    }
+}
+
 /// A directory of its own, for each test's files.
 private func temporaryDirectory() -> URL {
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("sandbox-shelf-\(UUID().uuidString)", isDirectory: true)
@@ -537,10 +547,12 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.host.preflightGate = nil
         fixture.coordinator.retry()
         await settle()
+        await waitUntil { fixture.lock.holder == nil }
         #expect(fixture.host.calls == ["preflight pr-1", "preflight pr-1", "reset", "check pr-1"])
         #expect(fixture.lock.holder == nil)
         #expect(fixture.coordinator.resetToBuiltIn())
         await settle()
+        await waitUntil { fixture.lock.holder == nil }
         #expect(fixture.lock.holder == nil)
     }
 
