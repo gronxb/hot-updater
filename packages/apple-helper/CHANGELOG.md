@@ -1,5 +1,14 @@
 # @hot-updater/apple-helper
 
+## 1.1.33
+
+### Patch Changes
+
+- 2c20527: Backport React Native 0.89 Swift Package Manager support (#2145) to v1.1. An iOS native build with `installPods: true` runs `react-native spm update` instead of `pod install` in projects React Native builds with Swift Package Manager, and `@hot-updater/react-native` declares its Swift package name in `swiftpmConfig`.
+- Updated dependencies [2c20527]
+  - @hot-updater/plugin-core@1.1.33
+  - @hot-updater/cli-tools@1.1.33
+
 ## 1.1.32
 
 ### Patch Changes

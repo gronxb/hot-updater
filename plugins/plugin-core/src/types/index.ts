@@ -218,7 +218,9 @@ export interface NativeBuildIosScheme {
   xcconfig?: string;
 
   /**
-   * Automatically install CocoaPods dependencies before building.
+   * Automatically install the iOS project's native dependencies before
+   * building: `pod install`, or `react-native spm update` for a project React
+   * Native builds with Swift Package Manager.
    *
    * @default false
    */

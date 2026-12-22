@@ -6,16 +6,18 @@ on:
       - "packages/react-native/ios/**"
       - "packages/react-native/HotUpdater.podspec"
       - "packages/react-native/Package.swift"
+      - "packages/react-native/package.json"
       - "packages/react-native/react-native.config.js"
-      - "examples/v0.87.1-spm/**"
+      - "examples/v0.89.1/**"
       - ".github/workflows/integration-ios.yml"
   pull_request:
     paths:
       - "packages/react-native/ios/**"
       - "packages/react-native/HotUpdater.podspec"
       - "packages/react-native/Package.swift"
+      - "packages/react-native/package.json"
       - "packages/react-native/react-native.config.js"
-      - "examples/v0.87.1-spm/**"
+      - "examples/v0.89.1/**"
       - ".github/workflows/integration-ios.yml"
 
 name: iOS Integration
@@ -163,7 +165,7 @@ jobs:
 
   build-swift-package-manager:
     runs-on: macos-26
-    name: Build iOS (Swift Package Manager)
+    name: Build iOS (React Native 0.89, Swift Package Manager)
     steps:
       - uses: actions/checkout@f43a0e5ff2bd294095638e18286ca9a3d1956744
       - name: Setup pnpm
@@ -179,13 +181,13 @@ jobs:
         run: pnpm nx run @hot-updater/react-native:build
 
       - name: Generate Swift packages
-        working-directory: examples/v0.87.1-spm
+        working-directory: examples/v0.89.1
         run: pnpm spm
 
       # Two builds over one DerivedData must ship different MIN_BUNDLE_IDs:
       # the build tool plugin regenerates the value on every build.
       - name: Build iOS
-        working-directory: examples/v0.87.1-spm/ios
+        working-directory: examples/v0.89.1/ios
         run: |
           build() {
             xcodebuild -project HotUpdaterExample.xcodeproj -scheme HotUpdaterExample \
