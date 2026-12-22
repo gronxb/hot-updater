@@ -1,5 +1,12 @@
 # @hot-updater/storage-s3
 
+## 1.2.10
+
+### Patch Changes
+
+- Updated dependencies [ab31395]
+  - @hot-updater/plugin-core@1.2.10
+
 ## 1.2.9
 
 ### Patch Changes
