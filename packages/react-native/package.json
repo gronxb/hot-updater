@@ -112,6 +112,9 @@
       ]
     ]
   },
+  "swiftpmConfig": {
+    "name": "HotUpdater"
+  },
   "codegenConfig": {
     "name": "HotUpdaterSpec",
     "type": "modules",

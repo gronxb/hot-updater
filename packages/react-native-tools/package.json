@@ -12,6 +12,7 @@
     "./expo-sdk": "./dist/expoSdk.js",
     "./generated-project": "./dist/generatedProject.js",
     "./pods": "./dist/preparePods.js",
+    "./swift-packages": "./dist/prepareSwiftPackages.js",
     "./fingerprint-sdk": "./dist/fingerprintSdk.js",
     "./artifact": "./dist/artifact.js",
     "./sandbox": "./dist/sandbox.js",

@@ -514,9 +514,11 @@ export interface NativeBuildIosScheme {
   xcconfig?: string;
 
   /**
-   * Install CocoaPods dependencies before building. When omitted, the CLI
-   * checks for ios/Podfile after the build adapter finishes prebuild. Set
-   * false when another step manages pods or the Podfile is a placeholder.
+   * Install the iOS project's native dependencies before building: `pod
+   * install`, or `react-native spm update` for a project React Native builds
+   * with Swift Package Manager. When omitted, the CLI checks for ios/Podfile
+   * or a SwiftPM project after the build adapter finishes prebuild. Set false
+   * when another step installs them.
    */
   installPods?: boolean;
 

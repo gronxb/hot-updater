@@ -7,6 +7,7 @@ import { parseEnv } from "node:util";
 
 import { parse as parsePbxproj } from "@bacons/xcode/json";
 import { reactNativeBuildKeyRules } from "@hot-updater-internal/react-native-tools/build-key";
+import { usesSwiftPackageManager } from "@hot-updater-internal/react-native-tools/sandbox";
 import { provisioningProfileDirs } from "@hot-updater/apple-helper";
 import {
   CREDENTIAL_ENV_NAMES,
@@ -1660,7 +1661,9 @@ const checkPinned = async (
     const iosDir = path.join(cwd, "ios");
     if (
       (await exists(path.join(iosDir, "Podfile"))) &&
-      !(await exists(path.join(iosDir, "Podfile.lock")))
+      !(await exists(path.join(iosDir, "Podfile.lock"))) &&
+      // React Native's SwiftPM projects keep the Podfile, unused.
+      !usesSwiftPackageManager(iosDir)
     ) {
       throw new Uncacheable(
         "ios/Podfile.lock is missing, so the pods resolve anew on each install: commit it, or let native-build install the pods before it computes the key",

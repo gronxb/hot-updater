@@ -341,9 +341,9 @@ describe("usesSwiftPackageManager", () => {
   const examples = path.resolve(import.meta.dirname, "../../../../../examples");
 
   it("tells React Native's SwiftPM project from a CocoaPods one", () => {
-    expect(
-      usesSwiftPackageManager(path.join(examples, "v0.87.1-spm/ios")),
-    ).toBe(true);
+    expect(usesSwiftPackageManager(path.join(examples, "v0.89.1/ios"))).toBe(
+      true,
+    );
     expect(usesSwiftPackageManager(path.join(examples, "v0.88.0/ios"))).toBe(
       false,
     );

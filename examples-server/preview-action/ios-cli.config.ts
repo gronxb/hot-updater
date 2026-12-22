@@ -3,8 +3,9 @@ import { mockDatabase, mockStorage } from "@hot-updater/mock";
 import { defineConfig } from "hot-updater";
 
 /**
- * examples/v0.88.0's iOS simulator schemes in the iOS CLI build jobs, which
- * copies a hot-updater.config.ts that re-exports it into the example. macOS
+ * The iOS simulator schemes of examples/v0.88.0 (CocoaPods) and
+ * examples/v0.89.1 (Swift Package Manager) in the iOS CLI build jobs, which
+ * copy a hot-updater.config.ts that re-exports it into the example. macOS
  * runners have no Docker for the proofs' Postgres and MinIO, and every
  * native build is tracked: the build is recorded in an in-memory database
  * and storage that live as long as the command.
@@ -17,14 +18,12 @@ export default defineConfig({
         scheme: "HotUpdaterExample",
         configuration: "Release",
         simulator: true,
-        installPods: true,
       },
       sandboxSimulator: {
         bundleIdentifier: "org.reactjs.native.example.HotUpdaterExample",
         scheme: "HotUpdaterExample",
         configuration: "Release",
         simulator: true,
-        installPods: true,
         sandbox: true,
       },
     },

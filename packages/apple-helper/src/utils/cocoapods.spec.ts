@@ -211,6 +211,39 @@ describe("installPodsIfNeeded", () => {
     expect(vi.mocked(execa)).toHaveBeenCalledTimes(1);
   });
 
+  it("runs spm update instead of pod install in a project built with Swift Package Manager", async () => {
+    await writeReactNative({ major: 0, minor: 89 });
+    const project = path.join(sourceDir, "App.xcodeproj");
+    await fs.mkdir(project);
+    // `spm add` keeps the template's Podfile, which beforeEach wrote.
+    await fs.writeFile(
+      path.join(project, "project.pbxproj"),
+      '/* XCLocalSwiftPackageReference "build/generated/autolinking" */',
+    );
+    const prepare = vi.fn(async () => ({}));
+
+    await expect(installPodsIfNeeded(sourceDir, { prepare })).resolves.toEqual({
+      codegen: false,
+      pods: false,
+      swiftPackages: true,
+    });
+    expect(prepare).not.toHaveBeenCalled();
+    expect(vi.mocked(execa).mock.calls).toEqual([
+      [
+        "node",
+        [
+          path.join(
+            root,
+            "node_modules/react-native/scripts/setup-apple-spm.js",
+          ),
+          "update",
+          "--yes",
+        ],
+        { cwd: root, all: true },
+      ],
+    ]);
+  });
+
   it("quotes a codegen path with a space in the command to rerun", async () => {
     await writeReactNative({ major: 0, minor: 88 }, "deps/react native");
     vi.mocked(execa).mockRejectedValueOnce(

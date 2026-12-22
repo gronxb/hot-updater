@@ -7,6 +7,7 @@ on:
       - "packages/apple-helper/**"
       - "packages/native-core/apple/**"
       - "packages/react-native/ios/**"
+      - "packages/react-native-tools/**"
       - "packages/cli-tools/**"
       - "packages/hot-updater/src/commands/buildNative*"
       - "packages/hot-updater/src/commandOptions/**"
@@ -14,6 +15,7 @@ on:
       - "plugins/bare/**"
       - "plugins/expo/**"
       - "examples/v0.88.0/**"
+      - "examples/v0.89.1/**"
       - "examples-server/preview-action/ios-cli.config.ts"
       - "plugins/mock/**"
       - ".github/workflows/integration-ios-cli.yml"
@@ -22,6 +24,7 @@ on:
       - "packages/apple-helper/**"
       - "packages/native-core/apple/**"
       - "packages/react-native/ios/**"
+      - "packages/react-native-tools/**"
       - "packages/cli-tools/**"
       - "packages/hot-updater/src/commands/buildNative*"
       - "packages/hot-updater/src/commandOptions/**"
@@ -29,6 +32,7 @@ on:
       - "plugins/bare/**"
       - "plugins/expo/**"
       - "examples/v0.88.0/**"
+      - "examples/v0.89.1/**"
       - "examples-server/preview-action/ios-cli.config.ts"
       - "plugins/mock/**"
       - ".github/workflows/integration-ios-cli.yml"
@@ -37,21 +41,33 @@ name: iOS Integration (CLI)
 
 jobs:
   build-ios-cli:
-    runs-on: macos-15
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - scheme: releaseSimulator
+          - example: v0.89.1
+            dependencies: Swift Package Manager
+            runner: macos-26
+            scheme: releaseSimulator
             sandbox: false
-          - scheme: sandboxSimulator
+          - example: v0.88.0
+            dependencies: CocoaPods
+            runner: macos-15
+            scheme: releaseSimulator
+            sandbox: false
+          # Sandbox builds don't support Swift Package Manager yet.
+          - example: v0.88.0
+            dependencies: CocoaPods
+            runner: macos-15
+            scheme: sandboxSimulator
             sandbox: true
-    # The newest React Native, built by `hot-updater native-build ios` from
-    # the committed ios/, which has no workspace and no codegen output: the
-    # CLI's pod install and codegen must produce them. The build is tracked
+    # Built by `hot-updater native-build ios` from the committed ios/, which
+    # has no workspace, Swift packages or codegen output: the CLI's pod install
+    # and codegen, or its spm update, must produce them. The build is tracked
     # in an in-memory backend, as macOS runners have no Docker.
-    name: Build iOS through hot-updater native-build ios (React Native 0.88, ${{ matrix.scheme }})
+    name: Build iOS through hot-updater native-build ios (${{ matrix.example }}, ${{ matrix.dependencies }}, ${{ matrix.scheme }})
     steps:
       - uses: actions/checkout@f43a0e5ff2bd294095638e18286ca9a3d1956744
       - name: Setup pnpm
@@ -59,6 +75,7 @@ jobs:
       # On Ruby 3.2, CocoaPods 1.15.2 failed this project's pod install with
       # "pathname contains null byte" (CocoaPods/CocoaPods#12798).
       - name: Setup Ruby
+        if: matrix.dependencies == 'CocoaPods'
         uses: ruby/setup-ruby@89f90524b88a01fe6e0b732220432cc6142926af
         with:
           ruby-version: "3.3"
@@ -69,17 +86,20 @@ jobs:
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
       - name: Install Ruby dependencies
-        working-directory: examples/v0.88.0
+        if: matrix.dependencies == 'CocoaPods'
+        working-directory: examples/${{ matrix.example }}
         run: bundle install
 
       - name: Library Build
         run: pnpm nx run-many -t build -p hot-updater @hot-updater/bare @hot-updater/supabase @hot-updater/react-native @hot-updater/mock
 
-      # No pod install or codegen before this step: native-build ios runs them.
+      # No pod install, spm update or codegen before this step: native-build
+      # ios runs them.
       - name: Build iOS
-        working-directory: examples/v0.88.0
+        working-directory: examples/${{ matrix.example }}
         env:
           BUILD_SCHEME: ${{ matrix.scheme }}
+          DEPENDENCIES: ${{ matrix.dependencies }}
           EXPECT_SANDBOX: ${{ matrix.sandbox }}
         # pipefail, so a failed build fails the step through tee.
         shell: bash
@@ -122,6 +142,11 @@ jobs:
           test -d "$app"
           test -f "$app/Info.plist"
           test -f "$app/main.jsbundle"
+          # The example's own Podfile must not bring CocoaPods back.
+          if [ "$DEPENDENCIES" = "Swift Package Manager" ] && [ -e ios/Pods ]; then
+            echo "native-build ios ran pod install in a SwiftPM project."
+            exit 1
+          fi
           jq -e --argjson sandbox "$EXPECT_SANDBOX" '.nativeBuild.is_sandbox == $sandbox' <<<"$build"
           if [ "$EXPECT_SANDBOX" = true ]; then
             test "$(plutil -extract HOT_UPDATER_SANDBOX raw -o - "$app/Info.plist")" = true
@@ -142,7 +167,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ios-cli-build-logs-${{ matrix.scheme }}
-          path: examples/v0.88.0/.hot-updater/log/
+          name: ios-cli-build-logs-${{ matrix.example }}-${{ matrix.scheme }}
+          path: examples/${{ matrix.example }}/.hot-updater/log/
           include-hidden-files: true
           if-no-files-found: ignore

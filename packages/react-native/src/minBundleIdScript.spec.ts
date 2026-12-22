@@ -131,13 +131,15 @@ describe("iOS MIN_BUNDLE_ID generation", () => {
 });
 
 describe("Swift Package Manager manifest", () => {
-  it("is found by React Native's SwiftPM autolinking under its spm.name", () => {
+  it("is found by React Native's SwiftPM autolinking under its swiftpmConfig.name", () => {
     const config = readPackageFile("react-native.config.js");
     const manifest = readPackageFile("Package.swift");
-    const { files } = JSON.parse(readPackageFile("package.json")) as {
-      files: string[];
-    };
+    const { files, swiftpmConfig } = JSON.parse(
+      readPackageFile("package.json"),
+    ) as { files: string[]; swiftpmConfig: { name: string } };
 
+    expect(swiftpmConfig).toEqual({ name: "HotUpdater" });
+    // React Native 0.87 reads the name here only.
     expect(config).toContain('name: "HotUpdater"');
     expect(manifest).toContain('name: "HotUpdater"');
     expect(manifest).toContain(

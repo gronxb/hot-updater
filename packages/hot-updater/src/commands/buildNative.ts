@@ -453,6 +453,7 @@ const buildNativeInternal = async ({
             buildAdapter.nativeBuild?.prebuild && "prebuild",
             pods?.codegen && "codegen",
             pods?.pods && "pods",
+            pods?.swiftPackages && "Swift packages",
           ]
             .filter(Boolean)
             .join(" · "),

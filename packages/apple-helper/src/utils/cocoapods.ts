@@ -2,6 +2,8 @@ import fs from "fs";
 import path from "path";
 
 import { legacyPodPreparation } from "@hot-updater-internal/react-native-tools/pods";
+import { usesSwiftPackageManager } from "@hot-updater-internal/react-native-tools/sandbox";
+import { prepareReactNativeSwiftPackages } from "@hot-updater-internal/react-native-tools/swift-packages";
 import {
   BuildFailedError,
   BuildLogger,
@@ -21,6 +23,8 @@ export interface PodInstallSteps {
   readonly codegen: boolean;
   /** `pod install`, which a project without a Podfile skips. */
   readonly pods: boolean;
+  /** React Native's `spm update`, which replaces `pod install` in its SwiftPM projects. */
+  readonly swiftPackages?: boolean;
 }
 
 /**
@@ -149,6 +153,31 @@ const runPodInstall = async ({
   }
 };
 
+/** Runs an adapter's preparation step in `cwd`, with progress and a diagnostic on failure. */
+const createStepRunner =
+  (cwd: string): Parameters<PreparePods>[0]["run"] =>
+  async (title, executable, args) => {
+    const spinner = p.spinner();
+    spinner.start(`Running ${title}`);
+    try {
+      await execa(executable, args, { cwd, all: true });
+    } catch (error) {
+      spinner.error(`${title} failed`);
+      throw commandFailure(
+        title,
+        error,
+        shellCommandLine(cwd, [executable, ...args]),
+      );
+    }
+    spinner.stop(`${title} done`);
+  };
+
+/**
+ * Installs the iOS project's native dependencies: `pod install`, or, for a
+ * project React Native builds with Swift Package Manager, `spm update`. Such a
+ * project keeps its template's Podfile, and `pod install` would integrate
+ * CocoaPods into it again.
+ */
 export const installPodsIfNeeded = async (
   sourceDir: string,
   options: {
@@ -156,6 +185,12 @@ export const installPodsIfNeeded = async (
     /** Legacy: rc.65 callers selected React Native preparation by flag. */ reactNative?: boolean;
   } = {},
 ): Promise<PodInstallSteps> => {
+  const cwd = getCwd();
+  if (usesSwiftPackageManager(sourceDir)) {
+    await prepareReactNativeSwiftPackages({ cwd, run: createStepRunner(cwd) });
+    return { codegen: false, pods: false, swiftPackages: true };
+  }
+
   const podfilePath = path.join(sourceDir, "Podfile");
 
   // Check if Podfile exists
@@ -180,25 +215,10 @@ export const installPodsIfNeeded = async (
     options.prepare === undefined
       ? legacyPodPreparation(getCwd(), options.reactNative)
       : options.prepare;
-  const cwd = getCwd();
   const plan = await prepare?.({
     cwd,
     sourceDir,
-    run: async (title, executable, args) => {
-      const spinner = p.spinner();
-      spinner.start(`Running ${title}`);
-      try {
-        await execa(executable, args, { cwd, all: true });
-      } catch (error) {
-        spinner.error(`${title} failed`);
-        throw commandFailure(
-          title,
-          error,
-          shellCommandLine(cwd, [executable, ...args]),
-        );
-      }
-      spinner.stop(`${title} done`);
-    },
+    run: createStepRunner(cwd),
   });
 
   if (shouldUseBundler) {
