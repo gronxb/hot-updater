@@ -4,7 +4,54 @@ import path from "path";
 import { getCwd, getReactNativeMetadatas, p } from "@hot-updater/cli-tools";
 import { execa } from "execa";
 
+/** Whether React Native's `spm add` set the Xcode project up, not CocoaPods. */
+const usesSwiftPackageManager = (sourceDir: string): boolean =>
+  fs.existsSync(sourceDir) &&
+  fs.readdirSync(sourceDir).some((name) => {
+    if (!name.endsWith(".xcodeproj")) return false;
+    const project = path.join(sourceDir, name, "project.pbxproj");
+    return (
+      fs.existsSync(project) &&
+      /XCLocalSwiftPackageReference\s+"build\/generated\/autolinking"/u.test(
+        fs.readFileSync(project, "utf-8"),
+      )
+    );
+  });
+
+/**
+ * Writes the Swift packages the project references under `ios/build`, which
+ * git ignores: a clean checkout does not build without them.
+ */
+const updateSwiftPackages = async (): Promise<void> => {
+  const cwd = getCwd();
+  const script = path.join(
+    getReactNativeMetadatas(cwd).packagePath,
+    "scripts",
+    "setup-apple-spm.js",
+  );
+  const spinner = p.spinner();
+  spinner.start("Running React Native spm update");
+  try {
+    await execa("node", [script, "update", "--yes"], { cwd });
+  } catch (error) {
+    spinner.error("React Native spm update failed");
+    throw new Error(`react-native spm update failed: ${error}`);
+  }
+  spinner.stop("Swift packages updated");
+};
+
+/**
+ * Installs the iOS project's native dependencies: `pod install`, or, for a
+ * project React Native builds with Swift Package Manager, `spm update`. Such a
+ * project keeps its template's Podfile, and `pod install` would integrate
+ * CocoaPods into it again.
+ */
 export const installPodsIfNeeded = async (sourceDir: string): Promise<void> => {
+  if (usesSwiftPackageManager(sourceDir)) {
+    await updateSwiftPackages();
+    return;
+  }
+
   const podfilePath = path.join(sourceDir, "Podfile");
 
   // Check if Podfile exists

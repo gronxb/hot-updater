@@ -20,8 +20,9 @@ export default defineConfig({
         bundleIdentifier: "com.hotupdaterexample",
         scheme: "HotUpdaterExample",
         configuration: "Release",
-        // Swift Package Manager project: `pnpm spm` replaces `pod install`.
-        installPods: false,
+        // Swift Package Manager project: runs `react-native spm update`, not
+        // `pod install`.
+        installPods: true,
       },
     },
     android: {
