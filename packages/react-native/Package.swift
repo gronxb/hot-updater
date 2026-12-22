@@ -6,8 +6,8 @@ import PackageDescription
 // HotUpdater.podspec instead and never read this file.
 //
 // The autolinker references this package through
-// <app>/ios/build/generated/autolinking/libs/HotUpdater (`spm.name` in
-// react-native.config.js), so the two React Native packages below resolve
+// <app>/ios/build/generated/autolinking/libs/HotUpdater (`swiftpmConfig.name`
+// in package.json), so the two React Native packages below resolve
 // relative to that symlink.
 //
 // SwiftPM compiles one language per target, so the module is split:

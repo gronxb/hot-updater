@@ -7,14 +7,14 @@ on:
       - "plugins/nitro-ui/android/**"
       - "packages/react-native/scripts/sync-native-core.mjs"
       - "packages/react-native/android/**"
-      - "examples/v0.88.0/**"
+      - "examples/v0.89.1/**"
   pull_request:
     paths:
       - "packages/native-core/android/**"
       - "plugins/nitro-ui/android/**"
       - "packages/react-native/scripts/sync-native-core.mjs"
       - "packages/react-native/android/**"
-      - "examples/v0.88.0/**"
+      - "examples/v0.89.1/**"
 
 name: Android Integration
 
@@ -72,7 +72,7 @@ jobs:
   build-latest:
     runs-on: ubuntu-latest
     # The newest React Native, on the Kotlin compiler its template pins.
-    name: Build Android (React Native 0.88)
+    name: Build Android (React Native 0.89)
     steps:
       - uses: actions/checkout@f43a0e5ff2bd294095638e18286ca9a3d1956744
       - name: Setup pnpm
@@ -95,7 +95,7 @@ jobs:
         run: pnpm build
 
       - name: Build Android
-        run: cd examples/v0.88.0/android && ./gradlew assembleDebug --build-cache && cd ../..
+        run: cd examples/v0.89.1/android && ./gradlew assembleDebug --build-cache && cd ../..
         env:
           HOT_UPDATER_CHANNEL: dev
 

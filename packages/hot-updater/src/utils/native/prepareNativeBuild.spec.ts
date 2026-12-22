@@ -205,6 +205,31 @@ describe("prepareNativeBuild", () => {
     },
   );
 
+  it("prepares a SwiftPM project without a Podfile", async () => {
+    await fs.mkdir(path.join(project, "ios", "App.xcodeproj"), {
+      recursive: true,
+    });
+    await fs.writeFile(
+      path.join(project, "ios", "App.xcodeproj", "project.pbxproj"),
+      '/* XCLocalSwiftPackageReference "build/generated/autolinking" */',
+    );
+    vi.mocked(loadConfig).mockResolvedValue({
+      updateStrategy: "appVersion",
+      nativeBuild: {
+        ios: { release: { scheme: "App", simulator: true } },
+        android: {},
+      },
+      build: () => buildAdapter,
+    } as unknown as Awaited<ReturnType<typeof loadConfig>>);
+    await expect(
+      prepareNativeBuild({
+        platform: "ios",
+        scheme: "release",
+        interactive: false,
+      }),
+    ).resolves.toMatchObject({ iosSchemeConfig: { installPods: true } });
+  });
+
   it("stops on the missing app version, not on a null one, before its error", async () => {
     vi.mocked(resolveNativeAppVersion).mockResolvedValueOnce({
       version: null,

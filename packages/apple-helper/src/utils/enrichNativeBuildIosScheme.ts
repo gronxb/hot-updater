@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 
+import { usesSwiftPackageManager } from "@hot-updater-internal/react-native-tools/sandbox";
 import {
   getCwd,
   p,
@@ -44,6 +45,7 @@ export const enrichNativeBuildIosScheme = async ({
   scheme: ResolvedNativeBuildIosScheme;
   hotUpdaterSchemeName: string;
 }): Promise<EnrichedNativeBuildIosScheme> => {
+  const iosDir = path.join(getCwd(), "ios");
   return {
     platform: "ios",
     configuration: "Release",
@@ -53,7 +55,8 @@ export const enrichNativeBuildIosScheme = async ({
     // The adapter may have generated the iOS project during prebuild.
     installPods:
       scheme.installPods ??
-      fs.existsSync(path.join(getCwd(), "ios", "Podfile")),
+      (fs.existsSync(path.join(iosDir, "Podfile")) ||
+        usesSwiftPackageManager(iosDir)),
     exportOptionsPlist: resolveExportOptionsPlist(scheme.exportOptionsPlist),
     hotUpdaterSchemeName,
   };

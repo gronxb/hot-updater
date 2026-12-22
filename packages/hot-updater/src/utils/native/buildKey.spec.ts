@@ -1619,6 +1619,21 @@ describe("builds no key covers", () => {
     );
   });
 
+  it("needs no Podfile.lock for a project React Native builds with Swift packages", async () => {
+    fs.rmSync(path.join(app, "ios/Podfile.lock"));
+    write(
+      "apps/mobile/ios/App.xcodeproj/project.pbxproj",
+      '/* XCLocalSwiftPackageReference "build/generated/autolinking" */\n',
+    );
+    expect(
+      await uncacheable({
+        platform: "ios",
+        schemeConfig: { configuration: "Release", simulator: true },
+        artifactKind: "app",
+      }),
+    ).toBeNull();
+  });
+
   it("keys a generated ios/ by the pods it installed, as an Expo app's", async () => {
     // As expo prebuild leaves it: ios/ ignored, and no Podfile.lock yet.
     write(

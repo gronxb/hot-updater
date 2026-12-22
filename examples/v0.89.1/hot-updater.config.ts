@@ -20,8 +20,13 @@ export default defineConfig({
         bundleIdentifier: "com.hotupdaterexample",
         scheme: "HotUpdaterExample",
         configuration: "Release",
-        // Swift Package Manager project: `pnpm spm` replaces `pod install`.
-        installPods: false,
+      },
+      // CI builds this one through `hot-updater native-build ios` from a fresh ios/.
+      releaseSimulator: {
+        bundleIdentifier: "com.hotupdaterexample",
+        scheme: "HotUpdaterExample",
+        configuration: "Release",
+        simulator: true,
       },
     },
     android: {

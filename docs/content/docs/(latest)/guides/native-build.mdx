@@ -110,17 +110,22 @@ The scheme settings this page uses:
 | `configuration` (iOS)    | The configuration to build. Without it, the `Release` configuration.                                                         |
 | `aab: false` (Android)   | Builds an `.apk` instead of an `.aab`.                                                                                       |
 | `simulator` (iOS)        | Without it, the scheme archives the app and exports an `.ipa`.                                                               |
-| `installPods: false`     | See CocoaPods below.                                                                                                         |
+| `installPods: false`     | See the iOS dependencies below.                                                                                              |
 | `signing`                | Names the credentials the build signs with; see [Signing](#signing).                                                         |
 | `sandbox: true`          | Builds the app with a native testing layer. See [Sandbox builds](/docs/native-builds/sandbox).                               |
 
 An iOS scheme without `simulator` needs `signing.ascApiKey`, which exports for
 App Store Connect, or an `exportOptionsPlist` for another export method.
 
-After the adapter finishes prebuild, the CLI runs CocoaPods if the project has
-`ios/Podfile`. A SwiftPM-only project without a Podfile skips this step. Set
-`installPods: false` if CI already installs pods or a tool requires a placeholder
-Podfile in a SwiftPM project.
+After the adapter finishes prebuild, the CLI installs the iOS project's native
+dependencies:
+
+- A project React Native builds with Swift Package Manager, the default for new
+  apps from React Native 0.89, runs `react-native spm update`, even if it keeps
+  a Podfile.
+- Any other project with `ios/Podfile` runs `pod install`.
+
+Set `installPods: false` if CI already installs them.
 
 ### Signing
 
