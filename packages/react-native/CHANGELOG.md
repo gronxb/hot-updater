@@ -1,5 +1,14 @@
 # @hot-updater/react-native
 
+## 1.2.10
+
+### Patch Changes
+
+- ab31395: Support React Native 0.89 apps, which build iOS with Swift Package Manager by default. `hot-updater native-build ios` runs `react-native spm update` for them instead of `pod install`, and `@hot-updater/react-native` declares its Swift package name in `swiftpmConfig`.
+- @hot-updater/plugin-insights@1.2.10
+  - @hot-updater/plugin-remote-config@1.2.10
+  - @hot-updater/protocol@1.2.10
+
 ## 1.2.9
 
 ### Patch Changes

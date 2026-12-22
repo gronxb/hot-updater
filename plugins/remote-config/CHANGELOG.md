@@ -1,5 +1,11 @@
 # @hot-updater/plugin-remote-config
 
+## 1.2.10
+
+### Patch Changes
+
+- @hot-updater/protocol@1.2.10
+
 ## 1.2.9
 
 ### Patch Changes
