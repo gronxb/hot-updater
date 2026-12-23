@@ -228,22 +228,21 @@ private final class FakeStore: HotUpdaterSandboxStore {
     var lastLaunch: HotUpdaterSandboxLastLaunch?
 }
 
-/// Lets the coordinator's tasks run, including a copy off the main actor.
+/// Lets the tasks already started run until each has ended or waits for the test.
+/// It waits for turns, never for time, so a slow machine only makes it slower: a turn
+/// of the main actor, one of the pool `async` closures run on, and one of `queue`,
+/// which comes after the file work queued before it. The rounds outnumber the steps
+/// any one operation takes.
 @MainActor
-private func settle() async {
-    for index in 0 ..< 50 {
-        await Task.yield()
-        if index % 10 == 0 { try? await Task.sleep(nanoseconds: 2_000_000) }
-    }
-}
-
-/// Waits for work that takes as long as the disk does, such as the copy a switch
-/// makes before it ends. Gives up after ten seconds, so the expectation after it fails.
-@MainActor
-private func waitUntil(_ done: () -> Bool) async {
-    let deadline = Date().addingTimeInterval(10)
-    while !done(), Date() < deadline {
-        try? await Task.sleep(nanoseconds: 2_000_000)
+private func settleTasks(draining queue: DispatchQueue? = nil) async {
+    for _ in 0 ..< 20 {
+        for _ in 0 ..< 10 { await Task.yield() }
+        await Task.detached {}.value
+        if let queue {
+            await withCheckedContinuation { continuation in
+                queue.async { continuation.resume() }
+            }
+        }
     }
 }
 
@@ -363,6 +362,7 @@ private struct Fixture {
     var serverAnswers: Int { box.serverAnswers }
     private let box = Box()
     let coordinator: HotUpdaterSandboxCoordinator
+    private let shelfQueue: DispatchQueue
 
     var canEnterChannel: Bool {
         HotUpdaterSandboxHomeModel(state: coordinator.state, isOverApp: true, nowMs: 0).canEnterChannel
@@ -372,6 +372,11 @@ private struct Fixture {
         var opens: [(Bool, Bool)] = []
         var serverAnswers = 0
         var elapsedMs: Double = 5_000
+    }
+
+    /// Lets the coordinator's tasks run to their end, with the shelf's file work.
+    func settle() async {
+        await settleTasks(draining: shelfQueue)
     }
 
     /// Moves the clock the app's time to answer runs on.
@@ -406,6 +411,7 @@ private struct Fixture {
         // A watch never looks unless a test ticks it.
         serverPoll: @escaping (UInt64) async -> Void = { _ in try? await Task.sleep(nanoseconds: 3_600_000_000_000) }
     ) {
+        self.shelfQueue = shelfQueue
         store.pendingLinks = pendingLinks
         let box = box
         shelf = makeShelf(files, storesBundles: storesBundles)
@@ -435,7 +441,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.host.runsDevServer = true
         fixture.coordinator.receiveLink(link("pr-1"))
         fixture.coordinator.confirmLink()
-        await settle()
+        await fixture.settle()
         #expect(fixture.host.devExits == 1)
         #expect(fixture.host.calls.isEmpty)
         #expect(fixture.store.pendingLinks == [link("pr-1")])
@@ -476,7 +482,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         let fixture = Fixture()
         fixture.host.runsDevServer = true
         #expect(fixture.coordinator.switchTo("pr-1"))
-        await settle()
+        await fixture.settle()
         guard case .failed(_, _, _, .error(let message), _) = fixture.coordinator.state.phase else {
             Issue.record("expected a failure")
             return
@@ -485,7 +491,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         #expect(fixture.host.calls.isEmpty)
         fixture.coordinator.dismiss()
         #expect(fixture.coordinator.resetToBuiltIn())
-        await settle()
+        await fixture.settle()
         #expect(fixture.host.calls.isEmpty)
         #expect(fixture.host.devExits == 0)
     }
@@ -496,12 +502,12 @@ struct HotUpdaterSandboxCoordinatorTests {
         let preflight = Gate<Bool>()
         fixture.host.preflightGate = preflight
         #expect(fixture.coordinator.switchTo("pr-1"))
-        await settle()
+        await fixture.settle()
         #expect(fixture.host.calls == ["preflight pr-1"])
         // A dev server's session starts while the preflight awaits.
         fixture.host.runsDevServer = true
         preflight.finish(.success(true))
-        await settle()
+        await fixture.settle()
         #expect(fixture.host.calls == ["preflight pr-1"], "the switch went on in a dev session")
         guard case .failed(_, _, _, .error(let message), _) = fixture.coordinator.state.phase else {
             Issue.record("expected a failure")
@@ -515,7 +521,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         let fixture = Fixture()
         #expect(fixture.lock.take(.devServer))
         #expect(fixture.coordinator.switchTo("pr-1"))
-        await settle()
+        await fixture.settle()
         #expect(fixture.host.calls.isEmpty)
         guard case .failed(_, _, _, .error(let message), _) = fixture.coordinator.state.phase else {
             Issue.record("expected a failure")
@@ -524,12 +530,12 @@ struct HotUpdaterSandboxCoordinatorTests {
         #expect(message == "A dev server is connecting. Wait for it, then try again.")
         fixture.coordinator.dismiss()
         #expect(fixture.coordinator.resetToBuiltIn())
-        await settle()
+        await fixture.settle()
         #expect(fixture.host.calls.isEmpty)
         fixture.coordinator.dismiss()
         fixture.lock.release(.devServer)
         #expect(fixture.coordinator.switchTo("pr-1"))
-        await settle()
+        await fixture.settle()
         #expect(fixture.host.calls == ["preflight pr-1", "reset", "check pr-1"])
     }
 
@@ -539,20 +545,18 @@ struct HotUpdaterSandboxCoordinatorTests {
         let preflight = Gate<Bool>()
         fixture.host.preflightGate = preflight
         #expect(fixture.coordinator.switchTo("pr-1"))
-        await settle()
+        await fixture.settle()
         #expect(fixture.lock.holder == .switching)
         preflight.finish(.failure(FakeError.offline))
-        await settle()
+        await fixture.settle()
         #expect(fixture.lock.holder == nil)
         fixture.host.preflightGate = nil
         fixture.coordinator.retry()
-        await settle()
-        await waitUntil { fixture.lock.holder == nil }
+        await fixture.settle()
         #expect(fixture.host.calls == ["preflight pr-1", "preflight pr-1", "reset", "check pr-1"])
         #expect(fixture.lock.holder == nil)
         #expect(fixture.coordinator.resetToBuiltIn())
-        await settle()
-        await waitUntil { fixture.lock.holder == nil }
+        await fixture.settle()
         #expect(fixture.lock.holder == nil)
     }
 
@@ -568,7 +572,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         #expect(fixture.host.calls.isEmpty)
 
         fixture.coordinator.confirmLink()
-        await settle()
+        await fixture.settle()
         #expect(fixture.host.calls == ["preflight pr-1", "reset", "check pr-1"])
         #expect(fixture.coordinator.state.phase == .idle)
         #expect(fixture.opens.count == 1)
@@ -677,7 +681,7 @@ struct HotUpdaterSandboxCoordinatorTests {
     func aRowRunsWithoutAConfirmation() async {
         let fixture = Fixture()
         #expect(fixture.coordinator.switchTo("pr-1"))
-        await settle()
+        await fixture.settle()
         #expect(fixture.host.calls == ["preflight pr-1", "reset", "check pr-1"])
     }
 
@@ -721,12 +725,12 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.coordinator.receiveLink(link("pr-1"))
         #expect(fixture.store.pendingLinks == [link("pr-1")])
         fixture.coordinator.confirmLink()
-        await settle()
+        await fixture.settle()
         fixture.coordinator.receiveLink(link("pr-1"))
         #expect(fixture.store.pendingLinks == [link("pr-1")])
         #expect(fixture.coordinator.state.queuedLinks == 0)
         gate.finish(.success(true))
-        await settle()
+        await fixture.settle()
         #expect(fixture.host.calls.filter { $0 == "reset" }.count == 1)
     }
 
@@ -737,7 +741,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.host.stageGate = gate
         fixture.coordinator.receiveLink(link("pr-1"))
         fixture.coordinator.confirmLink()
-        await settle()
+        await fixture.settle()
         fixture.coordinator.receiveLink(link("pr-2"))
         guard case .working(_, "pr-1", _, _) = fixture.coordinator.state.phase else {
             Issue.record("expected the first switch to keep running")
@@ -745,7 +749,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         }
         #expect(fixture.coordinator.state.queuedLinks == 1)
         gate.finish(.success(.update(bundleId: "ota-1")))
-        await settle()
+        await fixture.settle()
         guard case .confirming(let next) = fixture.coordinator.state.phase else {
             Issue.record("expected the second link's confirmation")
             return
@@ -766,7 +770,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         #expect(!fixture.coordinator.switchTo("pr-2"))
         #expect(!fixture.coordinator.resetToBuiltIn())
         gate.finish(.success(true))
-        await settle()
+        await fixture.settle()
         #expect(fixture.host.calls == ["preflight pr-1", "reset", "check pr-1"])
     }
 
@@ -777,7 +781,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.host.bundleId = "ota-0"
         fixture.host.preflights["pr-1"] = .failure(FakeError.offline)
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         guard case .failed(_, "pr-1", .preflight, .error, let selection) = fixture.coordinator.state.phase else {
             Issue.record("expected the preflight's failure")
             return
@@ -793,7 +797,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         let fixture = Fixture()
         fixture.host.preflights["pr-1"] = .success(false)
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         guard case .failed(_, _, .preflight, .noBundle, _) = fixture.coordinator.state.phase else {
             Issue.record("expected no bundle")
             return
@@ -808,7 +812,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.host.bundleId = "ota-0"
         fixture.host.stageResult = .failure(FakeError.offline)
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         guard case .failed(let first, "pr-1", .check, .error, let selection) = fixture.coordinator.state.phase else {
             Issue.record("expected the check's failure")
             return
@@ -821,7 +825,7 @@ struct HotUpdaterSandboxCoordinatorTests {
 
         fixture.host.stageResult = .success(.update(bundleId: "ota-1"))
         fixture.coordinator.retry()
-        await settle()
+        await fixture.settle()
         #expect(fixture.opens.count == 1)
         #expect(fixture.host.channel == "pr-1")
         #expect(fixture.host.calls.filter { $0 == "preflight pr-1" }.count == 2)
@@ -836,7 +840,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.host.runningBundleId = "ota-0"
         fixture.host.stageResult = .failure(FakeError.offline)
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         guard case .failed(_, _, _, _, let selection) = fixture.coordinator.state.phase else {
             Issue.record("expected the check's failure")
             return
@@ -893,7 +897,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.host.runningBundleId = "ota-1"
         fixture.host.stageResult = .success(.noUpdate)
         fixture.coordinator.switchTo("sandbox-release")
-        await settle()
+        await fixture.settle()
         #expect(fixture.opens.count == 1)
         #expect(fixture.opens[0] == (true, true))
         #expect(fixture.coordinator.state.selection?.bundleId == "built-in")
@@ -907,7 +911,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.host.runningBundleId = "ota-1"
         fixture.host.appRunning = true
         #expect(fixture.coordinator.resetToBuiltIn())
-        await settle()
+        await fixture.settle()
         #expect(fixture.host.calls == ["reset"])
         #expect(fixture.opens.isEmpty, "a reset ran the app")
         #expect(fixture.coordinator.state.phase == .idle)
@@ -928,14 +932,14 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.host.channel = "pr-1"
         fixture.host.bundleId = "ota-1"
         #expect(fixture.coordinator.resetToBuiltIn())
-        await settle()
+        await fixture.settle()
         #expect(fixture.opens.isEmpty, "a reset ran the app")
         let row = HotUpdaterSandboxHomeModel(state: fixture.coordinator.state, isOverApp: false, nowMs: 0).bigRow
         #expect(row.title == "Open built-in bundle")
         #expect(row.action == .open)
         #expect(fixture.coordinator.state.selection?.isBuiltIn == true)
         fixture.coordinator.tap(row.action, devServer: nil)
-        await settle()
+        await fixture.settle()
         #expect(fixture.opens.count == 1)
         #expect(fixture.opens.first?.0 == false)
         #expect(fixture.opens.first?.1 == false)
@@ -949,7 +953,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.host.runningBundleId = "ota-1"
         fixture.host.appRunning = true
         #expect(fixture.coordinator.resetToBuiltIn())
-        await settle()
+        await fixture.settle()
         let devServer = FakeDevServer(isRunning: true, host: nil)
         let row = HotUpdaterSandboxHomeModel(
             state: fixture.coordinator.state,
@@ -979,7 +983,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         ).bigRow
         #expect(row.action == .reloadDevServer)
         fixture.coordinator.tap(row.action, devServer: devServer)
-        await settle()
+        await fixture.settle()
         #expect(devServer.reloads == 1)
         #expect(fixture.opens.isEmpty)
     }
@@ -989,11 +993,11 @@ struct HotUpdaterSandboxCoordinatorTests {
         let fixture = Fixture()
         fixture.host.holdsSelection = true
         fixture.coordinator.tap(.open, devServer: nil)
-        await settle()
+        await fixture.settle()
         fixture.coordinator.tap(.open, devServer: nil)
-        await settle()
+        await fixture.settle()
         fixture.host.releaseSelection()
-        await settle()
+        await fixture.settle()
         #expect(fixture.opens.count == 1)
         // Once it opened, Open opens again.
         await fixture.coordinator.open()
@@ -1008,7 +1012,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.host.runningBundleId = "ota-1"
         fixture.host.stageResult = .success(.noUpdate)
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         #expect(fixture.opens.count == 1)
         #expect(fixture.opens[0] == (true, false))
     }
@@ -1020,7 +1024,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.host.bundleId = "ota-1"
         fixture.host.stageResult = .success(.noUpdate)
         fixture.coordinator.switchTo("sandbox-release")
-        await settle()
+        await fixture.settle()
         #expect(fixture.opens.count == 1)
         #expect(fixture.opens[0] == (true, false))
     }
@@ -1033,7 +1037,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.host.runningBundleId = "ota-0"
         fixture.host.stageResult = .failure(FakeError.offline)
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         fixture.coordinator.dismiss()
         #expect(fixture.opens.isEmpty)
         await fixture.coordinator.open()
@@ -1051,7 +1055,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.coordinator.receiveLink(link("pr-1"))
         fixture.coordinator.receiveLink(link("pr-2"))
         fixture.coordinator.confirmLink()
-        await settle()
+        await fixture.settle()
         // The first switch selects what this launch already runs.
         guard case .confirming = fixture.coordinator.state.phase else {
             Issue.record("expected the second link's confirmation")
@@ -1059,7 +1063,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         }
         fixture.host.stageResult = .failure(FakeError.offline)
         fixture.coordinator.confirmLink()
-        await settle()
+        await fixture.settle()
         guard case .failed = fixture.coordinator.state.phase else {
             Issue.record("expected the second link's failure")
             return
@@ -1076,7 +1080,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         let fixture = Fixture()
         fixture.host.stageResult = .success(.noUpdate)
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         guard case .failed(_, _, .check, .noBundle, _) = fixture.coordinator.state.phase else {
             Issue.record("expected no bundle")
             return
@@ -1091,7 +1095,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.host.bundleId = "ota-1"
         fixture.host.preflights["sandbox-release"] = .success(false)
         fixture.coordinator.switchTo("sandbox-release")
-        await settle()
+        await fixture.settle()
         guard case .failed(_, _, .preflight, .noBundle, let selection) = fixture.coordinator.state.phase else {
             Issue.record("expected no bundle")
             return
@@ -1109,7 +1113,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.host.bundleId = "ota-1"
         fixture.host.preflights["sandbox-release"] = .success(false)
         fixture.coordinator.switchTo("sandbox-release")
-        await settle()
+        await fixture.settle()
         guard case .failed(_, _, .preflight, .noBundle, _) = fixture.coordinator.state.phase else {
             Issue.record("expected no bundle")
             return
@@ -1125,7 +1129,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.host.bundleId = "ota-1"
         fixture.host.stageResult = .success(.noUpdate)
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         #expect(!fixture.host.calls.contains("reset"))
         #expect(fixture.opens.count == 1)
     }
@@ -1135,7 +1139,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         let fixture = Fixture()
         fixture.host.stageResult = .success(.superseded)
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         guard case .failed(_, _, .check, .superseded, _) = fixture.coordinator.state.phase else {
             Issue.record("expected superseded")
             return
@@ -1150,7 +1154,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.host.stageResults = [.superseded]
         fixture.host.stageResult = .success(.update(bundleId: "ota-1"))
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         #expect(fixture.coordinator.state.phase == .idle)
         #expect(fixture.host.calls == ["preflight pr-1", "reset", "check pr-1", "check pr-1"])
         #expect(fixture.coordinator.state.selection?.bundleId == "ota-1")
@@ -1165,7 +1169,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.host.stageResults = [.superseded]
         fixture.host.stageResult = .success(.update(bundleId: "ota-2"))
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         #expect(fixture.coordinator.state.phase == .idle)
         #expect(fixture.host.calls == ["preflight pr-1", "check pr-1", "check pr-1"])
         #expect(fixture.coordinator.state.selection?.bundleId == "ota-2")
@@ -1177,7 +1181,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.host.stageResults = [.superseded]
         fixture.host.channelAfterStaging = "other"
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         guard case .failed(_, _, .check, .superseded, let selection) = fixture.coordinator.state.phase else {
             Issue.record("expected superseded")
             return
@@ -1192,7 +1196,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         // The running app's own check moved the channel during the SDK's steps.
         fixture.host.channelAfterStaging = "other"
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         guard case .failed(_, _, .check, .superseded, let selection) = fixture.coordinator.state.phase else {
             Issue.record("expected superseded")
             return
@@ -1207,7 +1211,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.host.bundleId = "ota-0"
         fixture.host.runningBundleId = "ota-0"
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         #expect(fixture.opens.count == 1)
         #expect(fixture.opens[0] == (true, true))
         // The screen says what the next launch runs, not what this one does.
@@ -1218,10 +1222,10 @@ struct HotUpdaterSandboxCoordinatorTests {
     func aLateProgressReportChangesNothing() async {
         let fixture = Fixture()
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         #expect(fixture.coordinator.state.phase == .idle)
         fixture.host.progressReporter?(0.5)
-        await settle()
+        await fixture.settle()
         #expect(fixture.coordinator.state.phase == .idle)
     }
 
@@ -1231,15 +1235,15 @@ struct HotUpdaterSandboxCoordinatorTests {
         let gate = Gate<HotUpdaterSandboxStaged>()
         fixture.host.stageGate = gate
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         fixture.host.progressReporter?(0.5)
-        await settle()
+        await fixture.settle()
         guard case .working(_, "pr-1", .download, 0.5) = fixture.coordinator.state.phase else {
             Issue.record("expected the download's progress")
             return
         }
         gate.finish(.success(.update(bundleId: "ota")))
-        await settle()
+        await fixture.settle()
     }
 
     @Test
@@ -1284,7 +1288,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         #expect(fixture.coordinator.state.phase == .idle)
         #expect(fixture.store.pendingLinks.isEmpty)
         // Known now: nothing looks again.
-        await settle()
+        await fixture.settle()
         #expect(!ticks.isWaiting)
         stop()
     }
@@ -1313,7 +1317,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         ticks.tick()
         await settle { fixture.canEnterChannel }
         #expect(fixture.canEnterChannel)
-        await settle()
+        await fixture.settle()
         #expect(!ticks.isWaiting)
         stop()
     }
@@ -1334,7 +1338,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         await settle { !ticks.isWaiting }
         #expect(!ticks.isWaiting)
         let looks = ticks.pauses.count
-        await settle()
+        await fixture.settle()
         #expect(ticks.pauses.count == looks)
 
         let stopAgain = fixture.coordinator.observe { _ in }
@@ -1362,7 +1366,7 @@ struct HotUpdaterSandboxCoordinatorTests {
             }
             ticks.tick()
         }
-        await settle()
+        await fixture.settle()
         #expect(!ticks.isWaiting)
         #expect(ticks.pauses.count == 600)
 
@@ -1382,14 +1386,14 @@ struct HotUpdaterSandboxCoordinatorTests {
         let stop = known.coordinator.observe { _ in }
         await known.coordinator.refresh()
         #expect(known.canEnterChannel)
-        await settle()
+        await known.settle()
         #expect(!ticks.isWaiting)
         stop()
 
         let unseen = Fixture(serverPoll: { await ticks.next($0) })
         unseen.host.serverConfig = false
         await unseen.coordinator.refresh()
-        await settle()
+        await unseen.settle()
         #expect(!ticks.isWaiting)
     }
 
@@ -1416,7 +1420,7 @@ struct HotUpdaterSandboxCoordinatorTests {
             return
         }
         #expect(fixture.serverAnswers == 1)
-        await settle()
+        await fixture.settle()
         #expect(!ticks.isWaiting)
     }
 
@@ -1457,7 +1461,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         let secondScreen = Shown()
         slot.show(firstScreen) { _, _ in first += 1 }
         slot.show(secondScreen) { _, _ in second += 1 }
-        await settle()
+        await fixture.settle()
         let firstRenders = first
         let secondRenders = second
         await fixture.coordinator.refresh()
@@ -1504,13 +1508,13 @@ struct HotUpdaterSandboxCoordinatorTests {
         #expect(ticks.pauses.count == 1)
         fixture.coordinator.receiveLink(link("pr-1"))
         stopAgain()
-        await settle()
+        await fixture.settle()
         for _ in 0 ..< 600 {
             await settle { ticks.isWaiting }
             #expect(ticks.isWaiting)
             ticks.tick()
         }
-        await settle()
+        await fixture.settle()
         #expect(!ticks.isWaiting)
         #expect(ticks.pauses.count == 600)
     }
@@ -1527,7 +1531,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.host.serverConfig = true
         await fixture.coordinator.refresh()
         #expect(fixture.canEnterChannel)
-        await settle()
+        await fixture.settle()
         #expect(!ticks.isWaiting)
         stop()
     }
@@ -1598,7 +1602,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         fixture.host.bundleId = "ota-1"
         #expect(fixture.coordinator.resetToBuiltIn())
         #expect(!fixture.coordinator.switchTo("pr-2"))
-        await settle()
+        await fixture.settle()
         #expect(fixture.host.calls == ["reset"])
         #expect(fixture.coordinator.state.selection?.isBuiltIn == true)
     }
@@ -1608,7 +1612,7 @@ struct HotUpdaterSandboxCoordinatorTests {
         let fixture = Fixture()
         fixture.host.resetResult = .success(false)
         fixture.coordinator.resetToBuiltIn()
-        await settle()
+        await fixture.settle()
         guard case .failed(_, _, .reset, .resetFailed, _) = fixture.coordinator.state.phase else {
             Issue.record("expected the reset's failure")
             return
@@ -1881,7 +1885,7 @@ struct HotUpdaterSandboxScreenStateTests {
             await fixture.coordinator.refresh()
             await fixture.coordinator.noteLastLaunch()
             stop()
-            await settle()
+            await fixture.settle()
             #expect(fixture.host.calls.isEmpty)
         }
     }
@@ -1927,7 +1931,7 @@ struct HotUpdaterSandboxScreenStateTests {
         await fixture.coordinator.refresh()
         #expect(fixture.coordinator.state.lastLaunch != nil)
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         #expect(fixture.coordinator.state.lastLaunch == nil)
     }
 
@@ -1936,7 +1940,7 @@ struct HotUpdaterSandboxScreenStateTests {
         let fixture = Fixture()
         fixture.host.stageResult = .success(.update(bundleId: "ota", releaseId: releaseId))
         fixture.coordinator.switchTo("pr-135")
-        await settle()
+        await fixture.settle()
         #expect(fixture.shelf.entries.map(\.releaseId) == [releaseId])
         #expect(fixture.coordinator.state.downloaded.map(\.shownId) == [releaseId])
         // The list on disk keeps it for the next launch; the files stay under the bundle's ID.
@@ -1950,7 +1954,7 @@ struct HotUpdaterSandboxScreenStateTests {
         let fixture = Fixture()
         fixture.host.stageResult = .success(.update(bundleId: "ota", message: "fix: login"))
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         #expect(fixture.shelf.entries == [HotUpdaterSandboxShelfEntry(
             bundleId: "ota",
             channel: "pr-1",
@@ -2045,16 +2049,16 @@ struct HotUpdaterSandboxScreenStateTests {
     func aRowRunsItsStoredBundleWithNoRequest() async {
         let fixture = Fixture()
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         fixture.host.calls = []
         #expect(fixture.coordinator.openDownloaded("ota"))
-        await settle()
+        await fixture.settle()
         #expect(fixture.host.calls.isEmpty)
         #expect(fixture.host.startedStored == ["ota"])
         #expect(fixture.coordinator.state.storedSessionBundleId == "ota")
         // Reload runs the same stored bundle again.
         fixture.coordinator.reloadApp()
-        await settle()
+        await fixture.settle()
         #expect(fixture.host.startedStored == ["ota", "ota"])
         #expect(fixture.host.calls.isEmpty)
     }
@@ -2063,11 +2067,11 @@ struct HotUpdaterSandboxScreenStateTests {
     func aRowWhoseFilesAreGoneChecksItsChannel() async {
         let fixture = Fixture()
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         try? FileManager.default.removeItem(at: fixture.shelf.root.appendingPathComponent("ota"))
         fixture.host.calls = []
         fixture.coordinator.openDownloaded("ota")
-        await settle()
+        await fixture.settle()
         #expect(fixture.host.startedStored.isEmpty)
         #expect(fixture.host.calls == ["preflight pr-1", "check pr-1"])
     }
@@ -2077,14 +2081,14 @@ struct HotUpdaterSandboxScreenStateTests {
         let fixture = Fixture(storesBundles: false)
         fixture.host.stageResult = .success(.update(bundleId: "ota", message: "fix: login"))
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         let row = fixture.shelf.entries
         #expect(row.map(\.bundleId) == ["ota"])
         fixture.host.stageResult = .success(.noUpdate)
         for _ in 0 ..< 2 {
             fixture.host.calls = []
             #expect(fixture.coordinator.openDownloaded("ota"))
-            await settle()
+            await fixture.settle()
             #expect(fixture.host.calls == ["preflight pr-1", "check pr-1"])
             #expect(fixture.shelf.entries == row)
             #expect(fixture.coordinator.state.downloaded == row)
@@ -2096,11 +2100,11 @@ struct HotUpdaterSandboxScreenStateTests {
     func aRowWithoutFilesStaysWhenItsChannelCantBeChecked() async {
         let fixture = Fixture(storesBundles: false)
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         let row = fixture.shelf.entries
         fixture.host.preflights["pr-1"] = .failure(FakeError.offline)
         fixture.coordinator.openDownloaded("ota")
-        await settle()
+        await fixture.settle()
         guard case .failed = fixture.coordinator.state.phase else {
             Issue.record("expected the check's failure")
             return
@@ -2125,7 +2129,7 @@ struct HotUpdaterSandboxScreenStateTests {
         let fixture = Fixture()
         fixture.host.storedBundleId = "ota"
         fixture.coordinator.switchTo("pr-2")
-        await settle()
+        await fixture.settle()
         guard case .failed(_, _, _, let failure, _) = fixture.coordinator.state.phase else {
             Issue.record("expected a refusal")
             return
@@ -2160,11 +2164,11 @@ struct HotUpdaterSandboxScreenStateTests {
         try FileManager.default.createDirectory(at: partial, withIntermediateDirectories: true)
         fixture.host.stageGate = Gate()
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         await fixture.coordinator.refresh()
         #expect(FileManager.default.fileExists(atPath: partial.path))
         fixture.host.stageGate?.finish(.success(.update(bundleId: "ota")))
-        await settle()
+        await fixture.settle()
         await fixture.coordinator.refresh()
         #expect(!FileManager.default.fileExists(atPath: partial.path))
     }
@@ -2179,13 +2183,13 @@ struct HotUpdaterSandboxScreenStateTests {
         fixture.shelf.add(bundleId: "third", channel: "pr-3", message: nil, nowMs: 2)
         fixture.host.storedBundleId = "ota"
         fixture.coordinator.deleteDownloaded("ota")
-        await settle()
+        await fixture.settle()
         #expect(fixture.shelf.stored("ota") != nil)
         fixture.coordinator.deleteDownloaded("third")
-        await settle()
+        await fixture.settle()
         #expect(fixture.shelf.entries.map(\.bundleId) == ["other", "ota"])
         fixture.coordinator.clearDownloaded()
-        await settle()
+        await fixture.settle()
         #expect(fixture.shelf.entries.map(\.bundleId) == ["ota"])
         #expect(fixture.coordinator.state.downloaded.map(\.bundleId) == ["ota"])
         #expect(fixture.shelf.stored("other") == nil)
@@ -2202,11 +2206,11 @@ struct HotUpdaterSandboxScreenStateTests {
         let busy = Fixture()
         busy.host.preflightGate = Gate()
         busy.coordinator.switchTo("pr-1")
-        await settle()
+        await busy.settle()
         busy.coordinator.reloadApp()
         #expect(busy.opens.isEmpty)
         busy.host.preflightGate?.finish(.success(false))
-        await settle()
+        await busy.settle()
     }
 
     @Test
@@ -2329,7 +2333,7 @@ struct HotUpdaterSandboxShelfTests {
         let shelfQueue = DispatchQueue(label: "test.slow-shelf")
         let fixture = Fixture(shelfQueue: shelfQueue)
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         let slow = Suspended(shelfQueue)
         defer { slow.resume() }
         #expect(fixture.coordinator.openDownloaded("ota"))
@@ -2339,7 +2343,7 @@ struct HotUpdaterSandboxShelfTests {
         fixture.coordinator.confirmLink()
         fixture.host.calls = []
         slow.resume()
-        await settle()
+        await fixture.settle()
         // The session started first, then the link is asked about.
         #expect(fixture.host.startedStored == ["ota"])
         #expect(fixture.host.calls.isEmpty)
@@ -2354,7 +2358,7 @@ struct HotUpdaterSandboxShelfTests {
         let shelfQueue = DispatchQueue(label: "test.slow-shelf")
         let fixture = Fixture(shelfQueue: shelfQueue)
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         // The shelf is busy for as long as the test says: a slow disk.
         install("other", in: fixture.shelf.source)
         fixture.shelf.add(bundleId: "other", channel: "pr-2", message: nil, nowMs: 0)
@@ -2364,11 +2368,11 @@ struct HotUpdaterSandboxShelfTests {
         // The bundle being opened stays whole through Delete and Clear.
         fixture.coordinator.deleteDownloaded("ota")
         fixture.coordinator.clearDownloaded()
-        await settle()
+        await settleTasks()
         #expect(fixture.host.startedStored.isEmpty)
         #expect(fixture.shelf.stored("ota") != nil)
         slow.resume()
-        await settle()
+        await fixture.settle()
         #expect(fixture.host.startedStored == ["ota"])
         #expect(fixture.shelf.stored("ota") != nil)
         #expect(fixture.shelf.stored("other") == nil)
@@ -2934,12 +2938,11 @@ private final class SlowDevServer {
     }
 }
 
+/// Waits for `done`. Gives up after ten seconds, so the expectation after it fails.
 @MainActor
-private func settle(until done: () -> Bool = { false }) async {
-    for _ in 0 ..< 200 {
-        if done() { return }
-        await Task.yield()
-    }
+private func settle(until done: () -> Bool) async {
+    let deadline = Date().addingTimeInterval(10)
+    while !done(), Date() < deadline { await settleTasks() }
 }
 
 @MainActor
@@ -3003,7 +3006,7 @@ struct HotUpdaterSandboxDevConnectorTests {
         await settle { server.pending == 1 }
         connector.ended()
         server.answer(.bundle(URL(string: "http://a:1/index.bundle")!))
-        await settle()
+        await settleTasks()
         #expect(committed.isEmpty)
     }
 
@@ -3068,17 +3071,17 @@ struct HotUpdaterSandboxStoredReleaseTests {
         let fixture = Fixture()
         fixture.host.stageResult = .success(.update(bundleId: "ota", message: nil, releaseId: "019a0000-0000-7000-8000-0000000000a2"))
         fixture.coordinator.switchTo("pr-1")
-        await settle()
+        await fixture.settle()
         fixture.host.storedBundleId = nil
         fixture.coordinator.openDownloaded("ota")
-        await settle()
+        await fixture.settle()
         #expect(fixture.host.startedBundles.last?.releaseId == "019a0000-0000-7000-8000-0000000000a2")
 
         let legacy = Fixture()
         legacy.shelf.add(bundleId: "ota", channel: "pr-1", message: nil, nowMs: 0)
         await legacy.coordinator.refresh()
         legacy.coordinator.openDownloaded("ota")
-        await settle()
+        await legacy.settle()
         #expect(legacy.host.startedBundles.count == 1)
         #expect(legacy.host.startedBundles.first?.releaseId == nil)
     }
