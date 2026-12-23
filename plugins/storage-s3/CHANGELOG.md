@@ -1,5 +1,11 @@
 # @hot-updater/storage-s3
 
+## 1.1.34
+
+### Patch Changes
+
+- @hot-updater/plugin-core@1.1.34
+
 ## 1.1.33
 
 ### Patch Changes
