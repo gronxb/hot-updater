@@ -617,19 +617,48 @@ final class HotUpdaterRecoveryManager: NSObject {
         RCTSetFatalHandler { [weak self] error in
             self?.writeCrashMarker()
             if self?.requestRecoveryReloadIfNeeded() != true {
-                self?.previousFatalHandler?(error)
+                self?.forwardFatalError(error)
             }
         }
 
         RCTSetFatalExceptionHandler { [weak self] exception in
             self?.writeCrashMarker()
             if self?.requestRecoveryReloadIfNeeded() != true {
-                self?.previousFatalExceptionHandler?(exception)
+                self?.forwardFatalException(exception)
             }
         }
 
         NSSetUncaughtExceptionHandler(hotUpdaterUncaughtExceptionHandler)
         handlersInstalled = true
+    }
+
+    // React Native's default handlers are not function pointers: a nil handler is what
+    // makes RCTFatal throw. With nothing to forward to, step aside and call it again.
+    private func forwardFatalError(_ error: Error?) {
+        if let previousFatalHandler {
+            previousFatalHandler(error)
+        } else {
+            let handler = RCTGetFatalHandler()
+            RCTSetFatalHandler(nil)
+            RCTFatal(error)
+            // React Native's DEBUG default handler can return.
+            if RCTGetFatalHandler() == nil {
+                RCTSetFatalHandler(handler)
+            }
+        }
+    }
+
+    private func forwardFatalException(_ exception: NSException?) {
+        if let previousFatalExceptionHandler {
+            previousFatalExceptionHandler(exception)
+        } else {
+            let handler = RCTGetFatalExceptionHandler()
+            RCTSetFatalExceptionHandler(nil)
+            RCTFatalException(exception)
+            if RCTGetFatalExceptionHandler() == nil {
+                RCTSetFatalExceptionHandler(handler)
+            }
+        }
     }
 
     private func installSignalHandlersIfNeeded() {
