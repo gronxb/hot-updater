@@ -1,5 +1,15 @@
 # @hot-updater/vercel
 
+## 1.1.34
+
+### Patch Changes
+
+- @hot-updater/cli-tools@1.1.34
+  - @hot-updater/protocol@1.1.34
+  - @hot-updater/server@1.1.34
+  - @hot-updater/plugin-core@1.1.34
+  - @hot-updater/postgres@1.1.34
+
 ## 1.1.33
 
 ### Patch Changes

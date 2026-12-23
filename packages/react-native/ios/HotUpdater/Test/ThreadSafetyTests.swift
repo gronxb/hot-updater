@@ -128,9 +128,7 @@ struct ThreadSafetyTests {
 
     @Test
     func urlSessionDownloadServiceReleasesStateLockBeforeInvokingDelegateCallbacks() {
-        let service = URLSessionDownloadService(
-            backgroundSessionIdentifier: "com.hotupdater.test.deadlock.\(UUID().uuidString)"
-        )
+        let service = RecordedSessions().makeService()
         let dest = FileManager.default.temporaryDirectory
             .appendingPathComponent("dl-\(UUID().uuidString).bin").path
         let callerLock = NSLock()
@@ -140,7 +138,7 @@ struct ThreadSafetyTests {
         let doneB = DispatchSemaphore(value: 0)
 
         let task = service.downloadFile(
-            from: URL(string: "http://127.0.0.1:1/never")!,
+            from: URL(string: "https://example.invalid/never")!,
             to: dest,
             fileSizeHandler: nil,
             progressHandler: { _ in

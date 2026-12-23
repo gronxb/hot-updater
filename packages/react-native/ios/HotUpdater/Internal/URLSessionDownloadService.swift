@@ -264,32 +264,77 @@ extension DownloadError {
     }
 }
 
+/// A URLSession that the first caller creates, on its own thread. Callers that
+/// come meanwhile wait for it, so only one is ever created.
+private final class SharedSession {
+    private let lock = NSLock()
+    private var session: URLSession?
+
+    func get(orCreate create: () -> URLSession) -> URLSession {
+        lock.lock()
+        defer { lock.unlock() }
+        if let session {
+            return session
+        }
+        let created = create()
+        session = created
+        return created
+    }
+}
+
 class URLSessionDownloadService: NSObject, DownloadService {
     private let stateLock = NSLock()
-    private var session: URLSession!
-    private var backgroundSession: URLSession!
+    private let inProcessSession = SharedSession()
+    private let backgroundSession = SharedSession()
+    private let backgroundSessionIdentifier: String
+    private let appState: () -> DownloadAppState
+    private let makeSession: (URLSessionConfiguration, URLSessionDelegate) -> URLSession
     private var progressHandlers: [URLSessionTask: (DownloadProgress) -> Void] = [:]
     private var completionHandlers: [URLSessionTask: (Result<URL, Error>) -> Void] = [:]
     private var destinations: [URLSessionTask: String] = [:]
     private var fileSizeHandlers: [URLSessionTask: (Int64) -> Void] = [:]
-    /// Tasks of `session`, which stop when the system suspends the app.
+    /// Tasks of `inProcessSession`, which stop when the system suspends the
+    /// app.
     private var inProcessTasks: Set<URLSessionTask> = []
 
+    /// Creates no session on the calling thread: the app creates this service
+    /// on the main thread while it launches, and a background session waits
+    /// for the system's download daemon (`nsurlsessiond`) to answer.
+    ///
     /// Each instance passes its own `backgroundSessionIdentifier`: a process
     /// must not create two background sessions with one identifier.
-    init(backgroundSessionIdentifier: String = HotUpdaterInstanceEnvironment.main.backgroundSessionIdentifier) {
+    init(
+        backgroundSessionIdentifier: String = HotUpdaterInstanceEnvironment.main.backgroundSessionIdentifier,
+        appState: @escaping () -> DownloadAppState = URLSessionDownloadService.currentAppState,
+        makeSession: @escaping (URLSessionConfiguration, URLSessionDelegate) -> URLSession = {
+            URLSession(configuration: $0, delegate: $1, delegateQueue: nil)
+        }
+    ) {
+        self.backgroundSessionIdentifier = backgroundSessionIdentifier
+        self.appState = appState
+        self.makeSession = makeSession
         super.init()
 
-        // Foreground session (existing behavior)
-        let defaultConfig = URLSessionConfiguration.default
-        session = URLSession(configuration: defaultConfig, delegate: self, delegateQueue: nil)
+        // Not left to the first download: a download that finished after the
+        // app was terminated keeps its file in the app's Caches until a
+        // session with its identifier exists again. On its own queue: a global
+        // queue of this priority runs nothing while blocked Swift concurrency
+        // tasks hold every thread of their pool.
+        DispatchQueue(label: "com.hotupdater.background-session", qos: .utility).async { [weak self] in
+            _ = self?.session(for: .outOfProcess)
+        }
+    }
 
-        // Background session for persistent downloads
-        backgroundSession = URLSession(
-            configuration: Self.makeBackgroundConfiguration(identifier: backgroundSessionIdentifier),
-            delegate: self,
-            delegateQueue: nil
-        )
+    /// The session downloads of `kind` run on.
+    func session(for kind: DownloadSessionKind) -> URLSession {
+        switch kind {
+        case .inProcess:
+            return inProcessSession.get { makeSession(.default, self) }
+        case .outOfProcess:
+            return backgroundSession.get {
+                makeSession(Self.makeBackgroundConfiguration(identifier: backgroundSessionIdentifier), self)
+            }
+        }
     }
 
     /// How long a background session transfer may take before it fails.
@@ -318,47 +363,51 @@ class URLSessionDownloadService: NSObject, DownloadService {
         tasks.forEach { $0.cancel() }
     }
 
-    func downloadFile(from url: URL, to destination: String, fileSizeHandler: ((Int64) -> Void)?, progressHandler: @escaping (DownloadProgress) -> Void, completion: @escaping (Result<URL, Error>) -> Void) -> URLSessionDownloadTask? {
-        // UIKit state is read on the main thread before taking the task-state lock.
-        // Determine if we should use background session
+    /// Reads the state on the main thread, so call this without `stateLock`.
+    static func currentAppState() -> DownloadAppState {
         #if !os(macOS)
-        let appState = Thread.isMainThread
+        let state = Thread.isMainThread
             ? UIApplication.shared.applicationState
             : DispatchQueue.main.sync { UIApplication.shared.applicationState }
-        let downloadAppState: DownloadAppState
-        switch appState {
+        switch state {
         case .active:
-            downloadAppState = .active
+            return .active
         case .inactive:
-            downloadAppState = .inactive
+            return .inactive
         default:
-            downloadAppState = .background
+            return .background
         }
-        let useBackgroundSession =
-            DownloadSessionKind.forDownload(startingIn: downloadAppState) == .outOfProcess
         #else
-        let useBackgroundSession = false
+        return .active
         #endif
+    }
+
+    func downloadFile(from url: URL, to destination: String, fileSizeHandler: ((Int64) -> Void)?, progressHandler: @escaping (DownloadProgress) -> Void, completion: @escaping (Result<URL, Error>) -> Void) -> URLSessionDownloadTask? {
+        var kind = DownloadSessionKind.forDownload(startingIn: appState())
+        if kind == .outOfProcess {
+            // The app can enter the background while this waits for the
+            // session, so the state is read again after it.
+            _ = session(for: kind)
+            kind = DownloadSessionKind.forDownload(startingIn: appState())
+        }
+
+        // Creating the background session, or a task on it, waits for the
+        // daemon, so neither happens under `stateLock`, which
+        // `cancelInProcessTransfers` takes on the main thread.
+        let task = session(for: kind).downloadTask(with: url)
+        NSLog("[DownloadService] Starting \(url.lastPathComponent) \(kind == .outOfProcess ? "on the background session" : "in the app process")")
 
         stateLock.lock()
-        defer { stateLock.unlock() }
-        let selectedSession = useBackgroundSession ? backgroundSession : session
-        let task = selectedSession?.downloadTask(with: url)
-        NSLog("[DownloadService] Starting \(url.lastPathComponent) \(useBackgroundSession ? "on the background session" : "in the app process")")
-
-        guard let task = task else {
-            return nil
-        }
-
         progressHandlers[task] = progressHandler
         completionHandlers[task] = completion
         destinations[task] = destination
         if let handler = fileSizeHandler {
             fileSizeHandlers[task] = handler
         }
-        if !useBackgroundSession {
+        if kind == .inProcess {
             inProcessTasks.insert(task)
         }
+        stateLock.unlock()
 
         task.resume()
         return task
