@@ -317,8 +317,10 @@ class URLSessionDownloadService: NSObject, DownloadService {
 
         // Not left to the first download: a download that finished after the
         // app was terminated keeps its file in the app's Caches until a
-        // session with its identifier exists again.
-        DispatchQueue.global(qos: .utility).async { [weak self] in
+        // session with its identifier exists again. On its own queue: a global
+        // queue of this priority runs nothing while blocked Swift concurrency
+        // tasks hold every thread of their pool.
+        DispatchQueue(label: "com.hotupdater.background-session", qos: .utility).async { [weak self] in
             _ = self?.session(for: .outOfProcess)
         }
     }
