@@ -1,5 +1,15 @@
 # @hot-updater/react-native
 
+## 0.36.22
+
+### Patch Changes
+
+- bc70be0: iOS release builds terminate again on a fatal JavaScript error when no other fatal handler was installed. React Native's default handler is `nil`, so forwarding to the previous handler did nothing and the error was swallowed, which also kept it out of crash reporting.
+  - @hot-updater/cli-tools@0.36.22
+  - @hot-updater/core@0.36.22
+  - @hot-updater/js@0.36.22
+  - @hot-updater/plugin-core@0.36.22
+
 ## 0.36.21
 
 ### Patch Changes

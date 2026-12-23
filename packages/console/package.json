@@ -1,7 +1,7 @@
 {
   "name": "@hot-updater/console",
   "type": "module",
-  "version": "0.36.21",
+  "version": "0.36.22",
   "files": [
     ".output",
     "package.json"
