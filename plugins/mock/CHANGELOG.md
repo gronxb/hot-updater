@@ -1,5 +1,12 @@
 # @hot-updater/mock
 
+## 0.36.22
+
+### Patch Changes
+
+- @hot-updater/core@0.36.22
+- @hot-updater/plugin-core@0.36.22
+
 ## 0.36.21
 
 ### Patch Changes

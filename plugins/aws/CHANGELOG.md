@@ -1,5 +1,13 @@
 # @hot-updater/aws
 
+## 0.36.22
+
+### Patch Changes
+
+- @hot-updater/cli-tools@0.36.22
+- @hot-updater/server@0.36.22
+- @hot-updater/plugin-core@0.36.22
+
 ## 0.36.21
 
 ### Patch Changes
