@@ -1,5 +1,14 @@
 # @hot-updater/react-native
 
+## 1.2.11
+
+### Patch Changes
+
+- dd2d1a5: iOS no longer waits for the system's download daemon (`nsurlsessiond`) on the main thread while the app launches. Hot Updater created its background `URLSession` there, so the app stayed on its launch screen until the daemon answered. It now creates that session on another thread.
+- @hot-updater/protocol@1.2.11
+  - @hot-updater/plugin-insights@1.2.11
+  - @hot-updater/plugin-remote-config@1.2.11
+
 ## 1.2.10
 
 ### Patch Changes
