@@ -150,7 +150,7 @@ export const checkNativeArtifact = (
   } else if (otherMinBundleIds.length > 0) {
     refuse(
       "AMBIGUOUS_MIN_BUNDLE_ID",
-      `The app's code holds several UUIDv7 strings (${info.minBundleIdCandidates.join(", ")}), so which is MIN_BUNDLE_ID can't be told.`,
+      `The app's code holds several UUIDv7 strings (${info.minBundleIdCandidates.join(", ")}), so which is MIN_BUNDLE_ID can't be told. Rebuild the app with hot-updater 1.2.12 or later, which marks its MIN_BUNDLE_ID.`,
     );
   }
 

@@ -517,6 +517,10 @@ string isn't taken for it. SDKs before 1.2.12 don't mark it: import refuses
 their build with `AMBIGUOUS_FINGERPRINT` when its code holds more than one
 SHA-256 string. Update `hot-updater` and rebuild the app to import it.
 
+The min bundle ID is marked the same way from 1.2.12, so a library's own UUIDv7
+string isn't taken for it. A build from an earlier SDK is refused with
+`AMBIGUOUS_MIN_BUNDLE_ID` when its code holds more than one.
+
 ### What import refuses
 
 The CLI prints what it read, then checks that the artifact can serve as a patch

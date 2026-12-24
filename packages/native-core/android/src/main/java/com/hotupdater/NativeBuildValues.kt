@@ -2,6 +2,12 @@ package com.hotupdater
 
 import android.content.Context
 
+/** What the build writes before the MIN_BUNDLE_ID it embeds: MIN_BUNDLE_ID_CODE_MARKER in @hot-updater/protocol. */
+private const val MIN_BUNDLE_ID_CODE_MARKER = "HOT_UPDATER_MIN_BUNDLE_ID:"
+
+/** The MIN_BUNDLE_ID in the literal the build embedded. */
+internal fun minBundleIdOf(embedded: String): String = embedded.removePrefix(MIN_BUNDLE_ID_CODE_MARKER)
+
 internal object NativeBuildValues {
     const val DEFAULT_CHANNEL = "production"
 
@@ -37,7 +43,7 @@ internal object NativeBuildValues {
         if (BuildConfig.DEBUG) {
             return "00000000-0000-0000-0000-000000000000"
         }
-        return HotUpdaterMinBundleId.get()
+        return minBundleIdOf(HotUpdaterMinBundleId.get())
     }
 
     /** The configured override, or the fingerprint embedded in the binary. */

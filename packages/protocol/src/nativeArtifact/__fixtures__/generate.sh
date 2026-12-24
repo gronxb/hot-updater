@@ -14,6 +14,7 @@ OTHER_UUID_V7=019a2b3c-4d5e-7abc-9def-0123456789ab
 FINGERPRINT=5de1cdbfefdc1f0b4a1b3c36ed83c246dff317dd540c0393ca76fa758026ec8f
 SANDBOX_MARKER=HOT_UPDATER_SANDBOX_NATIVE_LAYER
 FINGERPRINT_MARKER=HOT_UPDATER_FINGERPRINT:
+MIN_BUNDLE_ID_MARKER=HOT_UPDATER_MIN_BUNDLE_ID:
 # Two SHA-256 strings of BouncyCastle's CryptoServicesRegistrar, which an app
 # that links it holds beside its fingerprint.
 LIBRARY_HASHES=(
@@ -55,6 +56,7 @@ dex other.dex "$OTHER_UUID_V7" ""
 dex plain.dex "" ""
 dex sandbox.dex "$MIN_BUNDLE_ID" "$FINGERPRINT" "$SANDBOX_MARKER"
 dex marked.dex "$MIN_BUNDLE_ID" "$FINGERPRINT_MARKER$FINGERPRINT"
+dex marked-id.dex "$MIN_BUNDLE_ID_MARKER$MIN_BUNDLE_ID" "$FINGERPRINT_MARKER$FINGERPRINT"
 # A library's code, in a dex of its own as multidex splits an app.
 dex library.dex "$LIBRARY_HASHES[1]" "$LIBRARY_HASHES[2]"
 
@@ -212,6 +214,8 @@ macho arm64 "$OTHER_UUID_V7" App-other
 macho arm64 "$MIN_BUNDLE_ID" App-sandbox "$SANDBOX_MARKER"
 # One whose fingerprint is marked, linked with a library's SHA-256 string.
 macho arm64 "$MIN_BUNDLE_ID" App-marked "$LIBRARY_HASHES[1]" "$FINGERPRINT_MARKER$FINGERPRINT"
+# One whose MIN_BUNDLE_ID is marked too, linked with a library's UUIDv7.
+macho arm64 "$MIN_BUNDLE_ID_MARKER$MIN_BUNDLE_ID" App-marked-id "$OTHER_UUID_V7" "$FINGERPRINT_MARKER$FINGERPRINT"
 macho x86_64 "$OTHER_UUID_V7" "$tmp/App-x86_64"
 lipo -create App "$tmp/App-x86_64" -output App-universal
 

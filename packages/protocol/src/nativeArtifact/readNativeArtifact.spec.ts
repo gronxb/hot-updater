@@ -279,6 +279,79 @@ describe("readNativeArtifact", () => {
     });
   });
 
+  describe("a MIN_BUNDLE_ID beside a library's UUIDv7 strings", () => {
+    it.each([
+      [
+        "apk",
+        apk({
+          "classes.dex": fixture("marked-id.dex"),
+          "classes2.dex": fixture("other.dex"),
+        }),
+      ],
+      [
+        "aab",
+        aab({
+          "base/dex/classes.dex": fixture("marked-id.dex"),
+          "base/dex/classes2.dex": fixture("other.dex"),
+        }),
+      ],
+      ["ipa", ipa({ "Payload/App.app/App": fixture("App-marked-id") })],
+      // The executable's UUIDv7 must not end the search before the SDK's.
+      [
+        "ipa",
+        ipa({
+          "Payload/App.app/App": fixture("App-other"),
+          "Payload/App.app/Frameworks/Sdk.framework/Sdk":
+            fixture("App-marked-id"),
+        }),
+      ],
+      [
+        "ipa",
+        ipa({
+          "Payload/App.app/App": fixture("App-other"),
+          "Payload/App.app/Frameworks/HotUpdater.framework/HotUpdater":
+            fixture("App-marked-id"),
+        }),
+      ],
+    ] as const)(
+      "takes the one the SDK marked in an .%s",
+      async (kind, files) => {
+        const info = await read(files, `app.${kind}`);
+        expect(info.minBundleIdCandidates).toEqual([MIN_BUNDLE_ID]);
+        expect(
+          checkNativeArtifact(info, { updateStrategy: "fingerprint" }),
+        ).toMatchObject({
+          ok: true,
+          build: { minBundleId: MIN_BUNDLE_ID, fingerprintHash: FINGERPRINT },
+        });
+      },
+    );
+
+    it("refuses to guess in a build from an SDK that marks none", async () => {
+      const info = await read(
+        apk({ "classes2.dex": fixture("other.dex") }),
+        "app.apk",
+      );
+      expect(
+        checkNativeArtifact(info, { updateStrategy: "fingerprint" }),
+      ).toMatchObject({
+        ok: false,
+        problems: [{ code: "AMBIGUOUS_MIN_BUNDLE_ID" }],
+      });
+    });
+
+    it("reads the executable's alone when no framework marks one", async () => {
+      const info = await read(
+        ipa({
+          "Payload/App.app/Frameworks/Other.framework/Other":
+            fixture("App-other"),
+        }),
+        "app.ipa",
+      );
+      expect(info.minBundleIdCandidates).toEqual([MIN_BUNDLE_ID]);
+    });
+  });
+
   it("reads an .ipa's binary Info.plist and its executable's C strings", async () => {
     expect(await read(ipa(), "App.ipa")).toEqual({
       platform: "ios",

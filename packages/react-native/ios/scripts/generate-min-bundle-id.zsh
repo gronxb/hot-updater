@@ -33,6 +33,10 @@ else
 fi
 
 if [[ "${1:-}" == "--swift" ]]; then
+  # Marks MIN_BUNDLE_ID among the app's other UUIDv7 strings for
+  # `native-build import`, as HotUpdaterMinBundleId.m does: one literal in the
+  # binary, whose marker is dropped at runtime.
+  marker="HOT_UPDATER_MIN_BUNDLE_ID:"
   output="${2:?usage: generate-min-bundle-id.zsh --swift <output dir>}/HotUpdaterBuildMinBundleId.swift"
   mkdir -p "${output:h}"
   printf '%s\n' \
@@ -40,7 +44,8 @@ if [[ "${1:-}" == "--swift" ]]; then
     '' \
     '@_cdecl("HotUpdaterBuildMinBundleId")' \
     'public func hotUpdaterBuildMinBundleId() -> NSString {' \
-    "    \"$min_bundle_id\"" \
+    "    let embedded: NSString = \"$marker$min_bundle_id\"" \
+    "    return embedded.substring(from: ${#marker}) as NSString" \
     '}' > "$output"
 else
   output="${DERIVED_FILE_DIR}/HotUpdaterBuildMinBundleId.h"

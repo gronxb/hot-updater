@@ -31,6 +31,7 @@ export {
 } from "./nativeArtifact/iosInstall";
 export {
   FINGERPRINT_CODE_MARKER,
+  MIN_BUNDLE_ID_CODE_MARKER,
   nativeArtifactKindOf,
   readNativeArtifact,
   type NativeArtifactInfo,

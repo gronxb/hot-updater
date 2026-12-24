@@ -72,8 +72,9 @@ export interface NativeArtifactInfo {
    */
   readonly channel: string | UnreadableValue | null;
   /**
-   * The UUIDv7 string literals in the app's code. MIN_BUNDLE_ID is one: the
-   * native SDK's build step compiles it in.
+   * The MIN_BUNDLE_ID the native SDK's build step compiles in, after
+   * `MIN_BUNDLE_ID_CODE_MARKER`. Without a marked one, which SDKs before
+   * 1.2.12 compile in, every UUIDv7 string literal in the app's code.
    */
   readonly minBundleIdCandidates: readonly string[];
   /**
@@ -136,10 +137,19 @@ export const nativeArtifactKindOf = (
  */
 export const FINGERPRINT_CODE_MARKER = "HOT_UPDATER_FINGERPRINT:";
 
+/**
+ * What the native SDK's build step writes before the MIN_BUNDLE_ID it compiles
+ * into the app's code, so no library's UUIDv7 string is taken for it: in
+ * `hot-updater-min-bundle-id.gradle`, `HotUpdaterMinBundleId.m` and
+ * `generate-min-bundle-id.zsh`. The SDK drops it at runtime.
+ */
+export const MIN_BUNDLE_ID_CODE_MARKER = "HOT_UPDATER_MIN_BUNDLE_ID:";
+
 const UUID_LENGTH = 36;
 const SHA256_HEX = /^[0-9a-f]{64}$/u;
 const LENGTHS: ReadonlySet<number> = new Set([
   UUID_LENGTH,
+  MIN_BUNDLE_ID_CODE_MARKER.length + UUID_LENGTH,
   64,
   FINGERPRINT_CODE_MARKER.length + 64,
   SANDBOX_CODE_MARKER.length,
@@ -147,16 +157,32 @@ const LENGTHS: ReadonlySet<number> = new Set([
 
 const unique = (values: Iterable<string>) => [...new Set(values)].sort();
 
+const isHash = (value: string) => SHA256_HEX.test(value);
+
+/** The values written after `marker`, the marker dropped. */
+const markedIn = (
+  strings: readonly string[],
+  marker: string,
+  isValue: (value: string) => boolean,
+) =>
+  strings
+    .filter((value) => value.startsWith(marker))
+    .map((value) => value.slice(marker.length))
+    .filter(isValue);
+
+const holdsMarkedMinBundleId = (strings: readonly string[]) =>
+  markedIn(strings, MIN_BUNDLE_ID_CODE_MARKER, isUUIDv7).length > 0;
+
+/** The marked values alone, or every value when an older SDK marked none. */
 const candidatesOf = (strings: Iterable<string>) => {
   const all = [...strings];
-  const isHash = (value: string) => SHA256_HEX.test(value);
-  const marked = all
-    .filter((value) => value.startsWith(FINGERPRINT_CODE_MARKER))
-    .map((value) => value.slice(FINGERPRINT_CODE_MARKER.length))
-    .filter(isHash);
+  const candidates = (marker: string, isValue: (value: string) => boolean) => {
+    const marked = markedIn(all, marker, isValue);
+    return unique(marked.length > 0 ? marked : all.filter(isValue));
+  };
   return {
-    minBundleIds: unique(all.filter(isUUIDv7)),
-    fingerprints: unique(marked.length > 0 ? marked : all.filter(isHash)),
+    minBundleIds: candidates(MIN_BUNDLE_ID_CODE_MARKER, isUUIDv7),
+    fingerprints: candidates(FINGERPRINT_CODE_MARKER, isHash),
   };
 };
 
@@ -362,8 +388,9 @@ const readIos = async (
   // The SDK compiles MIN_BUNDLE_ID and the fingerprint into its own code:
   // HotUpdater's framework when the app links frameworks dynamically, which
   // then decides alone, whatever other code holds; else the app's
-  // executable; else, under another framework's name, every framework,
-  // whose candidates together must be one.
+  // executable; else another framework, which a marked MIN_BUNDLE_ID tells.
+  // An SDK that marks none is read from the executable when it holds a
+  // UUIDv7, else from every framework, whose candidates together must be one.
   const frameworks = filterZipEntries(entries, (name) => {
     const match = new RegExp(
       `^${appDirectory.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}Frameworks/([^/]+)\\.framework/([^/]+)$`,
@@ -378,12 +405,16 @@ const readIos = async (
       ? undefined
       : findZipEntry(entries, `${appDirectory}${executable}`);
   let strings = sdk === undefined ? [] : await machO(sdk);
-  if (!strings.some(isUUIDv7) && executableEntry !== undefined) {
-    strings = await machO(executableEntry);
-  }
-  if (!strings.some(isUUIDv7)) {
-    for (const framework of frameworks) {
-      if (framework !== sdk) strings.push(...(await machO(framework)));
+  if (!holdsMarkedMinBundleId(strings) && !strings.some(isUUIDv7)) {
+    if (executableEntry !== undefined) strings = await machO(executableEntry);
+    if (!holdsMarkedMinBundleId(strings)) {
+      const others: string[] = [];
+      for (const framework of frameworks) {
+        if (framework !== sdk) others.push(...(await machO(framework)));
+      }
+      if (holdsMarkedMinBundleId(others) || !strings.some(isUUIDv7)) {
+        strings.push(...others);
+      }
     }
   }
   const { minBundleIds, fingerprints } = candidatesOf(strings);
