@@ -69,6 +69,11 @@ abstract class GenerateHotUpdaterFingerprintHashTask extends DefaultTask {
       }
     }
 
+    // Marks the fingerprint among the app's other SHA-256 strings for
+    // `native-build import`: FINGERPRINT_CODE_MARKER in @hot-updater/protocol,
+    // which NativeRuntimeDefaults drops at runtime.
+    def embedded = fingerprintHash ? "HOT_UPDATER_FINGERPRINT:${fingerprintHash}" : ""
+
     def source = getOutputDirectory().file("com/hotupdater/HotUpdaterBuildFingerprintHash.java").get().asFile
     source.parentFile.mkdirs()
     source.text = """package com.hotupdater;
@@ -78,7 +83,7 @@ final class HotUpdaterBuildFingerprintHash {
   private HotUpdaterBuildFingerprintHash() {}
 
   static String get() {
-    return "${fingerprintHash}";
+    return "${embedded}";
   }
 }
 """

@@ -16,6 +16,9 @@ import { afterEach, describe, expect, it } from "vitest";
 const packageRoot = resolve(import.meta.dirname, "..");
 const script = join(packageRoot, "ios/scripts/generate-fingerprint-hash.zsh");
 const zsh = "/bin/zsh";
+// FINGERPRINT_CODE_MARKER in @hot-updater/protocol, which hot-updater's
+// fingerprintMarker.spec.ts holds the script to.
+const FINGERPRINT_CODE_MARKER = "HOT_UPDATER_FINGERPRINT:";
 
 const directories: string[] = [];
 
@@ -98,7 +101,15 @@ const runBuildToolPlugin = (app: string, env: Record<string, string> = {}) => {
     "utf8",
   );
   expect(source).toContain('@_cdecl("HotUpdaterBuildFingerprintHash")');
-  return /^ {4}"([^"]*)"$/m.exec(source)?.[1];
+  const embedded = /^ {4}let embedded: NSString = "([^"]*)"$/m.exec(
+    source,
+  )?.[1];
+  // Marked for `native-build import`, and dropped again at runtime.
+  expect(embedded).toMatch(new RegExp(`^${FINGERPRINT_CODE_MARKER}`));
+  expect(source).toContain(
+    `return embedded.substring(from: ${FINGERPRINT_CODE_MARKER.length}) as NSString`,
+  );
+  return embedded?.slice(FINGERPRINT_CODE_MARKER.length);
 };
 
 afterEach(() => {

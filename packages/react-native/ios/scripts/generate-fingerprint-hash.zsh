@@ -69,6 +69,10 @@ if [[ -n "$app_root" && -f "$app_root/fingerprint.json" ]]; then
 fi
 
 if [[ "$mode" == "swift" ]]; then
+  # Marks the fingerprint among the app's other SHA-256 strings for
+  # `native-build import`, as HotUpdaterFingerprintHash.m does: one literal in
+  # the binary, whose marker is dropped at runtime.
+  marker="HOT_UPDATER_FINGERPRINT:"
   output="$output_dir/HotUpdaterBuildFingerprintHash.swift"
   mkdir -p "${output:h}"
   printf '%s\n' \
@@ -76,7 +80,8 @@ if [[ "$mode" == "swift" ]]; then
     '' \
     '@_cdecl("HotUpdaterBuildFingerprintHash")' \
     'public func hotUpdaterBuildFingerprintHash() -> NSString {' \
-    "    \"$fingerprint_hash\"" \
+    "    let embedded: NSString = \"$marker$fingerprint_hash\"" \
+    "    return embedded.substring(from: ${#marker}) as NSString" \
     '}' > "$output"
 else
   output="$output_dir/HotUpdaterBuildFingerprintHash.h"

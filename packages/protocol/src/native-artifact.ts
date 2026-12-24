@@ -30,6 +30,7 @@ export {
   type ProvisioningProfileInfo,
 } from "./nativeArtifact/iosInstall";
 export {
+  FINGERPRINT_CODE_MARKER,
   nativeArtifactKindOf,
   readNativeArtifact,
   type NativeArtifactInfo,

@@ -512,6 +512,11 @@ For SDKs that compile the identity into code, the CLI reads the dex string
 pool on Android or the executable's `__cstring` section on iOS, including the
 `HotUpdater` framework when linked dynamically.
 
+The native SDK marks the fingerprint it compiles in, so a library's own SHA-256
+string isn't taken for it. SDKs before 1.2.12 don't mark it: import refuses
+their build with `AMBIGUOUS_FINGERPRINT` when its code holds more than one
+SHA-256 string. Update `hot-updater` and rebuild the app to import it.
+
 ### What import refuses
 
 The CLI prints what it read, then checks that the artifact can serve as a patch

@@ -77,8 +77,9 @@ export interface NativeArtifactInfo {
    */
   readonly minBundleIdCandidates: readonly string[];
   /**
-   * The SHA-256 hex string literals in the app's code. A build of an app
-   * with fingerprint.json compiles its fingerprint in as one.
+   * The fingerprint a build of an app with fingerprint.json compiles in,
+   * after `FINGERPRINT_CODE_MARKER`. Without a marked one, which SDKs before
+   * 1.2.12 compile in, every SHA-256 hex string literal in the app's code.
    */
   readonly fingerprintCandidates: readonly string[];
   /**
@@ -127,11 +128,20 @@ export const nativeArtifactKindOf = (
     : null;
 };
 
+/**
+ * What the native SDK's build step writes before the fingerprint it compiles
+ * into the app's code, so no library's SHA-256 string is taken for it: in
+ * `hot-updater-fingerprint.gradle`, `HotUpdaterFingerprintHash.m` and
+ * `generate-fingerprint-hash.zsh`. The SDK drops it at runtime.
+ */
+export const FINGERPRINT_CODE_MARKER = "HOT_UPDATER_FINGERPRINT:";
+
 const UUID_LENGTH = 36;
 const SHA256_HEX = /^[0-9a-f]{64}$/u;
 const LENGTHS: ReadonlySet<number> = new Set([
   UUID_LENGTH,
   64,
+  FINGERPRINT_CODE_MARKER.length + 64,
   SANDBOX_CODE_MARKER.length,
 ]);
 
@@ -139,9 +149,14 @@ const unique = (values: Iterable<string>) => [...new Set(values)].sort();
 
 const candidatesOf = (strings: Iterable<string>) => {
   const all = [...strings];
+  const isHash = (value: string) => SHA256_HEX.test(value);
+  const marked = all
+    .filter((value) => value.startsWith(FINGERPRINT_CODE_MARKER))
+    .map((value) => value.slice(FINGERPRINT_CODE_MARKER.length))
+    .filter(isHash);
   return {
     minBundleIds: unique(all.filter(isUUIDv7)),
-    fingerprints: unique(all.filter((value) => SHA256_HEX.test(value))),
+    fingerprints: unique(marked.length > 0 ? marked : all.filter(isHash)),
   };
 };
 
