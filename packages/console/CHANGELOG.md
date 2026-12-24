@@ -1,5 +1,16 @@
 # @hot-updater/console
 
+## 1.2.12
+
+### Patch Changes
+
+- Updated dependencies [e06e10f]
+- Updated dependencies [aa0f330]
+  - @hot-updater/protocol@1.2.12
+  - @hot-updater/server@1.2.12
+  - @hot-updater/plugin-core@1.2.12
+  - @hot-updater/bsdiff@1.2.12
+
 ## 1.2.11
 
 ### Patch Changes

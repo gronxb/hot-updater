@@ -1,6 +1,6 @@
 {
   "name": "@hot-updater/plugin-core",
-  "version": "1.2.11",
+  "version": "1.2.12",
   "type": "module",
   "description": "Adapter and server plugin contracts for Hot Updater",
   "sideEffects": false,
