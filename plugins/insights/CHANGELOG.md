@@ -1,5 +1,13 @@
 # @hot-updater/plugin-insights
 
+## 1.2.12
+
+### Patch Changes
+
+- Updated dependencies [e06e10f]
+- Updated dependencies [aa0f330]
+  - @hot-updater/protocol@1.2.12
+
 ## 1.2.11
 
 ### Patch Changes
