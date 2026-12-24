@@ -9,6 +9,10 @@ const packageRoot = resolve(import.meta.dirname, "..");
 const script = join(packageRoot, "ios/scripts/generate-min-bundle-id.zsh");
 const zsh = "/bin/zsh";
 
+// MIN_BUNDLE_ID_CODE_MARKER in @hot-updater/protocol, which hot-updater's
+// minBundleIdMarker.spec.ts holds the script to.
+const MIN_BUNDLE_ID_CODE_MARKER = "HOT_UPDATER_MIN_BUNDLE_ID:";
+
 const directories: string[] = [];
 
 const readPackageFile = (path: string) =>
@@ -50,7 +54,15 @@ const runBuildToolPlugin = (env: Record<string, string> = {}) => {
     "utf8",
   );
   expect(source).toContain('@_cdecl("HotUpdaterBuildMinBundleId")');
-  return /^ {4}"([^"]+)"$/m.exec(source)?.[1];
+  // One marked literal in the binary, whose marker is dropped at runtime.
+  expect(source).toContain(
+    `return embedded.substring(from: ${MIN_BUNDLE_ID_CODE_MARKER.length}) as NSString`,
+  );
+  const embedded = /^ {4}let embedded: NSString = "([^"]+)"$/m.exec(
+    source,
+  )?.[1];
+  expect(embedded?.startsWith(MIN_BUNDLE_ID_CODE_MARKER)).toBe(true);
+  return embedded?.slice(MIN_BUNDLE_ID_CODE_MARKER.length);
 };
 
 afterEach(() => {

@@ -196,7 +196,7 @@ jobs:
               -destination "generic/platform=iOS Simulator" \
               -derivedDataPath DerivedData build >&2
             strings DerivedData/Build/Products/Release-iphonesimulator/HotUpdaterExample.app/HotUpdaterExample \
-              | grep -E '^[0-9a-f]{8}-[0-9a-f]{4}-7000-8000-000000000000$' | sort -u
+              | grep -E '^HOT_UPDATER_MIN_BUNDLE_ID:[0-9a-f]{8}-[0-9a-f]{4}-7000-8000-000000000000$' | sort -u
           }
           first=$(build)
           second=$(build)

@@ -26,6 +26,11 @@ abstract class GenerateHotUpdaterMinBundleIdTask extends DefaultTask {
       throw new GradleException("MIN_BUNDLE_ID must be a UUIDv7, got: ${getMinBundleId().get()}")
     }
 
+    // Marks MIN_BUNDLE_ID among the app's other UUIDv7 strings for
+    // `native-build import`: MIN_BUNDLE_ID_CODE_MARKER in @hot-updater/protocol,
+    // which NativeBuildValues drops at runtime.
+    def embedded = "HOT_UPDATER_MIN_BUNDLE_ID:${minBundleId}"
+
     def source = getOutputDirectory().file("com/hotupdater/HotUpdaterMinBundleId.java").get().asFile
     source.parentFile.mkdirs()
     source.text = """package com.hotupdater;
@@ -35,7 +40,7 @@ final class HotUpdaterMinBundleId {
   private HotUpdaterMinBundleId() {}
 
   static String get() {
-    return "${minBundleId}";
+    return "${embedded}";
   }
 }
 """
