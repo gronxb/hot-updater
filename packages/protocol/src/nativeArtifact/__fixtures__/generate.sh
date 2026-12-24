@@ -13,6 +13,13 @@ MIN_BUNDLE_ID=019a2b3c-4d5e-7000-8000-000000000000
 OTHER_UUID_V7=019a2b3c-4d5e-7abc-9def-0123456789ab
 FINGERPRINT=5de1cdbfefdc1f0b4a1b3c36ed83c246dff317dd540c0393ca76fa758026ec8f
 SANDBOX_MARKER=HOT_UPDATER_SANDBOX_NATIVE_LAYER
+FINGERPRINT_MARKER=HOT_UPDATER_FINGERPRINT:
+# Two SHA-256 strings of BouncyCastle's CryptoServicesRegistrar, which an app
+# that links it holds beside its fingerprint.
+LIBRARY_HASHES=(
+  b0b4417601b59cbc9d8ac8f935cadaec4f5fbb2f23785609ae466748d9b5a536
+  f8183668ba5fc5bb06b5981e6d8b795d30b8978d43ca0ec572e37e09939a9773
+)
 
 sdk="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 build_tools=$(print -l "$sdk"/build-tools/*(/) | sort -V | tail -1)
@@ -47,6 +54,9 @@ dex classes.dex "$MIN_BUNDLE_ID" "$FINGERPRINT"
 dex other.dex "$OTHER_UUID_V7" ""
 dex plain.dex "" ""
 dex sandbox.dex "$MIN_BUNDLE_ID" "$FINGERPRINT" "$SANDBOX_MARKER"
+dex marked.dex "$MIN_BUNDLE_ID" "$FINGERPRINT_MARKER$FINGERPRINT"
+# A library's code, in a dex of its own as multidex splits an app.
+dex library.dex "$LIBRARY_HASHES[1]" "$LIBRARY_HASHES[2]"
 
 # Manifests: aapt2 links each into an .apk (binary XML) and with
 # --proto-format into the form an .aab's module holds.
@@ -184,13 +194,13 @@ manifest launcher '>
 # another UUIDv7, and a universal binary whose x86_64 slice holds another
 # UUIDv7, so arm64's is the one read.
 macho() {
-  local arch=$1 min_bundle_id=$2 output=$3 marker=${4:-}
+  local arch=$1 min_bundle_id=$2 output=$3 marker=${4:-} fingerprint=${5:-$FINGERPRINT}
   local marker_call=""
   [[ -n "$marker" ]] && marker_call="puts(\"$marker\");"
   cat > "$tmp/app.c" <<EOF
 #include <stdio.h>
 const char *min_bundle_id(void) { return "$min_bundle_id"; }
-const char *fingerprint(void) { return "$FINGERPRINT"; }
+const char *fingerprint(void) { return "$fingerprint"; }
 const char *label(void) { return "id=$OTHER_UUID_V7"; }
 int main(void) { puts(min_bundle_id()); puts(fingerprint()); puts(label()); $marker_call return 0; }
 EOF
@@ -200,6 +210,8 @@ EOF
 macho arm64 "$MIN_BUNDLE_ID" App
 macho arm64 "$OTHER_UUID_V7" App-other
 macho arm64 "$MIN_BUNDLE_ID" App-sandbox "$SANDBOX_MARKER"
+# One whose fingerprint is marked, linked with a library's SHA-256 string.
+macho arm64 "$MIN_BUNDLE_ID" App-marked "$LIBRARY_HASHES[1]" "$FINGERPRINT_MARKER$FINGERPRINT"
 macho x86_64 "$OTHER_UUID_V7" "$tmp/App-x86_64"
 lipo -create App "$tmp/App-x86_64" -output App-universal
 

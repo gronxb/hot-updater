@@ -166,7 +166,7 @@ export const checkNativeArtifact = (
     } else if (others.length > 0) {
       refuse(
         "AMBIGUOUS_FINGERPRINT",
-        `The app's code holds several SHA-256 strings (${info.fingerprintCandidates.join(", ")}), so which is its fingerprint can't be told.`,
+        `The app's code holds several SHA-256 strings (${info.fingerprintCandidates.join(", ")}), so which is its fingerprint can't be told. Rebuild the app with hot-updater 1.2.12 or later, which marks its fingerprint.`,
       );
     } else {
       fingerprintHash = fingerprint;

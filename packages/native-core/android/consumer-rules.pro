@@ -7,3 +7,7 @@
 
 # JNI resolves this class and its native methods by name.
 -keep class com.hotupdater.RuntimeCrashMonitor { native <methods>; }
+
+# The fingerprint literal `hot-updater native-build import` reads from the
+# built app. R8 otherwise inlines it and folds its marker away.
+-keep class com.hotupdater.HotUpdaterBuildFingerprintHash { *; }

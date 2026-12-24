@@ -235,6 +235,50 @@ describe("readNativeArtifact", () => {
     );
   });
 
+  // https://github.com/gronxb/hot-updater/issues/2158
+  describe("in an app whose libraries hold SHA-256 strings of their own", () => {
+    it.each([
+      [
+        "apk",
+        apk({
+          "classes.dex": fixture("marked.dex"),
+          "classes2.dex": fixture("library.dex"),
+        }),
+      ],
+      [
+        "aab",
+        aab({
+          "base/dex/classes.dex": fixture("marked.dex"),
+          "base/dex/classes2.dex": fixture("library.dex"),
+        }),
+      ],
+      ["ipa", ipa({ "Payload/App.app/App": fixture("App-marked") })],
+    ] as const)(
+      "takes the fingerprint the SDK marked in an .%s",
+      async (kind, files) => {
+        const info = await read(files, `app.${kind}`);
+        expect(info.fingerprintCandidates).toEqual([FINGERPRINT]);
+        expect(
+          checkNativeArtifact(info, { updateStrategy: "fingerprint" }),
+        ).toMatchObject({ ok: true, build: { fingerprintHash: FINGERPRINT } });
+      },
+    );
+
+    it("refuses to guess in a build from an SDK that marks no fingerprint", async () => {
+      const info = await read(
+        apk({ "classes2.dex": fixture("library.dex") }),
+        "app.apk",
+      );
+      expect(info.fingerprintCandidates).toHaveLength(3);
+      expect(
+        checkNativeArtifact(info, { updateStrategy: "fingerprint" }),
+      ).toMatchObject({
+        ok: false,
+        problems: [{ code: "AMBIGUOUS_FINGERPRINT" }],
+      });
+    });
+  });
+
   it("reads an .ipa's binary Info.plist and its executable's C strings", async () => {
     expect(await read(ipa(), "App.ipa")).toEqual({
       platform: "ios",
