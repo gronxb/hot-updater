@@ -74,7 +74,7 @@ export interface NativeArtifactInfo {
   /**
    * The MIN_BUNDLE_ID the native SDK's build step compiles in, after
    * `MIN_BUNDLE_ID_CODE_MARKER`. Without a marked one, which SDKs before
-   * 1.2.13 compile in, every UUIDv7 string literal in the app's code.
+   * 1.2.12 compile in, every UUIDv7 string literal in the app's code.
    */
   readonly minBundleIdCandidates: readonly string[];
   /**
