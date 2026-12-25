@@ -1,3 +1,4 @@
+import HotUpdaterCore
 @_spi(Testing) import HotUpdaterNitro
 import NitroUIApp
 import NitroUIDev
