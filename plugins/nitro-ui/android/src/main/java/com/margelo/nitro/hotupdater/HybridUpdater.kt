@@ -147,7 +147,6 @@ internal object HotUpdaterOTAProvider : OTABundleProvider {
     private var fallbackStart = false
     private var pendingFallbackReload = false
     private var pendingEmbeddedFallback = false
-    private var pendingEmbeddedRecoveryReload = false
     private var bootGeneration = 0L
     private var activeBundle: OTABundleDescriptor? = null
     private var launchConfirmed = false
@@ -175,14 +174,6 @@ internal object HotUpdaterOTAProvider : OTABundleProvider {
         fallbackStart = pendingFallbackReload
         pendingFallbackReload = false
         pendingEmbeddedFallback = false
-        if (pendingEmbeddedRecoveryReload) {
-            // recoverToEmbedded() already prepared the embedded launch and saved
-            // LaunchReport(RECOVERED); skip beginRuntime() so the report is preserved.
-            pendingEmbeddedRecoveryReload = false
-            HotUpdaterAssetProvider.setBundleDirectory(null)
-            beginBootState(null)
-            return null
-        }
         val client = HotUpdaterBridge.configuredClient()
         val file = client.beginRuntime()
         HotUpdaterAssetProvider.setBundleDirectory(file?.parentFile)
@@ -230,7 +221,6 @@ internal object HotUpdaterOTAProvider : OTABundleProvider {
 
     override fun willBootEmbedded() {
         HotUpdaterAssetProvider.setBundleDirectory(null)
-        pendingEmbeddedRecoveryReload = false
         if (!pendingEmbeddedFallback) {
             fallbackStart = true
             HotUpdaterBridge.configuredClient().recoverToEmbedded()
@@ -284,13 +274,12 @@ internal object HotUpdaterOTAProvider : OTABundleProvider {
         Log.e(HotUpdater.TAG, "Uncaught Nitro UI error ($source): $message")
         val bundle = activeBundle ?: return
         if (launchConfirmed || recoveryReloadRequested || !bundle.isOTA) return
-        cancelPendingConfirmation()
         val client = HotUpdaterBridge.configuredClient()
+        // Only roll back an unverified OTA on its first launch. Already-verified
+        // stable bundles return false from rejectFailedLaunch and must stay in place.
         val rejected = bundle.filePath?.let { client.rejectFailedLaunch(File(it)) } == true
-        if (!rejected) {
-            client.recoverToEmbedded()
-            pendingEmbeddedRecoveryReload = true
-        }
+        if (!rejected) return
+        cancelPendingConfirmation()
         recoveryReloadRequested = true
         pendingFallbackReload = true
         mainHandler.post { AndroidHost.reload?.invoke() }

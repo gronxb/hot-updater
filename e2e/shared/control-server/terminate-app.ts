@@ -9,7 +9,7 @@ type Execute = (command: string, args: string[]) => Promise<unknown>;
 export async function terminateApp(
   target: { platform: "ios" | "android"; deviceId: string; appId: string },
   execute: Execute = (command, args) =>
-    execFileAsync(command, args, { timeout: 15_000 }),
+    execFileAsync(command, args, { timeout: 60_000 }),
 ): Promise<void> {
   if (!target.deviceId || !target.appId) {
     throw new Error("App termination requires an explicit device and app ID");

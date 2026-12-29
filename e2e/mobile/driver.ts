@@ -362,7 +362,19 @@ export class MobileAppDriver implements ScenarioAppDriver {
       if (this.backgrounded) await this.openApp({ relaunch: false });
       const diagnostics = screen.getByText("Diagnostics", { exact: true });
       const select = screen.getByText("Open control", { exact: true });
-      await diagnostics.tap();
+      try {
+        await diagnostics.tap();
+      } catch (error) {
+        // After a long cold Xcode build, agent-device's first iOS XCTest runner
+        // connection can drain before reconnecting cleanly on the next tap.
+        if (
+          !(error instanceof Error) ||
+          !/Runner session became terminal during connect/i.test(error.message)
+        )
+          throw error;
+        this.options.signal.throwIfAborted();
+        await diagnostics.tap();
+      }
       // Opening the selector is idempotent. A focus change can consume the
       // first tap while Android dismisses the previous field's keyboard.
       await expect

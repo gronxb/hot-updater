@@ -159,7 +159,6 @@ private final class HotUpdaterOTAProvider: OTABundleProvider {
     private var lastEmbeddedFileURL: URL?
     private var backgroundLaunch: URL?
     private var pendingEmbeddedFallback = false
-    private var pendingEmbeddedRecoveryReload = false
     private var bootGeneration: UInt64 = 0
     private var activeBundle: OTABundleDescriptor?
     private var launchConfirmed = false
@@ -239,14 +238,6 @@ private final class HotUpdaterOTAProvider: OTABundleProvider {
     func resolveBundle(embeddedFileURL: URL) -> OTABundleDescriptor? {
         lastEmbeddedFileURL = embeddedFileURL
         pendingEmbeddedFallback = false
-        if pendingEmbeddedRecoveryReload {
-            // recoverToEmbedded() already prepared the embedded launch and wrote
-            // LaunchReport(RECOVERED); skip beginRuntime() so the report is preserved.
-            pendingEmbeddedRecoveryReload = false
-            HotUpdaterAssetProvider.shared.setBundleDirectory(nil)
-            beginBootState(bundle: nil)
-            return nil
-        }
         guard let client = clientProvider?() else {
             HotUpdaterAssetProvider.shared.setBundleDirectory(nil)
             beginBootState(bundle: nil)
@@ -295,7 +286,6 @@ private final class HotUpdaterOTAProvider: OTABundleProvider {
 
     func willBootEmbedded() {
         HotUpdaterAssetProvider.shared.setBundleDirectory(nil)
-        pendingEmbeddedRecoveryReload = false
         if !pendingEmbeddedFallback, let client = clientProvider?() {
             let embedded = lastEmbeddedFileURL ?? Bundle.main.bundleURL.appendingPathComponent("main.hbc")
             let inForeground = isInForeground
@@ -344,15 +334,13 @@ private final class HotUpdaterOTAProvider: OTABundleProvider {
               let bundle = activeBundle,
               bundle.isOTA,
               let client = clientProvider?() else { return }
-        cancelPendingConfirmation()
-        ensureForegroundVerification(client)
-        let embedded = lastEmbeddedFileURL ?? Bundle.main.bundleURL.appendingPathComponent("main.hbc")
-        let inForeground = isInForeground
-        if !client.rejectFailedLaunch(bundle.fileURL) {
-            backgroundLaunch = inForeground ? nil : embedded
-            _ = client.recoverToEmbedded(embedded: embedded, verifiesContent: inForeground)
-            pendingEmbeddedRecoveryReload = true
+        if isInForeground {
+            ensureForegroundVerification(client)
         }
+        // Only roll back an unverified OTA on its first launch. Already-verified
+        // stable bundles return false from rejectFailedLaunch and must stay in place.
+        guard client.rejectFailedLaunch(bundle.fileURL) else { return }
+        cancelPendingConfirmation()
         recoveryReloadRequested = true
         (UIApplication.shared.delegate as? any RuntimeReloadableAppDelegate)?.reloadRuntime()
     }

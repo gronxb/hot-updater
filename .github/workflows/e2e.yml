@@ -235,7 +235,7 @@ jobs:
       needs.plan.outputs.should_run == 'true' &&
       needs.plan.outputs.has_ios == 'true'
     runs-on: ${{ matrix.cell.example == 'nitro-ui' && 'xcode-27' || 'macos-15' }}
-    timeout-minutes: 150
+    timeout-minutes: 240
     environment: ${{ needs.plan.outputs.profile_environment }}
     permissions:
       contents: read
