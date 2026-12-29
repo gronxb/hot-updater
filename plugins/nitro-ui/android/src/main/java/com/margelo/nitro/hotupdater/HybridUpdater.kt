@@ -134,6 +134,11 @@ internal object HotUpdaterAssetProvider : OTAAssetProvider {
 
 internal object HotUpdaterOTAProvider : OTABundleProvider {
     private const val CANONICAL_SOURCE_URL = "app:///main.hbc"
+
+    // Wait past the first rendered frame so React initial render, effects, and
+    // OTABundleProvider's main-Looper UncaughtErrorReporter dispatch run before
+    // the OTA bundle is marked verified.
+    private const val LAUNCH_CONFIRMATION_DELAY_MS = 500L
     private val mainHandler = Handler(Looper.getMainLooper())
 
     // Main thread only: Nitro UI resolves bundles, recovers from start failures,
@@ -147,8 +152,18 @@ internal object HotUpdaterOTAProvider : OTABundleProvider {
     private var activeBundle: OTABundleDescriptor? = null
     private var launchConfirmed = false
     private var recoveryReloadRequested = false
+    private var pendingFrameCallback: Choreographer.FrameCallback? = null
+    private var pendingConfirmation: Runnable? = null
+
+    private fun cancelPendingConfirmation() {
+        pendingFrameCallback?.let { Choreographer.getInstance().removeFrameCallback(it) }
+        pendingFrameCallback = null
+        pendingConfirmation?.let { mainHandler.removeCallbacks(it) }
+        pendingConfirmation = null
+    }
 
     private fun beginBootState(bundle: OTABundleDescriptor?) {
+        cancelPendingConfirmation()
         bootGeneration += 1
         activeBundle = bundle
         launchConfirmed = false
@@ -236,19 +251,30 @@ internal object HotUpdaterOTAProvider : OTABundleProvider {
 
     override fun notifyForegroundLaunch(bundle: OTABundleDescriptor) {
         if (!bundle.isOTA) {
+            cancelPendingConfirmation()
             confirmLaunch()
             return
         }
+        cancelPendingConfirmation()
         val generation = bootGeneration
-        // Defer confirmation past the first frame and pending main-Looper tasks so
+        // Defer confirmation past the first frame and a short startup window so
         // uncaught React render or effect errors posted by UncaughtErrorReporter
         // roll back before the OTA bundle is marked verified.
-        Choreographer.getInstance().postFrameCallback {
-            mainHandler.post {
-                if (generation != bootGeneration || launchConfirmed || recoveryReloadRequested) return@post
-                confirmLaunch()
+        val frameCallback =
+            Choreographer.FrameCallback {
+                pendingFrameCallback = null
+                if (generation != bootGeneration || launchConfirmed || recoveryReloadRequested) return@FrameCallback
+                val runnable =
+                    Runnable {
+                        pendingConfirmation = null
+                        if (generation != bootGeneration || launchConfirmed || recoveryReloadRequested) return@Runnable
+                        confirmLaunch()
+                    }
+                pendingConfirmation = runnable
+                mainHandler.postDelayed(runnable, LAUNCH_CONFIRMATION_DELAY_MS)
             }
-        }
+        pendingFrameCallback = frameCallback
+        Choreographer.getInstance().postFrameCallback(frameCallback)
     }
 
     override fun reportUncaughtError(
@@ -258,6 +284,7 @@ internal object HotUpdaterOTAProvider : OTABundleProvider {
         Log.e(HotUpdater.TAG, "Uncaught Nitro UI error ($source): $message")
         val bundle = activeBundle ?: return
         if (launchConfirmed || recoveryReloadRequested || !bundle.isOTA) return
+        cancelPendingConfirmation()
         val client = HotUpdaterBridge.configuredClient()
         val rejected = bundle.filePath?.let { client.rejectFailedLaunch(File(it)) } == true
         if (!rejected) {

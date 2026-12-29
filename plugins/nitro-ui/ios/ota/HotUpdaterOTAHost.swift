@@ -150,6 +150,10 @@ private final class HotUpdaterOTAProvider: OTABundleProvider {
     static let shared = HotUpdaterOTAProvider()
 
     private static let canonicalSourceURL = URL(string: "app:///main.hbc")!
+    // Wait past the first rendered frame so React initial render, effects, and
+    // NitroUIAppDelegate's MainActor UncaughtErrorReporter dispatch run before
+    // the OTA bundle is marked verified.
+    private static let launchConfirmationDelaySeconds: TimeInterval = 0.5
 
     var clientProvider: (@Sendable () -> HotUpdaterClient?)?
     private var lastEmbeddedFileURL: URL?
@@ -160,6 +164,7 @@ private final class HotUpdaterOTAProvider: OTABundleProvider {
     private var activeBundle: OTABundleDescriptor?
     private var launchConfirmed = false
     private var recoveryReloadRequested = false
+    private var pendingConfirmation: DispatchWorkItem?
     private var lifecycleObserversInstalled = false
 
     private var isActivePrewarm: Bool {
@@ -218,7 +223,13 @@ private final class HotUpdaterOTAProvider: OTABundleProvider {
         _ = client.launchURL(embedded: embedded)
     }
 
+    private func cancelPendingConfirmation() {
+        pendingConfirmation?.cancel()
+        pendingConfirmation = nil
+    }
+
     private func beginBootState(bundle: OTABundleDescriptor?) {
+        cancelPendingConfirmation()
         bootGeneration &+= 1
         activeBundle = bundle
         launchConfirmed = false
@@ -301,25 +312,29 @@ private final class HotUpdaterOTAProvider: OTABundleProvider {
         // first rendered frame are still attributed even if didFinishLaunching saw .background.
         ensureForegroundVerification(client)
         if !bundle.isOTA {
+            cancelPendingConfirmation()
             launchConfirmed = true
             client.markLaunchCompleted()
             return
         }
+        cancelPendingConfirmation()
         let generation = bootGeneration
-        // Defer confirmation past the first render/microtask drain so uncaught
+        // Defer confirmation past the first render/effect settle window so uncaught
         // React render or effect errors posted by UncaughtErrorReporter roll back
         // before the OTA bundle is marked verified.
-        DispatchQueue.main.async {
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard generation == self.bootGeneration,
-                          !self.launchConfirmed,
-                          !self.recoveryReloadRequested else { return }
-                    self.launchConfirmed = true
-                    client.markLaunchCompleted()
-                }
+        let workItem = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self,
+                      generation == self.bootGeneration,
+                      !self.launchConfirmed,
+                      !self.recoveryReloadRequested else { return }
+                self.pendingConfirmation = nil
+                self.launchConfirmed = true
+                client.markLaunchCompleted()
             }
         }
+        pendingConfirmation = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.launchConfirmationDelaySeconds, execute: workItem)
     }
 
     func reportUncaughtError(source: String, message: String) {
@@ -329,6 +344,7 @@ private final class HotUpdaterOTAProvider: OTABundleProvider {
               let bundle = activeBundle,
               bundle.isOTA,
               let client = clientProvider?() else { return }
+        cancelPendingConfirmation()
         ensureForegroundVerification(client)
         let embedded = lastEmbeddedFileURL ?? Bundle.main.bundleURL.appendingPathComponent("main.hbc")
         let inForeground = isInForeground
