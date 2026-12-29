@@ -264,6 +264,13 @@ export async function runUpdateFlow() {
 To check at launch, as `expo-updates` does by default, wrap the root with
 [`hotUpdater.wrap`](/docs/react-native-api/wrap) instead.
 
+Update UI built on `expo-updates`, such as the banner of
+`@ddedic/expo-fancy-ota-updates`, stops working once `expo-updates` is gone. To
+keep a "restart to update" banner, use a client plugin such as the community
+[`hot-updater-update-banner`](/docs/concepts/plugin-system#community-adapters-and-plugins),
+or read [`useHotUpdaterStore`](/docs/react-native-api/useHotUpdaterStore) in your
+own component.
+
 <Callout title="Set the variables where you deploy">
   Native builds and OTA bundles both read these variables. `hot-updater deploy`
   bundles where it runs, so set them there too, and not only in your native
