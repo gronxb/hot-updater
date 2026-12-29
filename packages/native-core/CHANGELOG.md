@@ -1,5 +1,7 @@
 # @hot-updater/native-core
 
+## 1.2.13
+
 ## 1.2.12
 
 ### Patch Changes
