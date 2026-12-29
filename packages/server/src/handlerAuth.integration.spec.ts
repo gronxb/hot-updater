@@ -1,6 +1,7 @@
 import { createReleaseCatalogTestStorage } from "@hot-updater/test-utils";
 import { Hono } from "hono";
 import { bearerAuth } from "hono/bearer-auth";
+import { mount } from "hono/mount";
 import { describe, expect, it } from "vitest";
 
 import { createHotUpdater } from "./index";
@@ -16,8 +17,8 @@ describe("framework-owned admin authentication", () => {
     const adminToken = "test-management-token";
     const app = new Hono();
     app.use("/hot-updater/admin/*", bearerAuth({ token: adminToken }));
-    app.mount("/hot-updater/admin", hotUpdater.handlers.admin);
-    app.mount("/hot-updater", hotUpdater.handlers.client);
+    app.all("/hot-updater/admin/*", mount(hotUpdater.handlers.admin));
+    app.all("/hot-updater/*", mount(hotUpdater.handlers.client));
 
     const clientResponse = await app.request("/hot-updater/version");
     const unauthorizedAdmin = await app.request("/hot-updater/admin/channels");

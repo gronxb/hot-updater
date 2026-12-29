@@ -1,5 +1,15 @@
 # @hot-updater/supabase
 
+## 1.2.13
+
+### Patch Changes
+
+- bbfc0d7: Migrate Hono runtime templates and dependencies to Hono v5 (`hono` 5.0.6, `@hono/lambda-edge` 1.0.3), replacing removed `app.mount()` calls with `mount()` from `hono/mount` and resolving subpath npm specifiers in Supabase Edge Function import maps.
+- @hot-updater/cli-tools@1.2.13
+  - @hot-updater/protocol@1.2.13
+  - @hot-updater/server@1.2.13
+  - @hot-updater/plugin-core@1.2.13
+
 ## 1.2.12
 
 ### Patch Changes

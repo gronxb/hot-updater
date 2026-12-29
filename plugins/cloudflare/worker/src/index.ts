@@ -6,6 +6,7 @@ import {
 } from "@hot-updater/server/plugins";
 import { env } from "cloudflare:workers";
 import { Hono } from "hono";
+import { mount } from "hono/mount";
 
 import { d1Database, r2Storage } from "../../src/worker";
 
@@ -83,8 +84,9 @@ const hotUpdater = createHotUpdater({
 
 const app = new Hono<{ Bindings: CloudflareWorkerEnv }>();
 
-app.mount(HOT_UPDATER_BASE_PATH, (request: Request) =>
-  hotUpdater.handlers.client(request),
+app.all(
+  `${HOT_UPDATER_BASE_PATH.replace(/\/$/, "")}/*`,
+  mount((request: Request) => hotUpdater.handlers.client(request)),
 );
 
 export default app;

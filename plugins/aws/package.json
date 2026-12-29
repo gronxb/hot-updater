@@ -1,7 +1,7 @@
 {
   "name": "@hot-updater/aws",
   "type": "module",
-  "version": "1.2.12",
+  "version": "1.2.13",
   "description": "AWS storage and database adapters for Hot Updater",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",
@@ -68,6 +68,7 @@
     "@hot-updater/plugin-core": "workspace:*",
     "@hot-updater/server": "workspace:*",
     "@hot-updater/storage-s3": "workspace:*",
+    "@hono/lambda-edge": "catalog:hono",
     "hono": "catalog:hono"
   }
 }

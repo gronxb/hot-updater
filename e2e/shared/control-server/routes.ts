@@ -105,7 +105,9 @@ app.onError((error, c) => {
 });
 
 app.post("/e2e/jobs/bootstrap", async (c) => {
-  return c.json({ jobId: startBootstrapJob(await c.req.json()) });
+  return c.json({
+    jobId: startBootstrapJob((await c.req.json()) as { deviceId?: string }),
+  });
 });
 
 app.post("/e2e/jobs/reset-remote-bundles", async (c) => {
@@ -196,13 +198,13 @@ app.get("/e2e/headless-transfer/:nonce", (c) =>
   ),
 );
 app.post("/e2e/prepare-headless-transfer", async (c) => {
-  const { bundleId } = await c.req.json();
+  const { bundleId } = (await c.req.json()) as { bundleId?: unknown };
   if (typeof bundleId !== "string" || !bundleId)
     return c.json({ error: "bundleId required" }, 400);
   return c.json(prepareHeadlessTransfer(bundleId));
 });
 app.post("/e2e/wait-for-headless-transfer", async (c) => {
-  const { bundleId } = await c.req.json();
+  const { bundleId } = (await c.req.json()) as { bundleId?: unknown };
   if (typeof bundleId !== "string" || !bundleId)
     return c.json({ error: "bundleId required" }, 400);
   return c.json(await waitForHeadlessDownload(bundleId));

@@ -33,7 +33,9 @@ npm install -D hot-updater drizzle-kit tsx typescript @types/node
 ## Build configuration
 
 The Dockerfile below expects a CommonJS TypeScript build that preserves the
-project-root layout under `dist`:
+project-root layout under `dist`. `"module": "NodeNext"` lets TypeScript import
+ESM-only Hono 5 on Node.js 24, and `"types": ["node"]` exposes Node globals
+such as `process` on TypeScript 6+:
 
 ```jsonc title="package.json (excerpt)"
 {
@@ -48,12 +50,14 @@ project-root layout under `dist`:
 {
   "compilerOptions": {
     "esModuleInterop": true,
-    "module": "Node16",
-    "moduleResolution": "Node16",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
     "outDir": "dist",
+    "rootDir": ".",
     "skipLibCheck": true,
     "strict": true,
     "target": "ES2022",
+    "types": ["node"],
   },
   "include": ["src", "hot-updater-schema.ts"], // [!code ++]
 }
@@ -108,6 +112,7 @@ Create the server entry point.
 import { Hono } from "hono";
 import { serve } from "@hono/node-server";
 import { bearerAuth } from "hono/bearer-auth"; // [!code ++]
+import { mount } from "hono/mount"; // [!code ++]
 import { hotUpdater } from "./hotUpdater"; // [!code ++]
 
 const adminToken = process.env.HOT_UPDATER_ADMIN_TOKEN;
@@ -118,8 +123,8 @@ if (!adminToken) {
 const app = new Hono();
 
 app.use("/hot-updater/admin/*", bearerAuth({ token: adminToken })); // [!code ++]
-app.mount("/hot-updater/admin", hotUpdater.handlers.admin); // [!code ++]
-app.mount("/hot-updater", hotUpdater.handlers.client); // [!code ++]
+app.all("/hot-updater/admin/*", mount(hotUpdater.handlers.admin)); // [!code ++]
+app.all("/hot-updater/*", mount(hotUpdater.handlers.client)); // [!code ++]
 
 const port = Number(process.env.PORT) || 3000;
 
@@ -133,7 +138,7 @@ The specific admin middleware and mount must be registered before the broader
 client mount. Omit both to deploy a client-only server.
 </Callout>
 
-When using Hono `mount()`:
+When mounting handlers with `mount()` from `hono/mount`:
 
 - update-check routes such as `/hot-updater/release-catalogs/*` and
   `/hot-updater/artifacts/*` are usually exposed for app clients, but that is a

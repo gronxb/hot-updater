@@ -645,6 +645,7 @@ before the broader client handler. Keep the old server/routes deployed:
 ```ts title="src/app.ts (v1 server)"
 import { Hono } from "hono";
 import { bearerAuth } from "hono/bearer-auth";
+import { mount } from "hono/mount";
 import { hotUpdater } from "./hotUpdater";
 
 const adminToken = process.env.HOT_UPDATER_ADMIN_TOKEN;
@@ -652,14 +653,15 @@ if (!adminToken) throw new Error("HOT_UPDATER_ADMIN_TOKEN is required");
 
 const app = new Hono();
 app.use("/hot-updater/admin/*", bearerAuth({ token: adminToken }));
-app.mount("/hot-updater/admin", hotUpdater.handlers.admin);
-app.mount("/hot-updater", hotUpdater.handlers.client);
+app.all("/hot-updater/admin/*", mount(hotUpdater.handlers.admin));
+app.all("/hot-updater/*", mount(hotUpdater.handlers.client));
 export default app;
 ```
 
-Use your existing framework's equivalent authentication/mount mechanism if it
-is not Hono. Deploy this server at the new v1 origin through your existing
-hosting workflow. For this example, the app uses
+Use `app.mount(...)` instead of `mount()` from `hono/mount` if your server is
+still on Hono 4, or your existing framework's equivalent authentication/mount
+mechanism if it is not Hono. Deploy this server at the new v1 origin through
+your existing hosting workflow. For this example, the app uses
 `https://updates-v1.example.com/hot-updater`.
 
 In the app's deployment config, keep the build adapter and storage pointing at

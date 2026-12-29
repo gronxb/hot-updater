@@ -83,12 +83,15 @@ catalogs:
       specifier: 14.2.0
       version: 14.2.0
   hono:
+    '@hono/lambda-edge':
+      specifier: 1.0.3
+      version: 1.0.3
     '@hono/node-server':
-      specifier: 1.19.17
-      version: 1.19.17
+      specifier: 2.2.0
+      version: 2.2.0
     hono:
-      specifier: 4.13.21
-      version: 4.13.21
+      specifier: 5.0.6
+      version: 5.0.6
   supabase:
     '@supabase/supabase-js':
       specifier: 2.76.1
@@ -151,7 +154,7 @@ importers:
         version: 0.13.0(@e2e-dev/core@0.26.0)(e2e@0.26.0)
       '@hono/node-server':
         specifier: catalog:hono
-        version: 1.19.17(hono@4.13.21)
+        version: 2.2.0(hono@5.0.6)
       '@hot-updater/aws':
         specifier: workspace:*
         version: link:plugins/aws
@@ -211,7 +214,7 @@ importers:
         version: 9.5.2
       hono:
         specifier: catalog:hono
-        version: 4.13.21
+        version: 5.0.6
       jsqr:
         specifier: 1.4.0
         version: 1.4.0
@@ -467,7 +470,7 @@ importers:
         version: 0.4.1
       '@hono/node-server':
         specifier: catalog:hono
-        version: 1.19.17(hono@4.13.21)
+        version: 2.2.0(hono@5.0.6)
       '@hot-updater/aws':
         specifier: workspace:*
         version: link:../../plugins/aws
@@ -497,7 +500,7 @@ importers:
         version: 9.5.2
       hono:
         specifier: catalog:hono
-        version: 4.13.21
+        version: 5.0.6
       hot-updater:
         specifier: workspace:*
         version: link:../../packages/hot-updater
@@ -512,7 +515,7 @@ importers:
     dependencies:
       '@hono/node-server':
         specifier: catalog:hono
-        version: 1.19.17(hono@4.13.21)
+        version: 2.2.0(hono@5.0.6)
       '@hot-updater/aws':
         specifier: workspace:*
         version: link:../../plugins/aws
@@ -521,7 +524,7 @@ importers:
         version: link:../../packages/server
       hono:
         specifier: catalog:hono
-        version: 4.13.21
+        version: 5.0.6
     devDependencies:
       '@aws-sdk/client-dynamodb':
         specifier: 3.1066.0
@@ -567,7 +570,7 @@ importers:
     dependencies:
       '@hono/node-server':
         specifier: catalog:hono
-        version: 1.19.17(hono@4.13.21)
+        version: 2.2.0(hono@5.0.6)
       '@hot-updater/aws':
         specifier: workspace:*
         version: link:../../plugins/aws
@@ -579,7 +582,7 @@ importers:
         version: link:../../packages/server
       hono:
         specifier: catalog:hono
-        version: 4.13.21
+        version: 5.0.6
       kysely:
         specifier: catalog:db
         version: 0.28.17
@@ -619,7 +622,7 @@ importers:
         version: 0.4.1
       '@hono/node-server':
         specifier: catalog:hono
-        version: 1.19.17(hono@4.13.21)
+        version: 2.2.0(hono@5.0.6)
       '@hot-updater/aws':
         specifier: workspace:*
         version: link:../../plugins/aws
@@ -631,7 +634,7 @@ importers:
         version: link:../../packages/server
       hono:
         specifier: catalog:hono
-        version: 4.13.21
+        version: 5.0.6
       kysely:
         specifier: catalog:db
         version: 0.28.17
@@ -665,7 +668,7 @@ importers:
     devDependencies:
       '@hono/node-server':
         specifier: catalog:hono
-        version: 1.19.17(hono@4.13.21)
+        version: 2.2.0(hono@5.0.6)
       '@hot-updater/aws':
         specifier: workspace:*
         version: link:../../plugins/aws
@@ -701,7 +704,7 @@ importers:
         version: 14.2.0
       hono:
         specifier: catalog:hono
-        version: 4.13.21
+        version: 5.0.6
       hot-updater:
         specifier: workspace:*
         version: link:../../packages/hot-updater
@@ -719,7 +722,7 @@ importers:
     devDependencies:
       '@hono/node-server':
         specifier: catalog:hono
-        version: 1.19.17(hono@4.13.21)
+        version: 2.2.0(hono@5.0.6)
       '@hot-updater/aws':
         specifier: workspace:*
         version: link:../../plugins/aws
@@ -749,7 +752,7 @@ importers:
         version: 9.5.2
       hono:
         specifier: catalog:hono
-        version: 4.13.21
+        version: 5.0.6
       hot-updater:
         specifier: workspace:*
         version: link:../../packages/hot-updater
@@ -2393,6 +2396,9 @@ importers:
       '@aws-sdk/s3-request-presigner':
         specifier: catalog:aws
         version: 3.1066.0
+      '@hono/lambda-edge':
+        specifier: catalog:hono
+        version: 1.0.3(hono@5.0.6)
       '@hot-updater/cli-tools':
         specifier: workspace:*
         version: link:../../packages/cli-tools
@@ -2407,7 +2413,7 @@ importers:
         version: link:../storage-s3
       hono:
         specifier: catalog:hono
-        version: 4.13.21
+        version: 5.0.6
     devDependencies:
       '@hot-updater/mock':
         specifier: workspace:*
@@ -2540,7 +2546,7 @@ importers:
         version: 4.2.0
       hono:
         specifier: catalog:hono
-        version: 4.13.21
+        version: 5.0.6
       uuidv7:
         specifier: 'catalog:'
         version: 1.2.1
@@ -2672,7 +2678,7 @@ importers:
         version: 10.7.0
       hono:
         specifier: catalog:hono
-        version: 4.13.21
+        version: 5.0.6
     devDependencies:
       '@hot-updater/mock':
         specifier: workspace:*
@@ -3023,7 +3029,7 @@ importers:
         version: 2.76.1
       hono:
         specifier: catalog:hono
-        version: 4.13.21
+        version: 5.0.6
       uuidv7:
         specifier: 'catalog:'
         version: 1.2.1
@@ -5938,6 +5944,12 @@ packages:
   '@hapi/topo@5.1.0':
     resolution: {integrity: sha512-foQZKJig7Ob0BMAYBfcJk8d77QtOe7Wo4ox7ff1lQYoNNAb6jwcY1ncdoy2e9wQZzvNy7ODZCYJkK8kzmcAnAg==}
 
+  '@hono/lambda-edge@1.0.3':
+    resolution: {integrity: sha512-wzT9pB+R+3hjpSBZfnAoqyUgOLU9YP/ED202aqy/+8omgGLxa0dpvmY6ODyXGvFNPRKKXGMdlKUY9jwFgu10dQ==}
+    engines: {node: '>=16.9.0'}
+    peerDependencies:
+      hono: '>=4.13.9 || ^5.0.0-0'
+
   '@hono/node-server@1.19.17':
     resolution: {integrity: sha512-dSneS5qhiauZWGDCeK4o695Xd9nUNjviSZCMQrj10eetr8Uln1ucn6bbphOM6UynAMMtNIzZNSpL9vnASJwrPQ==}
     engines: {node: '>=18.14.1'}
@@ -5949,6 +5961,12 @@ packages:
     engines: {node: '>=20'}
     peerDependencies:
       hono: ^4
+
+  '@hono/node-server@2.2.0':
+    resolution: {integrity: sha512-eRiJ2DMgLE5RPSUmU/MApJpXf5TqK3RnGdqXldPExzX/90FdXN4o92r4TDSXowMSEJ6HSNJB6XfBiuiGsqdP4g==}
+    engines: {node: '>=22.12.0'}
+    peerDependencies:
+      hono: ^4 || ^5.0.0-0
 
   '@hot-updater/react-native@file:packages/react-native':
     resolution: {directory: packages/react-native, type: directory}
@@ -14963,13 +14981,13 @@ packages:
   highlight.js@10.7.3:
     resolution: {integrity: sha512-tzcUFauisWKNHaRkN4Wjl/ZA07gENAjFl3J/c480dprkGTg5EQstgaNFqBfUqCq54kZRIEcreTsAgF/m2quD7A==}
 
-  hono@4.12.34:
-    resolution: {integrity: sha512-GqXJqY/xJkJmuloTrnV1ZEXG3fqte+VjkUqoRNZXcrUidiUOP4fMSIHHY4tsqZBK++kVyWmt/AAfSUuy57/eSA==}
-    engines: {node: '>=16.9.0'}
-
   hono@4.13.21:
     resolution: {integrity: sha512-h9UsguqfVk4kjUwLvQpHOmOaJpW10jz9lp8bvKUUa04wJG/fabKFBqXZ06D6LFaeKQZtUZRVeg0gfkTTEsX7Mw==}
     engines: {node: '>=16.9.0'}
+
+  hono@5.0.6:
+    resolution: {integrity: sha512-1mYlei4WmYX7vg/+hN1Ok4MLmC2U6quQBOG4xBfwVIuAzmfWMckdF8N7oNqRNZrsGLF7iuhMvvxt660gf/C5SQ==}
+    engines: {node: '>=22.12.0'}
 
   hookable@6.1.1:
     resolution: {integrity: sha512-U9LYDy1CwhMCnprUfeAZWZGByVbhd54hwepegYTK7Pi5NvqEj63ifz5z+xukznehT7i6NIZRu89Ay1AZmRsLEQ==}
@@ -26621,17 +26639,21 @@ snapshots:
     dependencies:
       '@hapi/hoek': 9.3.0
 
-  '@hono/node-server@1.19.17(hono@4.12.34)':
+  '@hono/lambda-edge@1.0.3(hono@5.0.6)':
     dependencies:
-      hono: 4.12.34
+      hono: 5.0.6
 
   '@hono/node-server@1.19.17(hono@4.13.21)':
     dependencies:
       hono: 4.13.21
 
-  '@hono/node-server@2.0.4(hono@4.12.34)':
+  '@hono/node-server@2.0.4(hono@4.13.21)':
     dependencies:
-      hono: 4.12.34
+      hono: 4.13.21
+
+  '@hono/node-server@2.2.0(hono@5.0.6)':
+    dependencies:
+      hono: 5.0.6
 
   '@hot-updater/react-native@file:packages/react-native(react-native@0.80.1(@babel/core@7.26.0)(@react-native-community/cli@21.1.2(@typescript/typescript6@6.0.2))(@types/react@19.2.15)(react@19.1.0))(react@19.1.0)':
     dependencies:
@@ -27637,7 +27659,7 @@ snapshots:
 
   '@modelcontextprotocol/sdk@1.29.0(zod@3.25.76)':
     dependencies:
-      '@hono/node-server': 1.19.17(hono@4.12.34)
+      '@hono/node-server': 1.19.17(hono@4.13.21)
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
       content-type: 1.0.5
@@ -27647,7 +27669,7 @@ snapshots:
       eventsource-parser: 3.1.0
       express: 5.2.1
       express-rate-limit: 8.5.2(express@5.2.1)
-      hono: 4.12.34
+      hono: 4.13.21
       jose: 6.2.3
       json-schema-typed: 8.0.2
       pkce-challenge: 5.0.1
@@ -27659,7 +27681,7 @@ snapshots:
 
   '@modelcontextprotocol/sdk@1.29.0(zod@4.4.3)':
     dependencies:
-      '@hono/node-server': 1.19.17(hono@4.12.34)
+      '@hono/node-server': 1.19.17(hono@4.13.21)
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
       content-type: 1.0.5
@@ -27669,7 +27691,7 @@ snapshots:
       eventsource-parser: 3.1.0
       express: 5.2.1
       express-rate-limit: 8.5.2(express@5.2.1)
-      hono: 4.12.34
+      hono: 4.13.21
       jose: 6.2.3
       json-schema-typed: 8.0.2
       pkce-challenge: 5.0.1
@@ -38407,9 +38429,9 @@ snapshots:
 
   highlight.js@10.7.3: {}
 
-  hono@4.12.34: {}
-
   hono@4.13.21: {}
+
+  hono@5.0.6: {}
 
   hookable@6.1.1: {}
 
@@ -47034,11 +47056,11 @@ snapshots:
 
   waku@1.0.0-beta.1(@types/node@24.13.2)(babel-plugin-react-compiler@1.0.0)(esbuild@0.28.1)(jiti@2.7.0)(react-dom@19.2.6(react@19.2.6))(react-server-dom-webpack@19.2.6(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(webpack@5.107.2(esbuild@0.28.1)))(react@19.2.6)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0):
     dependencies:
-      '@hono/node-server': 2.0.4(hono@4.12.34)
+      '@hono/node-server': 2.0.4(hono@4.13.21)
       '@vitejs/plugin-react': 6.0.2(babel-plugin-react-compiler@1.0.0)(vite@8.0.14(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0))
       '@vitejs/plugin-rsc': 0.5.27(react-dom@19.2.6(react@19.2.6))(react-server-dom-webpack@19.2.6(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(webpack@5.107.2(esbuild@0.28.1)))(react@19.2.6)(vite@8.0.14(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0))
       dotenv: 17.4.2
-      hono: 4.12.34
+      hono: 4.13.21
       magic-string: 0.30.21
       picocolors: 1.1.1
       react: 19.2.6

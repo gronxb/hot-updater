@@ -1,5 +1,18 @@
 # hot-updater
 
+## 1.2.13
+
+### Patch Changes
+
+- @hot-updater/android-helper@1.2.13
+  - @hot-updater/apple-helper@1.2.13
+  - @hot-updater/bsdiff@1.2.13
+  - @hot-updater/cli-tools@1.2.13
+  - @hot-updater/console@1.2.13
+  - @hot-updater/protocol@1.2.13
+  - @hot-updater/server@1.2.13
+  - @hot-updater/plugin-core@1.2.13
+
 ## 1.2.12
 
 ### Patch Changes
