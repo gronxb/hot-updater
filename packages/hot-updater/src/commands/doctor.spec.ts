@@ -2064,7 +2064,7 @@ describe("doctor", () => {
         packageJson: {
           dependencies: {
             "hot-updater": "0.31.0",
-            "nitro-ui-core": "0.3.0",
+            "nitro-ui-core": "0.8.0",
             ...(options.expoUpdates ? { "expo-updates": "55.0.0" } : {}),
             ...(options.devOnly ? {} : nitro),
             ...(options.alsoReactNative
@@ -2138,13 +2138,19 @@ describe("doctor", () => {
         await writeFile(
           path.join(cwd, iosPath),
           `class Phone: NitroUIAppDelegate {
-        override func releaseBundleURL() -> URL { HotUpdater.bundle() }
+        override func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+          HotUpdater.register()
+          return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+        }
       }`,
         );
         await writeFile(
           path.join(cwd, androidPath),
           `class Phone : NitroActivity() {
-        override fun releaseBundleFile() = HotUpdater.bundle(this)
+        override fun onCreate(savedInstanceState: Bundle?) {
+          HotUpdater.register(this)
+          super.onCreate(savedInstanceState)
+        }
       }`,
         );
         await expect(doctor()).resolves.toMatchObject({
@@ -2262,17 +2268,17 @@ describe("doctor", () => {
       });
     });
 
-    it("reports Nitro hosts that don't return HotUpdater.bundle and still checks signing", async () => {
+    it("reports Nitro hosts that don't register HotUpdater and still checks signing", async () => {
       const cwd = await nitroProject();
       await writeFile(
         path.join(cwd, iosPath),
         `class Phone: NitroUIAppDelegate {}
-        // override func releaseBundleURL() -> URL { HotUpdater.bundle() }`,
+        // HotUpdater.register()`,
       );
       await writeFile(
         path.join(cwd, androidPath),
         `class Phone : NitroActivity() {
-        override fun releaseBundleFile() = updater.launchFile()
+        // HotUpdater.register(this)
       }`,
       );
       await writeInfoPlist(

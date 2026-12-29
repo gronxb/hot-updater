@@ -24,7 +24,7 @@
   },
   "files": [
     "dist",
-    "patches",
+    "scripts/bundle-ota.mjs",
     "scripts/fingerprint-inputs.mjs",
     "scripts/framework-id.mjs",
     "metadata.json",
@@ -33,6 +33,7 @@
     "android/nitro-ui.settings.gradle",
     "android/src",
     "ios",
+    "ios-ota",
     "specs",
     "nitro.json",
     "Package.swift",

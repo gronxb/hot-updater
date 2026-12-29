@@ -14,13 +14,13 @@ pnpm -w e2e -- --target nitro-ui --platform android --device <emulator-serial>
 
 Local runs prepare the signed Release app, PGlite database and S3 storage. Use `--list` to see the scenario names or `--scenario <name>` to select one.
 
-## Verify a Nitro UI release without patches
+## Verify another Nitro UI release
 
 Use `HOT_UPDATER_E2E_NITRO_UI_RELEASE` to test an exact Nitro UI version from npm
 or an absolute directory of archives produced by Nitro UI's release script.
-The disposable app resolves that toolchain and installs it without the Nitro
-UI patches. It keeps the Hot Updater packages from this checkout. An unset
-variable uses the pinned fixture and its frozen lockfile.
+The disposable app resolves that toolchain while keeping the Hot Updater
+packages from this checkout. An unset variable uses the pinned `0.8.0` fixture
+and its frozen lockfile (patch-free).
 
 Run the full suite on iOS and Android with the same release value. For a
 focused check of the upstream API changes, select these scenarios on both

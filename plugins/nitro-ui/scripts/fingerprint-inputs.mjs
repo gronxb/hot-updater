@@ -83,10 +83,9 @@ const packages = Object.fromEntries([
     resolve("@hot-updater/native-core", resolve("@hot-updater/nitro-ui", root)),
   ],
 ]);
-// Hash exactly the fonts and SVGs the bundler retains, independent of the
-// resulting JavaScript: an update can't replace them. Bitmaps are packaged too,
-// but each update carries its own, named after their contents, so a changed
-// image never needs a new binary.
+// Hash exactly the SVGs the bundler retains, independent of the resulting
+// JavaScript: an update can't replace embedded SVGs, whereas bitmaps and fonts
+// are delivered with each OTA update and resolved via OTAAssetRegistry.
 const scratch = await mkdtemp(path.join(tmpdir(), "nitro-fingerprint-"));
 const assetRoot = path.join(scratch, "resources");
 let assets;
@@ -104,7 +103,7 @@ try {
   });
   const digest = createHash("sha256");
   const names = (await readdir(assetRoot, { recursive: true }))
-    .filter((name) => /^(?:font|svg)[/\\]/u.test(name))
+    .filter((name) => /^svg[/\\]/u.test(name))
     .sort();
   for (const name of names) {
     const file = Bun.file(path.join(assetRoot, name));

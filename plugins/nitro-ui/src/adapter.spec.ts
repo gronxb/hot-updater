@@ -2,14 +2,13 @@ import path from "node:path";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { execFile, mkdtemp, rm } = vi.hoisted(() => ({
+const { execFile, rm } = vi.hoisted(() => ({
   execFile: vi.fn(),
-  mkdtemp: vi.fn(async () => "/tmp/native"),
   rm: vi.fn(async () => undefined),
 }));
 
 vi.mock("node:child_process", () => ({ execFile }));
-vi.mock("node:fs/promises", () => ({ mkdtemp, rm }));
+vi.mock("node:fs/promises", () => ({ rm }));
 vi.mock("./fingerprint", () => ({
   nitroUIFingerprint: vi.fn(),
   resolveNitroSwiftPackages: vi.fn(),
@@ -22,23 +21,14 @@ const frameworkId = "a".repeat(64);
 
 type Answer = { stdout: string } | { error: Error };
 
-/** Answers `bun run nitro-ui bundle` and the framework ID script. */
-const answer = ({
-  bundle,
-  frameworkId,
-}: {
-  bundle: Answer;
-  frameworkId?: Answer;
-}) => {
+const answer = (result: Answer) => {
   execFile.mockImplementation(
     (
       _file: string,
-      args: readonly string[],
+      _args: readonly string[],
       _options: unknown,
       callback: (error: Error | null, result?: unknown) => void,
     ) => {
-      const result = args[2] === "bundle" ? bundle : frameworkId;
-      if (result === undefined) throw new Error(`unexpected ${args.join(" ")}`);
       if ("error" in result) callback(result.error);
       else callback(null, { stdout: result.stdout, stderr: "" });
     },
@@ -55,23 +45,13 @@ describe("nitroUI build", () => {
   });
 
   it.each([
-    [
-      "ios",
-      "index.ios.bundle",
-      ["--asset-catalog", "/tmp/native/Images.xcassets"],
-    ],
-    [
-      "android",
-      "index.android.bundle",
-      ["--android-assets-dir", "/tmp/native/res"],
-    ],
+    ["ios", "index.ios.bundle"],
+    ["android", "index.android.bundle"],
   ] as const)(
     "bundles %s app bytecode and returns the namespaced framework compatibility key",
-    async (platform, entry, nativeAssets) => {
-      answer({
-        bundle: { stdout: "bundled\n" },
-        frameworkId: { stdout: `Bundler plugin log\n${frameworkId}\n` },
-      });
+    async (platform, entry) => {
+      const stdout = `Bundler log\n${JSON.stringify({ frameworkId })}\n`;
+      answer({ stdout });
 
       const result = await nitroUI()({ cwd }).build({ platform });
 
@@ -85,47 +65,36 @@ describe("nitroUI build", () => {
       expect(result).toEqual({
         buildPath,
         bundleId: expect.any(String),
-        stdout: "bundled\n",
+        stdout,
         nativeCompatibilityKey: `nitro-ui.static-framework.v1:${frameworkId}`,
       });
-      const [bundle, readId] = commands();
-      expect(bundle).toEqual([
-        "bun",
-        "run",
-        "nitro-ui",
-        "bundle",
-        "--release",
-        "--platform",
+      const [bundle] = commands();
+      expect(bundle?.[0]).toBe("bun");
+      expect(bundle?.[1]).toMatch(/scripts\/bundle-ota\.mjs$/);
+      expect(bundle?.slice(2)).toEqual([
         platform,
-        "--output",
         bytecode,
-        ...nativeAssets,
-        "--static-framework-output",
-        "/tmp/native/framework.c",
-        "--bundle-assets-dir",
         path.join(buildPath, "assets"),
       ]);
-      expect(readId?.[0]).toBe("bun");
-      expect(readId?.[1]).toMatch(/scripts\/framework-id\.mjs$/);
-      expect(readId?.slice(2)).toEqual([platform]);
-      expect(rm).toHaveBeenCalledWith("/tmp/native", {
-        recursive: true,
-        force: true,
-      });
+      expect(rm).not.toHaveBeenCalled();
     },
   );
 
   it.each([
     ["no output", ""],
-    ["an id outside the native target form", "a b\n"],
+    ["non-JSON output", "not json\n"],
+    [
+      "an id outside the native target form",
+      `${JSON.stringify({ frameworkId: "a b" })}\n`,
+    ],
   ])(
-    "fails the deploy, naming the SDK's patches, when the bundler returns %s",
+    "fails the deploy, naming Nitro UI 0.8.0 and ota.enabled, when the bundler returns %s",
     async (_, stdout) => {
-      answer({ bundle: { stdout: "" }, frameworkId: { stdout } });
+      answer({ stdout });
 
       await expect(
         nitroUI()({ cwd }).build({ platform: "ios" }),
-      ).rejects.toThrow(/returned no static framework ID.*Nitro UI patches/s);
+      ).rejects.toThrow(/returned no static framework ID.*Nitro UI 0\.8\.0/s);
       expect(rm).toHaveBeenCalledWith(
         expect.stringContaining(path.join(".hot-updater/nitro-ui", "ios")),
         { recursive: true, force: true },
@@ -133,33 +102,16 @@ describe("nitroUI build", () => {
     },
   );
 
-  it("fails the deploy, naming the SDK's patches, when the bundler has no staticFrameworkId", async () => {
-    answer({
-      bundle: { stdout: "" },
-      frameworkId: {
-        error: new Error("staticFrameworkId is not a function"),
-      },
-    });
+  it("removes the build directory when bundling fails", async () => {
+    answer({ error: new Error("compile error") });
 
     await expect(nitroUI()({ cwd }).build({ platform: "ios" })).rejects.toThrow(
-      /couldn't compute the static framework ID.*Nitro UI patches/s,
-    );
-  });
-
-  it("removes the build and native output directories when bundling fails", async () => {
-    answer({ bundle: { error: new Error("compile error") } });
-
-    await expect(nitroUI()({ cwd }).build({ platform: "ios" })).rejects.toThrow(
-      "compile error",
+      /couldn't build the OTA bundle.*Nitro UI 0\.8\.0/s,
     );
     expect(commands()).toHaveLength(1);
     expect(rm).toHaveBeenCalledWith(
       expect.stringContaining(path.join(".hot-updater/nitro-ui", "ios")),
       { recursive: true, force: true },
     );
-    expect(rm).toHaveBeenCalledWith("/tmp/native", {
-      recursive: true,
-      force: true,
-    });
   });
 });

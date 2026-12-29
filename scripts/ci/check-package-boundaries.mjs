@@ -72,6 +72,10 @@ const HOT_UPDATER_EXPORTS = [".", "./package.json", "./plugins"];
  */
 const COMPUTED_IMPORTS = new Map([
   [
+    "plugins/nitro-ui/scripts/bundle-ota.mjs",
+    "loads the public release entry of the Nitro UI bundler and nitro-hermes installed by the app's CLI",
+  ],
+  [
     "plugins/nitro-ui/scripts/framework-id.mjs",
     "loads the public release entry of the Nitro UI bundler installed by the app's CLI",
   ],

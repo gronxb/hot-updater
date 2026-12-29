@@ -1,8 +1,13 @@
+// app.json
+// { "name": "MyApp", "ota": { "enabled": true } }
+
 // iOS AppDelegate (NitroUIAppDelegate)
-override func releaseBundleURL() -> URL { HotUpdater.bundle() }
+// Call before super.application(application, didFinishLaunchingWithOptions: launchOptions)
+HotUpdater.register()
 
 // Android MainActivity (NitroActivity)
-override fun releaseBundleFile() = HotUpdater.bundle(this)
+// Call before super.onCreate(savedInstanceState)
+HotUpdater.register(this)
 
 // src/hotUpdater.ts
 {{APP_IMPORTS}}

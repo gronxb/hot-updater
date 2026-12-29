@@ -1,3 +1,6 @@
 {
-  "name": "NitroHotUpdateQA"
+  "name": "NitroHotUpdateQA",
+  "ota": {
+    "enabled": true
+  }
 }

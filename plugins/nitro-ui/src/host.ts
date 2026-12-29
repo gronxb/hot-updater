@@ -5,17 +5,16 @@ const hosts = {
     // Includes app-owned helpers as well as the template's two delegates.
     files: ["**/*.swift", "!**/*Tests*/**", "!**/Tests/**"],
     entry: /:\s*(?:[\w.]+\.)?NitroUIAppDelegate\b/u,
-    loader: /\boverride\s+func\s+releaseBundleURL\s*\(/u,
-    // HotUpdater.bundle() confirms a launch when a scene shows its main window.
-    selection: /\bHotUpdater\s*\.\s*bundle\s*\(/u,
-    loadHint: "Return HotUpdater.bundle() from releaseBundleURL().",
+    registration: /\bHotUpdater\s*\.\s*register\s*\(/u,
+    loadHint:
+      "Call HotUpdater.register() in AppDelegate.application(_:didFinishLaunchingWithOptions:) before super.application(...).",
   },
   android: {
     files: ["**/src/{main,release}/**/*.{kt,java}"],
     entry: /(?:[:]|\bextends)\s*(?:[\w.]+\.)?NitroActivity\b/u,
-    loader: /\b(?:fun|File)\s+releaseBundleFile\s*\(/u,
-    selection: /\bHotUpdater\s*\.\s*bundle\s*\(/u,
-    loadHint: "Return HotUpdater.bundle(this) from releaseBundleFile().",
+    registration: /\bHotUpdater\s*\.\s*register\s*\(/u,
+    loadHint:
+      "Call HotUpdater.register(this) in MainActivity.onCreate before super.onCreate(savedInstanceState).",
   },
 };
 
@@ -34,7 +33,8 @@ export const nitroUIHost: RuntimeHostChecks = {
     code: "NITRO_UI_HOST_UNCHECKED",
     message:
       "No ios or android source directory was found for the Nitro UI app.",
-    resolution: "Check the release loader in the app's native projects.",
+    resolution:
+      "Check the OTA provider registration in the app's native projects.",
   },
   devOnlySdk: {
     type: "error",
@@ -60,17 +60,17 @@ export const nitroUIHost: RuntimeHostChecks = {
             code: "NITRO_UI_HOST_UNCHECKED",
             message: "Couldn't identify the Nitro UI release host.",
             resolution:
-              "Verify bundle selection and launch completion in the installed Release app.",
+              "Verify OTA bundle provider registration in the installed Release app.",
             paths: files,
           },
         ],
       };
     }
 
-    const loader = has(host.loader) && has(host.selection);
+    const configured = has(host.registration);
     return {
-      bundleProviderConfigured: loader,
-      issues: loader
+      bundleProviderConfigured: configured,
+      issues: configured
         ? []
         : [
             {

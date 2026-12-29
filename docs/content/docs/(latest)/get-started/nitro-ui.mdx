@@ -7,48 +7,30 @@ unlisted: true
 
 ## Before connecting
 
-Connect a Nitro UI host on iOS or Android. Use the deployed server URL and registered client key from [Configure Nitro UI hosting](/docs/get-started/nitro/configure). The examples below use the `nitro-qa` channel.
+Connect a Nitro UI host on iOS or Android using **Nitro UI 0.8.0 or newer**. Use the deployed server URL and registered client key from [Configure Nitro UI hosting](/docs/get-started/nitro/configure). The examples below use the `nitro-qa` channel.
 
 ## Install the SDK
 
-Complete [Install Nitro UI packages](/docs/get-started/nitro/installation) before wiring the release loader. The app imports JS methods from `@hot-updater/nitro-ui` and the deployment config uses `@hot-updater/nitro-ui/adapter`.
+Complete [Install Nitro UI packages](/docs/get-started/nitro/installation) before wiring the OTA provider. The app imports JS methods from `@hot-updater/nitro-ui` and the deployment config uses `@hot-updater/nitro-ui/adapter`.
 
-### Enable release bundle selection
+### Enable OTA in `app.json`
 
-The integration uses Nitro UI’s Release bundle loader, bitmap delivery, and static framework ID. For Nitro UI 0.3.0, install the SDK’s four backport patches below. When your Nitro UI release includes those APIs and the Android bitmap density fix, skip the backports and [connect the native host](#connect-the-native-host).
+Nitro UI 0.8.0 ships official OTA hooks (`OTABundleProvider`, `OTAAssetRegistry`, and full-surface static framework compilation) with no patches required. Enable full-surface static framework builds in `app.json`:
 
-Run this from the app directory. Set `BUN_WORKSPACE_ROOT` to the directory containing `bun.lock` if the app is part of a workspace.
-
-```sh
-(
-  set -eu
-  root="${BUN_WORKSPACE_ROOT:-$PWD}"
-  sdk_dir="$(bun -p 'require("node:path").dirname(require.resolve("@hot-updater/nitro-ui/package.json"))')"
-  cli_dir="$(bun -p 'require("node:path").dirname(require.resolve("nitro-ui-cli/package.json"))')"
-  set --
-  for package in nitro-ui-runtime nitro-ui-bundler nitro-ui-cli nitro-ui-renderer; do
-    version="$(cd "$cli_dir" && bun -p "require('$package/package.json').version")"
-    patch="$package-$version.patch"
-    if [ ! -f "$sdk_dir/patches/$patch" ]; then
-      printf 'The SDK has no patch for %s %s. Use the toolchain in the tested app manifest.\n' "$package" "$version" >&2
-      exit 1
-    fi
-    set -- "$@" "$package@$version" "$patch"
-  done
-  mkdir -p "$root/patches"
-  while [ "$#" -gt 0 ]; do
-    cp "$sdk_dir/patches/$2" "$root/patches/$2"
-    printf '"%s": "patches/%s",\n' "$1" "$2"
-    shift 2
-  done
-)
+```json title="app.json"
+{
+  "name": "MyApp",
+  "ota": {
+    "enabled": true
+  }
+}
 ```
 
-Add the printed entries to `patchedDependencies` in the workspace root’s `package.json`, then run `bun install`. Commit the patch and lockfile. Run `bun run nitro-ui prepare` from the app directory to generate its native bindings.
+Run `bun run nitro-ui prepare` from the app directory to generate native bindings.
 
 ## Connect the native host
 
-Each platform returns `HotUpdater.bundle` from one release loader method. The SDK creates the process's client from the native build settings, confirms each launch once Nitro UI shows its root window, and when a new bundle throws while it starts, rejects it and reloads Nitro UI with the previous one in the same process. JavaScript passes the update server to `HotUpdater.init`.
+Each platform registers Hot Updater with Nitro UI's official `OTABundleProvider` and `OTAAssetRegistry`. The SDK creates the process's client from the native build settings, confirms each launch once Nitro UI notifies a foreground launch, resolves OTA bitmaps and fonts, and rejects a bundle that fails to evaluate or mount so Nitro UI falls back to the previous or embedded bundle in the same process. JavaScript passes the update server to `HotUpdater.init`.
 
 Set the build-time channel in the native project so a preview build can embed its own channel:
 
@@ -74,21 +56,41 @@ With fingerprint targeting, also add the Info.plist string `HOT_UPDATER_FINGERPR
 
 Pass the same settings to archive jobs. Generating the UUID when the app launches would put the floor ahead of previously deployed updates.
 
-Keep the template's **Bundle JavaScript** script: Hot Updater ships updates for Nitro UI's default Release build. Register the exact store build to use its embedded bundle as the [patch base for the first update](/docs/build-adapters/nitro-ui#the-first-update-after-a-store-build).
+Keep the template's **Bundle JavaScript** script: Hot Updater ships updates for Nitro UI's Release full-surface static framework build. Register the exact store build to use its embedded bundle as the [patch base for the first update](/docs/build-adapters/nitro-ui#the-first-update-after-a-store-build).
 
-In the template's `AppDelegate.swift`, add `import HotUpdaterNitro` and return the SDK's bundle:
+In `AppDelegate.swift`, import `HotUpdaterOTA` and call `HotUpdater.register()` before `super.application(...)`:
 
-```swift
-override func releaseBundleURL() -> URL { HotUpdater.bundle() }
+```swift title="ios/NitroUI/AppDelegate.swift"
+import HotUpdaterOTA
+import NitroUIApp
+import NitroUIDev
+import NitroUIRuntime
+import UIKit
+
+@main
+final class AppDelegate: NitroUIAppDelegate {
+  override var runtimeModules: [RuntimeModule] {
+    return .app + .installed
+  }
+
+  override func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+  ) -> Bool {
+    registerDevLoader()
+    HotUpdater.register()
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+}
 ```
 
-iOS can launch the app in the background, for a silent push, a background fetch or a background URL session. The SDK counts that launch once the app comes to the foreground, as React Native does, so a background launch that ends without showing the app doesn't roll back the installed bundle. Keep calling `super` in `didFinishLaunchingWithOptions`.
+iOS can launch the app in the background, for a silent push, a background fetch or a background URL session. Nitro UI skips foreground launch confirmation during prewarming and background-only launches, so a background launch that ends without showing the app doesn't roll back the installed bundle.
 
 ### Android
 
 In `android/settings.gradle.kts`, apply the SDK's settings script. It registers the core project from the SDK's own dependency, even when Bun doesn't hoist it to the app's `node_modules`.
 
-```kotlin
+```kotlin title="android/settings.gradle.kts"
 val hotUpdaterSdk = providers.exec {
     workingDir(settingsDir.parentFile)
     commandLine("bun", "-p", "require('node:path').dirname(require.resolve('@hot-updater/nitro-ui/package.json'))")
@@ -96,13 +98,18 @@ val hotUpdaterSdk = providers.exec {
 apply(from = File(hotUpdaterSdk, "android/nitro-ui.settings.gradle"))
 ```
 
-The Nitro SDK links this Gradle project and the core generates the built-in bundle ID during the native build. The app module does not need a separate `implementation` dependency. In `MainActivity.kt`, return the SDK's bundle. It returns null when no update is installed, and Nitro UI then runs the embedded one:
+The Nitro SDK links this Gradle project and the core generates the built-in bundle ID during the native build. The app module does not need a separate `implementation` dependency. In `MainActivity.kt`, call `HotUpdater.register(this)` before `super.onCreate(savedInstanceState)`:
 
-```kotlin
+```kotlin title="android/app/src/main/java/.../MainActivity.kt"
+import android.os.Bundle
 import com.margelo.nitro.hotupdater.HotUpdater
+import com.margelo.nitroui.runtime.NitroActivity
 
 class MainActivity : NitroActivity() {
-    override fun releaseBundleFile() = HotUpdater.bundle(this)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        HotUpdater.register(this)
+        super.onCreate(savedInstanceState)
+    }
 }
 ```
 

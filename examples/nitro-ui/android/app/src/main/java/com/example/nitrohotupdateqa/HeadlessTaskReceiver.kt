@@ -20,10 +20,13 @@ class HeadlessTaskReceiver : BroadcastReceiver() {
     QALaunch.isHeadless = true
     try {
       val file = updater.beginRuntime(verifiesContent = false)
-        ?: context.filesDir.resolve("main.js").also { embedded ->
-          context.assets.open("main.js").use { input -> embedded.outputStream().use { output -> input.copyTo(output) } }
+      JSRuntime(context).use { runtime ->
+        if (file != null) {
+          runtime.evaluateFile(file.absolutePath, file.toURI().toString())
+        } else {
+          runtime.evaluateAsset(context.assets, "main.js", "app:///main.hbc")
         }
-      JSRuntime(context).use { runtime -> runtime.evaluateFile(file.absolutePath, file.toURI().toString()) }
+      }
     } finally {
       QALaunch.isHeadless = false
     }

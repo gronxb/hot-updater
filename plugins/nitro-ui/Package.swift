@@ -23,10 +23,12 @@ let package = Package(
   name: name,
   platforms: [.iOS(.v16), .macOS(.v13)],
   products: [
-    .library(name: name, targets: ["\(name)Cxx", name, "\(name)SwiftBridge"])
+    .library(name: name, targets: ["\(name)Cxx", name, "\(name)SwiftBridge", "HotUpdaterOTA"])
   ],
   dependencies: [
     .package(path: "../nitro-core"),
+    .package(path: "../nitro-ui-runtime"),
+    .package(path: "../nitro-ui-renderer"),
     .package(path: nativeCorePath()),
   ],
   targets: [
@@ -46,7 +48,10 @@ let package = Package(
     ),
     .target(
       name: name,
-      dependencies: [.target(name: "\(name)AppleCxx"), .product(name: "HotUpdaterCore", package: "apple")] + nitroDependencies,
+      dependencies: [
+        .target(name: "\(name)AppleCxx"),
+        .product(name: "HotUpdaterCore", package: "apple"),
+      ] + nitroDependencies,
       path: ".",
       exclude: excludes(in: ".", keeping: swiftSources),
       sources: swiftSources,
@@ -74,6 +79,22 @@ let package = Package(
       publicHeadersPath: "c++/include",
       cxxSettings: cxxSettings + [
         .unsafeFlags(["-I${GENERATED_MODULEMAP_DIR}", "-fno-modules"])
+      ]
+    ),
+    .target(
+      name: "HotUpdaterOTA",
+      dependencies: [
+        .target(name: name),
+        .product(name: "HotUpdaterCore", package: "apple"),
+        .product(name: "NitroUIRuntime", package: "nitro-ui-runtime"),
+        .product(name: "NitroUIRenderer", package: "nitro-ui-renderer"),
+      ],
+      path: "ios-ota",
+      cxxSettings: cxxSettings,
+      swiftSettings: [
+        .enableUpcomingFeature("InternalImportsByDefault"),
+        .enableUpcomingFeature("MemberImportVisibility"),
+        .interoperabilityMode(.Cxx),
       ]
     ),
   ],

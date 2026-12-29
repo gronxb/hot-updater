@@ -216,7 +216,7 @@ export const nitroUiFixture: E2eTargetFixture = {
   // A Release build compiles the framework packages its app depends on into
   // native code. The example doesn't depend on Nitro UI's navigation, so an
   // update that does needs another static framework.
-  otherNativeCompatibilityKeyDependencies: { "nitro-ui-navigation": "0.3.0" },
+  otherNativeCompatibilityKeyDependencies: { "nitro-ui-navigation": "0.8.0" },
   patchSurface: {
     runningBundleIdExpression: "HotUpdater.getManifest().bundleId",
     // Nitro UI has no Release JavaScript fatal path, so the example's QAHost

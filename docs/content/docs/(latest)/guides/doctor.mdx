@@ -219,10 +219,8 @@ For a [Nitro UI app](/docs/get-started/nitro-ui), doctor reads the native host
 sources and reports `details.native.runtime: "nitro-ui"`. It looks for these
 connections in the conventional `ios/` and `android/` projects:
 
-- An iOS `NitroUIAppDelegate` overrides `releaseBundleURL()` and
-  returns `HotUpdater.bundle()`. An Android `NitroActivity`
-  overrides `releaseBundleFile()` and returns
-  `HotUpdater.bundle(this)`.
+- An iOS `NitroUIAppDelegate` calls `HotUpdater.register()`. An Android
+  `NitroActivity` calls `HotUpdater.register(this)`.
 - The app declares `@hot-updater/nitro-ui` as a runtime dependency so
   `nitro-ui prepare` can discover the module.
 

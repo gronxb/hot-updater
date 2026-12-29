@@ -18,7 +18,7 @@ export default defineConfig({
 });
 ```
 
-The adapter supports both `appVersion` and `fingerprint` targeting. The adapter runs the installed `nitro-ui bundle --release` for the selected platform and packages the app's Hermes bytecode with the images it imports. `outDir` defaults to `.hot-updater/nitro-ui`. Nitro UI compiles imported fonts and SVGs into the native binary. When these inputs change, ship a new binary. Fingerprint targeting accounts for the native host, linked Nitro modules, compiler packages and fonts and SVGs retained by the bundler.
+The adapter requires **Nitro UI 0.8.0 or newer** with `"ota": { "enabled": true }` in `app.json`. It supports both `appVersion` and `fingerprint` targeting. During deploy, it compiles the app's JavaScript against Nitro UI's full-surface static framework contract (`buildFullSurfaceFramework` and `bundleAppForStaticFramework`), emits Hermes bytecode via `hermesc`, and packages retained bitmap and font assets into `assets/`. `outDir` defaults to `.hot-updater/nitro-ui`. Nitro UI compiles imported SVGs into the native binary, so when SVGs change, ship a new binary. Fingerprint targeting accounts for the native host, linked Nitro modules, compiler packages, and SVGs retained by the bundler.
 
 When sharing a server across runtimes, give each incompatible binary family its own channel. For a Nitro host configured with `nitro-qa`, deploy with `bunx hot-updater deploy -c nitro-qa -p ios -t 1.0.0`. App-version catalogs use platform, channel and version to select releases.
 
@@ -28,16 +28,16 @@ require the React Native SDK.
 
 For app installation, native host configuration and the first update, follow [Connect Nitro UI](/docs/get-started/nitro-ui). App JavaScript imports the SDK from [`@hot-updater/nitro-ui`](/docs/nitro-ui-api).
 
-## Images in an update
+## Images and fonts in an update
 
-Import PNG, JPEG and WebP images as usual. The adapter writes each image the bundle uses to `assets/` beside it, named after its contents, so an update can add or change an image without a new binary. A running bundle loads an image from the app build when the app packaged the same one, and otherwise from its own `assets/`. The downloaded file retains the scale of its highest-resolution variant, including images with only an `@2x` or `@3x` file.
+Import PNG, JPEG, WebP images and TTF/OTF fonts as usual. The adapter writes each bitmap variant (`@1x`, `@2x`, `@3x`) and font file the bundle uses to `assets/` beside the bundle, named after its contents, so an update can add or change images and fonts without a new binary. At runtime, Nitro UI's `OTAAssetRegistry` loads an asset from the embedded app resources when present, and otherwise resolves the matching scale or font from the active OTA bundle's `assets/`.
 
-Fonts and SVGs come from the app build. To change one, ship a new binary.
+SVGs are compiled at native build time. To add or modify an SVG, ship a new binary.
 
 ## The first update after a store build
 
-A Release build of a Nitro UI app compiles the framework, React and the Nitro UI packages the app depends on, into the binary, and embeds only the app's own bytecode. Every update is app bytecode the same way, so it keeps running on the framework the binary has. The patch base for a store build is the bundle embedded in the binary, which [`hot-updater native-build` or `native-build import`](/docs/guides/native-build) reads from the built app and uploads, as for React Native, so the first update after a store build downloads only what changed. Images download with it only when the app build doesn't package them.
+With `"ota": { "enabled": true }` in `app.json`, a Release build of a Nitro UI app compiles the full-surface static framework (React and the installed Nitro UI packages) into the binary, and embeds only the app's own bytecode. Every update is app bytecode linked against that same framework contract, so it runs on the framework embedded in the binary. The patch base for a store build is the bundle embedded in the binary, which [`hot-updater native-build` or `native-build import`](/docs/guides/native-build) reads from the built app and uploads, as for React Native, so the first update after a store build downloads only what changed.
 
-A deploy records which framework the update was compiled for, and an app takes the update only when its binary has that framework. The framework holds every public module of React and of those Nitro UI packages, whichever ones the app uses, so editing app code never changes it. It changes when you update React, a Nitro UI package, or add one to the app's dependencies. A build whose framework differs doesn't take that update and keeps running its current bundle. Ship a new binary for that change, then deploy updates for it as usual. Use the same package manager and lockfile for the store build and OTA build. The framework ID can change with a different `node_modules` layout.
+A deploy records which framework the update was compiled for, and an app takes the update only when its binary has that framework. Because the full-surface framework exports every public entry point of React and the installed Nitro UI packages, editing app code or adding new React/Nitro UI imports never changes the framework ID. It changes only when you upgrade React, a Nitro UI package, or the bundler. A build whose framework differs doesn't take that update and keeps running its current bundle. Ship a new binary for that change, then deploy updates for it as usual. Use the same package manager and lockfile for the store build and OTA build.
 
-This works the same with `updateStrategy: "appVersion"` and `"fingerprint"`. The adapter calls the installed Nitro UI bundler’s Release APIs. With Nitro UI 0.3.0, enable them using the [SDK backports](/docs/get-started/nitro-ui#enable-release-bundle-selection). Keep the app’s bundler configuration and lockfile consistent between the store build and OTA deploy.
+This works the same with `updateStrategy: "appVersion"` and `"fingerprint"`. Keep `"ota": { "enabled": true }`, the app's bundler configuration, and lockfile consistent between the store build and OTA deploy.
