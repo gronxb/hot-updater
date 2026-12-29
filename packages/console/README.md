@@ -5,6 +5,7 @@ Modern web-based management console for Hot Updater built with **TanStack Start*
 ## 🚀 Features
 
 - **Bundle Management** - View, filter, and manage OTA update bundles
+- **Build Overview** - Native builds and store submissions per day, and a side-by-side build comparison
 - **Real-time Filtering** - Filter by platform (iOS/Android) and channel
 - **Release Editor** - Edit delivery policy, rollout, and target cohorts
 - **Rollout Control** - Adjust rollout percentage with visual slider

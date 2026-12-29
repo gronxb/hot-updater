@@ -160,9 +160,10 @@ stays subordinate to exact values and actions.
 
 ## 4. Capability and Data States
 
-- Navigation shows only installed features: Bundles always, Insights when the
-  server runs `insights()`, and API keys when it runs `apiKeys()`. A
-  self-hosted server's admin API serves events but no overview, so there
+- Navigation shows only installed features: Overview, Bundles, and Native
+  builds always, Insights when the server runs `insights()`, and API keys
+  when it runs `apiKeys()`. A self-hosted server's admin API serves events but
+  no Insights overview, so there
   Insights opens on All events and hides Overview. Installation history
   remains a drill-down route under the Insights Events view.
 - A feature route opened without its plugin shows a not-installed state that

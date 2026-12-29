@@ -8,6 +8,7 @@ import {
 import { assertCanonicalChannelName } from "@hot-updater/protocol";
 import { createServerFn } from "@tanstack/react-start";
 
+import { OVERVIEW_BUILD_LIMIT, overviewBuild } from "./build-overview";
 import { consoleAccess } from "./console-access";
 import { channelIdOf, releaseNativeBuildScope } from "./native-builds";
 import { withPublicBundleMutationErrors } from "./public-bundle-error";
@@ -285,6 +286,18 @@ export const getNativeBuilds = createServerFn({ method: "GET" })
       import("./server/nativeBuilds"),
     ]);
     return listNativeBuildFolds(core, data);
+  });
+
+/** The newest native builds of every channel, in one read, and the time they were read. */
+export const getBuildOverview = createServerFn({ method: "GET" })
+  .middleware([consoleAccess])
+  .handler(async () => {
+    const { core } = await prepare();
+    const rows = await core.listNativeBuilds({
+      order: "desc",
+      limit: OVERVIEW_BUILD_LIMIT,
+    });
+    return { builds: rows.map(overviewBuild), nowMs: Date.now() };
   });
 
 /** One chunk of a native build page's fold. */

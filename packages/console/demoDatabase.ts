@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import { assembleServer } from "@hot-updater/cli-tools";
 import { mockDatabase, mockStorage } from "@hot-updater/mock";
+import { extractTimestampFromUUIDv7 } from "@hot-updater/plugin-core";
 import type { Bundle, Release } from "@hot-updater/protocol";
 import {
   apiKeys,
@@ -684,10 +685,49 @@ export const database = mockDatabase({ latency: { min: 150, max: 320 } });
 export const storage = mockStorage({});
 /** The plugins whose features the console shows; the seed writes through them too. */
 export const plugins = [insights(), apiKeys(), remoteConfig()];
+const HOUR = 3_600_000;
+const demoStartMs = Date.now();
+const NEWEST_NATIVE_BUILD = 43;
+/** The hours between a demo build and the next, repeated: busy and quiet days. */
+const BUILD_GAPS = [3, 26, 2, 40, 5, 14];
+/** When demo build `n` was made: over the last month, the newest hours ago. */
+const nativeBuiltAtMs = (n: number) =>
+  demoStartMs -
+  HOUR *
+    Array.from(
+      { length: NEWEST_NATIVE_BUILD - n + 1 },
+      (_, index) => BUILD_GAPS[index % BUILD_GAPS.length]!,
+    ).reduce((sum, gap) => sum + gap, 0);
+
+const seedDatabase = database.withoutLatency();
 // Seeding writes through core and the plugins, assembled as the console
-// assembles them, over the same data without the delay the console sees.
+// assembles them, over the same data without the delay the console sees. Core
+// stamps a store submission with the time it records it, so the seed dates
+// each an hour after its build instead.
 const seeding = assembleServer({
-  database: database.withoutLatency(),
+  database: {
+    ...seedDatabase,
+    adapter: {
+      ...seedDatabase.adapter,
+      write: (ops) =>
+        seedDatabase.adapter.write(
+          ops.map((op) =>
+            op.type === "patch" &&
+            op.table.name === "native_builds" &&
+            "submitted_at_ms" in op.set
+              ? {
+                  ...op,
+                  set: {
+                    ...op.set,
+                    submitted_at_ms:
+                      extractTimestampFromUUIDv7(String(op.key[0])) + HOUR,
+                  },
+                }
+              : op,
+          ),
+        ),
+    },
+  },
   storage,
   plugins,
 });
@@ -724,8 +764,10 @@ type DemoNativeBuild = {
   /** The artifact's file name, when it isn't its kind's usual one. */
   readonly fileName?: string;
 };
-const nativeBuildId = (n: number) =>
-  `019f6300-0000-7000-8000-${String(n).padStart(12, "0")}`;
+const nativeBuildId = (n: number) => {
+  const time = nativeBuiltAtMs(n).toString(16).padStart(12, "0");
+  return `${time.slice(0, 8)}-${time.slice(8)}-7000-8000-${String(n).padStart(12, "0")}`;
+};
 const artifactFile = {
   apk: "app-release.apk",
   aab: "app-release.aab",

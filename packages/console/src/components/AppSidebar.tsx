@@ -1,5 +1,12 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { LogOut, HardDrive, Moon, Package, Sun } from "lucide-react";
+import {
+  HardDrive,
+  LayoutDashboard,
+  LogOut,
+  Moon,
+  Package,
+  Sun,
+} from "lucide-react";
 import { type ReactElement, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 
@@ -40,6 +47,12 @@ export function AppSidebar({ canSignOut = false }: { canSignOut?: boolean }) {
   const currentPath = routerState.location.pathname;
 
   const navigation: readonly NavigationItem[] = [
+    {
+      label: "Overview",
+      icon: <LayoutDashboard />,
+      active: currentPath === "/overview",
+      link: <Link to="/overview" onClick={closeMobileSidebar} />,
+    },
     {
       label: "Bundles",
       icon: <Package />,
