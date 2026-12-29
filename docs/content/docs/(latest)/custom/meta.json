@@ -12,6 +12,7 @@
     "frameworks/elysia",
     "---Deploy---",
     "hosting/docker",
-    "hosting/vercel"
+    "hosting/vercel",
+    "hosting/prisma-compute"
   ]
 }
