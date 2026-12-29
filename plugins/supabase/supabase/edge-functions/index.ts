@@ -7,6 +7,7 @@ import {
 } from "@hot-updater/server/plugins";
 import { supabaseDatabase, supabaseStorage } from "@hot-updater/supabase/edge";
 import { Hono } from "hono";
+import { mount } from "hono/mount";
 
 declare global {
   var HotUpdater: {
@@ -42,6 +43,9 @@ const hotUpdater = createHotUpdater({
 const app = new Hono().basePath(functionBasePath);
 
 app.get("/ping", (c) => c.text("pong"));
-app.mount(hotUpdaterBasePath, hotUpdater.handlers.client);
+app.all(
+  `${hotUpdaterBasePath.replace(/\/$/, "")}/*`,
+  mount(hotUpdater.handlers.client),
+);
 
 Deno.serve(app.fetch);

@@ -287,12 +287,29 @@ const prepareVendoredPackageImport = async ({
   };
 };
 
+const splitPackageSpecifier = (specifier: string) => {
+  const parts = specifier.split("/");
+  if (specifier.startsWith("@")) {
+    return {
+      packageName: parts.slice(0, 2).join("/"),
+      subpath: parts.slice(2).join("/"),
+    };
+  }
+  return {
+    packageName: parts[0] ?? specifier,
+    subpath: parts.slice(1).join("/"),
+  };
+};
+
 const resolveBareSpecifierImportTarget = async (
   specifier: string,
   searchFrom: string,
 ) => {
-  const version = resolvePackageVersion(specifier, { searchFrom });
-  return `npm:${specifier}@${version}`;
+  const { packageName, subpath } = splitPackageSpecifier(specifier);
+  const version = resolvePackageVersion(packageName, { searchFrom });
+  return subpath
+    ? `npm:${packageName}@${version}/${subpath}`
+    : `npm:${packageName}@${version}`;
 };
 
 /** A vendored import of one of Hot Updater's packages, by its specifier. */

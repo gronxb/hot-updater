@@ -68,6 +68,7 @@
     "@hot-updater/plugin-core": "workspace:*",
     "@hot-updater/server": "workspace:*",
     "@hot-updater/storage-s3": "workspace:*",
+    "@hono/lambda-edge": "catalog:hono",
     "hono": "catalog:hono"
   }
 }

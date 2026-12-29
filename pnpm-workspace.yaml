@@ -69,8 +69,9 @@ catalogs:
   firebase:
     firebase-admin: 14.2.0
   hono:
-    "@hono/node-server": 1.19.17
-    hono: 4.13.21
+    "@hono/lambda-edge": 1.0.3
+    "@hono/node-server": 2.2.0
+    hono: 5.0.6
   supabase:
     "@supabase/supabase-js": 2.76.1
   tools:

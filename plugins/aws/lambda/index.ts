@@ -1,3 +1,8 @@
+import {
+  type Callback,
+  type CloudFrontRequest,
+  handle,
+} from "@hono/lambda-edge";
 import { createHotUpdater } from "@hot-updater/server";
 import {
   apiKeys,
@@ -6,8 +11,7 @@ import {
 } from "@hot-updater/server/plugins";
 import type { CloudFrontRequestHandler } from "aws-lambda";
 import { Hono } from "hono";
-import type { Callback, CloudFrontRequest } from "hono/lambda-edge";
-import { handle } from "hono/lambda-edge";
+import { mount } from "hono/mount";
 
 import { cloudFrontDownloadUrl } from "../src/cloudFrontDownloadUrl";
 import { dynamoDB } from "../src/dynamoDB";
@@ -99,14 +103,16 @@ const getHotUpdater = (distributionDomainName: string) => {
 
 const app = new Hono<{ Bindings: Bindings }>();
 
-app.mount(
-  HOT_UPDATER_BASE_PATH,
-  async (request: Request, distributionDomainName: string) => {
-    return getHotUpdater(distributionDomainName).handlers.client(request);
-  },
-  {
-    optionHandler: (c) => [c.env.config.distributionDomainName],
-  },
+app.all(
+  `${HOT_UPDATER_BASE_PATH.replace(/\/$/, "")}/*`,
+  mount(
+    async (request: Request, distributionDomainName: string) => {
+      return getHotUpdater(distributionDomainName).handlers.client(request);
+    },
+    {
+      optionHandler: (c) => [c.env.config.distributionDomainName],
+    },
+  ),
 );
 
 export const handler = handle(app) as CloudFrontRequestHandler;

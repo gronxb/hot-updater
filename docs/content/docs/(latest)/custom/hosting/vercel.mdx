@@ -105,6 +105,7 @@ Create a Vercel serverless function with Hono.
 ```typescript title="src/index.ts"
 import { Hono } from "hono";
 import { bearerAuth } from "hono/bearer-auth"; // [!code ++]
+import { mount } from "hono/mount"; // [!code ++]
 import { hotUpdater } from "./hotUpdater"; // [!code ++]
 
 const adminToken = process.env.HOT_UPDATER_ADMIN_TOKEN;
@@ -115,8 +116,8 @@ if (!adminToken) {
 const app = new Hono();
 
 app.use("/hot-updater/admin/*", bearerAuth({ token: adminToken })); // [!code ++]
-app.mount("/hot-updater/admin", hotUpdater.handlers.admin); // [!code ++]
-app.mount("/hot-updater", hotUpdater.handlers.client); // [!code ++]
+app.all("/hot-updater/admin/*", mount(hotUpdater.handlers.admin)); // [!code ++]
+app.all("/hot-updater/*", mount(hotUpdater.handlers.client)); // [!code ++]
 
 export default app;
 ```

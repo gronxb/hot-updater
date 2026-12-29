@@ -123,6 +123,7 @@ Create the server entry point.
 import { Hono } from "hono";
 import { serve } from "@hono/node-server";
 import { bearerAuth } from "hono/bearer-auth"; // [!code ++]
+import { mount } from "hono/mount"; // [!code ++]
 import { hotUpdater } from "./hotUpdater"; // [!code ++]
 
 const app = new Hono();
@@ -137,8 +138,8 @@ app.use(
   "/hot-updater/admin/*", // [!code ++]
   bearerAuth({ token: adminToken }), // [!code ++]
 ); // [!code ++]
-app.mount("/hot-updater/admin", hotUpdater.handlers.admin); // [!code ++]
-app.mount("/hot-updater", hotUpdater.handlers.client); // [!code ++]
+app.all("/hot-updater/admin/*", mount(hotUpdater.handlers.admin)); // [!code ++]
+app.all("/hot-updater/*", mount(hotUpdater.handlers.client)); // [!code ++]
 
 serve({ fetch: app.fetch, port: 3000 }, (info) => {
   console.log(`Server running at http://localhost:${info.port}`);

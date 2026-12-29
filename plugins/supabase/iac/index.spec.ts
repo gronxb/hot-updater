@@ -1114,6 +1114,9 @@ describe("resolveEdgeFunctionDenoConfig", () => {
         hono: `npm:hono@${resolvePackageVersion("hono", {
           searchFrom: path.resolve("plugins/supabase"),
         })}`,
+        "hono/mount": `npm:hono@${resolvePackageVersion("hono", {
+          searchFrom: path.resolve("plugins/supabase"),
+        })}/mount`,
         verkit: `npm:verkit@${resolvePackageVersion("verkit", {
           searchFrom: path.resolve("packages/server"),
         })}`,

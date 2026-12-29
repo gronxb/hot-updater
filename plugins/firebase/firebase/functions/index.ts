@@ -7,6 +7,7 @@ import {
 import { getApps, initializeApp } from "firebase-admin/app";
 import { onRequest } from "firebase-functions/v2/https";
 import { Hono } from "hono";
+import { mount } from "hono/mount";
 
 import { firebaseDatabase } from "../../src/firebaseDatabase";
 import { firebaseStorage } from "../../src/firebaseStorage";
@@ -55,7 +56,10 @@ app.get("/ping", (c) => {
   return c.text("pong");
 });
 
-app.mount(HOT_UPDATER_BASE_PATH, hotUpdater.handlers.client);
+app.all(
+  `${HOT_UPDATER_BASE_PATH.replace(/\/$/, "")}/*`,
+  mount(hotUpdater.handlers.client),
+);
 
 const handler = onRequest(
   {
