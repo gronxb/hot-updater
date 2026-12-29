@@ -68,6 +68,10 @@ export async function withNitroExample<T>(
   signal: AbortSignal | undefined,
   run: (app: string) => Promise<T>,
 ): Promise<T> {
+  // Reuse a caller-owned prepared build directory so follow-up fixture builds
+  // (e.g. same-version-native-upgrade) share the compiled DerivedData / Gradle cache.
+  const reused = env.HOT_UPDATER_E2E_NITRO_BUILD_DIR;
+  if (reused) return run(reused);
   const prepared = await prepareNitroExample(repositoryRoot, env, signal);
   try {
     return await run(prepared.app);
@@ -107,9 +111,10 @@ export async function buildNitro(
           "-derivedDataPath",
           "build",
           ...(device ? ["ONLY_ACTIVE_ARCH=YES"] : []),
-          ...(fingerprint
-            ? [`HOT_UPDATER_FINGERPRINT_HASH=${fingerprint}`]
-            : []),
+          // Always pass HOT_UPDATER_FINGERPRINT_HASH explicitly so Xcode
+          // re-expands Info.plist when switching from a fingerprint build to
+          // an appVersion-only fixture build inside the same DerivedData.
+          `HOT_UPDATER_FINGERPRINT_HASH=${fingerprint ?? ""}`,
           `HOT_UPDATER_MIN_BUNDLE_ID=${minId}`,
           "build",
         ]

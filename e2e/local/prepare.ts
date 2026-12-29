@@ -257,6 +257,7 @@ export async function startLocalEnvironment({
   let restoreFiles: (() => Promise<void>) | undefined;
   let stopProvider: (() => Promise<void>) | undefined;
   let stopLocalS3: (() => Promise<void>) | undefined;
+  let stopNitroBuild: (() => Promise<void>) | undefined;
   let useDockerS3 = env.HOT_UPDATER_E2E_LOCAL_S3 !== "node";
   let profile: LocalProfile | undefined;
   let id: string | undefined;
@@ -273,6 +274,10 @@ export async function startLocalEnvironment({
         );
       if (stopLocalS3)
         await stopLocalS3().catch((error: unknown) =>
+          cleanupErrors.push(error),
+        );
+      if (stopNitroBuild)
+        await stopNitroBuild().catch((error: unknown) =>
           cleanupErrors.push(error),
         );
       if (useDockerS3 && profile && id) {
@@ -445,7 +450,15 @@ export async function startLocalEnvironment({
     }
     if (nitro) {
       await fs.writeFile(config, localAppConfig("appVersion", target));
-      const { buildNitro } = await import("../nitro-ui/build.ts");
+      const { buildNitro, prepareNitroExample } =
+        await import("../nitro-ui/build.ts");
+      const preparedNitro = await prepareNitroExample(
+        root,
+        profile.env,
+        signal,
+      );
+      stopNitroBuild = preparedNitro.stop;
+      profile.env.HOT_UPDATER_E2E_NITRO_BUILD_DIR = preparedNitro.app;
       await buildNitro(
         { platform, deviceId: device, target, dryRun: false },
         root,
