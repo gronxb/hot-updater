@@ -5,7 +5,7 @@
  * `<assetsDir>`, then prints `{ "frameworkId": "..." }` on the last stdout line.
  */
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -39,6 +39,7 @@ const { hermescPath } = await import(pathToFileURL(hermesPath).href);
 const {
   buildFullSurfaceFramework,
   bundleAppForStaticFramework,
+  validateOTAAssetsAgainstEmbedded,
   compilerFlags = ["-O", "-g0", "-Xes6-block-scoping", "-Xasync-generators"],
 } = release;
 
@@ -47,15 +48,17 @@ if (
   typeof bundleAppForStaticFramework !== "function"
 ) {
   throw new Error(
-    "Nitro UI 0.8.0 or newer is required for patch-free OTA bundling (missing buildFullSurfaceFramework / bundleAppForStaticFramework).",
+    "Nitro UI 0.8.0 or newer is required for OTA bundling (missing buildFullSurfaceFramework / bundleAppForStaticFramework).",
   );
 }
 
+const envFile = process.env.NITRO_ENV_FILE || undefined;
 const sharedOptions = {
   mode: "production",
   platform,
   reactCompiler: config.reactCompiler ?? true,
   appPlugins: { root, entries: config.bundler?.plugins ?? [] },
+  ...(envFile ? { envFile } : {}),
 };
 
 const framework = await buildFullSurfaceFramework(entry, sharedOptions);
@@ -66,6 +69,24 @@ const appResult = await bundleAppForStaticFramework(
   { frameworkId: framework.frameworkId, specifiers: framework.specifiers },
   false,
 );
+
+const embeddedManifestPath = process.env.HOT_UPDATER_NITRO_EMBEDDED_MANIFEST;
+if (
+  embeddedManifestPath &&
+  typeof validateOTAAssetsAgainstEmbedded === "function"
+) {
+  const embeddedManifest = JSON.parse(
+    await readFile(path.resolve(root, embeddedManifestPath), "utf8"),
+  );
+  validateOTAAssetsAgainstEmbedded(collectedAssets, embeddedManifest);
+} else {
+  const vectors = collectedAssets.filter((asset) => asset.kind === "vector");
+  if (vectors.length > 0) {
+    console.warn(
+      `[hot-updater/nitro-ui] Bundle references ${vectors.length} SVG asset(s); SVGs are compiled at native build time and must already be embedded in the target binary.`,
+    );
+  }
+}
 
 if (!existsSync(hermescPath)) {
   throw new Error(

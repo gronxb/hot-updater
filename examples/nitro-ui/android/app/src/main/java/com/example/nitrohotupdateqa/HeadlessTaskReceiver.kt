@@ -22,7 +22,7 @@ class HeadlessTaskReceiver : BroadcastReceiver() {
       val file = updater.beginRuntime(verifiesContent = false)
       JSRuntime(context).use { runtime ->
         if (file != null) {
-          runtime.evaluateFile(file.absolutePath, file.toURI().toString())
+          runtime.evaluateFile(file.absolutePath, "app:///main.hbc")
         } else {
           runtime.evaluateAsset(context.assets, "main.js", "app:///main.hbc")
         }

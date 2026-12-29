@@ -5,25 +5,38 @@ const hosts = {
     // Includes app-owned helpers as well as the template's two delegates.
     files: ["**/*.swift", "!**/*Tests*/**", "!**/Tests/**"],
     entry: /:\s*(?:[\w.]+\.)?NitroUIAppDelegate\b/u,
-    registration: /\bHotUpdater\s*\.\s*register\s*\(/u,
+    // Nitro UI 0.8+ auto-runs hotUpdaterNitroInstallOTA when runtimeModules
+    // includes .installed; apps may also call HotUpdater.register() explicitly.
+    registration:
+      /\bHotUpdater\s*\.\s*register\s*\(|\bvar\s+runtimeModules\b[\s\S]*?\.\s*installed\b/u,
     loadHint:
-      "Call HotUpdater.register() in AppDelegate.application(_:didFinishLaunchingWithOptions:) before super.application(...).",
+      "Override `runtimeModules` to include `.installed` (auto-registers Hot Updater via Nitro UI 0.8+ appInitializer) or call `HotUpdater.register()` in AppDelegate.",
   },
   android: {
-    files: ["**/src/{main,release}/**/*.{kt,java}"],
+    files: [
+      "**/src/{main,release}/**/*.{kt,java}",
+      "settings.gradle",
+      "settings.gradle.kts",
+    ],
     entry: /(?:[:]|\bextends)\s*(?:[\w.]+\.)?NitroActivity\b/u,
-    registration: /\bHotUpdater\s*\.\s*register\s*\(/u,
+    // Nitro UI auto-runs HotUpdaterActivityInitializer once nitro-ui.settings.gradle
+    // links :hot-updater-core; apps may also call HotUpdater.register(this).
+    registration:
+      /\bHotUpdater\s*\.\s*register\s*\(|android\/nitro-ui\.settings\.gradle/u,
     loadHint:
-      "Call HotUpdater.register(this) in MainActivity.onCreate before super.onCreate(savedInstanceState).",
+      "Apply `android/nitro-ui.settings.gradle` in android/settings.gradle.kts (auto-registers via HotUpdaterActivityInitializer) or call `HotUpdater.register(this)` in MainActivity.onCreate.",
   },
 };
 
 // Ignore examples in comments and strings, including URLs containing //.
-const nativeCode = (source: string) =>
-  source.replace(
-    /"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/gu,
-    " ",
-  );
+// Keep settings.gradle(.kts) string literals intact so nitro-ui.settings.gradle matches.
+const nativeCode = (filePath: string, source: string) =>
+  /settings\.gradle(?:\.kts)?$/u.test(filePath)
+    ? source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/gu, " ")
+    : source.replace(
+        /"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/gu,
+        " ",
+      );
 
 export const nitroUIHost: RuntimeHostChecks = {
   files: { ios: hosts.ios.files, android: hosts.android.files },
@@ -47,7 +60,9 @@ export const nitroUIHost: RuntimeHostChecks = {
   },
   inspect(platform, hostFiles) {
     const host = hosts[platform];
-    const sources = hostFiles.map(({ source }) => nativeCode(source));
+    const sources = hostFiles.map(({ path, source }) =>
+      nativeCode(path, source),
+    );
     const files = hostFiles.map(({ path }) => path);
     const has = (pattern: RegExp) =>
       sources.some((source) => pattern.test(source));

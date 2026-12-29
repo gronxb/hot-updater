@@ -9,7 +9,7 @@ public import Foundation
 
     private static let lock = NSLock()
     private static var client: HotUpdaterClient?
-    @MainActor package static var reloadHandler: (@MainActor () -> Void)?
+    @MainActor package static var reloadHandler: (@MainActor () -> Bool)?
 
     fileprivate static func configuredClient() throws -> HotUpdaterClient {
         guard let client = processClient() else {
@@ -60,8 +60,10 @@ public import Foundation
     }
 
     /// Asks Nitro UI for a new runtime, which resolves its bundle again.
-    @MainActor fileprivate static func reload() {
-        reloadHandler?()
+    @MainActor fileprivate static func reload() throws {
+        guard reloadHandler?() == true else {
+            throw RuntimeError("HotUpdater OTA provider is not registered with a RuntimeReloadableAppDelegate.")
+        }
     }
 }
 
@@ -147,9 +149,11 @@ final class HybridUpdater: HybridUpdaterSpec {
 
     static func reload() throws {
         if Thread.isMainThread {
-            MainActor.assumeIsolated { HotUpdaterBridge.reload() }
+            try MainActor.assumeIsolated { try HotUpdaterBridge.reload() }
         } else {
-            DispatchQueue.main.async { MainActor.assumeIsolated { HotUpdaterBridge.reload() } }
+            try DispatchQueue.main.sync {
+                try MainActor.assumeIsolated { try HotUpdaterBridge.reload() }
+            }
         }
     }
 

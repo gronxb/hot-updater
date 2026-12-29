@@ -95,9 +95,10 @@ final class AppDelegate: NitroUIAppDelegate {
     HotUpdaterBridge.configure(updater)
     let embedded = Bundle.main.bundleURL.appendingPathComponent("main.hbc")
     let selected = updater.beginRuntime(embedded: embedded, verifiesContent: false)
+    let sourceURL = URL(string: "app:///main.hbc") ?? selected
     do {
       let runtime = JSRuntime(modules: runtimeModules)
-      _ = try runtime.runJavaScript(fromFileURL: selected, sourceURL: selected)
+      _ = try runtime.runJavaScript(fromFileURL: selected, sourceURL: sourceURL)
       return true
     } catch {
       return false

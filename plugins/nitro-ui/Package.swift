@@ -15,7 +15,7 @@ let cxxSettings: [CXXSetting] = [
   .define("NDEBUG", .when(configuration: .release)),
   .disableWarning("nullability-extension"),
 ]
-let swiftSources = ["ios", "\(generated)/apple/swift"]
+let swiftSources = ["ios/HybridUpdater.swift", "\(generated)/apple/swift"]
 let bridgeSources = ["c++", "HotUpdaterNitro-Swift-Cxx-Bridge.cpp", "HotUpdaterNitroAutolinking.cpp"]
 
 // Bare-host integration. Nitrogen generates the bindings; this manifest owns the targets.
@@ -89,7 +89,7 @@ let package = Package(
         .product(name: "NitroUIRuntime", package: "nitro-ui-runtime"),
         .product(name: "NitroUIRenderer", package: "nitro-ui-renderer"),
       ],
-      path: "ios-ota",
+      path: "ios/ota",
       cxxSettings: cxxSettings,
       swiftSettings: [
         .enableUpcomingFeature("InternalImportsByDefault"),

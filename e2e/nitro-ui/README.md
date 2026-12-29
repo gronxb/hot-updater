@@ -20,7 +20,7 @@ Use `HOT_UPDATER_E2E_NITRO_UI_RELEASE` to test an exact Nitro UI version from np
 or an absolute directory of archives produced by Nitro UI's release script.
 The disposable app resolves that toolchain while keeping the Hot Updater
 packages from this checkout. An unset variable uses the pinned `0.8.0` fixture
-and its frozen lockfile (patch-free).
+and its frozen lockfile.
 
 Run the full suite on iOS and Android with the same release value. For a
 focused check of the upstream API changes, select these scenarios on both

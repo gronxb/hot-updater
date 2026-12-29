@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.Choreographer
 import com.hotupdater.HotUpdaterCheckOptions
 import com.hotupdater.HotUpdaterClient
 import com.hotupdater.HotUpdaterOptions
@@ -32,22 +33,27 @@ import java.io.File
  */
 object HotUpdater {
     internal const val TAG = "HotUpdaterNitro"
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     /**
      * Registers Hot Updater as Nitro UI's OTA bundle and asset provider.
-     * Safe to call multiple times.
+     * Idempotent so Activity recreation does not advance Nitro UI's boot generation.
      */
     @JvmStatic
     fun register(context: Context) {
         HotUpdaterBridge.attach(context)
-        NitroActivity.otaBundleProvider = HotUpdaterOTAProvider
-        OTAAssetRegistry.provider = HotUpdaterAssetProvider
+        if (NitroActivity.otaBundleProvider !== HotUpdaterOTAProvider) {
+            NitroActivity.otaBundleProvider = HotUpdaterOTAProvider
+        }
+        if (OTAAssetRegistry.provider !== HotUpdaterAssetProvider) {
+            OTAAssetRegistry.provider = HotUpdaterAssetProvider
+        }
     }
 
     /** Asks the attached NitroActivity for a new runtime, which resolves its bundle again. */
     internal fun reload() {
-        val runReload = checkNotNull(AndroidHost.reload) { "Nitro UI Activity is not attached." }
-        Handler(Looper.getMainLooper()).post { runReload() }
+        checkNotNull(AndroidHost.reload) { "Nitro UI Activity is not attached." }
+        mainHandler.post { AndroidHost.reload?.invoke() }
     }
 }
 
@@ -128,26 +134,55 @@ internal object HotUpdaterAssetProvider : OTAAssetProvider {
 
 internal object HotUpdaterOTAProvider : OTABundleProvider {
     private const val CANONICAL_SOURCE_URL = "app:///main.hbc"
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     // Main thread only: Nitro UI resolves bundles, recovers from start failures,
     // and notifies foreground launches on the main Looper.
     private var runtimeStarts = 0
     private var fallbackStart = false
+    private var pendingFallbackReload = false
     private var pendingEmbeddedFallback = false
+    private var pendingEmbeddedRecoveryReload = false
+    private var bootGeneration = 0L
+    private var activeBundle: OTABundleDescriptor? = null
+    private var launchConfirmed = false
+    private var recoveryReloadRequested = false
+
+    private fun beginBootState(bundle: OTABundleDescriptor?) {
+        bootGeneration += 1
+        activeBundle = bundle
+        launchConfirmed = false
+        recoveryReloadRequested = false
+    }
 
     override fun resolveBundle(embeddedAssetName: String): OTABundleDescriptor? {
-        val client = HotUpdaterBridge.configuredClient()
         runtimeStarts += 1
-        fallbackStart = false
+        fallbackStart = pendingFallbackReload
+        pendingFallbackReload = false
         pendingEmbeddedFallback = false
+        if (pendingEmbeddedRecoveryReload) {
+            // recoverToEmbedded() already prepared the embedded launch and saved
+            // LaunchReport(RECOVERED); skip beginRuntime() so the report is preserved.
+            pendingEmbeddedRecoveryReload = false
+            HotUpdaterAssetProvider.setBundleDirectory(null)
+            beginBootState(null)
+            return null
+        }
+        val client = HotUpdaterBridge.configuredClient()
         val file = client.beginRuntime()
         HotUpdaterAssetProvider.setBundleDirectory(file?.parentFile)
-        if (file == null) return null
-        return OTABundleDescriptor(
-            filePath = file.absolutePath,
-            sourceURL = CANONICAL_SOURCE_URL,
-            isOTA = true,
-        )
+        if (file == null) {
+            beginBootState(null)
+            return null
+        }
+        val descriptor =
+            OTABundleDescriptor(
+                filePath = file.absolutePath,
+                sourceURL = CANONICAL_SOURCE_URL,
+                isOTA = true,
+            )
+        beginBootState(descriptor)
+        return descriptor
     }
 
     override fun handleLaunchFailure(
@@ -156,30 +191,42 @@ internal object HotUpdaterOTAProvider : OTABundleProvider {
     ): OTABundleDescriptor? {
         val filePath = bundle.filePath ?: return null
         val client = HotUpdaterBridge.configuredClient()
-        if (!client.rejectFailedLaunch(File(filePath))) return null
+        if (!client.rejectFailedLaunch(File(filePath))) {
+            // Already-verified or second-hop OTA failure: let willBootEmbedded() force recovery to embedded.
+            return null
+        }
         fallbackStart = true
         val fallback = client.beginRuntime()
         HotUpdaterAssetProvider.setBundleDirectory(fallback?.parentFile)
         pendingEmbeddedFallback = fallback == null
-        if (fallback == null) return null
-        return OTABundleDescriptor(
-            filePath = fallback.absolutePath,
-            sourceURL = CANONICAL_SOURCE_URL,
-            isOTA = true,
-        )
+        if (fallback == null) {
+            beginBootState(null)
+            return null
+        }
+        val descriptor =
+            OTABundleDescriptor(
+                filePath = fallback.absolutePath,
+                sourceURL = CANONICAL_SOURCE_URL,
+                isOTA = true,
+            )
+        beginBootState(descriptor)
+        return descriptor
     }
 
     override fun willBootEmbedded() {
         HotUpdaterAssetProvider.setBundleDirectory(null)
+        pendingEmbeddedRecoveryReload = false
         if (!pendingEmbeddedFallback) {
             fallbackStart = true
-            HotUpdaterBridge.configuredClient().beginRuntime()
+            HotUpdaterBridge.configuredClient().recoverToEmbedded()
         }
         pendingEmbeddedFallback = false
+        beginBootState(null)
     }
 
-    override fun notifyForegroundLaunch(bundle: OTABundleDescriptor) {
+    private fun confirmLaunch() {
         HotUpdaterBridge.configuredClient().markLaunchCompleted()
+        launchConfirmed = true
         when {
             fallbackStart -> Log.i(HotUpdater.TAG, "Started fallback Nitro UI runtime after failed bundle")
             runtimeStarts > 1 -> Log.i(HotUpdater.TAG, "Reloaded Nitro UI release runtime")
@@ -187,11 +234,39 @@ internal object HotUpdaterOTAProvider : OTABundleProvider {
         fallbackStart = false
     }
 
+    override fun notifyForegroundLaunch(bundle: OTABundleDescriptor) {
+        if (!bundle.isOTA) {
+            confirmLaunch()
+            return
+        }
+        val generation = bootGeneration
+        // Defer confirmation past the first frame and pending main-Looper tasks so
+        // uncaught React render or effect errors posted by UncaughtErrorReporter
+        // roll back before the OTA bundle is marked verified.
+        Choreographer.getInstance().postFrameCallback {
+            mainHandler.post {
+                if (generation != bootGeneration || launchConfirmed || recoveryReloadRequested) return@post
+                confirmLaunch()
+            }
+        }
+    }
+
     override fun reportUncaughtError(
         source: String,
         message: String,
     ) {
         Log.e(HotUpdater.TAG, "Uncaught Nitro UI error ($source): $message")
+        val bundle = activeBundle ?: return
+        if (launchConfirmed || recoveryReloadRequested || !bundle.isOTA) return
+        val client = HotUpdaterBridge.configuredClient()
+        val rejected = bundle.filePath?.let { client.rejectFailedLaunch(File(it)) } == true
+        if (!rejected) {
+            client.recoverToEmbedded()
+            pendingEmbeddedRecoveryReload = true
+        }
+        recoveryReloadRequested = true
+        pendingFallbackReload = true
+        mainHandler.post { AndroidHost.reload?.invoke() }
     }
 }
 

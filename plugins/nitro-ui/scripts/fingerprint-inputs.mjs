@@ -1,7 +1,7 @@
 // Resolve the same framework, layout provider and bare modules as the installed
 // nitro-ui CLI. Its app config, module discovery and package resolver run in Bun.
 import { createHash } from "node:crypto";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -86,36 +86,31 @@ const packages = Object.fromEntries([
 // Hash exactly the SVGs the bundler retains, independent of the resulting
 // JavaScript: an update can't replace embedded SVGs, whereas bitmaps and fonts
 // are delivered with each OTA update and resolved via OTAAssetRegistry.
+// Collect assets in memory using Nitro UI 0.8+'s `otaAssets` option.
 const scratch = await mkdtemp(path.join(tmpdir(), "nitro-fingerprint-"));
-const assetRoot = path.join(scratch, "resources");
 let assets;
 try {
   const entry = createRequire(path.join(cli, "package.json")).resolve(
     "nitro-ui-bundler",
   );
   const { bundle } = await import(pathToFileURL(entry).href);
+  const collectedAssets = [];
   await bundle(path.resolve(root, config.entry), path.join(scratch, "app.js"), {
     mode: "production",
     platform: process.argv[2],
     reactCompiler: config.reactCompiler,
     appPlugins: { root, entries: config.bundler?.plugins ?? [] },
-    androidAssetsDirectory: assetRoot,
+    otaAssets: collectedAssets,
   });
   const digest = createHash("sha256");
-  const names = (await readdir(assetRoot, { recursive: true }))
-    .filter((name) => /^svg[/\\]/u.test(name))
-    .sort();
-  for (const name of names) {
-    const file = Bun.file(path.join(assetRoot, name));
-    if (await file.exists())
-      digest
-        .update(name)
-        .update("\0")
-        .update(
-          createHash("sha256")
-            .update(await readFile(file.name))
-            .digest(),
-        );
+  const vectors = collectedAssets
+    .filter((asset) => asset.kind === "vector")
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  for (const vector of vectors) {
+    digest
+      .update(`svg/${vector.name}.svg`)
+      .update("\0")
+      .update(createHash("sha256").update(vector.data).digest());
   }
   assets = digest.digest("hex");
 } finally {

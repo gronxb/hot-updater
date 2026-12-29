@@ -5,7 +5,7 @@ icon: Smartphone
 unlisted: true
 ---
 
-Import `HotUpdater` from `@hot-updater/nitro-ui` in the app. Register Hot Updater's OTA providers with `HotUpdater.register()` on iOS and `HotUpdater.register(this)` on Android; follow [Connect Nitro UI](/docs/get-started/nitro-ui) to set it up. JavaScript passes the update server to `HotUpdater.init` once, before the first check.
+Import `HotUpdater` from `@hot-updater/nitro-ui` in the app. On Nitro UI 0.8.0+, Hot Updater auto-registers its native OTA bundle and asset providers via `appInitializer` on iOS (`runtimeModules = .app + .installed`) and `HotUpdaterActivityInitializer` on Android; follow [Connect Nitro UI](/docs/get-started/nitro-ui) to set it up. JavaScript passes the update server to `HotUpdater.init` once, before the first check.
 
 ```ts
 import { HotUpdater } from "@hot-updater/nitro-ui";
@@ -171,12 +171,10 @@ The getters match React Native's and return synchronously, including during JS s
 
 ## Recover a release
 
-On iOS and Android, when an unverified release throws while it starts, the SDK rejects it and Nitro UI starts a new runtime in the same process with the previous bundle. The core checks the failed file against the running selection before it rolls back.
+On iOS and Android, when an unverified release throws while evaluating, mounting its root window, or rendering its initial React tree (via Nitro UI's `UncaughtErrorReporter`), the SDK rejects it and Nitro UI recovers to the previous stable OTA bundle—or directly to the embedded bundle if the fallback also fails—in the same process.
 
-A foreground runtime records fatal process failures against its selected bundle. Before first content, a fatal crash allows the next launch to roll back the staged bundle. After first content, a crash leaves the verified bundle in place. If a previous check reached the update server, the next foreground launch checks the current channel natively and stages an eligible fix or rollback for the following launch. It uses the previous check's strategy, server and request headers.
+A foreground runtime records fatal process failures against its selected bundle. Before first content is confirmed, a fatal crash allows the next launch to roll back the staged bundle. After first content is confirmed, a crash leaves the verified bundle in place. If a previous check reached the update server, the next foreground launch checks the current channel natively and stages an eligible fix or rollback for the following launch. It uses the previous check's strategy, server and request headers.
 
 On iOS, a launch in the background, such as for a silent push, counts once the app comes to the foreground, as in React Native. A background launch that ends without showing the app doesn't roll back the installed bundle.
 
-Crash recovery observes native loader failures and fatal process exits. A timer exception handled by the runtime does not trigger a native rollback.
-
-Rolling back a release that throws while React renders is not supported. The SDK confirms a launch when the main window appears, so a release whose bundle starts and then fails to render stays selected. Roll it back or replace it on the server.
+After launch confirmation completes, uncaught runtime errors do not roll back the verified bundle automatically—roll it back or replace it on the server.

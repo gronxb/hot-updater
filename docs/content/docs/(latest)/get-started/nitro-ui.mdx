@@ -15,7 +15,7 @@ Complete [Install Nitro UI packages](/docs/get-started/nitro/installation) befor
 
 ### Enable OTA in `app.json`
 
-Nitro UI 0.8.0 ships official OTA hooks (`OTABundleProvider`, `OTAAssetRegistry`, and full-surface static framework compilation) with no patches required. Enable full-surface static framework builds in `app.json`:
+Nitro UI 0.8.0+ provides official OTA hooks (`OTABundleProvider`, `OTAAssetRegistry`, and full-surface static framework compilation). Enable OTA in `app.json`:
 
 ```json title="app.json"
 {
@@ -58,10 +58,9 @@ Pass the same settings to archive jobs. Generating the UUID when the app launche
 
 Keep the template's **Bundle JavaScript** script: Hot Updater ships updates for Nitro UI's Release full-surface static framework build. Register the exact store build to use its embedded bundle as the [patch base for the first update](/docs/build-adapters/nitro-ui#the-first-update-after-a-store-build).
 
-In `AppDelegate.swift`, import `HotUpdaterOTA` and call `HotUpdater.register()` before `super.application(...)`:
+In `AppDelegate.swift`, make sure `runtimeModules` returns `.app + .installed` (Nitro UI 0.8's default template). Nitro UI automatically invokes `@hot-updater/nitro-ui`'s `appInitializer` (`hotUpdaterNitroInstallOTA`) before resolving the startup bundle, so no manual `AppDelegate` calls are required:
 
 ```swift title="ios/NitroUI/AppDelegate.swift"
-import HotUpdaterOTA
 import NitroUIApp
 import NitroUIDev
 import NitroUIRuntime
@@ -78,11 +77,12 @@ final class AppDelegate: NitroUIAppDelegate {
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     registerDevLoader()
-    HotUpdater.register()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 }
 ```
+
+If you need to register Hot Updater before `super.application(...)` explicitly (for example, in a custom app delegate), `import HotUpdaterOTA` and call `HotUpdater.register()`.
 
 iOS can launch the app in the background, for a silent push, a background fetch or a background URL session. Nitro UI skips foreground launch confirmation during prewarming and background-only launches, so a background launch that ends without showing the app doesn't roll back the installed bundle.
 
@@ -98,20 +98,7 @@ val hotUpdaterSdk = providers.exec {
 apply(from = File(hotUpdaterSdk, "android/nitro-ui.settings.gradle"))
 ```
 
-The Nitro SDK links this Gradle project and the core generates the built-in bundle ID during the native build. The app module does not need a separate `implementation` dependency. In `MainActivity.kt`, call `HotUpdater.register(this)` before `super.onCreate(savedInstanceState)`:
-
-```kotlin title="android/app/src/main/java/.../MainActivity.kt"
-import android.os.Bundle
-import com.margelo.nitro.hotupdater.HotUpdater
-import com.margelo.nitroui.runtime.NitroActivity
-
-class MainActivity : NitroActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        HotUpdater.register(this)
-        super.onCreate(savedInstanceState)
-    }
-}
-```
+The Nitro SDK links this Gradle project, the core generates the built-in bundle ID during the native build, and `HotUpdaterActivityInitializer` automatically registers Hot Updater for every `NitroActivity` before startup—no changes to `MainActivity.kt` are required. (If you customize startup before `super.onCreate`, you may also call `HotUpdater.register(this)` explicitly.)
 
 ## Check from JavaScript
 

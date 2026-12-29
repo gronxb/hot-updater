@@ -2,12 +2,13 @@
 // { "name": "MyApp", "ota": { "enabled": true } }
 
 // iOS AppDelegate (NitroUIAppDelegate)
-// Call before super.application(application, didFinishLaunchingWithOptions: launchOptions)
-HotUpdater.register()
+// Auto-registered by Nitro UI 0.8+ when runtimeModules includes `.installed`:
+override var runtimeModules: [RuntimeModule] {
+  return .app + .installed
+}
 
-// Android MainActivity (NitroActivity)
-// Call before super.onCreate(savedInstanceState)
-HotUpdater.register(this)
+// Android settings.gradle.kts
+// Apply android/nitro-ui.settings.gradle; HotUpdaterActivityInitializer auto-registers on NitroActivity.
 
 // src/hotUpdater.ts
 {{APP_IMPORTS}}

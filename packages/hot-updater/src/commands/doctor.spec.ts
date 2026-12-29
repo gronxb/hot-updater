@@ -2138,20 +2138,18 @@ describe("doctor", () => {
         await writeFile(
           path.join(cwd, iosPath),
           `class Phone: NitroUIAppDelegate {
-        override func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-          HotUpdater.register()
-          return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+        override var runtimeModules: [RuntimeModule] {
+          return .app + .installed
         }
       }`,
         );
         await writeFile(
           path.join(cwd, androidPath),
-          `class Phone : NitroActivity() {
-        override fun onCreate(savedInstanceState: Bundle?) {
-          HotUpdater.register(this)
-          super.onCreate(savedInstanceState)
-        }
-      }`,
+          `class Phone : NitroActivity()`,
+        );
+        await writeFile(
+          path.join(cwd, "android/settings.gradle.kts"),
+          `apply(from = File(hotUpdaterSdk, "android/nitro-ui.settings.gradle"))`,
         );
         await expect(doctor()).resolves.toMatchObject({
           success: true,

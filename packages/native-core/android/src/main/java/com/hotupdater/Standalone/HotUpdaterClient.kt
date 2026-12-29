@@ -50,6 +50,10 @@ class HotUpdaterClient
         /** One retry after the native loader failed to evaluate this unverified file. */
         fun rejectFailedLaunch(file: File) = host.rejectFailedLaunch(file)
 
+        /** Force-recovers client state to the embedded asset when the host boots embedded after an unbootable OTA. */
+        @JvmOverloads
+        fun recoverToEmbedded(verifiesContent: Boolean = true) = host.recoverToEmbedded(verifiesContent = verifiesContent)
+
         fun markLaunchCompleted() = host.markLaunchCompleted()
 
         /** Clears the staged selection and restores the build-time channel for future checks. */
@@ -315,6 +319,21 @@ private class RuntimeUpdateHost(
         visibleLaunch = false
         crashWatch.disarm()
         return true
+    }
+
+    @Synchronized
+    fun recoverToEmbedded(verifiesContent: Boolean = true) {
+        val failedId = launch?.launchedBundleId
+        crashWatch.disarm()
+        val selection = storage.recoverToEmbedded(failedId)
+        launch = selection
+        visibleLaunch = verifiesContent
+        firstContentShown = false
+        if (verifiesContent) {
+            storage.markLaunchStarted(null)
+            crashWatch.arm(null, false)
+            recovery.startIfPending()
+        }
     }
 
     @Synchronized
