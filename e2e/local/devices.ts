@@ -129,7 +129,7 @@ export async function prepareDevice(
     client,
     platform,
     env,
-    AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+    AbortSignal.any([signal, AbortSignal.timeout(120_000)]),
   );
   const device = selectLocalDevice(
     platform,
