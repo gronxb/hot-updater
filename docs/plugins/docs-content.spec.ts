@@ -336,8 +336,7 @@ describe("agent documentation", () => {
         ],
         sdk: "@hot-updater/nitro-ui",
         otherSdk: "@hot-updater/react-native",
-        // Nitro UI's guides stay unlisted until its SDK is released.
-        listed: false,
+        listed: true,
       },
     ];
     for (const { steps, sdk, otherSdk, listed } of journeys) {

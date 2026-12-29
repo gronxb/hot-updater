@@ -351,10 +351,15 @@ Set the app's update check to the same strategy as the deploy configuration.
 
 ### Nitro UI
 
-Keep the server URL and client headers on the [native host](/docs/get-started/nitro-ui#connect-the-native-host). Use the SDK in JavaScript to stage the selected update:
+Initialize the SDK once with your server URL and client headers, then stage the selected update:
 
 ```ts
 import { HotUpdater } from "@hot-updater/nitro-ui";
+
+HotUpdater.init({
+  baseURL: "https://updates.example.com/hot-updater",
+  requestHeaders: { "x-api-key": "<registered client API key>" },
+});
 
 const update = await HotUpdater.checkForUpdate({ updateStrategy: "fingerprint" });
 if (update) await update.updateBundle();

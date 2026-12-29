@@ -39,11 +39,12 @@ channel input for that app’s build, deploy, comment and cleanup jobs.
 - **React Native:** configure
   [automatic checks with `HotUpdater.wrap`](/docs/react-native-api/wrap) or use
   the [manual update check](/docs/react-native-api/checkForUpdate).
-- **Nitro UI:** register the release loader and first-window callbacks in the
-  [native host](/docs/get-started/nitro-ui#connect-the-native-host). Keep the
-  native channel in the project metadata so the action can set it for each
-  build. Run the update check from your app, for example on an explicit
-  **Check for updates** action:
+- **Nitro UI:** enable `"ota": { "enabled": true }` in `app.json` and complete
+  the [native host setup](/docs/get-started/nitro-ui#connect-the-native-host) so
+  Hot Updater auto-registers its OTA providers. Keep the native channel in the
+  project metadata so the action can set it for each build, call
+  `HotUpdater.init` with your server URL and client key, and run the update
+  check from your app, for example on an explicit **Check for updates** action:
 
 ```ts title="Nitro UI preview app"
 import { HotUpdater } from "@hot-updater/nitro-ui";

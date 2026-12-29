@@ -47,7 +47,7 @@ Plugins are configured in three places:
   `database` reach the server's bucket and database, or the server's admin API
   through `standaloneRepository`, and its `plugins` tell the CLI and the
   Console which plugins the server runs.
-- A React Native app's **`HotUpdater.init({ plugins })`**, for client plugins. The [Nitro UI SDK](/docs/nitro-ui-api) uses its host's native update client.
+- The app's **`HotUpdater.init({ baseURL, requestHeaders, plugins })`**, for client plugins in both React Native and [Nitro UI](/docs/nitro-ui-api#client-plugins).
 
 A managed project lists plugins in two places: `hot-updater.config.ts`, where
 init imports `apiKeys`, `insights`, and `remoteConfig` from

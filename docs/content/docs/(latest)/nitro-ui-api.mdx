@@ -2,7 +2,6 @@
 title: "Nitro UI API"
 description: "Check for a release and stage it for the next launch from Nitro UI JavaScript."
 icon: Smartphone
-unlisted: true
 ---
 
 Import `HotUpdater` from `@hot-updater/nitro-ui` in the app. On Nitro UI 0.8.0+, Hot Updater auto-registers its native OTA bundle and asset providers via `appInitializer` on iOS (`runtimeModules = .app + .installed`) and `HotUpdaterActivityInitializer` on Android; follow [Connect Nitro UI](/docs/get-started/nitro-ui) to set it up. JavaScript passes the update server to `HotUpdater.init` once, before the first check.
