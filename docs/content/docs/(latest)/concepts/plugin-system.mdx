@@ -26,15 +26,15 @@ same contracts as the ones you write.
 
 There is no registry: install the package and pass the object in.
 
-| Kind                                       | What it does                                                                               | Runs in                                                                                                                                                                                      | Official                                                                                                                                                                                                                                | Write one                                                            |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| [Build adapter](#build-adapter)            | Bundles the app's JavaScript for `hot-updater deploy`                                      | CLI                                                                                                                                                                                          | [React Native CLI](/docs/build-adapters/bare), [Expo (React Native)](/docs/build-adapters/expo), [Nitro UI](/docs/build-adapters/nitro-ui), [Rock (React Native)](/docs/build-adapters/rock)                                                                                                | `BuildAdapter` from `@hot-updater/plugin-core`                       |
-| [Storage adapter](#storage-adapter)        | Stores bundle artifacts and resolves their download URLs                                   | CLI, Console, server                                                                                                                                                                         | Supabase, Cloudflare R2, AWS S3, Firebase, Vercel Blob, Neon Object Storage, Azure Blob Storage, Standalone                                                                                                                             | [Create a storage adapter](/docs/storage-adapters/custom-storage)    |
-| [Database adapter](#database-adapter)      | Stores Bundles, Releases, Release Catalogs, Channels, and server plugins' tables           | CLI, Console, server                                                                                                                                                                         | Supabase, Cloudflare D1, DynamoDB, Firestore, PostgreSQL, Cosmos DB, Kysely, Drizzle, Prisma, MongoDB                                                                                                                                   | [Create a database adapter](/docs/database-adapters/custom-database) |
+| Kind                                       | What it does                                                                               | Runs in                                                                                                                                                                                      | Official                                                                                                                                                                                                                                                                                                                                        | Write one                                                            |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| [Build adapter](#build-adapter)            | Bundles the app's JavaScript for `hot-updater deploy`                                      | CLI                                                                                                                                                                                          | [React Native CLI](/docs/build-adapters/bare), [Expo (React Native)](/docs/build-adapters/expo), [Nitro UI](/docs/build-adapters/nitro-ui), [Rock (React Native)](/docs/build-adapters/rock)                                                                                                                                                    | `BuildAdapter` from `@hot-updater/plugin-core`                       |
+| [Storage adapter](#storage-adapter)        | Stores bundle artifacts and resolves their download URLs                                   | CLI, Console, server                                                                                                                                                                         | Supabase, Cloudflare R2, AWS S3, Firebase, Vercel Blob, Neon Object Storage, Azure Blob Storage, Standalone                                                                                                                                                                                                                                     | [Create a storage adapter](/docs/storage-adapters/custom-storage)    |
+| [Database adapter](#database-adapter)      | Stores Bundles, Releases, Release Catalogs, Channels, and server plugins' tables           | CLI, Console, server                                                                                                                                                                         | Supabase, Cloudflare D1, DynamoDB, Firestore, PostgreSQL, Cosmos DB, Kysely, Drizzle, Prisma, MongoDB                                                                                                                                                                                                                                           | [Create a database adapter](/docs/database-adapters/custom-database) |
 | [Secrets adapter](#secrets-adapter)        | Reads the secrets a config names and stores issued keys                                    | CLI                                                                                                                                                                                          | [`localSecrets()`](/docs/guides/secrets-adapters/local-secrets), [Infisical](/docs/guides/secrets-adapters/infisical), [AWS Secrets Manager](/docs/guides/secrets-adapters/aws-secrets-manager), [Google Secret Manager](/docs/guides/secrets-adapters/google-secret-manager), [Azure Key Vault](/docs/guides/secrets-adapters/azure-key-vault) | `SecretsAdapter` from `@hot-updater/plugin-core`                     |
-| [Server plugin](#server-plugins)           | Adds tables, APIs, routes, and client authentication to the update server                  | Server, and the CLI and Console over a direct database; [its tables](/docs/custom/server-plugins#create-the-plugins-tables) come from managed init or `hot-updater db` in the server project | [`insights()`](/docs/guides/insights), [`apiKeys()`](/docs/custom/api-key-authentication), [`remoteConfig()`](/docs/guides/remote-config)                                                                                               | [Create a server plugin](/docs/custom/server-plugins)                |
-| [Client plugin](#client-plugins)           | Observes launches, update checks, downloads, and failures in the app, and calls the server | App SDK                                                                                                                                                                 | [Insights](/docs/react-native-api/insights), [Remote Config](/docs/react-native-api/remote-config)                                                                                                                                      | [Create a client plugin](/docs/react-native-api/client-plugins)      |
-| [Integration plugin](#integration-plugins) | Uploads source maps for the bundles a build adapter makes                                  | CLI                                                                                                                                                                                          | [Sentry](/docs/integration-plugins/sentry), [Datadog](/docs/integration-plugins/datadog), [BugSnag](/docs/integration-plugins/bugsnag)                                                                                                  | A function that wraps a build adapter                                |
+| [Server plugin](#server-plugins)           | Adds tables, APIs, routes, and client authentication to the update server                  | Server, and the CLI and Console over a direct database; [its tables](/docs/custom/server-plugins#create-the-plugins-tables) come from managed init or `hot-updater db` in the server project | [`insights()`](/docs/guides/insights), [`apiKeys()`](/docs/custom/api-key-authentication), [`remoteConfig()`](/docs/guides/remote-config)                                                                                                                                                                                                       | [Create a server plugin](/docs/custom/server-plugins)                |
+| [Client plugin](#client-plugins)           | Observes launches, update checks, downloads, and failures in the app, and calls the server | App SDK                                                                                                                                                                                      | [Insights](/docs/react-native-api/insights), [Remote Config](/docs/react-native-api/remote-config)                                                                                                                                                                                                                                              | [Create a client plugin](/docs/react-native-api/client-plugins)      |
+| [Integration plugin](#integration-plugins) | Uploads source maps for the bundles a build adapter makes                                  | CLI                                                                                                                                                                                          | [Sentry](/docs/integration-plugins/sentry), [Datadog](/docs/integration-plugins/datadog), [BugSnag](/docs/integration-plugins/bugsnag)                                                                                                                                                                                                          | A function that wraps a build adapter                                |
 
 ### Where plugins are configured
 
@@ -89,14 +89,14 @@ app's `HotUpdater.init`, and `hot-updater doctor` checks the app for it.
 Pick the contract for the slot or the list, and write a factory that returns
 it. Each guide builds one and tests it:
 
-| Kind             | Contract                                                                                                                         | Guide                                                                                                    |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Storage adapter  | `createStorageAdapter` from `@hot-updater/plugin-core`                                                                           | [Create a storage adapter](/docs/storage-adapters/custom-storage)                                        |
-| Database adapter | `createSqlAdapter`, `createKvAdapter`, or a `DatabaseAdapter`, wrapped by `createEngineDatabase` from `@hot-updater/plugin-core` | [Create a database adapter](/docs/database-adapters/custom-database)                                     |
-| Server plugin    | `definePlugin` from `@hot-updater/plugin-core`                                                                                   | [Create a server plugin](/docs/custom/server-plugins)                                                    |
-| Client plugin    | `defineClientPlugin` from `@hot-updater/protocol`                                                                                | [Create a client plugin](/docs/react-native-api/client-plugins)                                          |
-| Secrets adapter  | `SecretsAdapter` from `@hot-updater/plugin-core`: `get` and `set`                                                              | [Write a secrets adapter](/docs/concepts/secrets#write-a-secrets-adapter)                                  |
-| Build adapter    | A function from `{ cwd }` to a `BuildAdapter` from `@hot-updater/plugin-core`                                                    | [Add a mobile framework](/docs/adapters/mobile-framework) |
+| Kind             | Contract                                                                                                                         | Guide                                                                     |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Storage adapter  | `createStorageAdapter` from `@hot-updater/plugin-core`                                                                           | [Create a storage adapter](/docs/storage-adapters/custom-storage)         |
+| Database adapter | `createSqlAdapter`, `createKvAdapter`, or a `DatabaseAdapter`, wrapped by `createEngineDatabase` from `@hot-updater/plugin-core` | [Create a database adapter](/docs/database-adapters/custom-database)      |
+| Server plugin    | `definePlugin` from `@hot-updater/plugin-core`                                                                                   | [Create a server plugin](/docs/custom/server-plugins)                     |
+| Client plugin    | `defineClientPlugin` from `@hot-updater/protocol`                                                                                | [Create a client plugin](/docs/react-native-api/client-plugins)           |
+| Secrets adapter  | `SecretsAdapter` from `@hot-updater/plugin-core`: `get` and `set`                                                                | [Write a secrets adapter](/docs/concepts/secrets#write-a-secrets-adapter) |
+| Build adapter    | A function from `{ cwd }` to a `BuildAdapter` from `@hot-updater/plugin-core`                                                    | [Add a mobile framework](/docs/adapters/mobile-framework)                 |
 
 Then package it for npm with Hot Updater as a peer dependency; see
 [Test and publish](/docs/plugins/publish).
@@ -105,14 +105,14 @@ Then package it for npm with Hot Updater as a peer dependency; see
 
 Hot Updater's packages divide by where their code runs:
 
-| Package                     | What it holds                                                                                                                                                                                                                                     | Imported by                                              |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `@hot-updater/protocol`     | The device-safe, zero-dependency package for what crosses a boundary: the data formats and pure computations the app and the server share, and the contracts between a host and its extensions on the device, such as the client plugin contract. | The app, the server, the CLI, and client plugins         |
-| `@hot-updater/plugin-core`  | The kit that extends the server: the adapter and server plugin contracts and their helpers, and the storage engine they run on. It runs wherever the server runs, and depends on `@hot-updater/protocol`.                                         | Adapters and server plugins, including Hot Updater's own |
-| `@hot-updater/server`       | The runtime host: `createHotUpdater` and its handlers, with the built-in adapters and plugins it re-exports.                                                                                                                                      | The server and deployed Console                          |
-| `hot-updater/plugins`       | The official server plugin factories for CLI configuration: `apiKeys`, `insights`, and `remoteConfig`.                                                                                                                                            | `hot-updater.config.ts`                                  |
-| `@hot-updater/native-core` | Shared native bundle storage, patch installation and launch recovery on iOS and Android. | Native app integrations |
-| Framework SDK | Connects the app's update checks and native loader. See the [supported frameworks](/docs/get-started/introduction#supported-mobile-frameworks) for SDK packages and APIs. | The app |
+| Package                    | What it holds                                                                                                                                                                                                                                     | Imported by                                              |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `@hot-updater/protocol`    | The device-safe, zero-dependency package for what crosses a boundary: the data formats and pure computations the app and the server share, and the contracts between a host and its extensions on the device, such as the client plugin contract. | The app, the server, the CLI, and client plugins         |
+| `@hot-updater/plugin-core` | The kit that extends the server: the adapter and server plugin contracts and their helpers, and the storage engine they run on. It runs wherever the server runs, and depends on `@hot-updater/protocol`.                                         | Adapters and server plugins, including Hot Updater's own |
+| `@hot-updater/server`      | The runtime host: `createHotUpdater` and its handlers, with the built-in adapters and plugins it re-exports.                                                                                                                                      | The server and deployed Console                          |
+| `hot-updater/plugins`      | The official server plugin factories for CLI configuration: `apiKeys`, `insights`, and `remoteConfig`.                                                                                                                                            | `hot-updater.config.ts`                                  |
+| `@hot-updater/native-core` | Shared native bundle storage, patch installation and launch recovery on iOS and Android.                                                                                                                                                          | Native app integrations                                  |
+| Framework SDK              | Connects the app's update checks and native loader. See the [supported frameworks](/docs/get-started/introduction#supported-mobile-frameworks) for SDK packages and APIs.                                                                         | The app                                                  |
 
 - An adapter or a server plugin you write imports `@hot-updater/plugin-core`,
   as Hot Updater's own plugin packages do. A database adapter builds on the
@@ -134,18 +134,13 @@ package's API. Test helpers live in `@hot-updater/test-utils` alone.
 ## Community adapters and plugins
 
 Community adapters and plugins are npm packages that use the contracts above.
-Search npm for the `hot-updater-adapter` and `hot-updater-plugin` keywords to
-find them.
+Browse the curated list on [Community Projects](/docs/community), or search npm
+for the `hot-updater-adapter` and `hot-updater-plugin` keywords.
 
-Hot Updater does not review or maintain them: read a package's source and its
-tested Hot Updater versions before you install it.
+Hot Updater does not review or maintain third-party packages: read a package's
+source and its tested Hot Updater versions before you install it.
 
-| Package                                                                                   | Kind          | What it does                                                                                                   |
-| ----------------------------------------------------------------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------- |
-| [`hot-updater-update-banner`](https://github.com/CarlosZiegler/hot-updater-update-banner) | Client plugin | Shows an "Update ready, Restart" banner once `onBundleDownloaded` staged a bundle, and reloads into it on tap. |
-
-To list yours here, open a pull request in the
-[Hot Updater repository](https://github.com/gronxb/hot-updater).
+To list yours, follow [List your project](/docs/community#list-your-project).
 
 ## Build adapter
 
@@ -160,9 +155,9 @@ Build adapters generate JavaScript bundles when you run `hot-updater deploy`.
 
 A runtime adapter declares two paths per platform:
 
-| Field                        | Names                                                 |
-| ---------------------------- | ----------------------------------------------------- |
-| `nativeBuild.embeddedBundle` | The executable packaged in the native binary          |
+| Field                        | Names                                                  |
+| ---------------------------- | ------------------------------------------------------ |
+| `nativeBuild.embeddedBundle` | The executable packaged in the native binary           |
 | `nativeBuild.artifactEntry`  | The file the host loads from an installed OTA manifest |
 
 Native build registration uses that same manifest name for the
@@ -243,13 +238,13 @@ build issues after a sign-in.
 [Bundle signing](/docs/guides/bundle-signing) reads its key from it too, as
 `signing: secret("bundle-signing-key")`.
 
-| Adapter                                   | Where it keeps secrets                                                                                                   |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `localSecrets()` from `hot-updater`       | The default. Reads environment variables, then files in your home directory that only you can read, where it stores keys. |
-| `infisical()` from `hot-updater`          | An Infisical project, a team store that works with any provider.                                                         |
-| `secretsManager()` from `@hot-updater/aws` | AWS Secrets Manager                                                                                                      |
-| `secretManager()` from `@hot-updater/firebase` | Google Secret Manager                                                                                               |
-| `keyVault()` from `@hot-updater/azure`    | Azure Key Vault                                                                                                          |
+| Adapter                                        | Where it keeps secrets                                                                                                    |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `localSecrets()` from `hot-updater`            | The default. Reads environment variables, then files in your home directory that only you can read, where it stores keys. |
+| `infisical()` from `hot-updater`               | An Infisical project, a team store that works with any provider.                                                          |
+| `secretsManager()` from `@hot-updater/aws`     | AWS Secrets Manager                                                                                                       |
+| `secretManager()` from `@hot-updater/firebase` | Google Secret Manager                                                                                                     |
+| `keyVault()` from `@hot-updater/azure`         | Azure Key Vault                                                                                                           |
 
 The provider packages ship their cloud's store. Another store, such as dotenvx,
 Bitwarden, or 1Password, is a short file you paste that implements
@@ -297,10 +292,10 @@ Hot Updater's own plugins are packages built the same way:
 `@hot-updater/plugin-insights`, `@hot-updater/plugin-api-keys`, and
 `@hot-updater/plugin-remote-config`.
 
-| Who imports them        | From                          |
-| ----------------------- | ----------------------------- |
+| Who imports them              | From                                                 |
+| ----------------------------- | ---------------------------------------------------- |
 | Servers and deployed Consoles | `@hot-updater/server/plugins`, which re-exports them |
-| CLI configurations      | `hot-updater/plugins`, which ships with the CLI |
+| CLI configurations            | `hot-updater/plugins`, which ships with the CLI      |
 
 Each package has an entry per side, the layout a plugin you publish follows;
 see
@@ -324,10 +319,10 @@ Pass them to `plugins` in `HotUpdater.init`, which returns the app's
 HotUpdater instance with each plugin's API under the plugin's id, as the
 server's `hotUpdater.api` holds server plugins' APIs.
 
-| Plugin                                             | Package                                      | What it does                                                                                     |
-| -------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| [Insights plugin](/docs/guides/insights)           | `@hot-updater/plugin-insights/client`, which the supported app SDKs also re-export | Reports to the server's `insights()` plugin                         |
-| [Remote Config plugin](/docs/guides/remote-config) | `@hot-updater/plugin-remote-config/client`   | Fetches the values the server's `remoteConfig()` plugin picks and reads them synchronously       |
+| Plugin                                             | Package                                                                            | What it does                                                                               |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| [Insights plugin](/docs/guides/insights)           | `@hot-updater/plugin-insights/client`, which the supported app SDKs also re-export | Reports to the server's `insights()` plugin                                                |
+| [Remote Config plugin](/docs/guides/remote-config) | `@hot-updater/plugin-remote-config/client`                                         | Fetches the values the server's `remoteConfig()` plugin picks and reads them synchronously |
 
 To write one, see
 [Create a client plugin](/docs/react-native-api/client-plugins).
