@@ -214,6 +214,18 @@ npx tsx src/index.ts
 
 The server runs at `http://localhost:3000/hot-updater`.
 
+Verify the mounted client and protected admin routes:
+
+```bash
+curl http://localhost:3000/hot-updater/version
+curl -i http://localhost:3000/hot-updater/admin/version
+curl -H "Authorization: Bearer $HOT_UPDATER_ADMIN_TOKEN" http://localhost:3000/hot-updater/admin/version
+```
+
+The first and third requests return `200`, and the unauthenticated admin request
+returns `401`. See the [Hono guide](/docs/custom/frameworks/hono) if you are
+using Hono 4 instead of Hono 5.
+
 ## CLI configuration
 
 Configure your Hot Updater CLI to connect to this self-hosted server.

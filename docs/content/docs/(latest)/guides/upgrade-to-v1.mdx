@@ -658,9 +658,10 @@ app.all("/hot-updater/*", mount(hotUpdater.handlers.client));
 export default app;
 ```
 
-Use your existing framework's equivalent authentication/mount mechanism if it
-is not Hono. Deploy this server at the new v1 origin through your existing
-hosting workflow. For this example, the app uses
+Use `app.mount(...)` instead of `mount()` from `hono/mount` if your server is
+still on Hono 4, or your existing framework's equivalent authentication/mount
+mechanism if it is not Hono. Deploy this server at the new v1 origin through
+your existing hosting workflow. For this example, the app uses
 `https://updates-v1.example.com/hot-updater`.
 
 In the app's deployment config, keep the build adapter and storage pointing at

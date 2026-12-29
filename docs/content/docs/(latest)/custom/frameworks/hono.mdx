@@ -75,6 +75,14 @@ Register the middleware first, then the specific admin mount, then the broader
 client mount. To run a client-only server, omit the admin middleware and admin
 mount entirely.
 
+<Callout>
+  These examples target **Hono 5** (ESM-only, Node.js 22.12+), which replaced
+  `app.mount()` with `mount()` from `hono/mount`. If your project compiles with
+  `tsc`, set `"moduleResolution": "bundler"` or `"NodeNext"` in `tsconfig.json`.
+  On **Hono 4**, use `app.mount("/hot-updater/admin", hotUpdater.handlers.admin)`
+  and `app.mount("/hot-updater", hotUpdater.handlers.client)` instead.
+</Callout>
+
 Set your auth token in environment variables:
 
 ```bash
