@@ -366,10 +366,12 @@ export class MobileAppDriver implements ScenarioAppDriver {
         await diagnostics.tap();
       } catch (error) {
         // After a long cold Xcode build, agent-device's first iOS XCTest runner
-        // connection can drain before reconnecting cleanly on the next tap.
+        // connection can drain or time out before reconnecting cleanly on the next tap.
         if (
           !(error instanceof Error) ||
-          !/Runner session became terminal during connect/i.test(error.message)
+          !/Runner session became terminal during connect|Daemon request timed out/i.test(
+            error.message,
+          )
         )
           throw error;
         this.options.signal.throwIfAborted();

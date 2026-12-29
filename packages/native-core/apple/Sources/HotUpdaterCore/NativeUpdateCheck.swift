@@ -1248,6 +1248,11 @@ final class NativeUpdateChecker {
             return true
         }
         let updateBundleForSelection = { [self] (progress: @escaping (Double) -> Void) async throws -> Bool in
+            // Keep the process alive from artifact resolution through staging
+            // (matching React Native's withBackgroundTask) so iOS does not suspend
+            // the app between /artifacts/v2 and the background URLSession download.
+            let backgroundTask = SystemBackgroundExecution().begin(name: "HotUpdaterInstallSelection") {}
+            defer { backgroundTask.end() }
             do {
                 return try await installSelection(progress)
             } catch {
