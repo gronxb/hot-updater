@@ -111,11 +111,17 @@ pre,
   font-family: var(--font-geist-mono);
 }
 
-svg[data-brand="react"] {
+button > svg[data-brand="react"] {
   color: #087ea4;
 }
-.dark svg[data-brand="react"] {
+.dark button > svg[data-brand="react"] {
   color: #58c4dc;
+}
+button > svg[data-brand="nitro-ui"] {
+  color: #ea580c;
+}
+.dark button > svg[data-brand="nitro-ui"] {
+  color: #fb923c;
 }
 
 /* The same accessible Fumadocs switcher serves the sidebar and mobile drawer. */

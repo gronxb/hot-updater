@@ -90,13 +90,112 @@ const brandIcons: Record<string, () => ReactElement> = {
   ),
   // Official mark from margelo/nitro-ui's create-nitro-ui template.
   "nitro-ui": () => (
-    <img
-      src="/frameworks/nitro-ui.svg"
-      alt=""
-      width={18}
-      height={18}
-      className="size-[1.1em] shrink-0 object-contain"
-    />
+    <svg
+      data-brand="nitro-ui"
+      aria-hidden="true"
+      viewBox="0 0 384 176"
+      width="1em"
+      height="1em"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <title>Nitro UI</title>
+      <g fill="currentColor">
+        <rect x="136.82" y="0" width="104.315" height="12.7527" rx="6.37636" />
+        <rect x="316.725" y="0" width="58.9607" height="12.7527" rx="6.37636" />
+        <rect
+          x="101.291"
+          y="20.4023"
+          width="282.709"
+          height="12.7527"
+          rx="6.37636"
+        />
+        <rect
+          x="67.2754"
+          y="40.8086"
+          width="268.347"
+          height="12.7527"
+          rx="6.37636"
+        />
+        <rect
+          x="353.762"
+          y="40.8086"
+          width="24.189"
+          height="12.7527"
+          rx="6.37636"
+        />
+        <rect x="0" y="61.2148" width="95.2442" height="12.7527" rx="6.37636" />
+        <rect
+          x="136.82"
+          y="61.2148"
+          width="53.6694"
+          height="12.7527"
+          rx="6.37636"
+        />
+        <rect
+          x="212.408"
+          y="61.2148"
+          width="99.0238"
+          height="12.7527"
+          rx="6.37636"
+        />
+        <rect
+          x="113.387"
+          y="81.6172"
+          width="55.9371"
+          height="12.7527"
+          rx="6.37636"
+        />
+        <rect
+          x="228.283"
+          y="81.6172"
+          width="61.9843"
+          height="12.7527"
+          rx="6.37636"
+        />
+        <rect
+          x="141.354"
+          y="102.023"
+          width="49.1339"
+          height="12.7527"
+          rx="6.37636"
+        />
+        <rect
+          x="216.945"
+          y="102.023"
+          width="55.1812"
+          height="12.7527"
+          rx="6.37636"
+        />
+        <rect
+          x="164.033"
+          y="122.426"
+          width="26.4567"
+          height="12.7527"
+          rx="6.37636"
+        />
+        <rect
+          x="200.314"
+          y="122.426"
+          width="44.5985"
+          height="12.7527"
+          rx="6.37636"
+        />
+        <rect
+          x="142.865"
+          y="142.828"
+          width="74.0788"
+          height="12.7527"
+          rx="6.37636"
+        />
+        <rect
+          x="121.701"
+          y="163.234"
+          width="38.5512"
+          height="12.7527"
+          rx="6.37636"
+        />
+      </g>
+    </svg>
   ),
   react: () => (
     <svg

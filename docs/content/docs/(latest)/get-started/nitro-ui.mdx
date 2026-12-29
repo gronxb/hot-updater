@@ -110,7 +110,7 @@ import { HotUpdater } from "@hot-updater/nitro-ui";
 import { useMemo, useState } from "react";
 import { TapGestureRecognizer, Text, View } from "nitro-ui-renderer";
 
-HotUpdater.init({
+export const hotUpdater = HotUpdater.init({
   baseURL: "https://updates.example.com/hot-updater",
   requestHeaders: { "x-api-key": "<registered client API key>" },
 });
@@ -121,7 +121,7 @@ export function App() {
     const tap = new TapGestureRecognizer();
     tap.onTap = () => {
       async function checkForUpdates() {
-        const update = await HotUpdater.checkForUpdate({
+        const update = await hotUpdater.checkForUpdate({
           updateStrategy: "appVersion",
         });
         if (!update) return "Up to date";
