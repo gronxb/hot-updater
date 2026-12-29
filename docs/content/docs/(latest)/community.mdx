@@ -1,0 +1,77 @@
+---
+title: "Community Projects"
+description: "Community-maintained client plugins, storage and database adapters, server plugins, and self-hosted tools built for Hot Updater."
+icon: Users
+---
+
+import { Callout } from "fumadocs-ui/components/callout";
+
+Hot Updater's adapter and plugin contracts have no central registry—anyone can
+publish a package or companion tool that works with Hot Updater. You can also
+search npm for the `hot-updater-adapter` and `hot-updater-plugin` keywords to
+discover packages.
+
+<Callout type="warn" title="Third-party packages and projects">
+  Hot Updater does not review, audit, or maintain community packages or
+  projects. Read a project's source code, license, and tested Hot Updater
+  versions before using it in production.
+</Callout>
+
+## Client plugins
+
+Client plugins run inside your app through `HotUpdater.init({ plugins })` to
+observe update lifecycle events, report telemetry, or add update UI.
+
+| Project                                                                                   | What it does                                                                                                   |
+| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| [`hot-updater-update-banner`](https://github.com/CarlosZiegler/hot-updater-update-banner) | Shows an "Update ready, Restart" banner once `onBundleDownloaded` stages a bundle, and reloads into it on tap. |
+
+Want to build one? See
+[Create a client plugin](/docs/react-native-api/client-plugins).
+
+## Storage and database adapters
+
+Adapters connect Hot Updater to additional storage providers, databases, build
+tools, or secret stores using the
+[adapter contracts](/docs/concepts/plugin-system).
+
+No community adapters are listed yet. If you have published one, see
+[List your project](#list-your-project). To build one, see
+[Create a storage adapter](/docs/storage-adapters/custom-storage) or
+[Create a database adapter](/docs/database-adapters/custom-database).
+
+## Server plugins
+
+Server plugins extend `createHotUpdater` with custom routes, database tables,
+or authentication hooks on a [custom server](/docs/custom/overview).
+
+No community server plugins are listed yet. If you have published one, see
+[List your project](#list-your-project). To build one, see
+[Create a server plugin](/docs/custom/server-plugins).
+
+## Self-hosted tools and projects
+
+Standalone dashboards, deployment templates, self-hosted extensions, and
+companion tools built around Hot Updater.
+
+No community tools are listed yet. If you maintain one, see
+[List your project](#list-your-project).
+
+## List your project
+
+To add your adapter, plugin, or project to this page:
+
+1. Include a clear README covering installation, configuration, and the Hot
+   Updater versions you test against. For npm adapters and plugins, see
+   [Test and publish](/docs/plugins/publish).
+2. For npm packages, add the `hot-updater` keyword together with
+   `hot-updater-adapter` or `hot-updater-plugin` in `package.json`, and follow
+   the
+   [trademark policy](https://github.com/gronxb/hot-updater/blob/main/TRADEMARK.md)
+   (keep the `@hot-updater` scope reserved for official packages and avoid
+   implying official endorsement).
+3. Open a pull request in the
+   [Hot Updater repository](https://github.com/gronxb/hot-updater) editing
+   `docs/content/docs/(latest)/community.mdx` to add a row under the matching
+   category with a link to your repository or package and a brief one-sentence
+   description.
