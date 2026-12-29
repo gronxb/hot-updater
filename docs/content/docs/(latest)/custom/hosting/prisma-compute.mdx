@@ -227,6 +227,7 @@ Create the server entry point with Hono and `Bun.serve`.
 ```typescript title="src/index.ts"
 import { Hono } from "hono";
 import { bearerAuth } from "hono/bearer-auth"; // [!code ++]
+import { mount } from "hono/mount"; // [!code ++]
 import { config } from "./config";
 import { hotUpdater } from "./hotUpdater"; // [!code ++]
 
@@ -238,8 +239,8 @@ if (!adminToken) {
 const app = new Hono();
 
 app.use("/hot-updater/admin/*", bearerAuth({ token: adminToken })); // [!code ++]
-app.mount("/hot-updater/admin", hotUpdater.handlers.admin); // [!code ++]
-app.mount("/hot-updater", hotUpdater.handlers.client); // [!code ++]
+app.all("/hot-updater/admin/*", mount(hotUpdater.handlers.admin)); // [!code ++]
+app.all("/hot-updater/*", mount(hotUpdater.handlers.client)); // [!code ++]
 
 Bun.serve({
   port: config.port,
@@ -249,11 +250,12 @@ Bun.serve({
 ```
 
 <Callout type="warn">
-  With Hono `mount()`, client routes such as `/hot-updater/release-catalogs/*`
-  and `/hot-updater/artifacts/*` are usually exposed for React Native clients,
-  but that is a deployment choice. `/hot-updater/version` is always mounted for
-  diagnostics. The specific admin middleware and mount must be registered before
-  the broader client mount. Omit both to deploy a client-only server.
+  When mounting with `mount()` from `hono/mount`, client routes such as
+  `/hot-updater/release-catalogs/*` and `/hot-updater/artifacts/*` are usually
+  exposed for React Native clients, but that is a deployment choice.
+  `/hot-updater/version` is always mounted for diagnostics. The specific admin
+  middleware and mount must be registered before the broader client mount. Omit
+  both to deploy a client-only server.
 </Callout>
 
 ## Schema generation

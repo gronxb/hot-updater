@@ -195,7 +195,7 @@ describe("aws lambda entrypoint", () => {
         | ((request: Request, distributionDomainName: string) => unknown)
         | undefined;
       class FakeHono {
-        mount(
+        all(
           _path: string,
           fn: (request: Request, distributionDomainName: string) => unknown,
         ) {
@@ -211,6 +211,9 @@ describe("aws lambda entrypoint", () => {
         apiKeys: () => ({ id: "apiKeys" }),
         remoteConfig: () => ({ id: "remoteConfig" }),
         Hono: FakeHono,
+        mount: (
+          fn: (request: Request, distributionDomainName: string) => unknown,
+        ) => fn,
         handle: () => vi.fn(),
         cloudFrontDownloadUrl: () => vi.fn(),
         dynamoDB: () => ({ name: "dynamoDB" }),

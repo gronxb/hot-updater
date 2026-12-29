@@ -1317,6 +1317,9 @@ const writeSupabaseRuntimeFiles = async ({
       hono: `npm:hono@${resolvePackageVersion("hono", {
         searchFrom: path.join(WORKSPACE_ROOT, "plugins/supabase"),
       })}`,
+      "hono/mount": `npm:hono@${resolvePackageVersion("hono", {
+        searchFrom: path.join(WORKSPACE_ROOT, "plugins/supabase"),
+      })}/mount`,
     },
   };
 
