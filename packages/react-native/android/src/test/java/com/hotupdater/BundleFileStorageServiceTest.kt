@@ -1,9 +1,11 @@
 package com.hotupdater
 
 import android.content.ContextWrapper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -2836,7 +2838,7 @@ class BundleFileStorageServiceTest {
                 progressCallback = {},
             )
 
-            assertEquals(listOf(100, 50), resolver.requests.map { it.size })
+            assertEquals(listOf(50, 100), resolver.requests.map { it.size }.sorted())
             assertEquals(changed.keys, resolver.requests.flatten().toSet())
             assertEquals(
                 setOf(MANIFEST_URL) + changed.keys.map { "https://cdn.example.com/$it" },
@@ -2845,6 +2847,101 @@ class BundleFileStorageServiceTest {
             val targetDir = File(bundleStoreDir(root), "target")
             assertEquals("changed148", File(targetDir, "drawable-mdpi/changed148.png").readText())
             assertEquals("reused3", File(targetDir, "drawable-mdpi/reused3.png").readText())
+        }
+
+    @Test
+    fun `artifact protocol v2 sends four files requests at a time`() =
+        runBlocking {
+            val root = temporaryFolder.newFolder("artifact-files-together")
+            val contents =
+                mapOf("index.android.bundle" to "bundle") +
+                    (0 until 549).associate { "drawable-mdpi/changed$it.png" to "changed$it" }
+            val manifest = manifestJson(bundleId = "target", assets = contents.mapValues { sha256(root, it.value) })
+            val fourOpen = CountDownLatch(4)
+            val open = AtomicInteger()
+            val mostOpen = AtomicInteger()
+            val resolver =
+                object : ArtifactFileResolver {
+                    override suspend fun resolve(paths: List<String>): Map<String, ResolvedArtifactFile> {
+                        mostOpen.accumulateAndGet(open.incrementAndGet(), ::maxOf)
+                        fourOpen.countDown()
+                        check(withContext(Dispatchers.IO) { fourOpen.await(5, TimeUnit.SECONDS) }) { "requests are not concurrent" }
+                        // Leaves time for a fifth request to open.
+                        delay(50)
+                        open.decrementAndGet()
+                        return paths.associateWith { ResolvedArtifactFile("https://cdn.example.com/$it", null) }
+                    }
+                }
+
+            createService(
+                root,
+                downloadService =
+                    BinaryMappingDownloadService(
+                        mapOf(MANIFEST_URL to manifest.toByteArray()) +
+                            contents.mapKeys { "https://cdn.example.com/${it.key}" }.mapValues { it.value.toByteArray() },
+                    ),
+                builtInAssetResolver = MappingBuiltInAssetResolver(emptyMap()),
+            ).updateBundle(
+                bundleId = "target",
+                manifestUrl = MANIFEST_URL,
+                manifestFileHash = sha256(root, manifest),
+                assets = emptyMap(),
+                fileResolver = resolver,
+                progressCallback = {},
+            )
+
+            assertEquals(4, mostOpen.get())
+            assertEquals("changed548", File(File(bundleStoreDir(root), "target"), "drawable-mdpi/changed548.png").readText())
+        }
+
+    @Test
+    fun `artifact protocol v2 sends no more files requests after one fails`() =
+        runBlocking {
+            val assets =
+                (0 until 599).associate { "drawable-mdpi/changed$it.png" to "a".repeat(64) } +
+                    ("index.android.bundle" to "b".repeat(64))
+            val manifest = manifestJson(bundleId = "target", assets = assets)
+            // The first request fails with an error, or answers a URL no download can use.
+            for (badUrl in listOf(null, "file:///tmp/payload")) {
+                val root = temporaryFolder.newFolder()
+                val requests = AtomicInteger()
+                val fourOpen = CountDownLatch(4)
+                val resolver =
+                    object : ArtifactFileResolver {
+                        override suspend fun resolve(paths: List<String>): Map<String, ResolvedArtifactFile> {
+                            val isFirst = requests.incrementAndGet() == 1
+                            fourOpen.countDown()
+                            withContext(Dispatchers.IO) { fourOpen.await(5, TimeUnit.SECONDS) }
+                            if (isFirst && badUrl == null) throw java.io.IOException("offline")
+                            if (!isFirst) delay(200)
+                            return paths.associateWith {
+                                ResolvedArtifactFile(if (isFirst) badUrl!! else "https://cdn.example.com/$it", null)
+                            }
+                        }
+                    }
+                val downloads = BinaryMappingDownloadService(mapOf(MANIFEST_URL to manifest.toByteArray()))
+
+                val failure =
+                    runCatching {
+                        createService(
+                            root,
+                            downloadService = downloads,
+                            builtInAssetResolver = MappingBuiltInAssetResolver(emptyMap()),
+                        ).updateBundle(
+                            bundleId = "target",
+                            manifestUrl = MANIFEST_URL,
+                            manifestFileHash = sha256(root, manifest),
+                            assets = emptyMap(),
+                            fileResolver = resolver,
+                            progressCallback = {},
+                        )
+                    }.exceptionOrNull()
+
+                val reason = if (badUrl == null) UpdateFailureReason.NETWORK else UpdateFailureReason.INVALID_RESPONSE
+                assertEquals("$failure", reason, (failure as HotUpdaterException).failure?.reason)
+                assertEquals(4, requests.get())
+                assertEquals(listOf(MANIFEST_URL), downloads.calls)
+            }
         }
 
     @Test

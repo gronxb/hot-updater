@@ -445,6 +445,9 @@ class BundleFileStorageService: BundleStorageService {
     private static let nilUUID = "00000000-0000-0000-0000-000000000000"
     /// Files downloaded at once when the archive is not used.
     static let parallelFileDownloads = 16
+    /// Files requests sent at once; each has the server read a manifest and
+    /// sign its URLs.
+    static let parallelFilesRequests = 4
     /// What one request costs beyond the first `parallelFileDownloads`, in
     /// bytes: each waits a round trip for a free slot, about 100 ms, which at
     /// 5 MB/s over 16 slots is the time of 32 KiB.
@@ -2764,42 +2767,74 @@ class BundleFileStorageService: BundleStorageService {
     }
 
     /// Asks `fileResolver` for the URLs of `downloads`, in requests of at
-    /// most `artifactFilesRequestLimit` paths.
+    /// most `artifactFilesRequestLimit` paths, `parallelFilesRequests` at a
+    /// time. None starts after one fails.
     private func resolveFileUrls(
         fileResolver: ArtifactFileResolver,
         downloads: inout [String: ChangedAssetDescriptor]
     ) throws {
         let paths = downloads.keys.sorted()
+        let lock = NSLock()
+        var files: [String: ResolvedArtifactFile] = [:]
+        var requestError: Error?
+        let workers = OperationQueue()
+        workers.maxConcurrentOperationCount = Self.parallelFilesRequests
         for start in stride(from: 0, to: paths.count, by: artifactFilesRequestLimit) {
             let chunk = Array(paths[start..<min(start + artifactFilesRequestLimit, paths.count)])
-            let files: [String: ResolvedArtifactFile]
-            do {
-                files = try fileResolver.resolve(paths: chunk)
-            } catch {
-                throw BundleStorageError.downloadFailed(error)
-            }
-            for path in chunk {
-                guard let file = files[path], let descriptor = downloads[path] else {
-                    throw BundleStorageError.invalidBundle
+            workers.addOperation {
+                lock.lock()
+                let shouldSkip = requestError != nil
+                lock.unlock()
+                if shouldSkip { return }
+                let response = Result { try self.requestFileUrls(fileResolver: fileResolver, paths: chunk) }
+                lock.lock()
+                defer { lock.unlock() }
+                switch response {
+                case .success(let resolved): files.merge(resolved) { current, _ in current }
+                case .failure(let error): requestError = requestError ?? error
                 }
-                // A download needs an absolute HTTP(S) URL with a host.
-                guard ["http", "https"].contains(file.url.scheme?.lowercased() ?? ""),
-                      file.url.host?.isEmpty == false else {
-                    throw UpdateFailureError(
-                        underlying: NSError(domain: "HotUpdater", code: 0, userInfo: [
-                            NSLocalizedDescriptionKey: "Invalid '\(path)' provided: \(file.url.absoluteString)"
-                        ]),
-                        failure: UpdateFailure.invalidResponse.with(resource: .file)
-                    )
-                }
-                downloads[path] = ChangedAssetDescriptor(
-                    fileUrl: file.url,
-                    fileHash: descriptor.fileHash,
-                    fileCompression: file.compression,
-                    patch: descriptor.patch
-                )
             }
         }
+        workers.waitUntilAllOperationsAreFinished()
+        if let requestError { throw requestError }
+        for (path, file) in files {
+            guard let descriptor = downloads[path] else { continue }
+            downloads[path] = ChangedAssetDescriptor(
+                fileUrl: file.url,
+                fileHash: descriptor.fileHash,
+                fileCompression: file.compression,
+                patch: descriptor.patch
+            )
+        }
+    }
+
+    /// One files request, whose answer must hold a usable URL for each of `paths`.
+    private func requestFileUrls(
+        fileResolver: ArtifactFileResolver,
+        paths: [String]
+    ) throws -> [String: ResolvedArtifactFile] {
+        let response: [String: ResolvedArtifactFile]
+        do {
+            response = try fileResolver.resolve(paths: paths)
+        } catch {
+            throw BundleStorageError.downloadFailed(error)
+        }
+        var files: [String: ResolvedArtifactFile] = [:]
+        for path in paths {
+            guard let file = response[path] else { throw BundleStorageError.invalidBundle }
+            // A download needs an absolute HTTP(S) URL with a host.
+            guard ["http", "https"].contains(file.url.scheme?.lowercased() ?? ""),
+                  file.url.host?.isEmpty == false else {
+                throw UpdateFailureError(
+                    underlying: NSError(domain: "HotUpdater", code: 0, userInfo: [
+                        NSLocalizedDescriptionKey: "Invalid '\(path)' provided: \(file.url.absoluteString)"
+                    ]),
+                    failure: UpdateFailure.invalidResponse.with(resource: .file)
+                )
+            }
+            files[path] = file
+        }
+        return files
     }
 
     /// How the per-file install produced one file.
