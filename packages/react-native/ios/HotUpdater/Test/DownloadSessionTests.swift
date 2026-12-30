@@ -174,7 +174,15 @@ struct DownloadSessionTests {
     @Test
     func interruptedInProcessDownloadResumesWithRangeRequest() throws {
         let payload = Data((0..<53_319).map { UInt8($0 & 0xff) })
-        let server = try InterruptingLoopbackHTTPServer(payload: payload, interruptCount: 1)
+        let halfBytes = Int64(payload.count / 2)
+        let firstChunkReceived = DispatchSemaphore(value: 0)
+        var signaled = false
+        let signalLock = NSLock()
+        let server = try InterruptingLoopbackHTTPServer(
+            payload: payload,
+            interruptCount: 1,
+            waitBeforeReset: { _ = firstChunkReceived.wait(timeout: .now() + 5) }
+        )
         defer { server.stop() }
 
         let service = URLSessionDownloadService(
@@ -193,7 +201,17 @@ struct DownloadSessionTests {
             from: server.url,
             to: destination,
             fileSizeHandler: nil,
-            progressHandler: { _ in }
+            progressHandler: { progress in
+                if progress.downloadedBytes >= halfBytes {
+                    signalLock.lock()
+                    let shouldSignal = !signaled
+                    signaled = true
+                    signalLock.unlock()
+                    if shouldSignal {
+                        firstChunkReceived.signal()
+                    }
+                }
+            }
         ) { result in
             outcome = result
             completed.signal()
@@ -210,7 +228,14 @@ struct DownloadSessionTests {
     @Test
     func interruptedInProcessDownloadStopsAfterOneFailedResume() throws {
         let payload = Data((0..<53_319).map { UInt8($0 & 0xff) })
-        let server = try InterruptingLoopbackHTTPServer(payload: payload, interruptCount: 2)
+        let chunkReceived = DispatchSemaphore(value: 0)
+        var lastSignaledBytes: Int64 = 0
+        let signalLock = NSLock()
+        let server = try InterruptingLoopbackHTTPServer(
+            payload: payload,
+            interruptCount: 2,
+            waitBeforeReset: { _ = chunkReceived.wait(timeout: .now() + 5) }
+        )
         defer { server.stop() }
 
         let service = URLSessionDownloadService(
@@ -229,7 +254,17 @@ struct DownloadSessionTests {
             from: server.url,
             to: destination,
             fileSizeHandler: nil,
-            progressHandler: { _ in }
+            progressHandler: { progress in
+                signalLock.lock()
+                let shouldSignal = progress.downloadedBytes > lastSignaledBytes
+                if shouldSignal {
+                    lastSignaledBytes = progress.downloadedBytes
+                }
+                signalLock.unlock()
+                if shouldSignal {
+                    chunkReceived.signal()
+                }
+            }
         ) { result in
             outcome = result
             completed.signal()
@@ -252,6 +287,7 @@ private final class InterruptingLoopbackHTTPServer: @unchecked Sendable {
     private let listenFD: Int32
     private let payload: Data
     private let interruptCount: Int
+    private let waitBeforeReset: () -> Void
     private let lock = NSLock()
     private var stopped = false
     private var ranges: [String?] = []
@@ -268,9 +304,14 @@ private final class InterruptingLoopbackHTTPServer: @unchecked Sendable {
         return ranges
     }
 
-    init(payload: Data, interruptCount: Int) throws {
+    init(
+        payload: Data,
+        interruptCount: Int,
+        waitBeforeReset: @escaping () -> Void = { Thread.sleep(forTimeInterval: 0.05) }
+    ) throws {
         self.payload = payload
         self.interruptCount = interruptCount
+        self.waitBeforeReset = waitBeforeReset
 
         let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
         guard fd >= 0 else { throw POSIXError(.EIO) }
@@ -373,7 +414,7 @@ private final class InterruptingLoopbackHTTPServer: @unchecked Sendable {
                 + "Connection: close\r\n\r\n"
             sendAll(clientFD, Data(header.utf8))
             sendAll(clientFD, payload.subdata(in: start..<(start + sendCount)))
-            Thread.sleep(forTimeInterval: 0.05)
+            waitBeforeReset()
             // Abruptly reset socket mid-body, like Node's stream error destruction.
             var lingerOpt = linger(l_onoff: 1, l_linger: 0)
             setsockopt(clientFD, SOL_SOCKET, SO_LINGER, &lingerOpt, socklen_t(MemoryLayout<linger>.size))
