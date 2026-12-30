@@ -16,6 +16,7 @@ import {
   getBundle,
   getBundleChildCounts,
   getBundleChildren,
+  getBuildOverview,
   getChannels,
   getConfig,
   getNativeBuildDetail,
@@ -60,6 +61,7 @@ export const queryKeys = {
   nativeBuilds: {
     all: ["native-builds"] as const,
     list: (page: NativeBuildPage) => ["native-builds", page] as const,
+    overview: ["native-builds", "overview"] as const,
     fold: (channel: string | undefined, fold: FoldBounds) =>
       ["native-builds", "fold", channel ?? null, fold] as const,
   },
@@ -273,6 +275,15 @@ export function useNativeBuildFoldQuery(
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next,
     enabled,
+    staleTime: 60_000,
+  });
+}
+
+/** The newest native builds the overview counts, lists and compares. */
+export function useBuildOverviewQuery() {
+  return useQuery({
+    queryKey: queryKeys.nativeBuilds.overview,
+    queryFn: () => getBuildOverview(),
     staleTime: 60_000,
   });
 }

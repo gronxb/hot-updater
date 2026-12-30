@@ -14,6 +14,7 @@ import { Route as ApiKeysRouteImport } from './routes/api-keys'
 import { Route as InsightsRouteImport } from './routes/insights'
 import { Route as InstallationsRouteImport } from './routes/installations'
 import { Route as NativeBuildsRouteImport } from './routes/native-builds'
+import { Route as OverviewRouteImport } from './routes/overview'
 import { Route as RemoteConfigRouteImport } from './routes/remote-config'
 import { Route as InsightsDistributionRouteImport } from './routes/insights_.distribution'
 import { Route as NativeBuildsBuildIdRouteImport } from './routes/native-builds_.$buildId'
@@ -50,6 +51,11 @@ const InstallationsRoute = InstallationsRouteImport.update({
 const NativeBuildsRoute = NativeBuildsRouteImport.update({
   id: '/native-builds',
   path: '/native-builds',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OverviewRoute = OverviewRouteImport.update({
+  id: '/overview',
+  path: '/overview',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RemoteConfigRoute = RemoteConfigRouteImport.update({
@@ -126,6 +132,7 @@ export interface FileRoutesByFullPath {
   '/insights': typeof InsightsRoute
   '/installations': typeof InstallationsRoute
   '/native-builds': typeof NativeBuildsRoute
+  '/overview': typeof OverviewRoute
   '/remote-config': typeof RemoteConfigRoute
   '/insights/distribution': typeof InsightsDistributionRoute
   '/native-builds/$buildId': typeof NativeBuildsBuildIdRoute
@@ -145,6 +152,7 @@ export interface FileRoutesByTo {
   '/insights': typeof InsightsRoute
   '/installations': typeof InstallationsRoute
   '/native-builds': typeof NativeBuildsRoute
+  '/overview': typeof OverviewRoute
   '/remote-config': typeof RemoteConfigRoute
   '/insights/distribution': typeof InsightsDistributionRoute
   '/native-builds/$buildId': typeof NativeBuildsBuildIdRoute
@@ -165,6 +173,7 @@ export interface FileRoutesById {
   '/insights': typeof InsightsRoute
   '/installations': typeof InstallationsRoute
   '/native-builds': typeof NativeBuildsRoute
+  '/overview': typeof OverviewRoute
   '/remote-config': typeof RemoteConfigRoute
   '/insights_/distribution': typeof InsightsDistributionRoute
   '/native-builds_/$buildId': typeof NativeBuildsBuildIdRoute
@@ -186,6 +195,7 @@ export interface FileRouteTypes {
     | '/insights'
     | '/installations'
     | '/native-builds'
+    | '/overview'
     | '/remote-config'
     | '/insights/distribution'
     | '/native-builds/$buildId'
@@ -205,6 +215,7 @@ export interface FileRouteTypes {
     | '/insights'
     | '/installations'
     | '/native-builds'
+    | '/overview'
     | '/remote-config'
     | '/insights/distribution'
     | '/native-builds/$buildId'
@@ -224,6 +235,7 @@ export interface FileRouteTypes {
     | '/insights'
     | '/installations'
     | '/native-builds'
+    | '/overview'
     | '/remote-config'
     | '/insights_/distribution'
     | '/native-builds_/$buildId'
@@ -244,6 +256,7 @@ export interface RootRouteChildren {
   InsightsRoute: typeof InsightsRoute
   InstallationsRoute: typeof InstallationsRoute
   NativeBuildsRoute: typeof NativeBuildsRoute
+  OverviewRoute: typeof OverviewRoute
   RemoteConfigRoute: typeof RemoteConfigRoute
   InsightsDistributionRoute: typeof InsightsDistributionRoute
   NativeBuildsBuildIdRoute: typeof NativeBuildsBuildIdRoute
@@ -293,6 +306,13 @@ declare module '@tanstack/react-router' {
       path: '/native-builds'
       fullPath: '/native-builds'
       preLoaderRoute: typeof NativeBuildsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/overview': {
+      id: '/overview'
+      path: '/overview'
+      fullPath: '/overview'
+      preLoaderRoute: typeof OverviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/remote-config': {
@@ -388,6 +408,7 @@ const rootRouteChildren: RootRouteChildren = {
   InsightsRoute: InsightsRoute,
   InstallationsRoute: InstallationsRoute,
   NativeBuildsRoute: NativeBuildsRoute,
+  OverviewRoute: OverviewRoute,
   RemoteConfigRoute: RemoteConfigRoute,
   InsightsDistributionRoute: InsightsDistributionRoute,
   NativeBuildsBuildIdRoute: NativeBuildsBuildIdRoute,
