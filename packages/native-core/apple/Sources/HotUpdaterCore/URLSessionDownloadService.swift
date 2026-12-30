@@ -302,6 +302,10 @@ class URLSessionDownloadService: NSObject, DownloadService {
     /// Tasks of `inProcessSession`, which stop when the system suspends the
     /// app.
     private var inProcessTasks: Set<URLSessionTask> = []
+    /// In-process tasks that may resume once from `NSURLSessionDownloadTaskResumeData`
+    /// after a mid-body network interruption.
+    private var resumableInProcessTasks: Set<URLSessionTask> = []
+    private var inProcessCancellationGeneration: UInt64 = 0
 
     /// Creates no session on the calling thread: the app creates this service
     /// on the main thread while it launches, and a background session waits
@@ -364,7 +368,10 @@ class URLSessionDownloadService: NSObject, DownloadService {
     /// handler returns.
     func cancelInProcessTransfers() {
         stateLock.lock()
+        inProcessCancellationGeneration &+= 1
         let tasks = inProcessTasks
+        inProcessTasks.removeAll()
+        resumableInProcessTasks.removeAll()
         stateLock.unlock()
         tasks.forEach { $0.cancel() }
     }
@@ -423,6 +430,7 @@ class URLSessionDownloadService: NSObject, DownloadService {
         }
         if kind == .inProcess {
             inProcessTasks.insert(task)
+            resumableInProcessTasks.insert(task)
         }
         stateLock.unlock()
 
@@ -439,6 +447,7 @@ extension URLSessionDownloadService: URLSessionDownloadDelegate {
         progressHandlers.removeValue(forKey: downloadTask)
         fileSizeHandlers.removeValue(forKey: downloadTask)
         inProcessTasks.remove(downloadTask)
+        resumableInProcessTasks.remove(downloadTask)
         stateLock.unlock()
 
         guard let destination = destination else {
@@ -493,13 +502,45 @@ extension URLSessionDownloadService: URLSessionDownloadDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         stateLock.lock()
         let completion = completionHandlers.removeValue(forKey: task)
-        progressHandlers.removeValue(forKey: task)
-        destinations.removeValue(forKey: task)
-        fileSizeHandlers.removeValue(forKey: task)
-        inProcessTasks.remove(task)
+        let progressHandler = progressHandlers.removeValue(forKey: task)
+        let destination = destinations.removeValue(forKey: task)
+        let fileSizeHandler = fileSizeHandlers.removeValue(forKey: task)
+        let wasInProcess = inProcessTasks.remove(task) != nil
+        let canResume = resumableInProcessTasks.remove(task) != nil
+        let cancelGeneration = inProcessCancellationGeneration
         stateLock.unlock()
 
         if let error = error {
+            let nsError = error as NSError
+            if wasInProcess,
+               canResume,
+               DownloadError.isRetryable(error),
+               let resumeData = nsError.userInfo[NSURLSessionDownloadTaskResumeData] as? Data,
+               !resumeData.isEmpty,
+               let completion,
+               let destination {
+                let resumedTask = session.downloadTask(withResumeData: resumeData)
+                stateLock.lock()
+                if inProcessCancellationGeneration != cancelGeneration {
+                    stateLock.unlock()
+                    resumedTask.cancel()
+                    completion(.failure(URLError(.cancelled)))
+                    return
+                }
+                if let progressHandler {
+                    progressHandlers[resumedTask] = progressHandler
+                }
+                completionHandlers[resumedTask] = completion
+                destinations[resumedTask] = destination
+                if let fileSizeHandler {
+                    fileSizeHandlers[resumedTask] = fileSizeHandler
+                }
+                inProcessTasks.insert(resumedTask)
+                stateLock.unlock()
+                NSLog("[DownloadService] Resuming interrupted in-process download with \(resumeData.count) bytes of resume data")
+                resumedTask.resume()
+                return
+            }
             completion?(.failure(error))
         }
     }

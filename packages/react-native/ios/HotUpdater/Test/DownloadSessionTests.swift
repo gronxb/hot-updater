@@ -1,4 +1,5 @@
 #if canImport(Testing)
+import Darwin
 import Foundation
 import Testing
 
@@ -168,6 +169,249 @@ struct DownloadSessionTests {
         #expect(cancelled.wait(timeout: .now() + 5) == .success)
         daemonAnswers.signal()
         #expect(started.wait(timeout: .now() + 30) == .success)
+    }
+
+    @Test
+    func interruptedInProcessDownloadResumesWithRangeRequest() throws {
+        let payload = Data((0..<53_319).map { UInt8($0 & 0xff) })
+        let server = try InterruptingLoopbackHTTPServer(payload: payload, interruptCount: 1)
+        defer { server.stop() }
+
+        let service = URLSessionDownloadService(
+            backgroundSessionIdentifier: "com.hotupdater.test.\(UUID().uuidString)",
+            appState: { .background }
+        ) { configuration, delegate in
+            URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+        }
+        let destination = FileManager.default.temporaryDirectory
+            .appendingPathComponent("resumed-\(UUID().uuidString).bin").path
+        defer { try? FileManager.default.removeItem(atPath: destination) }
+
+        let completed = DispatchSemaphore(value: 0)
+        var outcome: Result<URL, Error>?
+        _ = service.downloadFile(
+            from: server.url,
+            to: destination,
+            fileSizeHandler: nil,
+            progressHandler: { _ in }
+        ) { result in
+            outcome = result
+            completed.signal()
+        }
+
+        #expect(completed.wait(timeout: .now() + 15) == .success)
+        let savedURL = try #require(try outcome?.get())
+        let savedData = try Data(contentsOf: savedURL)
+        #expect(savedData == payload)
+        #expect(server.requestCount == 2)
+        #expect(server.rangeHeaders == [nil, "bytes=\(payload.count / 2)-"])
+    }
+
+    @Test
+    func interruptedInProcessDownloadStopsAfterOneFailedResume() throws {
+        let payload = Data((0..<53_319).map { UInt8($0 & 0xff) })
+        let server = try InterruptingLoopbackHTTPServer(payload: payload, interruptCount: 2)
+        defer { server.stop() }
+
+        let service = URLSessionDownloadService(
+            backgroundSessionIdentifier: "com.hotupdater.test.\(UUID().uuidString)",
+            appState: { .background }
+        ) { configuration, delegate in
+            URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+        }
+        let destination = FileManager.default.temporaryDirectory
+            .appendingPathComponent("resumed-fail-\(UUID().uuidString).bin").path
+        defer { try? FileManager.default.removeItem(atPath: destination) }
+
+        let completed = DispatchSemaphore(value: 0)
+        var outcome: Result<URL, Error>?
+        _ = service.downloadFile(
+            from: server.url,
+            to: destination,
+            fileSizeHandler: nil,
+            progressHandler: { _ in }
+        ) { result in
+            outcome = result
+            completed.signal()
+        }
+
+        #expect(completed.wait(timeout: .now() + 15) == .success)
+        if case .failure = outcome {
+            // Expected after the single in-process resume also loses its connection.
+        } else {
+            Issue.record("Expected failure after second interruption, got \(String(describing: outcome))")
+        }
+        #expect(server.requestCount == 2)
+    }
+}
+
+/// Loopback HTTP server that drops mid-body for the first `interruptCount`
+/// requests and answers `Range: bytes=<offset>-` with `206 Partial Content`.
+private final class InterruptingLoopbackHTTPServer: @unchecked Sendable {
+    let url: URL
+    private let listenFD: Int32
+    private let payload: Data
+    private let interruptCount: Int
+    private let lock = NSLock()
+    private var stopped = false
+    private var ranges: [String?] = []
+
+    var requestCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return ranges.count
+    }
+
+    var rangeHeaders: [String?] {
+        lock.lock()
+        defer { lock.unlock() }
+        return ranges
+    }
+
+    init(payload: Data, interruptCount: Int) throws {
+        self.payload = payload
+        self.interruptCount = interruptCount
+
+        let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { throw POSIXError(.EIO) }
+        var reuse: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
+
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = 0
+        addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+        let bindResult = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard bindResult == 0, Darwin.listen(fd, 8) == 0 else {
+            Darwin.close(fd)
+            throw POSIXError(.EADDRINUSE)
+        }
+        var bound = sockaddr_in()
+        var boundLen = socklen_t(MemoryLayout<sockaddr_in>.size)
+        withUnsafeMutablePointer(to: &bound) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                _ = Darwin.getsockname(fd, $0, &boundLen)
+            }
+        }
+        self.listenFD = fd
+        self.url = URL(string: "http://127.0.0.1:\(UInt16(bigEndian: bound.sin_port))/bundle.tar.br")!
+
+        Thread.detachNewThread { [weak self] in
+            self?.acceptLoop()
+        }
+    }
+
+    func stop() {
+        lock.lock()
+        stopped = true
+        lock.unlock()
+        Darwin.shutdown(listenFD, SHUT_RDWR)
+        Darwin.close(listenFD)
+    }
+
+    private func acceptLoop() {
+        while true {
+            var clientAddr = sockaddr_in()
+            var clientLen = socklen_t(MemoryLayout<sockaddr_in>.size)
+            let clientFD = withUnsafeMutablePointer(to: &clientAddr) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    Darwin.accept(listenFD, $0, &clientLen)
+                }
+            }
+            if clientFD < 0 {
+                lock.lock()
+                let isStopped = stopped
+                lock.unlock()
+                if isStopped { return }
+                continue
+            }
+            handle(clientFD)
+        }
+    }
+
+    private func handle(_ clientFD: Int32) {
+        defer { Darwin.close(clientFD) }
+        var nosigpipe: Int32 = 1
+        setsockopt(clientFD, SOL_SOCKET, SO_NOSIGPIPE, &nosigpipe, socklen_t(MemoryLayout<Int32>.size))
+
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        let received = Darwin.recv(clientFD, &buffer, buffer.count, 0)
+        guard received > 0 else { return }
+        let requestText = String(decoding: buffer[..<received], as: UTF8.self)
+        let rangeHeader = requestText
+            .split(separator: "\r\n")
+            .first(where: { $0.lowercased().hasPrefix("range:") })
+            .map { $0.dropFirst("range:".count).trimmingCharacters(in: .whitespaces) }
+
+        lock.lock()
+        let attempt = ranges.count
+        ranges.append(rangeHeader)
+        lock.unlock()
+
+        let etag = "\"test-archive-etag\""
+        let lastModified = "Thu, 01 Jan 2026 00:00:00 GMT"
+        let half = payload.count / 2
+
+        if attempt < interruptCount {
+            let start = parseRangeStart(rangeHeader) ?? 0
+            let remaining = payload.count - start
+            let sendCount = max(1, min(half, remaining / 2))
+            let statusLine = start > 0 ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n"
+            let contentRange = start > 0 ? "Content-Range: bytes \(start)-\(payload.count - 1)/\(payload.count)\r\n" : ""
+            let header = statusLine
+                + "Accept-Ranges: bytes\r\n"
+                + "Content-Type: application/octet-stream\r\n"
+                + "ETag: \(etag)\r\n"
+                + "Last-Modified: \(lastModified)\r\n"
+                + contentRange
+                + "Content-Length: \(remaining)\r\n"
+                + "Connection: close\r\n\r\n"
+            sendAll(clientFD, Data(header.utf8))
+            sendAll(clientFD, payload.subdata(in: start..<(start + sendCount)))
+            Thread.sleep(forTimeInterval: 0.05)
+            // Abruptly reset socket mid-body, like Node's stream error destruction.
+            var lingerOpt = linger(l_onoff: 1, l_linger: 0)
+            setsockopt(clientFD, SOL_SOCKET, SO_LINGER, &lingerOpt, socklen_t(MemoryLayout<linger>.size))
+            return
+        }
+
+        let start = parseRangeStart(rangeHeader) ?? 0
+        let rest = payload.subdata(in: start..<payload.count)
+        let statusLine = start > 0 ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n"
+        let contentRange = start > 0 ? "Content-Range: bytes \(start)-\(payload.count - 1)/\(payload.count)\r\n" : ""
+        let header = statusLine
+            + "Accept-Ranges: bytes\r\n"
+            + "Content-Type: application/octet-stream\r\n"
+            + "ETag: \(etag)\r\n"
+            + "Last-Modified: \(lastModified)\r\n"
+            + contentRange
+            + "Content-Length: \(rest.count)\r\n"
+            + "Connection: close\r\n\r\n"
+        sendAll(clientFD, Data(header.utf8))
+        sendAll(clientFD, rest)
+    }
+
+    private func parseRangeStart(_ header: String?) -> Int? {
+        guard let header, header.hasPrefix("bytes="), header.hasSuffix("-") else { return nil }
+        let number = header.dropFirst("bytes=".count).dropLast()
+        return Int(number)
+    }
+
+    private func sendAll(_ fd: Int32, _ data: Data) {
+        data.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return }
+            var sent = 0
+            while sent < data.count {
+                let n = Darwin.send(fd, base.advanced(by: sent), data.count - sent, 0)
+                if n <= 0 { return }
+                sent += n
+            }
+        }
     }
 }
 
