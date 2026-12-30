@@ -40,6 +40,8 @@ export const overviewBuild = (row: NativeBuildRow) => ({
   submittedAtMs: row.submitted_at_ms,
   fingerprintHash: row.fingerprint_hash,
   buildKey: row.build_key,
+  /** A sandbox or pull request build, as Native builds marks it. */
+  isSandbox: row.is_sandbox,
 });
 
 export type OverviewBuild = ReturnType<typeof overviewBuild>;
@@ -52,6 +54,35 @@ export type DailyBuildActivity = {
 };
 
 const DAY = 86_400_000;
+
+/** The UTC midnight a period starts on, `days - 1` days before today. */
+export const overviewPeriodStartMs = (period: OverviewPeriod, nowMs: number) =>
+  (Math.floor(nowMs / DAY) - overviewPeriods[period].days + 1) * DAY;
+
+/**
+ * Whether the latest-100 read left out builds of the period. It did only when
+ * a build past the limit exists and that build, the newest one left out, is
+ * still in the period; with exactly 100 builds, or when every build left out
+ * is older than the period, the counts are complete.
+ */
+export function overviewTruncated(
+  {
+    builds,
+    nextBuildAtMs,
+  }: {
+    readonly builds: readonly OverviewBuild[];
+    /** When the build just past the limit was registered, or null if none. */
+    readonly nextBuildAtMs: number | null;
+  },
+  period: OverviewPeriod,
+  nowMs: number,
+) {
+  return (
+    builds.length >= OVERVIEW_BUILD_LIMIT &&
+    nextBuildAtMs !== null &&
+    nextBuildAtMs >= overviewPeriodStartMs(period, nowMs)
+  );
+}
 
 /**
  * The builds registered and the submissions recorded in a period, newest
@@ -72,7 +103,7 @@ export function buildActivity(
   },
 ) {
   const { days } = overviewPeriods[period];
-  const startMs = (Math.floor(nowMs / DAY) - days + 1) * DAY;
+  const startMs = overviewPeriodStartMs(period, nowMs);
   const daily = Array.from({ length: days }, (_, index) => ({
     startMs: startMs + index * DAY,
     builds: 0,

@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { SandboxBadge } from "@/components/features/native-builds/SandboxBadge";
 import { HashValueDisplay } from "@/components/HashValueDisplay";
 import {
   Select,
@@ -67,9 +68,10 @@ function BuildPicker({
       </SelectTrigger>
       <SelectContent>
         <SelectGroup>
-          {items.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
+          {builds.map((build) => (
+            <SelectItem key={build.id} value={build.id}>
+              {buildName(build)}
+              <SandboxBadge build={{ is_sandbox: build.isSandbox }} />
             </SelectItem>
           ))}
         </SelectGroup>
@@ -85,8 +87,11 @@ function BuildPicker({
  */
 export function BuildComparison({
   builds,
+  hasAnyBuilds,
 }: {
   readonly builds: readonly OverviewBuild[];
+  /** Whether the overview read any build at all, in any period. */
+  readonly hasAnyBuilds: boolean;
 }) {
   const [firstId, setFirstId] = useState<string>();
   const [secondId, setSecondId] = useState<string>();
@@ -104,7 +109,17 @@ export function BuildComparison({
   if (!first || !second) {
     return (
       <p className="p-6 text-center text-muted-foreground">
-        Choose a period with at least two builds of one platform.
+        {hasAnyBuilds ? (
+          "Choose a period with at least two builds of one platform."
+        ) : (
+          <>
+            No native builds yet. Build one with{" "}
+            <code className="font-mono text-xs">native-build android</code> or{" "}
+            <code className="font-mono text-xs">native-build ios</code>, or
+            import one built elsewhere with{" "}
+            <code className="font-mono text-xs">native-build import</code>.
+          </>
+        )}
       </p>
     );
   }

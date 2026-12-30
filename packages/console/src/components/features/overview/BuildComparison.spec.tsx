@@ -18,12 +18,13 @@ const build: OverviewBuild = {
   submittedAtMs: null,
   fingerprintHash: "fingerprint-one",
   buildKey: null,
+  isSandbox: false,
 };
 
 const show = (...builds: OverviewBuild[]) =>
   render(
     <TooltipProvider>
-      <BuildComparison builds={builds} />
+      <BuildComparison builds={builds} hasAnyBuilds={builds.length > 0} />
     </TooltipProvider>,
   );
 
@@ -34,6 +35,12 @@ describe("BuildComparison", () => {
     show(build, { ...build, id: "b", platform: "android" });
     expect(screen.getByText(/at least two builds/)).toBeDefined();
     expect(screen.queryByRole("combobox")).toBeNull();
+  });
+
+  it("asks for a build, not another period, when there is none at all", () => {
+    show();
+    expect(screen.getByText(/No native builds yet/)).toBeDefined();
+    expect(screen.queryByText(/at least two builds/)).toBeNull();
   });
 
   it("opens on the newest build that has another of its platform", () => {

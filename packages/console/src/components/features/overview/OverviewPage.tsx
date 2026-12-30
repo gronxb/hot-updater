@@ -5,10 +5,11 @@ import {
   LayoutDashboard,
   RefreshCw,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 
 import { ChannelBadge } from "@/components/ChannelBadge";
 import { PeriodSelector } from "@/components/features/insights/InsightsPeriodSelector";
+import { SandboxBadge } from "@/components/features/native-builds/SandboxBadge";
 import { storeTrackLabels } from "@/components/features/native-builds/StoreSubmission";
 import { PlatformLabel } from "@/components/PlatformIcon";
 import { RelativeTime } from "@/components/RelativeTime";
@@ -35,6 +36,7 @@ import { useBuildOverviewQuery } from "@/lib/api";
 import {
   buildActivity,
   OVERVIEW_BUILD_LIMIT,
+  overviewTruncated,
   type OverviewBuild,
   type OverviewPeriod,
   overviewPeriods,
@@ -111,10 +113,13 @@ function BuildList({
             >
               {build.version ?? "-"}
             </span>
-            <ChannelBadge
-              channel={build.channel}
-              className="block max-w-full justify-self-start truncate"
-            />
+            <span className="flex min-w-0 items-center gap-1.5 justify-self-start">
+              <ChannelBadge
+                channel={build.channel}
+                className="block max-w-full truncate"
+              />
+              <SandboxBadge build={{ is_sandbox: build.isSandbox }} />
+            </span>
             <span className="truncate max-sm:text-right">
               {submissions && build.submittedTo
                 ? storeTrackLabels[build.submittedTo]
@@ -138,11 +143,13 @@ function BuildList({
 
 function BuildActivity({
   builds: rows,
+  nextBuildAtMs,
   nowMs,
   period,
   platform,
 }: {
   readonly builds: readonly OverviewBuild[];
+  readonly nextBuildAtMs: number | null;
   readonly nowMs: number;
   readonly period: OverviewPeriod;
   readonly platform: OverviewPlatform;
@@ -177,7 +184,7 @@ function BuildActivity({
             </p>
           )}
           <p className="text-xs text-muted-foreground">
-            {rows.length === OVERVIEW_BUILD_LIMIT
+            {overviewTruncated({ builds: rows, nextBuildAtMs }, period, nowMs)
               ? `Counts cover the latest ${OVERVIEW_BUILD_LIMIT} builds; older ones are left out.`
               : "Counts cover every channel."}
           </p>
@@ -221,7 +228,7 @@ function BuildActivity({
             />
           </TabsContent>
           <TabsContent value="compare">
-            <BuildComparison builds={builds} />
+            <BuildComparison builds={builds} hasAnyBuilds={rows.length > 0} />
           </TabsContent>
         </Tabs>
       </Card>
@@ -233,9 +240,17 @@ function BuildActivity({
  * The native builds of a period at a glance: how many were registered and
  * submitted each day, which ones, and how two of them compare.
  */
-export function OverviewPage() {
-  const [period, setPeriod] = useState<OverviewPeriod>("14d");
-  const [platform, setPlatform] = useState<OverviewPlatform>("all");
+export function OverviewPage({
+  onPlatformChange,
+  onPeriodChange,
+  period,
+  platform,
+}: {
+  readonly period: OverviewPeriod;
+  readonly platform: OverviewPlatform;
+  readonly onPeriodChange: (period: OverviewPeriod) => void;
+  readonly onPlatformChange: (platform: OverviewPlatform) => void;
+}) {
   const query = useBuildOverviewQuery();
 
   return (
@@ -254,14 +269,14 @@ export function OverviewPage() {
         <div className="flex flex-wrap items-center gap-2">
           <PeriodSelector
             label="Period"
-            onPeriodChange={setPeriod}
+            onPeriodChange={onPeriodChange}
             period={period}
             periods={periods}
           />
           <Select
             items={platformItems}
             onValueChange={(value) => {
-              if (value) setPlatform(value);
+              if (value) onPlatformChange(value);
             }}
             value={platform}
           >
@@ -323,6 +338,7 @@ export function OverviewPage() {
         ) : (
           <BuildActivity
             builds={query.data.builds}
+            nextBuildAtMs={query.data.nextBuildAtMs}
             nowMs={query.data.nowMs}
             period={period}
             platform={platform}

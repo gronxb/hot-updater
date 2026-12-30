@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildActivity,
+  OVERVIEW_BUILD_LIMIT,
   overviewBuild,
   type OverviewBuild,
+  overviewTruncated,
 } from "./build-overview";
 import { channelIdOf } from "./native-builds";
 
@@ -21,6 +23,7 @@ const row: OverviewBuild = {
   submittedAtMs: nowMs,
   fingerprintHash: null,
   buildKey: null,
+  isSandbox: false,
 };
 
 describe("buildActivity", () => {
@@ -79,6 +82,7 @@ describe("overviewBuild", () => {
       submitted_at_ms: null,
       fingerprint_hash: null,
       build_key: null,
+      is_sandbox: true,
       created_at_ms: 0,
     } as NativeBuildRow);
     expect(build).toEqual({
@@ -93,6 +97,42 @@ describe("overviewBuild", () => {
       submittedAtMs: null,
       fingerprintHash: null,
       buildKey: null,
+      isSandbox: true,
     });
+  });
+});
+
+describe("overviewTruncated", () => {
+  const DAY = 86_400_000;
+  const full = Array.from({ length: OVERVIEW_BUILD_LIMIT }, (_, index) => ({
+    ...row,
+    id: `build-${index}`,
+  }));
+
+  it("is complete with fewer than 100 builds, or with exactly 100", () => {
+    expect(
+      overviewTruncated({ builds: [row], nextBuildAtMs: null }, "30d", nowMs),
+    ).toBe(false);
+    expect(
+      overviewTruncated({ builds: full, nextBuildAtMs: null }, "30d", nowMs),
+    ).toBe(false);
+  });
+
+  it("is complete when every build past the limit is older than the period", () => {
+    // 101 builds, the one left out 8 days old: outside 7 days, inside 30.
+    const nextBuildAtMs = nowMs - 8 * DAY;
+    expect(
+      overviewTruncated({ builds: full, nextBuildAtMs }, "7d", nowMs),
+    ).toBe(false);
+    expect(
+      overviewTruncated({ builds: full, nextBuildAtMs }, "30d", nowMs),
+    ).toBe(true);
+  });
+
+  it("is truncated when a build past the limit is in the period", () => {
+    const nextBuildAtMs = nowMs - 2 * DAY;
+    expect(
+      overviewTruncated({ builds: full, nextBuildAtMs }, "7d", nowMs),
+    ).toBe(true);
   });
 });

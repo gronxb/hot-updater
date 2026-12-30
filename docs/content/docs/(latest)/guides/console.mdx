@@ -252,12 +252,16 @@ platform or both:
   each UTC day. **View activity data** lists the same counts.
 - **Builds** and **Submissions** list them, newest first, each opening its page.
   A submission records an upload; the store shows its review and availability.
+  Sandbox and pull request builds count too, marked **Sandbox** as on the
+  Native builds page.
+- The period and platform stay in the URL, so they survive leaving the page and
+  coming back.
 - **Compare** puts two builds of one platform side by side and says whether
   their fingerprints and build keys match. A value either build lacks, such as an
   imported build's build key, shows as **Unknown**.
 
-It reads the latest 100 builds of every channel, and says so when older builds
-are left out.
+It reads the latest 100 builds of every channel, and says older ones are left
+out only when a build past those 100 falls in the selected period.
 
 ## Insights
 

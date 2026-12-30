@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
+import type { OverviewPeriod, OverviewPlatform } from "@/lib/build-overview";
 import { OVERVIEW_BUILD_LIMIT, type OverviewBuild } from "@/lib/build-overview";
 
 import { OverviewPage } from "./OverviewPage";
@@ -37,6 +38,7 @@ const build: OverviewBuild = {
   submittedAtMs: nowMs - DAY,
   fingerprintHash: null,
   buildKey: null,
+  isSandbox: false,
 };
 const builds: OverviewBuild[] = [
   build,
@@ -56,19 +58,39 @@ const builds: OverviewBuild[] = [
     submittedAtMs: null,
   },
 ];
-const loaded = (rows: readonly OverviewBuild[]) => ({
-  data: { builds: rows, nowMs },
+const loaded = (
+  rows: readonly OverviewBuild[],
+  nextBuildAtMs: number | null = null,
+) => ({
+  data: { builds: rows, nextBuildAtMs, nowMs },
   isError: false,
   isFetching: false,
   isPending: false,
   refetch: vi.fn(),
 });
-const show = () =>
-  render(
+/** The page as its route drives it: the period and platform kept in state. */
+function Harness({
+  initialPeriod = "14d",
+  initialPlatform = "all",
+}: {
+  readonly initialPeriod?: OverviewPeriod;
+  readonly initialPlatform?: OverviewPlatform;
+}) {
+  const [period, setPeriod] = useState(initialPeriod);
+  const [platform, setPlatform] = useState(initialPlatform);
+  return (
     <TooltipProvider>
-      <OverviewPage />
-    </TooltipProvider>,
+      <OverviewPage
+        onPeriodChange={setPeriod}
+        onPlatformChange={setPlatform}
+        period={period}
+        platform={platform}
+      />
+    </TooltipProvider>
   );
+}
+const show = (props: Parameters<typeof Harness>[0] = {}) =>
+  render(<Harness {...props} />);
 /** Each total by its label, such as `3 2 iOS · 1 Android`. */
 const totalOf = (label: string) =>
   screen.getByText(label, { selector: "dt" }).nextElementSibling?.textContent;
@@ -114,18 +136,50 @@ describe("OverviewPage", () => {
     expect(screen.getByRole("combobox", { name: "First build" })).toBeDefined();
   });
 
-  it("says when older builds are left out", () => {
-    const view = show();
-    expect(screen.queryByText(/older ones are left out/)).toBeNull();
-    view.unmount();
-    mocks.query = loaded(
-      Array.from({ length: OVERVIEW_BUILD_LIMIT }, (_, index) => ({
+  it("says older builds are left out only when the period lost some", () => {
+    const hundred = Array.from(
+      { length: OVERVIEW_BUILD_LIMIT },
+      (_, index) => ({
         ...build,
         id: `build-${index}`,
-      })),
+      }),
     );
+    // Exactly 100 builds: nothing is left out.
+    mocks.query = loaded(hundred);
+    const exact = show();
+    expect(screen.queryByText(/older ones are left out/)).toBeNull();
+    exact.unmount();
+
+    // 101 builds, the one left out 8 days old: outside 7 days, inside 14.
+    mocks.query = loaded(hundred, nowMs - 8 * DAY);
     show();
     expect(screen.getByText(/latest 100 builds/)).toBeDefined();
+    fireEvent.click(screen.getByRole("tab", { name: "Last 7 days" }));
+    expect(screen.queryByText(/older ones are left out/)).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Last 30 days" }));
+    expect(screen.getByText(/latest 100 builds/)).toBeDefined();
+  });
+
+  it("marks sandbox builds in the lists and the compare pickers", () => {
+    mocks.query = loaded([
+      { ...build, channel: "pr-140", isSandbox: true },
+      { ...build, id: "ios-older", createdAtMs: nowMs - 2 * DAY },
+    ]);
+    show();
+    expect(screen.getAllByText("Sandbox")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("tab", { name: "Compare" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "First build" }));
+    expect(
+      screen.getAllByRole("option").map((option) => option.textContent),
+    ).toEqual([
+      expect.stringContaining("Sandbox"),
+      expect.not.stringContaining("Sandbox"),
+    ]);
+  });
+
+  it("starts from the period and platform it is given", () => {
+    show({ initialPeriod: "7d", initialPlatform: "ios" });
+    expect(totalOf("Native builds")).toBe("11 iOS · 0 Android");
   });
 
   it("shows an empty period without a chart", () => {
