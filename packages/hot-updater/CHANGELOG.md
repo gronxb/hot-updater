@@ -1,5 +1,19 @@
 # hot-updater
 
+## 1.2.14
+
+### Patch Changes
+
+- Updated dependencies [4cb984e]
+  - @hot-updater/console@1.2.14
+  - @hot-updater/android-helper@1.2.14
+  - @hot-updater/apple-helper@1.2.14
+  - @hot-updater/bsdiff@1.2.14
+  - @hot-updater/cli-tools@1.2.14
+  - @hot-updater/protocol@1.2.14
+  - @hot-updater/server@1.2.14
+  - @hot-updater/plugin-core@1.2.14
+
 ## 1.2.13
 
 ### Patch Changes
