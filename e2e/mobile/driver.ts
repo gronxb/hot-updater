@@ -376,7 +376,7 @@ export class MobileAppDriver implements ScenarioAppDriver {
         )
           throw error;
         console.warn(
-          `[e2e-driver:ios-tap-retry] retrying Diagnostics tap after transient runner error: ${error.message}`,
+          `[e2e-driver:ios-tap-reconnect] reconnecting Diagnostics tap after transient runner error: ${error.message}`,
         );
         this.options.signal.throwIfAborted();
         await diagnostics.tap();
