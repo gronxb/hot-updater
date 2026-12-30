@@ -47,10 +47,10 @@ channel input for that app’s build, deploy, comment and cleanup jobs.
   check from your app, for example on an explicit **Check for updates** action:
 
 ```ts title="Nitro UI preview app"
-import { HotUpdater } from "@hot-updater/nitro-ui";
+import { hotUpdater } from "./hotUpdater";
 
 export async function checkPreview() {
-  const update = await HotUpdater.checkForUpdate({ updateStrategy: "appVersion" });
+  const update = await hotUpdater.checkForUpdate({ updateStrategy: "appVersion" });
   if (!update) return "Up to date";
   if (!(await update.updateBundle())) return "Check again";
   if (update.transitionKind === "ADOPT_RELEASE") return "Up to date";

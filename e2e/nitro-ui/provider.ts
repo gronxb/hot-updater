@@ -197,6 +197,7 @@ export async function prepareNitroProvider(
   app: string,
   provider: NitroProvider,
   signal?: AbortSignal,
+  options?: { skipFingerprint?: boolean },
 ) {
   const env = await installProviderConfig(app, provider);
   const cli = publishedBin("hot-updater", "hot-updater", app);
@@ -207,6 +208,7 @@ export async function prepareNitroProvider(
       { cwd: app, env, signal, capture: true },
     );
   }
+  if (options?.skipFingerprint) return env;
   const recorded = await fs
     .stat(path.join(app, "fingerprint.json"))
     .catch((error: NodeJS.ErrnoException) => {

@@ -163,6 +163,7 @@ private final class HotUpdaterOTAProvider: OTABundleProvider {
     private var activeBundle: OTABundleDescriptor?
     private var launchConfirmed = false
     private var recoveryReloadRequested = false
+    private var pendingBackgroundUncaughtError = false
     private var pendingConfirmation: DispatchWorkItem?
     private var lifecycleObserversInstalled = false
 
@@ -233,6 +234,7 @@ private final class HotUpdaterOTAProvider: OTABundleProvider {
         activeBundle = bundle
         launchConfirmed = false
         recoveryReloadRequested = false
+        pendingBackgroundUncaughtError = false
     }
 
     func resolveBundle(embeddedFileURL: URL) -> OTABundleDescriptor? {
@@ -307,6 +309,15 @@ private final class HotUpdaterOTAProvider: OTABundleProvider {
             client.markLaunchCompleted()
             return
         }
+        if pendingBackgroundUncaughtError {
+            pendingBackgroundUncaughtError = false
+            if !recoveryReloadRequested, client.rejectFailedLaunch(bundle.fileURL) {
+                cancelPendingConfirmation()
+                recoveryReloadRequested = true
+                (UIApplication.shared.delegate as? any RuntimeReloadableAppDelegate)?.reloadRuntime()
+                return
+            }
+        }
         cancelPendingConfirmation()
         let generation = bootGeneration
         // Defer confirmation past the first render/effect settle window so uncaught
@@ -334,9 +345,14 @@ private final class HotUpdaterOTAProvider: OTABundleProvider {
               let bundle = activeBundle,
               bundle.isOTA,
               let client = clientProvider?() else { return }
-        if isInForeground {
-            ensureForegroundVerification(client)
+        if !isInForeground {
+            // Do not arm foreground verification for a background-only launch,
+            // but remember the error so transitioning this runtime to the foreground
+            // rejects and reloads instead of confirming a broken OTA.
+            pendingBackgroundUncaughtError = true
+            return
         }
+        ensureForegroundVerification(client)
         // Only roll back an unverified OTA on its first launch. Already-verified
         // stable bundles return false from rejectFailedLaunch and must stay in place.
         guard client.rejectFailedLaunch(bundle.fileURL) else { return }

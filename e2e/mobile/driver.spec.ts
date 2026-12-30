@@ -977,4 +977,59 @@ describe("MobileAppDriver", () => {
       { sinceMs: 123 },
     );
   });
+
+  it("retries the initial Diagnostics tap once on iOS for transient runner errors", async () => {
+    const f = fixture("ios", true);
+    f.locator.tap.mockRejectedValueOnce(
+      new Error("Runner session became terminal during connect"),
+    );
+    await f.app.tap("install", "action-install-current-channel-update");
+    expect(f.locator.tap).toHaveBeenCalledTimes(4);
+
+    const timedOut = fixture("ios", true);
+    timedOut.locator.tap.mockRejectedValueOnce(
+      new Error("Daemon request timed out"),
+    );
+    await timedOut.app.tap("install", "action-install-current-channel-update");
+    expect(timedOut.locator.tap).toHaveBeenCalledTimes(4);
+  });
+
+  it("fails immediately on Android, non-matching errors, abort, or repeated Diagnostics tap failure", async () => {
+    const android = fixture("android", true);
+    android.locator.tap.mockRejectedValueOnce(
+      new Error("Daemon request timed out"),
+    );
+    await expect(
+      android.app.tap("install", "action-install-current-channel-update"),
+    ).rejects.toThrow("Daemon request timed out");
+    expect(android.locator.tap).toHaveBeenCalledTimes(1);
+
+    const otherError = fixture("ios", true);
+    otherError.locator.tap.mockRejectedValueOnce(
+      new Error("Element not found"),
+    );
+    await expect(
+      otherError.app.tap("install", "action-install-current-channel-update"),
+    ).rejects.toThrow("Element not found");
+    expect(otherError.locator.tap).toHaveBeenCalledTimes(1);
+
+    const aborted = fixture("ios", true);
+    aborted.locator.tap.mockImplementationOnce(async () => {
+      aborted.controller.abort(new Error("attempt ended"));
+      throw new Error("Daemon request timed out");
+    });
+    await expect(
+      aborted.app.tap("install", "action-install-current-channel-update"),
+    ).rejects.toThrow("attempt ended");
+    expect(aborted.locator.tap).toHaveBeenCalledTimes(1);
+
+    const persistent = fixture("ios", true);
+    persistent.locator.tap
+      .mockRejectedValueOnce(new Error("Daemon request timed out"))
+      .mockRejectedValueOnce(new Error("Daemon request timed out"));
+    await expect(
+      persistent.app.tap("install", "action-install-current-channel-update"),
+    ).rejects.toThrow("Daemon request timed out");
+    expect(persistent.locator.tap).toHaveBeenCalledTimes(2);
+  });
 });

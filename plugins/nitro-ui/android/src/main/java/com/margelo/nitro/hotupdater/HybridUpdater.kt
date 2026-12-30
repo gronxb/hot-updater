@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.Choreographer
+import androidx.fragment.app.FragmentActivity
 import com.hotupdater.HotUpdaterCheckOptions
 import com.hotupdater.HotUpdaterClient
 import com.hotupdater.HotUpdaterOptions
@@ -14,6 +15,7 @@ import com.hotupdater.HotUpdaterUpdate
 import com.hotupdater.HotUpdaterUpdateStatus
 import com.hotupdater.HotUpdaterUpdateStrategy
 import com.margelo.nitro.core.Promise
+import com.margelo.nitro.renderer.ActivityAttachment
 import com.margelo.nitro.renderer.AndroidHost
 import com.margelo.nitro.renderer.OTAAssetProvider
 import com.margelo.nitro.renderer.OTAAssetRegistry
@@ -153,6 +155,7 @@ internal object HotUpdaterOTAProvider : OTABundleProvider {
     private var recoveryReloadRequested = false
     private var pendingFrameCallback: Choreographer.FrameCallback? = null
     private var pendingConfirmation: Runnable? = null
+    private var pendingReloadAttachment: ActivityAttachment? = null
 
     private fun cancelPendingConfirmation() {
         pendingFrameCallback?.let { Choreographer.getInstance().removeFrameCallback(it) }
@@ -163,10 +166,36 @@ internal object HotUpdaterOTAProvider : OTABundleProvider {
 
     private fun beginBootState(bundle: OTABundleDescriptor?) {
         cancelPendingConfirmation()
+        pendingReloadAttachment = null
         bootGeneration += 1
         activeBundle = bundle
         launchConfirmed = false
         recoveryReloadRequested = false
+    }
+
+    private fun triggerRecoveryReload(generation: Long) {
+        if (generation != bootGeneration) return
+        val reload = AndroidHost.reload
+        if (reload != null) {
+            pendingReloadAttachment = null
+            reload.invoke()
+            return
+        }
+        // If an Activity configuration change detached AndroidHost before the
+        // uncaught error drained, defer the reload until the recreated Activity attaches.
+        val attachment =
+            object : ActivityAttachment {
+                override fun onActivityAttached(activity: FragmentActivity) {
+                    if (pendingReloadAttachment !== this) return
+                    pendingReloadAttachment = null
+                    if (generation != bootGeneration) return
+                    mainHandler.post { AndroidHost.reload?.invoke() }
+                }
+
+                override fun onActivityDetached() {}
+            }
+        pendingReloadAttachment = attachment
+        AndroidHost.register(attachment)
     }
 
     override fun resolveBundle(embeddedAssetName: String): OTABundleDescriptor? {
@@ -282,7 +311,8 @@ internal object HotUpdaterOTAProvider : OTABundleProvider {
         cancelPendingConfirmation()
         recoveryReloadRequested = true
         pendingFallbackReload = true
-        mainHandler.post { AndroidHost.reload?.invoke() }
+        val generation = bootGeneration
+        mainHandler.post { triggerRecoveryReload(generation) }
     }
 }
 

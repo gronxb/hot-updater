@@ -351,17 +351,17 @@ Set the app's update check to the same strategy as the deploy configuration.
 
 ### Nitro UI
 
-Initialize the SDK once with your server URL and client headers, then stage the selected update:
+Initialize the SDK once at module scope with your server URL and client headers, then stage the selected update through the returned `hotUpdater` instance:
 
-```ts
+```ts title="src/hotUpdater.ts"
 import { HotUpdater } from "@hot-updater/nitro-ui";
 
-HotUpdater.init({
+export const hotUpdater = HotUpdater.init({
   baseURL: "https://updates.example.com/hot-updater",
   requestHeaders: { "x-api-key": "<registered client API key>" },
 });
 
-const update = await HotUpdater.checkForUpdate({ updateStrategy: "fingerprint" });
+const update = await hotUpdater.checkForUpdate({ updateStrategy: "fingerprint" });
 if (update) await update.updateBundle();
 ```
 

@@ -34,6 +34,7 @@ if (update && (await update.updateBundle())) {
 | --- | --- |
 | `updateStrategy` | Required. Use the strategy selected in the Nitro UI build configuration, `"appVersion"` or `"fingerprint"`. |
 | `channel` | Optional channel to check. A switch takes effect after successfully staging the selection. Call `resetChannel()` before checking a different channel again. |
+| `onError` | Optional error handler for a rejected native check, such as an unavailable server. When it returns, `checkForUpdate` resolves to `null`. |
 
 A check selects only releases this binary can run. The adapter and SDK both prefix the static framework ID with `nitro-ui.static-framework.v1:` to produce the compatibility key. The SDK gets the installed Release framework's ID from `globalThis.__nitroUIFramework.id`. The device selects a release only if it has no requirement or its key matches exactly. A Debug build has no framework ID and selects only releases without a key. The device checks the key in the signed manifest before downloading update files. A rejected key does not add the update to crash history.
 
@@ -160,7 +161,7 @@ The getters match React Native's and return synchronously, including during JS s
 
 `hotUpdater.getRuntimeState()` returns all of it in one snapshot, with the running artifact ID (`bundleId`), the running `releaseId`, the selected `activeReleaseId` and the launch status. A staged update can change `activeReleaseId` while the current runtime keeps reporting its own release. A fresh launch reads its receipt offline.
 
-`hotUpdater.notifyAppReady()` reports what this launch applied or recovered, as in React Native: `{ status: "UNCHANGED" }`, or `"UPDATE_APPLIED"` and `"RECOVERED"` with `fromBundleId` and `toBundleId`. The SDK confirms the launch itself when the main window appears, so read it after the first screen shows.
+`hotUpdater.notifyAppReady()` reports what this launch applied or recovered, as in React Native: `{ status: "UNCHANGED" }`, or `"UPDATE_APPLIED"` and `"RECOVERED"` with `fromBundleId` and `toBundleId`. For an OTA launch, the native host waits past the first frame and a short startup settle window (~500 ms) before confirming the launch so uncaught initial-render errors can roll back first; calls made before confirmation return `{ status: "UNCHANGED" }` (client plugin `onAppReady` hooks wait for confirmation automatically).
 
 `hotUpdater.clearCrashHistory()` lets the bundles in the crash history install again.
 

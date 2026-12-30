@@ -53,8 +53,8 @@ The prompt only needs to specify the desired app behavior and outcome:
 
 <Callout title="Nitro UI">
 For a Nitro UI app, select `--build nitro-ui` in the infrastructure setup
-command. Complete the runtime patch and native host registration in
-[Connect Nitro UI](/docs/get-started/nitro-ui).
+command, enable `"ota": { "enabled": true }` in `app.json`, and configure
+`HotUpdater.init()` in [Connect Nitro UI](/docs/get-started/nitro-ui).
 </Callout>
 
 ## What the agent should complete

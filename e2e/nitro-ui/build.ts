@@ -179,7 +179,9 @@ export async function buildNitro(
     const provider = external ? await readNitroProvider(env) : undefined;
     await withNitroExample(repositoryRoot, env, buildSignal, async (app) => {
       const nativeEnv = provider
-        ? await prepareNitroProvider(app, provider, buildSignal)
+        ? await prepareNitroProvider(app, provider, buildSignal, {
+            skipFingerprint: Boolean(fixtures),
+          })
         : env;
       // The same-version-upgrade fixture requires appVersion isolation. The
       // separately generated binaries must omit the fingerprint on both platforms.

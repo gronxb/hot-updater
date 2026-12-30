@@ -32,15 +32,27 @@ struct DownloadSessionTests {
         _ = service.session(for: .outOfProcess)
         #expect(sessions.identifiers == [sessions.backgroundIdentifier])
 
-        service.downloadFile(
+        let completed = DispatchSemaphore(value: 0)
+        var outcome: Result<URL, Error>?
+        _ = service.downloadFile(
             from: URL(string: "https://example.invalid/manifest.json")!,
             to: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path,
             inProcessOnly: true,
             fileSizeHandler: nil,
-            progressHandler: { _ in },
-            completion: { _ in }
-        )?.cancel()
+            progressHandler: { _ in }
+        ) { result in
+            outcome = result
+            completed.signal()
+        }
         #expect(sessions.identifiers == [sessions.backgroundIdentifier, nil])
+
+        service.cancelInProcessTransfers()
+        #expect(completed.wait(timeout: .now() + 5) == .success)
+        if case .failure(let error as URLError) = outcome {
+            #expect(error.code == .cancelled)
+        } else {
+            Issue.record("Expected URLError.cancelled, got \(String(describing: outcome))")
+        }
     }
 
     // A background-session task retried after the app was suspended is

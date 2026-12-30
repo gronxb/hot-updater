@@ -368,12 +368,16 @@ export class MobileAppDriver implements ScenarioAppDriver {
         // After a long cold Xcode build, agent-device's first iOS XCTest runner
         // connection can drain or time out before reconnecting cleanly on the next tap.
         if (
+          this.options.platform !== "ios" ||
           !(error instanceof Error) ||
           !/Runner session became terminal during connect|Daemon request timed out/i.test(
             error.message,
           )
         )
           throw error;
+        console.warn(
+          `[e2e-driver:ios-tap-retry] retrying Diagnostics tap after transient runner error: ${error.message}`,
+        );
         this.options.signal.throwIfAborted();
         await diagnostics.tap();
       }

@@ -288,7 +288,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.agent-device/apple-runner/derived
-          key: agent-device-runner-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          key: agent-device-runner-${{ runner.os }}-${{ matrix.cell.example == 'nitro-ui' && 'xcode-27' || 'macos-15' }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Cache Bundler gems
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -322,11 +322,11 @@ jobs:
             | map(.value |= map(select(.isAvailable == true and (.name | startswith("iPhone")))))
             | map(select((.value | length) > 0))
             | sort_by(.key | [scan("[0-9]+") | tonumber])
-            | (map(select(.value | any(.name | test("Duo|Fold") | not))) | last)
+            | (map(select(.value | any(.name | test("Duo|Fold"; "i") | not))) | last)
               // last
             | (.value // [])
             | (map(select(.name | test("^iPhone (16|17|18)$"))) | first)
-              // (map(select(.name | test("Duo|Fold") | not)) | first)
+              // (map(select(.name | test("Duo|Fold"; "i") | not)) | first)
               // first
             | if . then "\(.udid)\t\(.name)" else "" end
           ')
