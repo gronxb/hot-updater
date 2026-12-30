@@ -268,6 +268,17 @@ describe("AppSidebar navigation", () => {
     expect(credit.getAttribute("rel")).toBe("noreferrer");
   });
 
+  it("links Overview to its page and marks it active there", () => {
+    pathname = "/overview";
+    render(<AppSidebar />);
+    const link = screen.getByRole("link", { name: "Overview" });
+    expect(link.getAttribute("href")).toBe("/overview");
+    expect(link.getAttribute("data-active")).toBe("true");
+    expect(
+      screen.getByRole("link", { name: "Bundles" }).getAttribute("data-active"),
+    ).toBe("false");
+  });
+
   it("links API keys to their page", () => {
     features = { ...allOff, apiKeys: true };
     render(<AppSidebar />);

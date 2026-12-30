@@ -17,6 +17,8 @@ Use the console for:
 - [Remote Config](#remote-config) parameters, conditions, and versions
 - [Native builds](/docs/guides/native-build#native-builds-in-the-console):
   tracked builds, their downloads, and the OTAs that patch from each one
+- [Overview](#overview): native build activity by day, and a comparison of two
+  builds
 
 <video src={"/docs/console/console.mp4"} controls autoPlay loop muted />
 
@@ -240,6 +242,26 @@ bundle uses. A promoted bundle shares its source's artifact.
 files stay until the
 [Storage Cleanup](/docs/guides/storage-cleanup) workflow previews and deletes
 them.
+
+## Overview
+
+**Overview** sums up the native builds of the last 7, 14, or 30 days, on one
+platform or both:
+
+- The chart counts the builds registered and the store submissions recorded on
+  each UTC day. **View activity data** lists the same counts.
+- **Builds** and **Submissions** list them, newest first, each opening its page.
+  A submission records an upload; the store shows its review and availability.
+  Sandbox and pull request builds count too, marked **Sandbox** as on the
+  Native builds page.
+- The period and platform stay in the URL, so they survive leaving the page and
+  coming back.
+- **Compare** puts two builds of one platform side by side and says whether
+  their fingerprints and build keys match. A value either build lacks, such as an
+  imported build's build key, shows as **Unknown**.
+
+It reads the latest 100 builds of every channel, and says older ones are left
+out only when a build past those 100 falls in the selected period.
 
 ## Insights
 

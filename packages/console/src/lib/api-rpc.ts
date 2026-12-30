@@ -1,4 +1,5 @@
 import {
+  extractTimestampFromUUIDv7,
   type ChannelDeleteResult,
   type ChannelRow,
   type ReleaseFilter,
@@ -8,6 +9,7 @@ import {
 import { assertCanonicalChannelName } from "@hot-updater/protocol";
 import { createServerFn } from "@tanstack/react-start";
 
+import { OVERVIEW_BUILD_LIMIT, overviewBuild } from "./build-overview";
 import { consoleAccess } from "./console-access";
 import { channelIdOf, releaseNativeBuildScope } from "./native-builds";
 import { withPublicBundleMutationErrors } from "./public-bundle-error";
@@ -285,6 +287,28 @@ export const getNativeBuilds = createServerFn({ method: "GET" })
       import("./server/nativeBuilds"),
     ]);
     return listNativeBuildFolds(core, data);
+  });
+
+/**
+ * The newest native builds of every channel, in one read, and the time they
+ * were read. It reads one build past the limit, and sends only when that one
+ * was registered, so the page can tell whether the limit left out builds of
+ * the period.
+ */
+export const getBuildOverview = createServerFn({ method: "GET" })
+  .middleware([consoleAccess])
+  .handler(async () => {
+    const { core } = await prepare();
+    const rows = await core.listNativeBuilds({
+      order: "desc",
+      limit: OVERVIEW_BUILD_LIMIT + 1,
+    });
+    const next = rows[OVERVIEW_BUILD_LIMIT];
+    return {
+      builds: rows.slice(0, OVERVIEW_BUILD_LIMIT).map(overviewBuild),
+      nextBuildAtMs: next ? extractTimestampFromUUIDv7(next.id) : null,
+      nowMs: Date.now(),
+    };
   });
 
 /** One chunk of a native build page's fold. */
