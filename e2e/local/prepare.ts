@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
 import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -7,6 +7,7 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { createNativeBuildPlan } from "../mobile/build.ts";
+import { signalProcessGroup } from "../shared/process-group.ts";
 import { publishedBin } from "../shared/published.ts";
 import { loadE2eTarget, resolveE2eTargetName } from "../shared/targets.ts";
 import { bootLocalDevice } from "./devices.ts";
@@ -21,14 +22,7 @@ import {
 } from "./profile.ts";
 import { startLocalS3Server } from "./s3-server.ts";
 
-function stopGroup(child: ChildProcess, signal: NodeJS.Signals) {
-  if (!child.pid) return;
-  try {
-    process.kill(-child.pid, signal);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
-  }
-}
+const stopGroup = signalProcessGroup;
 
 export async function localCommand(
   command: string,
@@ -172,8 +166,11 @@ async function startProvider(profile: LocalProfile, signal: AbortSignal) {
       await exited;
     } finally {
       clearTimeout(timer);
-      stopGroup(server, "SIGKILL");
-      await log.close();
+      try {
+        stopGroup(server, "SIGKILL");
+      } finally {
+        await log.close();
+      }
     }
   };
   try {

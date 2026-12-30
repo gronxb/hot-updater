@@ -7,6 +7,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { createE2eMinBundleId } from "../shared/built-in-bundle-id.ts";
+import { signalProcessGroup } from "../shared/process-group.ts";
 import {
   type E2eTarget,
   iosDerivedDataDir,
@@ -352,12 +353,7 @@ async function runCommand(
   let interruptedExitCode: number | undefined;
   let killTimer: ReturnType<typeof setTimeout> | undefined;
   const stopGroup = (signal: NodeJS.Signals) => {
-    if (!child.pid) return;
-    try {
-      process.kill(-child.pid, signal);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
-    }
+    signalProcessGroup(child, signal);
   };
   const cancel = (signal: "SIGINT" | "SIGTERM") => {
     if (interruptedExitCode !== undefined) return;
