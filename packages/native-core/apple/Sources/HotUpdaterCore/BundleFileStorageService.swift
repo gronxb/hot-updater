@@ -2064,13 +2064,19 @@ class BundleFileStorageService: BundleStorageService {
         from url: URL,
         to destination: String,
         retrying: Bool = true,
+        inProcessOnly: Bool = false,
         transfer: (path: String, method: InstallReports.Method)? = nil,
         progressHandler: @escaping (DownloadProgress) -> Void
     ) -> Result<URL, Error> {
         var attempt = 1
         while true {
             let index = transfer.flatMap { installs.beginTransfer(path: $0.path, method: $0.method) }
-            let result = downloadFileOnce(from: url, to: destination, transferIndex: index) { progress in
+            let result = downloadFileOnce(
+                from: url,
+                to: destination,
+                inProcessOnly: inProcessOnly,
+                transferIndex: index
+            ) { progress in
                 if let index {
                     self.installs.received(index, bytes: progress.downloadedBytes, total: progress.totalBytes)
                 }
@@ -2106,6 +2112,7 @@ class BundleFileStorageService: BundleStorageService {
     private func downloadFileOnce(
         from url: URL,
         to destination: String,
+        inProcessOnly: Bool = false,
         transferIndex: Int?,
         progressHandler: @escaping (DownloadProgress) -> Void
     ) -> Result<URL, Error> {
@@ -2123,6 +2130,7 @@ class BundleFileStorageService: BundleStorageService {
         let task = downloadService.downloadFile(
             from: url,
             to: destination,
+            inProcessOnly: inProcessOnly,
             fileSizeHandler: nil,
             progressHandler: progressHandler
         ) { result in
@@ -3395,9 +3403,13 @@ class BundleFileStorageService: BundleStorageService {
                 files: diffFiles,
                 manifestProgress: 0
             )
+            // Fetch the tiny manifest in-process (under the update's background task)
+            // so nsurlsessiond XPC latency does not burn the brief .inactive window
+            // before the archive download starts on the background URLSession.
             switch self.downloadFileSynchronously(
                 from: manifestUrl,
                 to: tempManifestPath,
+                inProcessOnly: true,
                 progressHandler: { progress in
                     self.emitDiffProgress(
                         progressHandler: progressHandler,

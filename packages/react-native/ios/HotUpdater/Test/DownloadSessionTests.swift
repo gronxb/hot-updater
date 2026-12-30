@@ -25,6 +25,24 @@ struct DownloadSessionTests {
         #expect(DownloadSessionKind.forDownload(startingIn: .active) == .inProcess)
     }
 
+    @Test
+    func inProcessOnlyDownloadRunsInProcessWhileInactive() {
+        let sessions = RecordedSessions()
+        let service = sessions.makeService(appState: { .inactive })
+        _ = service.session(for: .outOfProcess)
+        #expect(sessions.identifiers == [sessions.backgroundIdentifier])
+
+        service.downloadFile(
+            from: URL(string: "https://example.invalid/manifest.json")!,
+            to: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path,
+            inProcessOnly: true,
+            fileSizeHandler: nil,
+            progressHandler: { _ in },
+            completion: { _ in }
+        )?.cancel()
+        #expect(sessions.identifiers == [sessions.backgroundIdentifier, nil])
+    }
+
     // A background-session task retried after the app was suspended is
     // discretionary too, so it must give up before the links it got expire.
     @Test

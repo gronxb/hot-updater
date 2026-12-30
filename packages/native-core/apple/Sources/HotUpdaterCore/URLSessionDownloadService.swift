@@ -21,6 +21,8 @@ protocol DownloadService {
      */
     func downloadFile(from url: URL, to destination: String, fileSizeHandler: ((Int64) -> Void)?, progressHandler: @escaping (DownloadProgress) -> Void, completion: @escaping (Result<URL, Error>) -> Void) -> URLSessionDownloadTask?
 
+    func downloadFile(from url: URL, to destination: String, inProcessOnly: Bool, fileSizeHandler: ((Int64) -> Void)?, progressHandler: @escaping (DownloadProgress) -> Void, completion: @escaping (Result<URL, Error>) -> Void) -> URLSessionDownloadTask?
+
     /// Cancels the transfers that run in the app's process, which stop when
     /// the system suspends the app. Transfers of the system's background
     /// session go on.
@@ -28,6 +30,10 @@ protocol DownloadService {
 }
 
 extension DownloadService {
+    func downloadFile(from url: URL, to destination: String, inProcessOnly: Bool, fileSizeHandler: ((Int64) -> Void)?, progressHandler: @escaping (DownloadProgress) -> Void, completion: @escaping (Result<URL, Error>) -> Void) -> URLSessionDownloadTask? {
+        downloadFile(from: url, to: destination, fileSizeHandler: fileSizeHandler, progressHandler: progressHandler, completion: completion)
+    }
+
     func cancelInProcessTransfers() {}
 }
 
@@ -383,7 +389,18 @@ class URLSessionDownloadService: NSObject, DownloadService {
     }
 
     func downloadFile(from url: URL, to destination: String, fileSizeHandler: ((Int64) -> Void)?, progressHandler: @escaping (DownloadProgress) -> Void, completion: @escaping (Result<URL, Error>) -> Void) -> URLSessionDownloadTask? {
-        var kind = DownloadSessionKind.forDownload(startingIn: appState())
+        downloadFile(
+            from: url,
+            to: destination,
+            inProcessOnly: false,
+            fileSizeHandler: fileSizeHandler,
+            progressHandler: progressHandler,
+            completion: completion
+        )
+    }
+
+    func downloadFile(from url: URL, to destination: String, inProcessOnly: Bool, fileSizeHandler: ((Int64) -> Void)?, progressHandler: @escaping (DownloadProgress) -> Void, completion: @escaping (Result<URL, Error>) -> Void) -> URLSessionDownloadTask? {
+        var kind = inProcessOnly ? .inProcess : DownloadSessionKind.forDownload(startingIn: appState())
         if kind == .outOfProcess {
             // The app can enter the background while this waits for the
             // session, so the state is read again after it.

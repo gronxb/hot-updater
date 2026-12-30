@@ -313,18 +313,25 @@ jobs:
         id: sim
         run: |
           set -euo pipefail
-          # Deterministically select the newest available iOS runtime and prefer iPhone 16 / iPhone 17.
-          udid=$(xcrun simctl list devices available -j | jq -r '
+          # Deterministically select the newest available single-screen iPhone simulator
+          # (avoid foldable iPhone Duo runtimes whose dual-panel table can fail agent-device taps).
+          selected=$(xcrun simctl list devices available -j | jq -r '
             .devices
             | to_entries
             | map(select(.key | test("SimRuntime\\.iOS-")))
-            | sort_by(.key)
-            | last
+            | map(.value |= map(select(.isAvailable == true and (.name | startswith("iPhone")))))
+            | map(select((.value | length) > 0))
+            | sort_by(.key | [scan("[0-9]+") | tonumber])
+            | (map(select(.value | any(.name | test("Duo|Fold") | not))) | last)
+              // last
             | (.value // [])
-            | map(select(.isAvailable == true and (.name | startswith("iPhone"))))
-            | (map(select(.name == "iPhone 16" or .name == "iPhone 17")) | first) // last
-            | .udid // empty
+            | (map(select(.name | test("^iPhone (16|17|18)$"))) | first)
+              // (map(select(.name | test("Duo|Fold") | not)) | first)
+              // first
+            | if . then "\(.udid)\t\(.name)" else "" end
           ')
+          udid="${selected%%$'\t'*}"
+          name="${selected#*$'\t'}"
           if [[ -z "$udid" ]]; then
             echo "No available iPhone simulator found"
             xcrun simctl list devices available
@@ -333,7 +340,7 @@ jobs:
           xcrun simctl boot "$udid" || true
           xcrun simctl bootstatus "$udid" -b
           echo "E2E_IOS_DEVICE=${udid}" >> "$GITHUB_ENV"
-          echo "Booted iOS simulator: ${udid}"
+          echo "Booted iOS simulator: ${name} (${udid})"
 
       - name: Configure AWS credentials via OIDC (optional)
         if: matrix.cell.profile == 'aws'
