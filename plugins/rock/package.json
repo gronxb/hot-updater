@@ -1,7 +1,7 @@
 {
   "name": "@hot-updater/rock",
   "type": "module",
-  "version": "1.2.13",
+  "version": "1.2.14",
   "description": "Rock build adapter for React Native OTA updates with Hot Updater",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
