@@ -15,6 +15,7 @@ public struct ResolvedArtifactFile: Equatable {
 /// downloads one by one, after reusing local files and choosing the archive.
 public protocol ArtifactFileResolver {
     /// Download URLs for `paths`, at most `artifactFilesRequestLimit`.
+    /// Several calls can run at once.
     func resolve(paths: [String]) throws -> [String: ResolvedArtifactFile]
 }
 

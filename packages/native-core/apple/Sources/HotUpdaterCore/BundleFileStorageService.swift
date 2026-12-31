@@ -2768,7 +2768,7 @@ class BundleFileStorageService: BundleStorageService {
 
     /// Asks `fileResolver` for the URLs of `downloads`, in requests of at
     /// most `artifactFilesRequestLimit` paths, `parallelFilesRequests` at a
-    /// time. None starts after one fails.
+    /// time. Once one fails, those still waiting are skipped.
     private func resolveFileUrls(
         fileResolver: ArtifactFileResolver,
         downloads: inout [String: ChangedAssetDescriptor]
@@ -2813,6 +2813,12 @@ class BundleFileStorageService: BundleStorageService {
         fileResolver: ArtifactFileResolver,
         paths: [String]
     ) throws -> [String: ResolvedArtifactFile] {
+        runningUpdateLock.lock()
+        let downloads = runningUpdateDownloads
+        runningUpdateLock.unlock()
+        // The background time ran out, so nothing may download from the URLs.
+        if downloads?.isStopped == true { throw BundleStorageError.downloadFailed(URLError(.cancelled)) }
+
         let response: [String: ResolvedArtifactFile]
         do {
             response = try fileResolver.resolve(paths: paths)
@@ -2852,6 +2858,7 @@ class BundleFileStorageService: BundleStorageService {
         currentBundleId: String?,
         currentBundleDir: String?,
         builtInBasePath: String?,
+        fileResolver: ArtifactFileResolver?,
         destinationPath: String,
         tempDirectory: String,
         progressFile: UpdateProgressPayload.DiffProgressFileSnapshot,
@@ -2896,6 +2903,22 @@ class BundleFileStorageService: BundleStorageService {
                 files: diffFiles
             )
             return .patched
+        }
+
+        // An install with only a patch to download asked for no URL.
+        var changedAsset = changedAsset
+        if changedAsset.fileUrl == nil, let fileResolver {
+            var unresolved = [assetPath: changedAsset]
+            do {
+                try UpdateFailureError.during(.transfer, resource: .file) {
+                    try resolveFileUrls(fileResolver: fileResolver, downloads: &unresolved)
+                }
+            } catch {
+                updateDiffProgressFile(files: &diffFiles, assetPath: assetPath, status: "failed", progress: 0)
+                emitDiffProgress(progressHandler: progressHandler, phase: "downloading", files: diffFiles)
+                throw error
+            }
+            changedAsset = unresolved[assetPath] ?? changedAsset
         }
 
         guard let changedAssetFileUrl = changedAsset.fileUrl else {
@@ -3562,7 +3585,9 @@ class BundleFileStorageService: BundleStorageService {
                     self.installs.setPhase(.downloading)
                     failurePhase = .transfer
                     failureResource = .file
-                    try resolveFileUrls(fileResolver: fileResolver, downloads: &downloads)
+                    // With only a patch to download, a URL is needed only if it cannot be used.
+                    let hasOnlyAPatch = downloads.count == 1 && downloads.first?.value.patch != nil
+                    if !hasOnlyAPatch { try resolveFileUrls(fileResolver: fileResolver, downloads: &downloads) }
                     failurePhase = .storage
                     failureResource = nil
                 }
@@ -3590,7 +3615,7 @@ class BundleFileStorageService: BundleStorageService {
                             let outcome = try self.downloadManifestAsset(
                                 assetPath: assetPath, expectedAsset: expectedAsset, changedAsset: descriptor,
                                 currentBundleId: currentBundleId, currentBundleDir: currentBundleDir,
-                                builtInBasePath: builtInPatchBases[assetPath],
+                                builtInBasePath: builtInPatchBases[assetPath], fileResolver: fileResolver,
                                 destinationPath: destinationPath, tempDirectory: workerTemp, progressFile: progressFile,
                                 progressHandler: { payload in
                                     progressLock.lock()

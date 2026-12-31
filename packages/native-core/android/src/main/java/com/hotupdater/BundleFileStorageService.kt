@@ -2362,8 +2362,8 @@ class BundleFileStorageService(
                     .map { paths ->
                         async {
                             permits.acquire()
-                            // A failed request keeps its permit, so none that waits
-                            // for one is sent before this scope cancels it.
+                            // A failed request keeps its permit, so it makes no
+                            // room for another before this scope cancels them.
                             requestFileUrls(fileResolver, paths).also { permits.release() }
                         }
                     }.awaitAll()
@@ -2416,10 +2416,11 @@ class BundleFileStorageService(
     private suspend fun downloadManifestAsset(
         assetPath: String,
         expectedAsset: ParsedManifestAsset,
-        changedAsset: ChangedAssetDescriptor,
+        plannedAsset: ChangedAssetDescriptor,
         currentBundleId: String?,
         activeBundleDir: File?,
         builtInBaseFile: File?,
+        fileResolver: ArtifactFileResolver?,
         targetFile: File,
         tempDir: File,
         progressFile: DiffProgressFileSnapshot,
@@ -2430,7 +2431,7 @@ class BundleFileStorageService(
         val patchOutcome =
             applyPatchAssetIfPossible(
                 assetPath = assetPath,
-                changedAsset = changedAsset,
+                changedAsset = plannedAsset,
                 currentBundleId = currentBundleId,
                 activeBundleDir = activeBundleDir,
                 builtInBaseFile = builtInBaseFile,
@@ -2468,6 +2469,19 @@ class BundleFileStorageService(
             return FileDelivery.PATCHED
         }
 
+        // An install with only a patch to download asked for no URL.
+        val changedAsset =
+            if (plannedAsset.fileUrl == null && fileResolver != null) {
+                try {
+                    mutableMapOf(assetPath to plannedAsset).also { resolveFileUrls(fileResolver, it) }.getValue(assetPath)
+                } catch (error: HotUpdaterException) {
+                    updateDiffProgressFile(files = diffFiles, assetPath = assetPath, status = "failed", progress = 0.0)
+                    emitDiffProgress(progressCallback = progressCallback, phase = "downloading", files = diffFiles)
+                    throw error
+                }
+            } else {
+                plannedAsset
+            }
         val changedAssetFileUrl =
             changedAsset.fileUrl
                 ?: run {
@@ -3018,7 +3032,9 @@ class BundleFileStorageService(
                 } else {
                     if (fileResolver != null) {
                         updateStep(UpdateFailureStage.DOWNLOAD, UpdateFailureResource.FILE) {
-                            resolveFileUrls(fileResolver, downloads)
+                            // With only a patch to download, a URL is needed only if it cannot be used.
+                            val hasOnlyAPatch = downloads.values.singleOrNull()?.patch != null
+                            if (!hasOnlyAPatch) resolveFileUrls(fileResolver, downloads)
                         }
                     }
                     installAttempt?.plan(downloads.keys)
@@ -3040,10 +3056,11 @@ class BundleFileStorageService(
                                                 downloadManifestAsset(
                                                     assetPath = path,
                                                     expectedAsset = targetManifest.assets.getValue(path),
-                                                    changedAsset = downloads.getValue(path),
+                                                    plannedAsset = downloads.getValue(path),
                                                     currentBundleId = currentBundleId,
                                                     activeBundleDir = activeBundleDir,
                                                     builtInBaseFile = builtInPatchBases[path],
+                                                    fileResolver = fileResolver,
                                                     targetFile =
                                                         RelativePathResolver.resolveInside(tmpDir, path)
                                                             ?: throw HotUpdaterException.invalidBundle(),
