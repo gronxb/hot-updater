@@ -781,14 +781,18 @@ class BundleFileStorageService: BundleStorageService {
     /// or the built-in bundle. A failure that proves the file or its manifest
     /// entry bad (a hash, size, or signature that fails) is remembered; a
     /// local read failure is not.
+    ///
+    /// `hashVerified` is true when the step that wrote the file already matched
+    /// its bytes against the entry's hash.
     private func verifyStagedAsset(
         atPath path: String,
         asset: ParsedManifestAsset,
+        hashVerified: Bool = false,
         during phase: UpdatePhase,
         resource: UpdateFailureResource
     ) throws {
         do {
-            try verifyManifestAssetFile(atPath: path, asset: asset)
+            try verifyManifestAssetFile(atPath: path, asset: asset, hashVerified: hashVerified)
         } catch {
             if case .signatureVerificationFailed(let cause)? = error as? BundleStorageError, cause.provesFileBad {
                 throw UpdateFailureError.rejectingArtifact(error, during: phase, resource: resource)
@@ -866,16 +870,13 @@ class BundleFileStorageService: BundleStorageService {
             assetPath: assetPath
         )
 
+        var patchProducedFile = false
         defer {
             try? self.fileSystem.removeItem(atPath: patchPath)
             if currentBundleId == nil {
                 try? self.fileSystem.removeItem(atPath: sourcePath)
             }
-            if self.fileSystem.fileExists(atPath: destinationPath),
-               !HashUtils.verifyHash(
-                fileURL: URL(fileURLWithPath: destinationPath),
-                expectedHash: expectedHash
-               ) {
+            if !patchProducedFile, self.fileSystem.fileExists(atPath: destinationPath) {
                 try? self.fileSystem.removeItem(atPath: destinationPath)
             }
         }
@@ -885,7 +886,6 @@ class BundleFileStorageService: BundleStorageService {
             files = updatedFiles
         }
 
-        var patchProducedFile = false
         defer {
             if !patchProducedFile { installs.processed(path: assetPath, method: .bsdiff, outcome: .failed) }
         }
@@ -968,24 +968,40 @@ class BundleFileStorageService: BundleStorageService {
         }
     }
 
+    /// Whether the file at `path`, from a bundle whose manifest lists `listed`
+    /// for it, may hold the bytes of `asset`. Told without reading the file, so
+    /// the copy still has to be checked.
+    private func mayHoldAsset(
+        _ asset: ParsedManifestAsset,
+        atPath path: String,
+        listed: ParsedManifestAsset?
+    ) -> Bool {
+        if let listed, listed.fileHash.caseInsensitiveCompare(asset.fileHash) != .orderedSame { return false }
+        guard let size = fileSystem.regularFileSize(atPath: path) else { return false }
+        return asset.byteSize == nil || asset.byteSize == size
+    }
+
     private func verifyManifestAssetFile(
         atPath path: String,
-        asset: ParsedManifestAsset
+        asset: ParsedManifestAsset,
+        hashVerified: Bool = false
     ) throws {
         if let expectedByteSize = asset.byteSize {
-            let attributes = try fileSystem.attributesOfItem(atPath: path)
-            guard let size = attributes[.size] as? NSNumber,
-                  size.int64Value == expectedByteSize else {
+            let size = try fileSystem.regularFileSize(atPath: path)
+                ?? (fileSystem.attributesOfItem(atPath: path)[.size] as? NSNumber)?.int64Value
+            guard size == expectedByteSize else {
                 throw BundleStorageError.signatureVerificationFailed(.fileHashMismatch)
             }
         }
 
-        guard let actualHash = HashUtils.calculateSHA256(fileURL: URL(fileURLWithPath: path)) else {
-            throw BundleStorageError.signatureVerificationFailed(.fileReadFailed)
-        }
+        if !hashVerified {
+            guard let actualHash = HashUtils.calculateSHA256(fileURL: URL(fileURLWithPath: path)) else {
+                throw BundleStorageError.signatureVerificationFailed(.fileReadFailed)
+            }
 
-        guard actualHash.caseInsensitiveCompare(asset.fileHash) == .orderedSame else {
-            throw BundleStorageError.signatureVerificationFailed(.fileHashMismatch)
+            guard actualHash.caseInsensitiveCompare(asset.fileHash) == .orderedSame else {
+                throw BundleStorageError.signatureVerificationFailed(.fileHashMismatch)
+            }
         }
 
         let publicKey = instance.publicKey()
@@ -2886,7 +2902,9 @@ class BundleFileStorageService: BundleStorageService {
             // They already match the manifest's hash, so a size or signature
             // that still fails is the manifest's own.
             do {
-                try verifyStagedAsset(atPath: destinationPath, asset: expectedAsset, during: .patch, resource: .patch)
+                try verifyStagedAsset(
+                    atPath: destinationPath, asset: expectedAsset, hashVerified: true, during: .patch, resource: .patch
+                )
                 installs.processed(path: assetPath, method: .bsdiff, outcome: .applied)
             } catch {
                 installs.processed(path: assetPath, method: .bsdiff, outcome: .failed)
@@ -3500,6 +3518,7 @@ class BundleFileStorageService: BundleStorageService {
             defer { builtInAssetResolver.endBatch() }
             let sortedAssets = targetManifest.assets.sorted { $0.key < $1.key }
             let localDirectories = [currentBundleDir, realDir].compactMap { $0 }.filter { fileSystem.fileExists(atPath: $0) }
+            let localManifests = localDirectories.map { readManifest(in: $0).flatMap(parseBundleManifest(from:)) }
             var downloads: [String: ChangedAssetDescriptor] = [:]
             let reportEvery = max(1, sortedAssets.count / Self.localStagingProgressSteps)
             for (index, asset) in sortedAssets.enumerated() {
@@ -3517,7 +3536,7 @@ class BundleFileStorageService: BundleStorageService {
                 guard self.fileSystem.createDirectory(atPath: (destinationPath as NSString).deletingLastPathComponent) else {
                     throw BundleStorageError.directoryCreationFailed
                 }
-                if (try? fileSystem.attributesOfItem(atPath: destinationPath)[.type] as? FileAttributeType) == .typeRegular,
+                if fileSystem.isRegularFile(atPath: destinationPath),
                    (try? verifyManifestAssetFile(atPath: destinationPath, asset: expectedAsset)) != nil {
                     continue
                 }
@@ -3525,10 +3544,9 @@ class BundleFileStorageService: BundleStorageService {
 
                 var reused = false
                 // The cached target is only a candidate, just like the active OTA.
-                for directory in localDirectories {
+                for (directory, manifest) in zip(localDirectories, localManifests) {
                     guard let sourcePath = try? FileUtilities.fileURL(for: assetPath, destinationRoot: directory).path,
-                          (try? fileSystem.attributesOfItem(atPath: sourcePath)[.type] as? FileAttributeType) == .typeRegular,
-                          (try? verifyManifestAssetFile(atPath: sourcePath, asset: expectedAsset)) != nil else { continue }
+                          mayHoldAsset(expectedAsset, atPath: sourcePath, listed: manifest?.assets[assetPath]) else { continue }
                     do {
                         try self.fileSystem.copyItem(atPath: sourcePath, toPath: destinationPath)
                         try verifyManifestAssetFile(atPath: destinationPath, asset: expectedAsset)
@@ -3542,7 +3560,9 @@ class BundleFileStorageService: BundleStorageService {
                 if builtInAssetResolver.copyIfMatches(assetPath: assetPath, expectedHash: expectedAsset.fileHash, destination: destinationPath) {
                     // The copy matches the manifest's hash, so a size or
                     // signature that still fails is the manifest's own.
-                    try verifyStagedAsset(atPath: destinationPath, asset: expectedAsset, during: .verification, resource: .file)
+                    try verifyStagedAsset(
+                        atPath: destinationPath, asset: expectedAsset, hashVerified: true, during: .verification, resource: .file
+                    )
                     continue
                 }
                 downloads[assetPath] = plannedAssets[assetPath]

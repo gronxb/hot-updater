@@ -2,6 +2,9 @@ import Foundation
 
 protocol BuiltInAssetResolver: AnyObject {
     func use(bundle: Bundle, embedded: URL?)
+    /// Copies the built-in asset at `assetPath` when its SHA-256 is
+    /// `expectedHash`. True means the bytes at `destination` have that hash:
+    /// the caller does not hash them again.
     func copyIfMatches(assetPath: String, expectedHash: String, destination: String) -> Bool
     /// Until `endBatch`, copies share one index write.
     func beginBatch()

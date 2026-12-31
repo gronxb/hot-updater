@@ -40,6 +40,7 @@ struct FileManagerServiceTests {
                 && (try? FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType)
                     == .typeRegular
             #expect(fileSystem.isRegularFile(atPath: url.path) == previous, "\(url.lastPathComponent)")
+            #expect(fileSystem.regularFileSize(atPath: url.path) == (expected ? 6 : nil), "\(url.lastPathComponent)")
         }
     }
 }
