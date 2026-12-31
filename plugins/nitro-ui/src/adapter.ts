@@ -62,6 +62,15 @@ export interface NitroUIConfig extends BuildAdapterConfig {
    * @default false
    */
   sourcemap?: boolean;
+  /**
+   * Path to the `embedded-manifest.json` produced by the target native Release
+   * build (or per-platform paths `{ ios, android }`). When omitted, the bundler
+   * auto-discovers a matching local `embedded-manifest.json` for the current
+   * platform and `frameworkId` (or reads `HOT_UPDATER_NITRO_EMBEDDED_MANIFEST`).
+   * Used to fail OTA deploys that add or modify SVGs, which are compiled at
+   * native build time.
+   */
+  embeddedManifest?: string | { ios?: string; android?: string };
 }
 
 /**
@@ -73,6 +82,7 @@ export const nitroUI =
   ({
     outDir = ".hot-updater/nitro-ui",
     sourcemap = false,
+    embeddedManifest,
   }: NitroUIConfig = {}) =>
   ({ cwd }: BuildAdapterArgs): BuildAdapter => ({
     name: "nitro-ui",
@@ -99,20 +109,35 @@ export const nitroUI =
       const buildPath = path.resolve(cwd, outDir, platform, bundleId);
       const bytecode = path.join(buildPath, artifactEntry[platform]);
       const assetsDir = path.join(buildPath, "assets");
+      const manifestPath =
+        typeof embeddedManifest === "string"
+          ? embeddedManifest
+          : embeddedManifest?.[platform];
       const args = [
         bundleOtaScript,
         platform,
         bytecode,
         assetsDir,
         ...(sourcemap ? ["--sourcemap"] : []),
+        ...(manifestPath ? ["--embedded-manifest", manifestPath] : []),
       ];
       try {
-        const { stdout } = await run("bun", args, { cwd }).catch((error: unknown) => {
-          throw new Error(
-            `The Nitro UI bundler couldn't build the OTA bundle. ${RELEASE_TOOLCHAIN_HINT}`,
-            { cause: error },
-          );
-        });
+        const { stdout } = await run("bun", args, { cwd }).catch(
+          (error: unknown) => {
+            const stderr =
+              typeof error === "object" &&
+              error !== null &&
+              "stderr" in error &&
+              typeof (error as { stderr?: unknown }).stderr === "string"
+                ? (error as { stderr: string }).stderr.trim()
+                : "";
+            const detail = stderr ? `\n${stderr}` : "";
+            throw new Error(
+              `The Nitro UI bundler couldn't build the OTA bundle. ${RELEASE_TOOLCHAIN_HINT}${detail}`,
+              { cause: error },
+            );
+          },
+        );
         const frameworkId = parseFrameworkId(stdout);
         const key = staticFrameworkCompatibilityKey(frameworkId);
         if (key === undefined) {
