@@ -204,4 +204,22 @@ await hydrateSession();
 hotUpdater.confirmLaunch();
 ```
 
-You can also configure manual confirmation natively before JavaScript runs via `HotUpdater.manualLaunchConfirmation = true` and `HotUpdater.confirmLaunch()` on iOS (`HotUpdaterOTA`) or Android (`com.margelo.nitro.hotupdater.HotUpdater`). Calling `confirmLaunch()` multiple times or on an embedded bundle is a safe no-op.
+You can also configure manual confirmation natively before JavaScript runs on both iOS and Android:
+
+```swift title="ios/NitroUI/AppDelegate.swift"
+import HotUpdaterOTA
+
+HotUpdater.manualLaunchConfirmation = true
+// Later, once native + JS startup is ready:
+HotUpdater.confirmLaunch()
+```
+
+```kotlin title="android/app/src/main/java/com/<your-app-name>/MainActivity.kt"
+import com.margelo.nitro.hotupdater.HotUpdater
+
+HotUpdater.manualLaunchConfirmation = true
+// Later, once native + JS startup is ready:
+HotUpdater.confirmLaunch()
+```
+
+Calling `confirmLaunch()` multiple times or on an embedded bundle is a safe no-op.
