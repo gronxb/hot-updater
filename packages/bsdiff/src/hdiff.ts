@@ -19,10 +19,10 @@ export const BSDIFF_HEADER_SIZE = 24;
 export const DEFAULT_BSDIFF_BROTLI_LGWIN = 22;
 
 /**
- * Default Brotli quality for bsdiff patches: within ~0.6% of quality 11 size
- * while compressing ~55–85x faster during deploys.
+ * Maximum Brotli quality for smallest patch transfers on mobile networks,
+ * matching `.br` asset and `bundle.tar.br` compression in the deploy pipeline.
  */
-export const DEFAULT_BSDIFF_BROTLI_QUALITY = 9;
+export const DEFAULT_BSDIFF_BROTLI_QUALITY = 11;
 
 export interface HdiffOptions {
   /** Brotli window size exponent (`BROTLI_PARAM_LGWIN`). Defaults to 22 (4 MB). */
