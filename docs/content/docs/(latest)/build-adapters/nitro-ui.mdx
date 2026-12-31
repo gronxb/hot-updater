@@ -11,7 +11,12 @@ import { nitroUI } from "@hot-updater/nitro-ui/adapter";
 import { defineConfig } from "hot-updater";
 
 export default defineConfig({
-  build: nitroUI(),
+  build: nitroUI({
+    // Optional: emit composed Hermes source maps for crash-reporting uploads
+    sourcemap: true,
+    // Optional: path (or `{ ios, android }`) to embedded-manifest.json in CI
+    // embeddedManifest: { ios: "artifacts/ios-embedded-manifest.json", android: "artifacts/android-embedded-manifest.json" },
+  }),
   updateStrategy: "appVersion",
   // Your provider's storage and database settings
 });
@@ -27,11 +32,15 @@ require the React Native SDK.
 
 For app installation, native host configuration and the first update, follow [Connect Nitro UI](/docs/get-started/nitro-ui). App JavaScript imports the SDK from [`@hot-updater/nitro-ui`](/docs/nitro-ui-api).
 
-## Images and fonts in an update
+## Source maps
+
+Pass `sourcemap: true` to `nitroUI()` to emit a composed Hermes source map (`index.ios.bundle.map` or `index.android.bundle.map`) beside the bytecode in the build directory. Source maps are excluded from the OTA archive shipped to devices, so crash-reporting plugins (such as `withSentry`, `withDatadog`, or `withBugsnag`) can upload them without increasing download size.
+
+## Images, fonts, and SVG validation
 
 Import PNG, JPEG, WebP images and TTF/OTF fonts as usual. The adapter writes each bitmap variant (`@1x`, `@2x`, `@3x`) and font file the bundle uses to `assets/` beside the bundle, named after its contents, so an update can add or change images and fonts without a new binary. At runtime, Nitro UI's `OTAAssetRegistry` loads an asset from the embedded app resources when present, and otherwise resolves the matching scale or font from the active OTA bundle's `assets/`.
 
-SVGs are compiled at native build time. To add or modify an SVG, ship a new binary.
+SVGs are compiled at native build time. To add or modify an SVG, ship a new binary. During `hot-updater deploy`, the adapter automatically discovers a matching local `embedded-manifest.json` from Nitro UI's Release build outputs (matched by platform and `frameworkId`) and fails the deploy if an OTA adds or modifies an SVG. In CI environments without local native build outputs, pass `embeddedManifest` (a single path or `{ ios, android }`) to `nitroUI()` or set `HOT_UPDATER_NITRO_EMBEDDED_MANIFEST`.
 
 ## The first update after a store build
 

@@ -182,3 +182,26 @@ A foreground runtime records fatal process failures against its selected bundle.
 On iOS, a launch in the background, such as for a silent push, counts once the app comes to the foreground, as in React Native. A background launch that ends without showing the app doesn't roll back the installed bundle.
 
 After launch confirmation completes, uncaught runtime errors do not roll back the verified bundle automatically—roll it back or replace it on the server.
+
+### Explicit launch confirmation
+
+By default, the native host confirms an OTA launch automatically ~500 ms after the first foreground frame so uncaught initial-render errors roll back while keeping setup zero-config. If your app performs async bootstrap work (such as auth hydration, database migration, or initial route setup) and should keep rollback protection armed until that work finishes, opt in to manual confirmation:
+
+```ts title="src/hotUpdater.ts"
+import { HotUpdater } from "@hot-updater/nitro-ui";
+
+export const hotUpdater = HotUpdater.init({
+  baseURL: "https://updates.example.com/hot-updater",
+  requestHeaders: { "x-api-key": "<registered client API key>" },
+  manualLaunchConfirmation: true,
+});
+```
+
+Call `hotUpdater.confirmLaunch()` once your app is ready to serve users:
+
+```ts
+await hydrateSession();
+hotUpdater.confirmLaunch();
+```
+
+You can also configure manual confirmation natively before JavaScript runs via `HotUpdater.manualLaunchConfirmation = true` and `HotUpdater.confirmLaunch()` on iOS (`HotUpdaterOTA`) or Android (`com.margelo.nitro.hotupdater.HotUpdater`). Calling `confirmLaunch()` multiple times or on an embedded bundle is a safe no-op.
