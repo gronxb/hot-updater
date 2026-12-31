@@ -10,6 +10,8 @@ public import Foundation
     private static let lock = NSLock()
     private static var client: HotUpdaterClient?
     @MainActor package static var reloadHandler: (@MainActor () -> Bool)?
+    @MainActor package static var setManualLaunchConfirmationHandler: (@MainActor (Bool) -> Void)?
+    @MainActor package static var confirmLaunchHandler: (@MainActor () -> Void)?
 
     /// Resolves the build's built-in bundle ID: an explicit UUID in Info.plist
     /// wins, Debug builds return the nil UUID (matching Android and React Native),
@@ -101,6 +103,14 @@ public import Foundation
             throw RuntimeError("HotUpdater OTA provider is not registered with a RuntimeReloadableAppDelegate.")
         }
     }
+
+    @MainActor fileprivate static func setManualLaunchConfirmation(_ enabled: Bool) {
+        setManualLaunchConfirmationHandler?(enabled)
+    }
+
+    @MainActor fileprivate static func confirmLaunch() {
+        confirmLaunchHandler?()
+    }
 }
 
 // Nitro converts a Swift error with String(describing:). The native client's
@@ -183,14 +193,25 @@ final class HybridUpdater: HybridUpdaterSpec {
         try HotUpdaterBridge.configuredClient().clearCrashHistory()
     }
 
-    static func reload() throws {
+    private static func onMain<T>(_ body: @MainActor () throws -> T) throws -> T {
         if Thread.isMainThread {
-            try MainActor.assumeIsolated { try HotUpdaterBridge.reload() }
-        } else {
-            try DispatchQueue.main.sync {
-                try MainActor.assumeIsolated { try HotUpdaterBridge.reload() }
-            }
+            return try MainActor.assumeIsolated(body)
         }
+        return try DispatchQueue.main.sync {
+            try MainActor.assumeIsolated(body)
+        }
+    }
+
+    static func reload() throws {
+        try onMain { try HotUpdaterBridge.reload() }
+    }
+
+    static func setManualLaunchConfirmation(enabled: Bool) throws {
+        try onMain { HotUpdaterBridge.setManualLaunchConfirmation(enabled) }
+    }
+
+    static func confirmLaunch() throws {
+        try onMain { HotUpdaterBridge.confirmLaunch() }
     }
 
     static func resetChannel() throws -> any Promise<Bool> {

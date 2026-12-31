@@ -78,7 +78,14 @@ export interface UpdateServer {
 export interface HotUpdaterInitOptions<
   TPlugins extends readonly HotUpdaterClientPlugin[],
 >
-  extends Partial<UpdateServer>, Partial<PluginOptions<TPlugins>> {}
+  extends Partial<UpdateServer>, Partial<PluginOptions<TPlugins>> {
+  /**
+   * Hold OTA launch verification until `confirmLaunch()` is called instead of
+   * automatically confirming after the default 500ms first-frame window.
+   * @default false
+   */
+  manualLaunchConfirmation?: boolean;
+}
 
 export interface CheckForUpdateOptions {
   updateStrategy: "appVersion" | "fingerprint";
@@ -289,6 +296,26 @@ const core = {
     getUpdater().reload();
   },
 
+  /**
+   * Explicitly marks the running OTA bundle as healthy and verified.
+   * Pair with `HotUpdater.init({ manualLaunchConfirmation: true })` (or native
+   * `HotUpdater.manualLaunchConfirmation = true`) to keep rollback protection
+   * armed until your app finishes its own startup checks.
+   */
+  confirmLaunch(): void {
+    const native = getUpdater();
+    if (typeof native.confirmLaunch !== "function") {
+      return;
+    }
+    try {
+      native.confirmLaunch();
+    } catch (error) {
+      throw nativeError(error);
+    } finally {
+      snapshot = undefined;
+    }
+  },
+
   async checkForUpdate({
     updateStrategy,
     channel,
@@ -369,7 +396,13 @@ export const HotUpdater = {
   init<const TPlugins extends readonly HotUpdaterClientPlugin[] = []>(
     options: HotUpdaterInitOptions<TPlugins>,
   ): typeof sdk & ClientPluginApis<TPlugins> {
-    const { baseURL, requestHeaders, requestTimeout, onError } = options;
+    const {
+      baseURL,
+      requestHeaders,
+      requestTimeout,
+      manualLaunchConfirmation,
+      onError,
+    } = options;
     reportError = onError;
     const plugins = options.plugins ?? ([] as unknown as TPlugins);
     if (baseURL !== undefined) {
@@ -378,6 +411,15 @@ export const HotUpdater = {
       server = { baseURL, requestHeaders, requestTimeout };
     }
     const native = getUpdater();
+    if (manualLaunchConfirmation !== undefined) {
+      if (typeof native.setManualLaunchConfirmation === "function") {
+        native.setManualLaunchConfirmation(manualLaunchConfirmation);
+      } else if (manualLaunchConfirmation) {
+        throw new Error(
+          "Rebuild the native app with @hot-updater/nitro-ui to use manualLaunchConfirmation.",
+        );
+      }
+    }
     if (!supportsClientPlugins(native)) {
       if (plugins.length === 0)
         return { ...sdk } as typeof sdk & ClientPluginApis<TPlugins>;
