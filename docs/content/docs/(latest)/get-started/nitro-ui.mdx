@@ -5,7 +5,6 @@ icon: nitro-ui
 ---
 
 import { Callout } from "fumadocs-ui/components/callout";
-import { Tabs, Tab } from "fumadocs-ui/components/tabs";
 
 ## Before connecting
 
@@ -143,10 +142,7 @@ bun run nitro-ui prepare
 
 Nitro UI 0.8.0+ auto-links `@hot-updater/nitro-ui` and automatically embeds each build's `MIN_BUNDLE_ID` and `FINGERPRINT_HASH` during every Xcode or Gradle build.
 
-<a id="ios" />
-
-<Tabs items={['iOS', 'Android']}>
-  <Tab value="iOS">
+### iOS
 
 <Callout type="info">
 No `Info.plist` keys, Podfile changes, or extra `xcodebuild` flags are required. Swift Package Manager build plugins generate `MIN_BUNDLE_ID` and `FINGERPRINT_HASH` automatically on every Xcode build and archive.
@@ -176,10 +172,26 @@ final class AppDelegate: NitroUIAppDelegate {
 }
 ```
 
-With `.installed`, Nitro UI automatically invokes Hot Updater's `appInitializer` before resolving the startup bundle and registers both the OTA bundle provider and asset registry. If you use a custom app delegate that does not use `.installed`, `import HotUpdaterOTA` and call `HotUpdater.register()` before `super.application(...)`.
+With `.installed`, Nitro UI automatically invokes Hot Updater's `appInitializer` (`hotUpdaterNitroInstallOTA`) before resolving the startup bundle and registers both the OTA bundle provider and asset registry. If your app uses a custom delegate without `.installed`, call `HotUpdater.register()` explicitly:
 
-  </Tab>
-  <Tab value="Android">
+```swift title="ios/NitroUI/AppDelegate.swift (custom delegate)"
+import HotUpdaterOTA // [!code ++]
+import NitroUIRuntime
+import UIKit
+
+@main
+final class AppDelegate: NitroUIAppDelegate {
+  override func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+  ) -> Bool {
+    HotUpdater.register() // [!code ++]
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+}
+```
+
+### Android
 
 <Callout type="info">
 No `settings.gradle.kts`, `build.gradle.kts`, or `MainActivity.kt` changes are required. `bun run nitro-ui prepare` auto-links Hot Updater and registers `HotUpdaterActivityInitializer` on every `NitroActivity`, and Gradle embeds `MIN_BUNDLE_ID` and `FINGERPRINT_HASH` automatically on every build.
@@ -195,10 +207,22 @@ import com.margelo.nitroui.runtime.NitroActivity
 class MainActivity : NitroActivity()
 ```
 
-If you customize startup before `super.onCreate`, `import com.margelo.nitro.hotupdater.HotUpdater` and call `HotUpdater.register(this)` explicitly.
+If you customize startup before `super.onCreate`, register Hot Updater explicitly:
 
-  </Tab>
-</Tabs>
+```kotlin title="android/app/src/main/java/com/<your-app-name>/MainActivity.kt (custom startup)"
+package com.example.myapp
+
+import android.os.Bundle
+import com.margelo.nitro.hotupdater.HotUpdater // [!code ++]
+import com.margelo.nitroui.runtime.NitroActivity
+
+class MainActivity : NitroActivity() {
+  override fun onCreate(savedInstanceState: Bundle?) {
+    HotUpdater.register(this) // [!code ++]
+    super.onCreate(savedInstanceState)
+  }
+}
+```
 
 ## Choose the native test channel
 

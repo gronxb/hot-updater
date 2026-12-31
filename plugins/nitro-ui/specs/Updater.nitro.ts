@@ -27,6 +27,13 @@ export declare class Updater extends HybridObject {
   static resetChannel(): Promise<boolean>;
   /** Starts a new Nitro UI runtime in this process, which selects its bundle again. */
   static reload(): void;
+  /**
+   * When enabled, holds OTA launch verification until `confirmLaunch()` is
+   * called instead of automatically confirming after the initial frame window.
+   */
+  static setManualLaunchConfirmation(enabled: boolean): void;
+  /** Marks the running OTA bundle as healthy and verified. */
+  static confirmLaunch(): void;
 
   /**
    * Checks for an update this binary runs: a release that requires no native

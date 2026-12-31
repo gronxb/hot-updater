@@ -23,6 +23,20 @@ public func hotUpdaterNitroInstallOTA() {
 /// when `AppDelegate.runtimeModules` includes `.installed`. Apps can also call
 /// `HotUpdater.register()` explicitly before `super.application(...)`.
 public enum HotUpdater {
+    /// When `true`, Hot Updater holds OTA launch verification until
+    /// `HotUpdater.confirmLaunch()` (or JS `HotUpdater.confirmLaunch()`) is called,
+    /// instead of automatically confirming after the default 500ms frame window.
+    @MainActor public static var manualLaunchConfirmation: Bool {
+        get { HotUpdaterOTAProvider.shared.manualLaunchConfirmation }
+        set { HotUpdaterOTAProvider.shared.setManualLaunchConfirmation(newValue, fromJS: false) }
+    }
+
+    /// Explicitly marks the running OTA bundle as healthy and verified.
+    /// Safe to call multiple times or when running the embedded bundle.
+    @MainActor public static func confirmLaunch() {
+        HotUpdaterOTAProvider.shared.confirmLaunch()
+    }
+
     /// Registers Hot Updater as Nitro UI's OTA bundle and asset provider.
     /// Idempotent so repeated calls do not advance Nitro UI's boot generation.
     @MainActor public static func register() {
@@ -34,6 +48,12 @@ public enum HotUpdater {
             }
             reloadable.reloadRuntime()
             return true
+        }
+        HotUpdaterBridge.setManualLaunchConfirmationHandler = { enabled in
+            HotUpdaterOTAProvider.shared.setManualLaunchConfirmation(enabled, fromJS: true)
+        }
+        HotUpdaterBridge.confirmLaunchHandler = {
+            HotUpdaterOTAProvider.shared.confirmLaunch()
         }
         if NitroUIAppDelegate.otaBundleProvider !== HotUpdaterOTAProvider.shared {
             NitroUIAppDelegate.otaBundleProvider = HotUpdaterOTAProvider.shared
@@ -156,6 +176,8 @@ private final class HotUpdaterOTAProvider: OTABundleProvider {
     private static let launchConfirmationDelaySeconds: TimeInterval = 0.5
 
     var clientProvider: (@Sendable () -> HotUpdaterClient?)?
+    private var nativeManualLaunchConfirmation = false
+    private var jsManualLaunchConfirmation: Bool?
     private var lastEmbeddedFileURL: URL?
     private var backgroundLaunch: URL?
     private var pendingEmbeddedFallback = false
@@ -164,8 +186,14 @@ private final class HotUpdaterOTAProvider: OTABundleProvider {
     private var launchConfirmed = false
     private var recoveryReloadRequested = false
     private var pendingBackgroundUncaughtError = false
+    private var foregroundNotified = false
+    private var pendingManualConfirmation = false
     private var pendingConfirmation: DispatchWorkItem?
     private var lifecycleObserversInstalled = false
+
+    var manualLaunchConfirmation: Bool {
+        jsManualLaunchConfirmation ?? nativeManualLaunchConfirmation
+    }
 
     private var isActivePrewarm: Bool {
         ProcessInfo.processInfo.environment["ActivePrewarm"] == "1"
@@ -235,6 +263,65 @@ private final class HotUpdaterOTAProvider: OTABundleProvider {
         launchConfirmed = false
         recoveryReloadRequested = false
         pendingBackgroundUncaughtError = false
+        foregroundNotified = false
+        pendingManualConfirmation = false
+        jsManualLaunchConfirmation = nil
+    }
+
+    private func scheduleAutomaticConfirmation(client: HotUpdaterClient) {
+        cancelPendingConfirmation()
+        let generation = bootGeneration
+        // Defer confirmation past the first render/effect settle window so uncaught
+        // React render or effect errors posted by UncaughtErrorReporter roll back
+        // before the OTA bundle is marked verified.
+        let workItem = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self,
+                      generation == self.bootGeneration,
+                      !self.launchConfirmed,
+                      !self.recoveryReloadRequested,
+                      !self.manualLaunchConfirmation else { return }
+                self.pendingConfirmation = nil
+                self.launchConfirmed = true
+                client.markLaunchCompleted()
+            }
+        }
+        pendingConfirmation = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.launchConfirmationDelaySeconds, execute: workItem)
+    }
+
+    func setManualLaunchConfirmation(_ enabled: Bool, fromJS: Bool) {
+        if fromJS {
+            jsManualLaunchConfirmation = enabled
+        } else {
+            nativeManualLaunchConfirmation = enabled
+        }
+        if manualLaunchConfirmation {
+            cancelPendingConfirmation()
+        } else if foregroundNotified,
+                  !launchConfirmed,
+                  !recoveryReloadRequested,
+                  activeBundle?.isOTA == true,
+                  pendingConfirmation == nil,
+                  let client = clientProvider?() {
+            scheduleAutomaticConfirmation(client: client)
+        }
+    }
+
+    func confirmLaunch() {
+        cancelPendingConfirmation()
+        guard !launchConfirmed,
+              !recoveryReloadRequested,
+              !pendingBackgroundUncaughtError,
+              let client = clientProvider?() else { return }
+        if !isInForeground && !foregroundNotified {
+            pendingManualConfirmation = true
+            return
+        }
+        ensureForegroundVerification(client)
+        pendingManualConfirmation = false
+        launchConfirmed = true
+        client.markLaunchCompleted()
     }
 
     func resolveBundle(embeddedFileURL: URL) -> OTABundleDescriptor? {
@@ -300,42 +387,44 @@ private final class HotUpdaterOTAProvider: OTABundleProvider {
 
     func notifyForegroundLaunch(bundle: OTABundleDescriptor) {
         guard let client = clientProvider?() else { return }
+        foregroundNotified = true
         // Arm foreground verification immediately so native crashes during the
         // first rendered frame are still attributed even if didFinishLaunching saw .background.
         ensureForegroundVerification(client)
         if !bundle.isOTA {
             cancelPendingConfirmation()
-            launchConfirmed = true
-            client.markLaunchCompleted()
+            pendingManualConfirmation = false
+            if !launchConfirmed {
+                launchConfirmed = true
+                client.markLaunchCompleted()
+            }
             return
         }
         if pendingBackgroundUncaughtError {
             pendingBackgroundUncaughtError = false
             if !recoveryReloadRequested, client.rejectFailedLaunch(bundle.fileURL) {
                 cancelPendingConfirmation()
+                pendingManualConfirmation = false
                 recoveryReloadRequested = true
                 (UIApplication.shared.delegate as? any RuntimeReloadableAppDelegate)?.reloadRuntime()
                 return
             }
         }
-        cancelPendingConfirmation()
-        let generation = bootGeneration
-        // Defer confirmation past the first render/effect settle window so uncaught
-        // React render or effect errors posted by UncaughtErrorReporter roll back
-        // before the OTA bundle is marked verified.
-        let workItem = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self,
-                      generation == self.bootGeneration,
-                      !self.launchConfirmed,
-                      !self.recoveryReloadRequested else { return }
-                self.pendingConfirmation = nil
-                self.launchConfirmed = true
-                client.markLaunchCompleted()
-            }
+        if launchConfirmed || recoveryReloadRequested {
+            return
         }
-        pendingConfirmation = workItem
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.launchConfirmationDelaySeconds, execute: workItem)
+        if pendingManualConfirmation {
+            pendingManualConfirmation = false
+            cancelPendingConfirmation()
+            launchConfirmed = true
+            client.markLaunchCompleted()
+            return
+        }
+        if manualLaunchConfirmation {
+            cancelPendingConfirmation()
+            return
+        }
+        scheduleAutomaticConfirmation(client: client)
     }
 
     func reportUncaughtError(source: String, message: String) {

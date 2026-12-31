@@ -26,6 +26,7 @@ import com.margelo.nitroui.runtime.OTABundleDescriptor
 import com.margelo.nitroui.runtime.OTABundleProvider
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.CountDownLatch
 
 /**
  * Hot Updater for a Nitro UI host. [HotUpdaterActivityInitializer] calls
@@ -36,6 +37,23 @@ import java.io.File
 object HotUpdater {
     internal const val TAG = "HotUpdaterNitro"
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    /**
+     * When `true`, Hot Updater holds OTA launch verification until
+     * [confirmLaunch] (or JS `HotUpdater.confirmLaunch()`) is called instead of
+     * automatically confirming after the default 500ms frame window.
+     */
+    @JvmStatic
+    var manualLaunchConfirmation: Boolean
+        get() = HotUpdaterOTAProvider.manualLaunchConfirmation
+        set(value) = HotUpdaterOTAProvider.setManualLaunchConfirmation(value, fromJS = false)
+
+    /**
+     * Explicitly marks the running OTA bundle as healthy and verified.
+     * Safe to call multiple times or when running the embedded bundle.
+     */
+    @JvmStatic
+    fun confirmLaunch() = HotUpdaterOTAProvider.confirmLaunch()
 
     /**
      * Registers Hot Updater as Nitro UI's OTA bundle and asset provider.
@@ -145,6 +163,8 @@ internal object HotUpdaterOTAProvider : OTABundleProvider {
 
     // Main thread only: Nitro UI resolves bundles, recovers from start failures,
     // and notifies foreground launches on the main Looper.
+    private var nativeManualLaunchConfirmation = false
+    private var jsManualLaunchConfirmation: Boolean? = null
     private var runtimeStarts = 0
     private var fallbackStart = false
     private var pendingFallbackReload = false
@@ -153,9 +173,40 @@ internal object HotUpdaterOTAProvider : OTABundleProvider {
     private var activeBundle: OTABundleDescriptor? = null
     private var launchConfirmed = false
     private var recoveryReloadRequested = false
+    private var foregroundNotified = false
     private var pendingFrameCallback: Choreographer.FrameCallback? = null
     private var pendingConfirmation: Runnable? = null
     private var pendingReloadAttachment: ActivityAttachment? = null
+
+    val manualLaunchConfirmation: Boolean
+        get() = runOnMain { effectiveManualLaunchConfirmation }
+
+    private val effectiveManualLaunchConfirmation: Boolean
+        get() = jsManualLaunchConfirmation ?: nativeManualLaunchConfirmation
+
+    private fun <T> runOnMain(block: () -> T): T {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            return block()
+        }
+        var result: T? = null
+        var failure: Throwable? = null
+        val latch = CountDownLatch(1)
+        val posted =
+            mainHandler.post {
+                try {
+                    result = block()
+                } catch (t: Throwable) {
+                    failure = t
+                } finally {
+                    latch.countDown()
+                }
+            }
+        check(posted) { "Main Looper is not accepting tasks." }
+        latch.await()
+        failure?.let { throw it }
+        @Suppress("UNCHECKED_CAST")
+        return result as T
+    }
 
     private fun cancelPendingConfirmation() {
         pendingFrameCallback?.let { Choreographer.getInstance().removeFrameCallback(it) }
@@ -171,7 +222,75 @@ internal object HotUpdaterOTAProvider : OTABundleProvider {
         activeBundle = bundle
         launchConfirmed = false
         recoveryReloadRequested = false
+        foregroundNotified = false
+        jsManualLaunchConfirmation = null
     }
+
+    private fun scheduleAutomaticConfirmation(generation: Long) {
+        cancelPendingConfirmation()
+        // Defer confirmation past the first frame and a short startup window so
+        // uncaught React render or effect errors posted by UncaughtErrorReporter
+        // roll back before the OTA bundle is marked verified.
+        val frameCallback =
+            Choreographer.FrameCallback {
+                pendingFrameCallback = null
+                if (
+                    generation != bootGeneration ||
+                    launchConfirmed ||
+                    recoveryReloadRequested ||
+                    effectiveManualLaunchConfirmation
+                ) {
+                    return@FrameCallback
+                }
+                val runnable =
+                    Runnable {
+                        pendingConfirmation = null
+                        if (
+                            generation != bootGeneration ||
+                            launchConfirmed ||
+                            recoveryReloadRequested ||
+                            effectiveManualLaunchConfirmation
+                        ) {
+                            return@Runnable
+                        }
+                        confirmLaunchInternal()
+                    }
+                pendingConfirmation = runnable
+                mainHandler.postDelayed(runnable, LAUNCH_CONFIRMATION_DELAY_MS)
+            }
+        pendingFrameCallback = frameCallback
+        Choreographer.getInstance().postFrameCallback(frameCallback)
+    }
+
+    fun setManualLaunchConfirmation(
+        enabled: Boolean,
+        fromJS: Boolean,
+    ) = runOnMain {
+        if (fromJS) {
+            jsManualLaunchConfirmation = enabled
+        } else {
+            nativeManualLaunchConfirmation = enabled
+        }
+        if (effectiveManualLaunchConfirmation) {
+            cancelPendingConfirmation()
+        } else if (
+            foregroundNotified &&
+            !launchConfirmed &&
+            !recoveryReloadRequested &&
+            activeBundle?.isOTA == true &&
+            pendingFrameCallback == null &&
+            pendingConfirmation == null
+        ) {
+            scheduleAutomaticConfirmation(bootGeneration)
+        }
+    }
+
+    fun confirmLaunch() =
+        runOnMain {
+            cancelPendingConfirmation()
+            if (launchConfirmed || recoveryReloadRequested) return@runOnMain
+            confirmLaunchInternal()
+        }
 
     private fun triggerRecoveryReload(generation: Long) {
         if (generation != bootGeneration) return
@@ -258,8 +377,9 @@ internal object HotUpdaterOTAProvider : OTABundleProvider {
         beginBootState(null)
     }
 
-    private fun confirmLaunch() {
-        HotUpdaterBridge.configuredClient().markLaunchCompleted()
+    private fun confirmLaunchInternal() {
+        val client = HotUpdaterBridge.configuredClientOrNull() ?: return
+        client.markLaunchCompleted()
         launchConfirmed = true
         when {
             fallbackStart -> Log.i(HotUpdater.TAG, "Started fallback Nitro UI runtime after failed bundle")
@@ -269,31 +389,18 @@ internal object HotUpdaterOTAProvider : OTABundleProvider {
     }
 
     override fun notifyForegroundLaunch(bundle: OTABundleDescriptor) {
+        foregroundNotified = true
         if (!bundle.isOTA) {
             cancelPendingConfirmation()
-            confirmLaunch()
+            if (!launchConfirmed) confirmLaunchInternal()
             return
         }
-        cancelPendingConfirmation()
-        val generation = bootGeneration
-        // Defer confirmation past the first frame and a short startup window so
-        // uncaught React render or effect errors posted by UncaughtErrorReporter
-        // roll back before the OTA bundle is marked verified.
-        val frameCallback =
-            Choreographer.FrameCallback {
-                pendingFrameCallback = null
-                if (generation != bootGeneration || launchConfirmed || recoveryReloadRequested) return@FrameCallback
-                val runnable =
-                    Runnable {
-                        pendingConfirmation = null
-                        if (generation != bootGeneration || launchConfirmed || recoveryReloadRequested) return@Runnable
-                        confirmLaunch()
-                    }
-                pendingConfirmation = runnable
-                mainHandler.postDelayed(runnable, LAUNCH_CONFIRMATION_DELAY_MS)
-            }
-        pendingFrameCallback = frameCallback
-        Choreographer.getInstance().postFrameCallback(frameCallback)
+        if (launchConfirmed || recoveryReloadRequested) return
+        if (effectiveManualLaunchConfirmation) {
+            cancelPendingConfirmation()
+            return
+        }
+        scheduleAutomaticConfirmation(bootGeneration)
     }
 
     override fun reportUncaughtError(
@@ -334,10 +441,11 @@ object HotUpdaterBridge {
     @Volatile
     private var applicationContext: Context? = null
 
+    internal fun configuredClientOrNull(): HotUpdaterClient? = client ?: applicationContext?.let(::processClient)
+
     internal fun configuredClient(): HotUpdaterClient =
-        client ?: processClient(
-            checkNotNull(applicationContext) { "Call HotUpdater.register(this) before starting Nitro UI." },
-        )
+        configuredClientOrNull()
+            ?: error("Call HotUpdater.register(this) before starting Nitro UI.")
 
     internal fun attach(context: Context) {
         applicationContext = context.applicationContext
@@ -434,6 +542,11 @@ class HybridUpdater : HybridUpdaterSpec() {
         override fun clearCrashHistory(): Boolean = HotUpdaterBridge.configuredClient().clearCrashHistory()
 
         override fun reload() = HotUpdater.reload()
+
+        override fun setManualLaunchConfirmation(enabled: Boolean) =
+            HotUpdaterOTAProvider.setManualLaunchConfirmation(enabled, fromJS = true)
+
+        override fun confirmLaunch() = HotUpdaterOTAProvider.confirmLaunch()
 
         override fun resetChannel(): Promise<Boolean> = Promise.async { HotUpdaterBridge.configuredClient().resetChannel() }
 

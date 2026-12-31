@@ -19,7 +19,7 @@ import { nitroUI } from "./adapter";
 const cwd = "/app";
 const frameworkId = "a".repeat(64);
 
-type Answer = { stdout: string } | { error: Error };
+type Answer = { stdout: string; stderr?: string } | { error: Error };
 
 const answer = (result: Answer) => {
   execFile.mockImplementation(
@@ -30,7 +30,8 @@ const answer = (result: Answer) => {
       callback: (error: Error | null, result?: unknown) => void,
     ) => {
       if ("error" in result) callback(result.error);
-      else callback(null, { stdout: result.stdout, stderr: "" });
+      else
+        callback(null, { stdout: result.stdout, stderr: result.stderr ?? "" });
     },
   );
 };
@@ -102,11 +103,87 @@ describe("nitroUI build", () => {
     },
   );
 
-  it("removes the build directory when bundling fails", async () => {
-    answer({ error: new Error("compile error") });
+  it("passes --sourcemap when sourcemap is enabled and excludes .map files from the device archive", async () => {
+    const stdout = `${JSON.stringify({ frameworkId })}\n`;
+    answer({ stdout });
+
+    const adapter = nitroUI({ sourcemap: true })({ cwd });
+    const result = await adapter.build({ platform: "ios" });
+    const [bundle] = commands();
+    expect(bundle?.slice(2)).toEqual([
+      "ios",
+      path.join(result.buildPath, "index.ios.bundle"),
+      path.join(result.buildPath, "assets"),
+      "--sourcemap",
+    ]);
+    expect(
+      adapter.archiveFiles?.([
+        "index.ios.bundle",
+        "index.ios.bundle.map",
+        "assets/logo@2x.png",
+      ]),
+    ).toEqual([
+      { source: "index.ios.bundle", name: "index.ios.bundle" },
+      { source: "assets/logo@2x.png", name: "assets/logo@2x.png" },
+    ]);
+  });
+
+  it("passes --embedded-manifest for string or platform-scoped config", async () => {
+    const stdout = `${JSON.stringify({ frameworkId })}\n`;
+    answer({ stdout });
+
+    const single = await nitroUI({
+      embeddedManifest: "artifacts/embedded-manifest.json",
+    })({ cwd }).build({ platform: "ios" });
+    expect(commands()[0]?.slice(2)).toEqual([
+      "ios",
+      path.join(single.buildPath, "index.ios.bundle"),
+      path.join(single.buildPath, "assets"),
+      "--embedded-manifest",
+      "artifacts/embedded-manifest.json",
+    ]);
+
+    execFile.mockReset();
+    answer({ stdout });
+    const perPlatform = await nitroUI({
+      embeddedManifest: {
+        ios: "artifacts/ios-manifest.json",
+        android: "artifacts/android-manifest.json",
+      },
+    })({ cwd }).build({ platform: "android" });
+    expect(commands()[0]?.slice(2)).toEqual([
+      "android",
+      path.join(perPlatform.buildPath, "index.android.bundle"),
+      path.join(perPlatform.buildPath, "assets"),
+      "--embedded-manifest",
+      "artifacts/android-manifest.json",
+    ]);
+  });
+
+  it("forwards bundler stderr warnings on a successful deploy", async () => {
+    const stdout = `${JSON.stringify({ frameworkId })}\n`;
+    const warning = "[hot-updater/nitro-ui] Bundle references 1 SVG asset(s)\n";
+    answer({ stdout, stderr: warning });
+    const writeSpy = vi
+      .spyOn(process.stderr, "write")
+      .mockImplementation(() => true);
+    try {
+      await nitroUI()({ cwd }).build({ platform: "ios" });
+      expect(writeSpy).toHaveBeenCalledWith(warning);
+    } finally {
+      writeSpy.mockRestore();
+    }
+  });
+
+  it("removes the build directory and includes stderr details when bundling fails", async () => {
+    const error = Object.assign(new Error("compile error"), {
+      stderr:
+        "Error: OTA updates cannot add or modify SVG assets (hero). SVGs are compiled at native build time; ship a new native binary.\n",
+    });
+    answer({ error });
 
     await expect(nitroUI()({ cwd }).build({ platform: "ios" })).rejects.toThrow(
-      /couldn't build the OTA bundle.*Nitro UI 0\.8\.0/s,
+      /couldn't build the OTA bundle.*OTA updates cannot add or modify SVG assets \(hero\)/s,
     );
     expect(commands()).toHaveLength(1);
     expect(rm).toHaveBeenCalledWith(
