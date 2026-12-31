@@ -109,10 +109,11 @@ export const nitroUI =
       const buildPath = path.resolve(cwd, outDir, platform, bundleId);
       const bytecode = path.join(buildPath, artifactEntry[platform]);
       const assetsDir = path.join(buildPath, "assets");
-      const manifestPath =
+      const rawManifestPath =
         typeof embeddedManifest === "string"
           ? embeddedManifest
           : embeddedManifest?.[platform];
+      const manifestPath = rawManifestPath?.trim() || undefined;
       const args = [
         bundleOtaScript,
         platform,
@@ -122,7 +123,7 @@ export const nitroUI =
         ...(manifestPath ? ["--embedded-manifest", manifestPath] : []),
       ];
       try {
-        const { stdout } = await run("bun", args, { cwd }).catch(
+        const { stdout, stderr } = await run("bun", args, { cwd }).catch(
           (error: unknown) => {
             const stderr =
               typeof error === "object" &&
@@ -138,6 +139,9 @@ export const nitroUI =
             );
           },
         );
+        if (stderr?.trim()) {
+          process.stderr.write(stderr.endsWith("\n") ? stderr : `${stderr}\n`);
+        }
         const frameworkId = parseFrameworkId(stdout);
         const key = staticFrameworkCompatibilityKey(frameworkId);
         if (key === undefined) {

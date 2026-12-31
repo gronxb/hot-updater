@@ -28,15 +28,15 @@ if (!platform || !outputPath || !assetsDir) {
 }
 const emitSourceMap = extraFlags.includes("--sourcemap");
 const manifestFlagIndex = extraFlags.indexOf("--embedded-manifest");
+const rawManifestArg =
+  manifestFlagIndex >= 0 ? extraFlags[manifestFlagIndex + 1] : undefined;
 if (
   manifestFlagIndex >= 0 &&
-  (!extraFlags[manifestFlagIndex + 1] ||
-    extraFlags[manifestFlagIndex + 1].startsWith("--"))
+  (!rawManifestArg?.trim() || rawManifestArg.trim().startsWith("--"))
 ) {
   throw new Error("--embedded-manifest requires a file path.");
 }
-const explicitManifestArg =
-  manifestFlagIndex >= 0 ? extraFlags[manifestFlagIndex + 1] : undefined;
+const explicitManifestArg = rawManifestArg?.trim();
 
 const root = process.cwd();
 const config = await Bun.file(path.join(root, "app.json")).json();
@@ -136,6 +136,10 @@ async function findAutoDiscoveredEmbeddedManifest(
   } else if (targetPlatform === "ios") {
     await collectRecursive(path.join(projectRoot, ".nitro/ota"), 4);
     await collectRecursive(
+      path.join(projectRoot, ".nitro/build/Build/Intermediates.noindex"),
+      8,
+    );
+    await collectRecursive(
       path.join(projectRoot, "ios/build/Build/Intermediates.noindex"),
       8,
     );
@@ -164,9 +168,17 @@ async function findAutoDiscoveredEmbeddedManifest(
 }
 
 const explicitManifestPath =
-  explicitManifestArg?.trim() ||
+  explicitManifestArg ||
   process.env.HOT_UPDATER_NITRO_EMBEDDED_MANIFEST?.trim() ||
   undefined;
+if (
+  explicitManifestPath &&
+  typeof validateOTAAssetsAgainstEmbedded !== "function"
+) {
+  throw new Error(
+    "Nitro UI 0.8.0 or newer is required for embedded manifest validation (missing validateOTAAssetsAgainstEmbedded).",
+  );
+}
 if (typeof validateOTAAssetsAgainstEmbedded === "function") {
   let embeddedManifest = null;
   if (explicitManifestPath) {

@@ -1,5 +1,12 @@
 import { execFile } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,7 +41,10 @@ async function createFixtureProject(options?: {
     }),
   );
   await mkdir(path.join(dir, "src"), { recursive: true });
-  await writeFile(path.join(dir, "src/index.tsx"), "export default () => null;");
+  await writeFile(
+    path.join(dir, "src/index.tsx"),
+    "export default () => null;",
+  );
 
   // Fake hermesc binary that writes bytecode + optional .map file
   const hermesDir = path.join(dir, "node_modules/nitro-hermes");
@@ -292,10 +302,10 @@ describe("bundle-ota.mjs", () => {
       ),
     });
 
-    // iOS auto-discovery path
+    // iOS auto-discovery path (Nitro UI CLI default DerivedData: .nitro/build)
     const iosManifestDir = path.join(
       dir,
-      "ios/build/Build/Intermediates.noindex/App.build/Release-iphonesimulator/App.build/DerivedSources/ota",
+      ".nitro/build/Build/Intermediates.noindex/App.build/Release-iphonesimulator/App.build/DerivedSources/ota",
     );
     await mkdir(iosManifestDir, { recursive: true });
     await writeFile(

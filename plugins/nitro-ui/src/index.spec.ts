@@ -444,9 +444,9 @@ describe("Nitro UI app SDK", () => {
   it("rejects manualLaunchConfirmation: true on older binaries while keeping false and confirmLaunch safe", () => {
     getHybridClass.mockReturnValue({ checkForUpdate });
 
-    expect(() =>
-      HotUpdater.init({ manualLaunchConfirmation: true }),
-    ).toThrow(/Rebuild the native app.*manualLaunchConfirmation/);
+    expect(() => HotUpdater.init({ manualLaunchConfirmation: true })).toThrow(
+      /Rebuild the native app.*manualLaunchConfirmation/,
+    );
     expect(() =>
       HotUpdater.init({ manualLaunchConfirmation: false }),
     ).not.toThrow();

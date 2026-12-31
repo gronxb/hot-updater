@@ -19,7 +19,7 @@ import { nitroUI } from "./adapter";
 const cwd = "/app";
 const frameworkId = "a".repeat(64);
 
-type Answer = { stdout: string } | { error: Error };
+type Answer = { stdout: string; stderr?: string } | { error: Error };
 
 const answer = (result: Answer) => {
   execFile.mockImplementation(
@@ -30,7 +30,8 @@ const answer = (result: Answer) => {
       callback: (error: Error | null, result?: unknown) => void,
     ) => {
       if ("error" in result) callback(result.error);
-      else callback(null, { stdout: result.stdout, stderr: "" });
+      else
+        callback(null, { stdout: result.stdout, stderr: result.stderr ?? "" });
     },
   );
 };
@@ -157,6 +158,21 @@ describe("nitroUI build", () => {
       "--embedded-manifest",
       "artifacts/android-manifest.json",
     ]);
+  });
+
+  it("forwards bundler stderr warnings on a successful deploy", async () => {
+    const stdout = `${JSON.stringify({ frameworkId })}\n`;
+    const warning = "[hot-updater/nitro-ui] Bundle references 1 SVG asset(s)\n";
+    answer({ stdout, stderr: warning });
+    const writeSpy = vi
+      .spyOn(process.stderr, "write")
+      .mockImplementation(() => true);
+    try {
+      await nitroUI()({ cwd }).build({ platform: "ios" });
+      expect(writeSpy).toHaveBeenCalledWith(warning);
+    } finally {
+      writeSpy.mockRestore();
+    }
   });
 
   it("removes the build directory and includes stderr details when bundling fails", async () => {

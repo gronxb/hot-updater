@@ -191,15 +191,17 @@ internal object HotUpdaterOTAProvider : OTABundleProvider {
         var result: T? = null
         var failure: Throwable? = null
         val latch = CountDownLatch(1)
-        mainHandler.post {
-            try {
-                result = block()
-            } catch (t: Throwable) {
-                failure = t
-            } finally {
-                latch.countDown()
+        val posted =
+            mainHandler.post {
+                try {
+                    result = block()
+                } catch (t: Throwable) {
+                    failure = t
+                } finally {
+                    latch.countDown()
+                }
             }
-        }
+        check(posted) { "Main Looper is not accepting tasks." }
         latch.await()
         failure?.let { throw it }
         @Suppress("UNCHECKED_CAST")
@@ -376,7 +378,8 @@ internal object HotUpdaterOTAProvider : OTABundleProvider {
     }
 
     private fun confirmLaunchInternal() {
-        HotUpdaterBridge.configuredClient().markLaunchCompleted()
+        val client = HotUpdaterBridge.configuredClientOrNull() ?: return
+        client.markLaunchCompleted()
         launchConfirmed = true
         when {
             fallbackStart -> Log.i(HotUpdater.TAG, "Started fallback Nitro UI runtime after failed bundle")
@@ -438,10 +441,12 @@ object HotUpdaterBridge {
     @Volatile
     private var applicationContext: Context? = null
 
+    internal fun configuredClientOrNull(): HotUpdaterClient? =
+        client ?: applicationContext?.let(::processClient)
+
     internal fun configuredClient(): HotUpdaterClient =
-        client ?: processClient(
-            checkNotNull(applicationContext) { "Call HotUpdater.register(this) before starting Nitro UI." },
-        )
+        configuredClientOrNull()
+            ?: error("Call HotUpdater.register(this) before starting Nitro UI.")
 
     internal fun attach(context: Context) {
         applicationContext = context.applicationContext

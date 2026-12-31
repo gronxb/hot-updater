@@ -312,6 +312,7 @@ private final class HotUpdaterOTAProvider: OTABundleProvider {
         cancelPendingConfirmation()
         guard !launchConfirmed,
               !recoveryReloadRequested,
+              !pendingBackgroundUncaughtError,
               let client = clientProvider?() else { return }
         if !isInForeground && !foregroundNotified {
             pendingManualConfirmation = true
