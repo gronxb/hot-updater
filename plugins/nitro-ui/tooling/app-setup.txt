@@ -7,8 +7,8 @@ override var runtimeModules: [RuntimeModule] {
   return .app + .installed
 }
 
-// Android settings.gradle.kts
-// Apply android/nitro-ui.settings.gradle; HotUpdaterActivityInitializer auto-registers on NitroActivity.
+// Android
+// Auto-linked by `bun run nitro-ui prepare`; HotUpdaterActivityInitializer auto-registers on NitroActivity.
 
 // src/hotUpdater.ts
 {{APP_IMPORTS}}

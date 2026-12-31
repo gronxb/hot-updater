@@ -11,9 +11,45 @@ public import Foundation
     private static var client: HotUpdaterClient?
     @MainActor package static var reloadHandler: (@MainActor () -> Bool)?
 
+    /// Resolves the build's built-in bundle ID: an explicit UUID in Info.plist
+    /// wins, Debug builds return the nil UUID (matching Android and React Native),
+    /// and Release builds use the UUIDv7 generated at build time by
+    /// `HotUpdaterMinBundleIdPlugin`.
+    public static func builtInBundleId() -> UUID {
+        if let value = Bundle.main.object(forInfoDictionaryKey: "HOT_UPDATER_MIN_BUNDLE_ID") as? String,
+           let floor = UUID(uuidString: value.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            return floor
+        }
+        #if DEBUG
+        return UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+        #else
+        let generated = (hotUpdaterBuildMinBundleId() as String)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let floor = UUID(uuidString: generated) {
+            return floor
+        }
+        preconditionFailure("HotUpdaterMinBundleIdPlugin produced an invalid UUIDv7: \(generated)")
+        #endif
+    }
+
+    /// Resolves the build's native fingerprint hash: a non-empty Info.plist
+    /// override wins, otherwise the hash generated at build time by
+    /// `HotUpdaterFingerprintPlugin` is used.
+    public static func builtInFingerprintHash() -> String? {
+        if let value = Bundle.main.object(forInfoDictionaryKey: "HOT_UPDATER_FINGERPRINT_HASH") as? String {
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty, !trimmed.hasPrefix("$(") {
+                return trimmed
+            }
+        }
+        let generated = (hotUpdaterBuildFingerprintHash() as String)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return generated.isEmpty ? nil : generated
+    }
+
     fileprivate static func configuredClient() throws -> HotUpdaterClient {
         guard let client = processClient() else {
-            throw RuntimeError("Set HOT_UPDATER_MIN_BUNDLE_ID in Info.plist to the native build's built-in bundle ID.")
+            throw RuntimeError("Cannot initialize the Hot Updater native client.")
         }
         return client
     }
@@ -22,14 +58,9 @@ public import Foundation
         lock.lock()
         defer { lock.unlock() }
         if let client { return client }
-        guard let value = Bundle.main.object(forInfoDictionaryKey: "HOT_UPDATER_MIN_BUNDLE_ID") as? String,
-              let floor = UUID(uuidString: value.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            NSLog("[HotUpdater] HOT_UPDATER_MIN_BUNDLE_ID is missing from Info.plist; running the embedded bundle.")
-            return nil
-        }
         do {
             // JavaScript supplies the server with each check (HotUpdater.init).
-            let created = try makeClient(builtInBundleId: floor)
+            let created = try makeClient(builtInBundleId: builtInBundleId())
             self.client = created
             return created
         } catch {
@@ -46,7 +77,12 @@ public import Foundation
     /// Lets the QA host override its build settings without linking the core separately.
     public static func makeClient(builtInBundleId: UUID, channel: String? = nil, publicKey: String? = nil) throws -> Client {
         try makeClient(
-            options: HotUpdaterOptions(baseURL: "", channel: channel, publicKey: publicKey),
+            options: HotUpdaterOptions(
+                baseURL: "",
+                channel: channel,
+                fingerprintHash: builtInFingerprintHash(),
+                publicKey: publicKey
+            ),
             builtInBundleId: builtInBundleId
         )
     }

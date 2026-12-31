@@ -148,7 +148,11 @@ describe("published agent infrastructure commands", () => {
             'import { HotUpdater, insights } from "@hot-updater/nitro-ui";',
           );
           expect(common).toContain(
-            "HotUpdater.init({ plugins: [insights()] });",
+            "export const hotUpdater = HotUpdater.init({",
+          );
+          expect(common).toContain("plugins: [insights()],");
+          expect(common).toContain(
+            'hotUpdater.checkForUpdate({ updateStrategy: "appVersion" })',
           );
           expect(common).not.toMatch(
             /@hot-updater\/react-native|fingerprint create|<!-- runtime/,

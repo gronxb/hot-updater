@@ -4,10 +4,6 @@
 <dict>
 	<key>HOT_UPDATER_CHANNEL</key>
 	<string>nitro-qa</string>
-	<key>HOT_UPDATER_FINGERPRINT_HASH</key>
-	<string>$(HOT_UPDATER_FINGERPRINT_HASH)</string>
-	<key>HOT_UPDATER_MIN_BUNDLE_ID</key>
-	<string>$(HOT_UPDATER_MIN_BUNDLE_ID)</string>
 	<key>CFBundleDisplayName</key>
 	<string>NitroHotUpdateQA</string>
 	<key>NSAppTransportSecurity</key>

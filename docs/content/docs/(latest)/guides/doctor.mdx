@@ -219,10 +219,12 @@ For a [Nitro UI app](/docs/get-started/nitro-ui), doctor reads the native host
 sources and reports `details.native.runtime: "nitro-ui"`. It looks for these
 connections in the conventional `ios/` and `android/` projects:
 
-- An iOS `NitroUIAppDelegate` includes `.installed` in `runtimeModules` (or
-  calls `HotUpdater.register()`). An Android project applies
-  `android/nitro-ui.settings.gradle` (or calls `HotUpdater.register(this)` in
-  `NitroActivity`).
+- An iOS `NitroUIAppDelegate` includes `.installed` (or `.hotUpdaterNitro`) in
+  `runtimeModules` (or calls `HotUpdater.register()`). An Android project uses
+  Nitro UI's prepared Gradle wiring (`nitroUIConfigDirectory` in
+  `settings.gradle.kts`, which auto-registers `HotUpdaterActivityInitializer` on
+  `NitroActivity`), or explicitly applies `android/nitro-ui.settings.gradle` /
+  calls `HotUpdater.register(this)`.
 - The app declares `@hot-updater/nitro-ui` as a runtime dependency so
   `nitro-ui prepare` can discover the module.
 
@@ -232,7 +234,7 @@ server.
 
 A custom host that doctor cannot identify is reported as
 `NITRO_UI_HOST_UNCHECKED`. Source checks cannot verify the installed binary's
-runtime wiring or an actual OTA. Complete the [Nitro UI cold-launch check](/docs/get-started/nitro-ui#verify-the-next-launch)
+runtime wiring or an actual OTA. Complete the [Nitro UI cold-launch check](/docs/get-started/nitro/test-ota)
 on the built app.
 
 ### Fingerprint checks

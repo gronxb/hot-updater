@@ -492,9 +492,10 @@ Import reads the embedded bundle according to the project's build adapter:
 - React Native uses `main.jsbundle` on iOS and `index.android.bundle` in Android
   assets.
 - The [Nitro UI adapter](/docs/build-adapters/nitro-ui) reads `main.hbc` on iOS
-  and `main.js` in Android assets. Its Apple host reads the UUIDv7 from
-  `HOT_UPDATER_MIN_BUNDLE_ID` and, for fingerprint builds, the SHA-256 from
-  `HOT_UPDATER_FINGERPRINT_HASH` in its processed Info.plist.
+  and `main.js` in Android assets. Both platforms embed the marked UUIDv7
+  (`HOT_UPDATER_MIN_BUNDLE_ID`) and, for fingerprint builds, the marked SHA-256
+  (`HOT_UPDATER_FINGERPRINT`) into compiled code via SwiftPM build plugins on
+  iOS and Gradle on Android.
 
 The CLI reads these values from the artifact.
 

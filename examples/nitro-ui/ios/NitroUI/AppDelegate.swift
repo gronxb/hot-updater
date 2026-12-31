@@ -18,18 +18,14 @@ final class AppDelegate: NitroUIAppDelegate {
   private(set) var hasMountedRuntime = false
 
   // QA only: the controller picks each launch's channel and signing key. An app
-  // leaves the client to HotUpdater.register(), which reads Info.plist.
+  // leaves the client to HotUpdater.register(), which uses build-time defaults.
   lazy var updater: HotUpdaterBridge.Client = {
     let arguments = UserDefaults.standard
     let suppliedChannel = arguments.string(forKey: "NITRO_QA_DEFAULT_CHANNEL")
     if !QALaunch.shared.isHeadless { arguments.set(suppliedChannel, forKey: "lastQAChannel") }
-    guard let value = Bundle.main.object(forInfoDictionaryKey: "HOT_UPDATER_MIN_BUNDLE_ID") as? String,
-          let floor = UUID(uuidString: value) else {
-      preconditionFailure("Pass a fresh UUIDv7 as HOT_UPDATER_MIN_BUNDLE_ID when building the example.")
-    }
     return try! HotUpdaterBridge.makeClient(
       // JavaScript passes the server to HotUpdater.init.
-      builtInBundleId: floor,
+      builtInBundleId: HotUpdaterBridge.builtInBundleId(),
       channel: suppliedChannel ?? arguments.string(forKey: "lastQAChannel"),
       publicKey: arguments.string(forKey: "NITRO_QA_PUBLIC_KEY")
     )

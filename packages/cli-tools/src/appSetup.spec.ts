@@ -93,7 +93,7 @@ describe("renderAppSetup", () => {
       updateStrategy: "appVersion",
     });
     expect(source).toContain("override var runtimeModules: [RuntimeModule]");
-    expect(source).toContain("android/nitro-ui.settings.gradle");
+    expect(source).toContain("HotUpdaterActivityInitializer");
     expect(source).toContain('baseURL: "https://updates.example.com/api"');
     expect(source).toContain('"x-client-key": "registered-key"');
     expect(source).toContain(

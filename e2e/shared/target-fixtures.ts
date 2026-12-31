@@ -262,7 +262,7 @@ export const nitroUiFixture: E2eTargetFixture = {
   },
   // Nitro UI's headless launch also has no window.
   headlessLaunchShowsNoUi: ({ windows }) => windows === 0,
-  iosMinBundleIdIn: "info-plist",
+  iosMinBundleIdIn: "executable",
   // Nitro generates its native resources in the prepared Bun example.
   assetPathsFollowCheckout: false,
   ui: "control-selector",

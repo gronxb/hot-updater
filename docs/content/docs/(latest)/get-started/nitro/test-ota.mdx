@@ -10,7 +10,7 @@ Use the app-version strategy and the empty `nitro-qa` test channel from [Configu
 
 ## Install the baseline
 
-In the app's home screen, show `OTA baseline` and a button that calls [the JS update function](/docs/get-started/nitro-ui#check-from-javascript) and displays its result. Build and install the Release binary once. For iOS supply the [per-build ID](/docs/get-started/nitro-ui#ios) to the Xcode build or archive. For Android install the release variant from Gradle or Android Studio.
+In the app's home screen, show `OTA baseline` and a button that calls [the JS update function](/docs/get-started/nitro-ui#configure-the-update-client) and displays its result. Build and install the Release binary once with `bun run ios --release` (or Xcode) on iOS, or `bun run android --release` (or Android Studio) on Android—both platforms embed a fresh build ID automatically during the build.
 
 Open the installed app. It should display **OTA baseline**. On the empty channel, tapping **Check for updates** should display **Up to date**. A rejected request means the check failed; verify the base URL, client credential and device connectivity.
 

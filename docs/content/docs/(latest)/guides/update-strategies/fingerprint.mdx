@@ -26,7 +26,7 @@ The build adapter defines which native changes affect OTA compatibility.
 The [Nitro UI adapter](/docs/build-adapters/nitro-ui) uses the `hot-updater/nitro-ui@1`
 engine and reads inputs from the Nitro host and bundler. It hashes the selected
 platform’s host, linked Nitro modules, Hermes and compiler packages, and the
-images and fonts retained by the bundler.
+SVGs retained by the bundler (bitmap images and fonts ship with OTA updates).
 
 ### React Native adapters
 
@@ -322,9 +322,9 @@ Keep the CLI and the official device SDK on the same release.
 - **React Native:** the SDK's Release build steps recompute the hash and warn
   about a stale `fingerprint.json`. Its Debug build steps use the saved hash,
   except SwiftPM build plugins, which compute it in both configurations.
-- **Nitro UI:** configure the native host's fingerprint setting on iOS and the
-  core Gradle build step on Android as described in
-  [Connect the native host](/docs/get-started/nitro-ui#connect-the-native-host).
+- **Nitro UI:** SwiftPM build plugins on iOS and the auto-linked Gradle build
+  step on Android embed the fingerprint automatically, as described in
+  [Native code setup](/docs/get-started/nitro-ui#native-code-setup).
 
 ### When Native Code Changes
 

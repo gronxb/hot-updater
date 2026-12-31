@@ -28,14 +28,22 @@ abstract class GenerateHotUpdaterFingerprintHashTask extends DefaultTask {
   @OutputDirectory
   abstract DirectoryProperty getOutputDirectory()
 
-  private String run(List<String> command, File workingDirectory) {
+  private String run(List<String> command, File workingDirectory, List<String> extraPathDirs = []) {
     def builder = new ProcessBuilder(command).directory(workingDirectory)
-    // Build adapters that spawn npm's tools, such as Rock's `npx rock config`,
-    // find them beside a node given by path.
+    // Build adapters that spawn npm's or Bun's tools find them beside the
+    // resolved runtime binary (and Nitro UI's recorded Bun binary).
+    def pathDirs = []
     def executable = new File(command[0])
-    if (executable.isAbsolute()) {
+    if (executable.isAbsolute() && executable.parent != null) {
+      pathDirs.add(executable.parent)
+    }
+    for (dir in extraPathDirs) {
+      if (dir && !pathDirs.contains(dir)) pathDirs.add(dir)
+    }
+    if (!pathDirs.isEmpty()) {
       def environment = builder.environment()
-      environment.put("PATH", executable.parent + File.pathSeparator + (environment.get("PATH") ?: ""))
+      def existing = environment.get("PATH") ?: ""
+      environment.put("PATH", pathDirs.join(File.pathSeparator) + (existing ? File.pathSeparator + existing : ""))
     }
     def process = builder.start()
     def stdout = new StringBuilder()
@@ -46,6 +54,26 @@ abstract class GenerateHotUpdaterFingerprintHashTask extends DefaultTask {
       throw new GradleException("[HotUpdater] `${command.join(' ')}` failed with exit code ${process.exitValue()}.")
     }
     return stdout.toString().trim()
+  }
+
+  private boolean canExecute(String binary) {
+    def file = new File(binary)
+    if (file.isAbsolute()) return file.isFile() && file.canExecute()
+    def pathEnv = System.getenv("PATH") ?: ""
+    return pathEnv.split(java.util.regex.Pattern.quote(File.pathSeparator)).any { dir ->
+      dir && new File(dir, binary).with { it.isFile() && it.canExecute() }
+    }
+  }
+
+  private String resolveNitroBun(File appRoot) {
+    def packagesJson = new File(appRoot, ".nitro/android/packages.json")
+    if (packagesJson.isFile()) {
+      def parsed = new groovy.json.JsonSlurper().parse(packagesJson)
+      def bun = parsed?.bun
+      if (bun instanceof String && new File(bun).isFile()) return bun
+    }
+    def homeBun = new File(System.getProperty("user.home", ""), ".bun/bin/bun")
+    return homeBun.isFile() ? homeBun.absolutePath : null
   }
 
   @TaskAction
@@ -63,9 +91,14 @@ abstract class GenerateHotUpdaterFingerprintHashTask extends DefaultTask {
         }
         fingerprintHash = recorded?.android?.hash ?: ""
       } else {
-        def node = getNodeBinary().get()
-        def cli = run([node, getCliResolver().get().asFile.path, appRoot.path], appRoot)
-        fingerprintHash = run([node, cli, "fingerprint", "hash", "-p", "android"], appRoot)
+        def nitroBun = resolveNitroBun(appRoot)
+        def extraPathDirs = nitroBun ? [new File(nitroBun).parent] : []
+        def runtime = getNodeBinary().get()
+        if (!canExecute(runtime) && nitroBun != null) {
+          runtime = nitroBun
+        }
+        def cli = run([runtime, getCliResolver().get().asFile.path, appRoot.path], appRoot, extraPathDirs)
+        fingerprintHash = run([runtime, cli, "fingerprint", "hash", "-p", "android"], appRoot, extraPathDirs)
       }
     }
 
@@ -90,6 +123,10 @@ final class HotUpdaterBuildFingerprintHash {
   }
 }
 
+// The directory holding resolve-hot-updater-cli.js (this script's own directory,
+// so the script works whether applied by :hot-updater-core or embedded into :runtime).
+def hotUpdaterFingerprintScriptDir = buildscript.sourceFile?.parentFile ?: layout.projectDirectory.asFile
+
 // A relative HOT_UPDATER_APP_ROOT is relative to the Android project, not to
 // the directory Gradle was started from.
 def hotUpdaterAndroidRoot = rootProject.projectDir
@@ -111,7 +148,7 @@ def registerHotUpdaterFingerprintTask = { String variantName, String buildType -
     appRoot.set(hotUpdaterAppRoot)
     recordedOnly.set(buildType == "debug")
     nodeBinary.set(hotUpdaterNodeBinary)
-    cliResolver.set(layout.projectDirectory.file("resolve-hot-updater-cli.js"))
+    cliResolver.set(new File(hotUpdaterFingerprintScriptDir, "resolve-hot-updater-cli.js"))
     outputDirectory.set(layout.buildDirectory.dir("generated/source/hotUpdaterFingerprintHash/${variantName}"))
     outputs.upToDateWhen { false }
   }

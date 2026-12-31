@@ -71,7 +71,6 @@ export const nitroUI =
       buildKeyRules: {},
       artifactEntry,
       embeddedBundle: { ios: "main.hbc", android: "main.js" },
-      iosInfoPlistIdentity: true,
       async prebuild({ platform }) {
         await run("bun", ["run", "nitro-ui", "prepare"], { cwd });
         if (platform === "ios") await resolveNitroSwiftPackages(cwd);

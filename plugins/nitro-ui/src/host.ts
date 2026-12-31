@@ -6,9 +6,9 @@ const hosts = {
     files: ["**/*.swift", "!**/*Tests*/**", "!**/Tests/**"],
     entry: /:\s*(?:[\w.]+\.)?NitroUIAppDelegate\b/u,
     // Nitro UI 0.8+ auto-runs hotUpdaterNitroInstallOTA when runtimeModules
-    // includes .installed; apps may also call HotUpdater.register() explicitly.
+    // includes .installed or .hotUpdaterNitro; apps may also call HotUpdater.register() explicitly.
     registration:
-      /\bHotUpdater\s*\.\s*register\s*\(|\bvar\s+runtimeModules\b[\s\S]*?\.\s*installed\b/u,
+      /\bHotUpdater\s*\.\s*register\s*\(|\bvar\s+runtimeModules\b[\s\S]*?\.\s*(?:installed|hotUpdaterNitro)\b/u,
     loadHint:
       "Override `runtimeModules` to include `.installed` (auto-registers Hot Updater via Nitro UI 0.8+ appInitializer) or call `HotUpdater.register()` in AppDelegate.",
   },
@@ -19,12 +19,14 @@ const hosts = {
       "settings.gradle.kts",
     ],
     entry: /(?:[:]|\bextends)\s*(?:[\w.]+\.)?NitroActivity\b/u,
-    // Nitro UI auto-runs HotUpdaterActivityInitializer once nitro-ui.settings.gradle
-    // links :hot-updater-core; apps may also call HotUpdater.register(this).
+    // Nitro UI 0.8+ auto-links nitro-ui.gradle and auto-runs
+    // HotUpdaterActivityInitializer on every NitroActivity; legacy configs
+    // apply android/nitro-ui.settings.gradle, and custom hosts may call
+    // HotUpdater.register(this).
     registration:
-      /\bHotUpdater\s*\.\s*register\s*\(|android\/nitro-ui\.settings\.gradle/u,
+      /\bHotUpdater\s*\.\s*register\s*\(|nitroUIConfigDirectory|android\/nitro-ui\.settings\.gradle/u,
     loadHint:
-      "Apply `android/nitro-ui.settings.gradle` in android/settings.gradle.kts (auto-registers via HotUpdaterActivityInitializer) or call `HotUpdater.register(this)` in MainActivity.onCreate.",
+      "Run `bun run nitro-ui prepare` so Android auto-registers HotUpdaterActivityInitializer on NitroActivity, or call `HotUpdater.register(this)` in MainActivity.onCreate.",
   },
 };
 

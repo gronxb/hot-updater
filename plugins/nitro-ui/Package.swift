@@ -68,6 +68,10 @@ let package = Package(
           "-Xfrontend", "-clang-header-expose-module",
           "-Xfrontend", "NitroModules=NitroModules-Swift.h",
         ]),
+      ],
+      plugins: [
+        .plugin(name: "HotUpdaterMinBundleIdPlugin"),
+        .plugin(name: "HotUpdaterFingerprintPlugin"),
       ]
     ),
     .target(
@@ -96,6 +100,16 @@ let package = Package(
         .enableUpcomingFeature("MemberImportVisibility"),
         .interoperabilityMode(.Cxx),
       ]
+    ),
+    .plugin(
+      name: "HotUpdaterMinBundleIdPlugin",
+      capability: .buildTool(),
+      path: "ios/Plugins/HotUpdaterMinBundleIdPlugin"
+    ),
+    .plugin(
+      name: "HotUpdaterFingerprintPlugin",
+      capability: .buildTool(),
+      path: "ios/Plugins/HotUpdaterFingerprintPlugin"
     ),
   ],
   cxxLanguageStandard: .cxx20

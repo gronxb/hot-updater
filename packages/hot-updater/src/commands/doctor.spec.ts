@@ -2149,7 +2149,7 @@ describe("doctor", () => {
         );
         await writeFile(
           path.join(cwd, "android/settings.gradle.kts"),
-          `apply(from = File(hotUpdaterSdk, "android/nitro-ui.settings.gradle"))`,
+          `gradle.beforeProject { extensions.extraProperties.set("nitroUIConfigDirectory", configDirectory) }`,
         );
         await expect(doctor()).resolves.toMatchObject({
           success: true,

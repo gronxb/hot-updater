@@ -31,6 +31,7 @@
     "scripts/framework-id.mjs",
     "metadata.json",
     "package.json",
+    "android/nitro-ui.cmake",
     "android/nitro-ui.gradle",
     "android/nitro-ui.settings.gradle",
     "android/src",

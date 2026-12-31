@@ -93,7 +93,7 @@ export async function buildNitro(
   const external = Boolean(env.HOT_UPDATER_E2E_PROFILE);
   const inspectable = Boolean(fixtures || external);
   const command = platform === "ios" ? "xcodebuild" : "./gradlew";
-  const argsFor = (minId: string, fingerprint?: string) =>
+  const argsFor = (minId: string) =>
     platform === "ios"
       ? [
           "-project",
@@ -111,11 +111,6 @@ export async function buildNitro(
           "-derivedDataPath",
           "build",
           ...(device ? ["ONLY_ACTIVE_ARCH=YES"] : []),
-          // Always pass HOT_UPDATER_FINGERPRINT_HASH explicitly so Xcode
-          // re-expands Info.plist when switching from a fingerprint build to
-          // an appVersion-only fixture build inside the same DerivedData.
-          `HOT_UPDATER_FINGERPRINT_HASH=${fingerprint ?? ""}`,
-          `HOT_UPDATER_MIN_BUNDLE_ID=${minId}`,
           "build",
         ]
       : [
@@ -208,9 +203,47 @@ export async function buildNitro(
           );
       }
       for (const { minBundleId, output } of products) {
-        await localCommand(command, argsFor(minBundleId, fingerprint), {
+        if (platform === "ios") {
+          // Clear SwiftPM build-tool plugin outputs and HotUpdaterNitro
+          // intermediates so sharing DerivedData across products/fixtures
+          // always regenerates and recompiles the current build's ID and
+          // fingerprint.
+          const intermediates = path.join(
+            app,
+            "ios/build/Build/Intermediates.noindex",
+          );
+          await Promise.all([
+            fs.rm(
+              path.join(
+                intermediates,
+                "BuildToolPluginIntermediates/app-hotupdaternitro.output",
+              ),
+              { recursive: true, force: true },
+            ),
+            fs.rm(
+              path.join(
+                app,
+                "ios/build/SourcePackages/plugins/app-hotupdaternitro.output",
+              ),
+              { recursive: true, force: true },
+            ),
+            fs.rm(path.join(intermediates, "HotUpdaterNitro.build"), {
+              recursive: true,
+              force: true,
+            }),
+          ]);
+        }
+        const buildEnv: NodeJS.ProcessEnv =
+          platform === "ios"
+            ? {
+                ...nativeEnv,
+                HOT_UPDATER_MIN_BUNDLE_ID: minBundleId,
+                HOT_UPDATER_FINGERPRINT_HASH: fingerprint ?? "",
+              }
+            : nativeEnv;
+        await localCommand(command, argsFor(minBundleId), {
           cwd: path.join(app, platform),
-          env: nativeEnv,
+          env: buildEnv,
           signal: buildSignal,
         });
         const built = path.join(
