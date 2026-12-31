@@ -3101,7 +3101,7 @@ struct BundleFileStorageServiceTests {
         )
 
         let failure = (result.failureError as? UpdateFailureError)?.failure
-        #expect(failure?.reason == .invalidResponse)
+        #expect(failure?.reason == (badURL == nil ? .network : .invalidResponse))
         #expect(failure?.resource == .file)
         #expect(resolver.requests == 4)
     }
@@ -3180,6 +3180,36 @@ struct BundleFileStorageServiceTests {
         #expect(updateFailure(of: result)?.resource == .file)
         #expect(downloads.requestedURLs == [fixture.manifestURL, fixture.patchURL])
         #expect(statuses.last == "failed")
+    }
+
+    @Test
+    func artifactProtocolV2ReportsDownloadingPhaseWhenDeferredFilesRequestFailsAfterCorruptPatch() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let fixture = try makePatchFixture(in: root)
+        let patch = try #require(fixture.assets["index.ios.bundle"]?.patch)
+        let corruptPatch = Data("not a bsdiff patch".utf8)
+        let downloads = MappingDownloadService(contents: [
+            fixture.manifestURL: fixture.manifest,
+            fixture.patchURL: corruptPatch,
+        ])
+        let service = makeStorageService(
+            documentsDirectory: root, preferences: fixture.preferences, downloadService: downloads,
+            builtInAssetResolver: MappingBuiltInAssetResolver(contents: [:])
+        )
+
+        let result = updateBundle(service, bundleId: "target", manifestURL: fixture.manifestURL,
+            manifestHash: fixture.manifestHash,
+            assets: ["index.ios.bundle": ChangedAssetDescriptor(fileUrl: nil, fileHash: "", patch: patch)],
+            fileResolver: FailingArtifactFileResolver())
+
+        #expect(updateFailure(of: result)?.reason == .invalidResponse)
+        #expect(updateFailure(of: result)?.resource == .file)
+        let reportData = try #require(service.getLastInstallReport()?.data(using: .utf8))
+        let report = try #require(try JSONSerialization.jsonObject(with: reportData) as? [String: Any])
+        let error = try #require(report["error"] as? [String: Any])
+        #expect(error["phase"] as? String == "downloading")
+        #expect(error["code"] as? String == "INVALID_RESPONSE")
     }
 
     /// Without the built-in file its patch was made from, the patch is not tried.
@@ -6733,7 +6763,7 @@ private final class FirstFailingArtifactFileResolver: ArtifactFileResolver {
         let deadline = Date(timeIntervalSinceNow: 5)
         while count < 4, condition.wait(until: deadline) {}
         condition.unlock()
-        if isFirst, badURL == nil { throw ArtifactFileResolverError.invalidResponse }
+        if isFirst, badURL == nil { throw URLError(.notConnectedToInternet) }
         if !isFirst { Thread.sleep(forTimeInterval: 0.2) }
         return Dictionary(uniqueKeysWithValues: paths.map {
             let url = isFirst ? badURL! : "https://cdn.example.com/\($0)"

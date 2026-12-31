@@ -58,6 +58,7 @@ internal class AndroidBuiltInAssetResolver(
     private val embeddedBundleAsset: String,
     private val artifactEntryPath: String,
     private val alternateResourceType: (String, String) -> String?,
+    private val packageIdentityProvider: (() -> String?)? = null,
 ) : BuiltInAssetResolver {
     private data class CachedIndex(
         val packageIdentity: String,
@@ -316,7 +317,13 @@ internal class AndroidBuiltInAssetResolver(
                             if (isOwned) zip.close()
                             return null
                         }
-                    val stream = zip.getInputStream(entry)
+                    val stream =
+                        try {
+                            zip.getInputStream(entry)
+                        } catch (error: Exception) {
+                            if (isOwned) runCatching { zip.close() }
+                            throw error
+                        }
                     object : InputStream() {
                         override fun read(): Int = stream.read()
 
@@ -327,8 +334,11 @@ internal class AndroidBuiltInAssetResolver(
                         ): Int = stream.read(buffer, offset, length)
 
                         override fun close() {
-                            stream.close()
-                            if (isOwned) zip.close()
+                            try {
+                                stream.close()
+                            } finally {
+                                if (isOwned) zip.close()
+                            }
                         }
                     }
                 }
@@ -350,7 +360,8 @@ internal class AndroidBuiltInAssetResolver(
             .filter(File::isFile)
     }
 
-    private fun packageIdentity(): String? = cachedPackageIdentity ?: readPackageIdentity()?.also { cachedPackageIdentity = it }
+    private fun packageIdentity(): String? =
+        cachedPackageIdentity ?: (packageIdentityProvider?.invoke() ?: readPackageIdentity())?.also { cachedPackageIdentity = it }
 
     private fun readPackageIdentity(): String? =
         try {

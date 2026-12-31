@@ -6,6 +6,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -2395,6 +2397,7 @@ class BundleFileStorageService(
                     .map { paths ->
                         async {
                             permits.acquire()
+                            currentCoroutineContext().ensureActive()
                             // A failed request keeps its permit, so it makes no
                             // room for another before this scope cancels them.
                             requestFileUrls(fileResolver, paths).also { permits.release() }
@@ -2501,6 +2504,7 @@ class BundleFileStorageService(
         // An install with only a patch to download asked for no URL.
         val changedAsset =
             if (plannedAsset.fileUrl == null && fileResolver != null) {
+                installAttempt?.setPhase("downloading")
                 try {
                     mutableMapOf(assetPath to plannedAsset).also { resolveFileUrls(fileResolver, it) }.getValue(assetPath)
                 } catch (error: HotUpdaterException) {
@@ -3062,6 +3066,7 @@ class BundleFileStorageService(
                     emptyList()
                 } else {
                     if (fileResolver != null) {
+                        installAttempt?.setPhase("downloading")
                         updateStep(UpdateFailureStage.DOWNLOAD, UpdateFailureResource.FILE) {
                             // With only a patch to download, a URL is needed only if it cannot be used.
                             val hasOnlyAPatch = downloads.values.singleOrNull()?.patch != null

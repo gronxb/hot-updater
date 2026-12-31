@@ -2944,6 +2944,7 @@ class BundleFileStorageService: BundleStorageService {
         // An install with only a patch to download asked for no URL.
         var changedAsset = changedAsset
         if changedAsset.fileUrl == nil, let fileResolver {
+            self.installs.setPhase(.downloading)
             var unresolved = [assetPath: changedAsset]
             do {
                 try UpdateFailureError.during(.transfer, resource: .file) {
