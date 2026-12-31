@@ -18,6 +18,8 @@ protocol FileSystemService {
     func attributesOfItem(atPath path: String) throws -> [FileAttributeKey: Any]
     /// Whether `path` is a regular file itself, not a link to one.
     func isRegularFile(atPath path: String) -> Bool
+    /// The size of a regular file, or nil when `path` is not one.
+    func regularFileSize(atPath path: String) -> Int64?
     func documentsPath() -> String
     /// Base directory for data that lives as long as the installation.
     func applicationSupportPath() -> String
@@ -26,6 +28,12 @@ protocol FileSystemService {
 extension FileSystemService {
     func isRegularFile(atPath path: String) -> Bool {
         (try? attributesOfItem(atPath: path)[.type] as? FileAttributeType) == .typeRegular
+    }
+
+    func regularFileSize(atPath path: String) -> Int64? {
+        guard let attributes = try? attributesOfItem(atPath: path),
+              attributes[.type] as? FileAttributeType == .typeRegular else { return nil }
+        return (attributes[.size] as? NSNumber)?.int64Value
     }
 }
 
@@ -132,6 +140,12 @@ class FileManagerService: FileSystemService {
     func isRegularFile(atPath path: String) -> Bool {
         var info = stat()
         return lstat(path, &info) == 0 && (info.st_mode & S_IFMT) == S_IFREG
+    }
+
+    func regularFileSize(atPath path: String) -> Int64? {
+        var info = stat()
+        guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { return nil }
+        return Int64(info.st_size)
     }
     
     func documentsPath() -> String {

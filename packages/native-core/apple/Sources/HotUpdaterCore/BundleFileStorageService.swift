@@ -971,10 +971,8 @@ class BundleFileStorageService: BundleStorageService {
         listed: ParsedManifestAsset?
     ) -> Bool {
         if let listed, listed.fileHash.caseInsensitiveCompare(asset.fileHash) != .orderedSame { return false }
-        guard let attributes = try? fileSystem.attributesOfItem(atPath: path),
-              attributes[.type] as? FileAttributeType == .typeRegular else { return false }
-        guard let expectedByteSize = asset.byteSize else { return true }
-        return (attributes[.size] as? NSNumber)?.int64Value == expectedByteSize
+        guard let size = fileSystem.regularFileSize(atPath: path) else { return false }
+        return asset.byteSize == nil || asset.byteSize == size
     }
 
     private func verifyManifestAssetFile(
@@ -983,9 +981,9 @@ class BundleFileStorageService: BundleStorageService {
         hashVerified: Bool = false
     ) throws {
         if let expectedByteSize = asset.byteSize {
-            let attributes = try fileSystem.attributesOfItem(atPath: path)
-            guard let size = attributes[.size] as? NSNumber,
-                  size.int64Value == expectedByteSize else {
+            let size = try fileSystem.regularFileSize(atPath: path)
+                ?? (fileSystem.attributesOfItem(atPath: path)[.size] as? NSNumber)?.int64Value
+            guard size == expectedByteSize else {
                 throw BundleStorageError.signatureVerificationFailed(.fileHashMismatch)
             }
         }
@@ -3472,7 +3470,7 @@ class BundleFileStorageService: BundleStorageService {
                 guard self.fileSystem.createDirectory(atPath: (destinationPath as NSString).deletingLastPathComponent) else {
                     throw BundleStorageError.directoryCreationFailed
                 }
-                if (try? fileSystem.attributesOfItem(atPath: destinationPath)[.type] as? FileAttributeType) == .typeRegular,
+                if fileSystem.isRegularFile(atPath: destinationPath),
                    (try? verifyManifestAssetFile(atPath: destinationPath, asset: expectedAsset)) != nil {
                     continue
                 }

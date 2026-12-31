@@ -9,21 +9,25 @@ import java.security.MessageDigest
  * Utility class for file hash operations
  */
 object HashUtils {
+    private const val BUFFER_SIZE = 64 * 1024
+    private const val HEX_DIGITS = "0123456789abcdef"
+
     /**
      * Calculates SHA256 hash of a file
      * @param file The file to hash
      * @return Hex string of the hash (lowercase)
      */
-    fun calculateSHA256(file: File): String {
+    fun calculateSHA256(file: File): String = file.inputStream().use(::calculateSHA256)
+
+    /** The SHA-256 of what is left of [input], which stays open. */
+    internal fun calculateSHA256(input: InputStream): String {
         val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(8192)
-            var bytesRead: Int
-            while (input.read(buffer).also { bytesRead = it } != -1) {
-                digest.update(buffer, 0, bytesRead)
-            }
+        val buffer = ByteArray(BUFFER_SIZE)
+        var bytesRead: Int
+        while (input.read(buffer).also { bytesRead = it } != -1) {
+            digest.update(buffer, 0, bytesRead)
         }
-        return digest.digest().joinToString("") { "%02x".format(it) }
+        return toHex(digest.digest())
     }
 
     /**
@@ -36,14 +40,23 @@ object HashUtils {
     ): String {
         val digest = MessageDigest.getInstance("SHA-256")
         destination.outputStream().use { output ->
-            val buffer = ByteArray(8192)
+            val buffer = ByteArray(BUFFER_SIZE)
             var bytesRead: Int
             while (input.read(buffer).also { bytesRead = it } != -1) {
                 digest.update(buffer, 0, bytesRead)
                 output.write(buffer, 0, bytesRead)
             }
         }
-        return digest.digest().joinToString("") { "%02x".format(it) }
+        return toHex(digest.digest())
+    }
+
+    private fun toHex(bytes: ByteArray): String {
+        val hex = CharArray(bytes.size * 2)
+        bytes.forEachIndexed { index, byte ->
+            hex[index * 2] = HEX_DIGITS[(byte.toInt() ushr 4) and 0xF]
+            hex[index * 2 + 1] = HEX_DIGITS[byte.toInt() and 0xF]
+        }
+        return String(hex)
     }
 
     /**

@@ -3,4 +3,4 @@
 "@hot-updater/react-native": patch
 ---
 
-An install verifies each file once, on Android and iOS. A file it reuses from an installed bundle is hashed once instead of before and after the copy.
+An install hashes each file it keeps once, on Android and iOS. A file it copies from an installed bundle, takes from the app, or patches is checked as it is written, and not again. Android no longer hashes the whole bundle again after moving it into place.

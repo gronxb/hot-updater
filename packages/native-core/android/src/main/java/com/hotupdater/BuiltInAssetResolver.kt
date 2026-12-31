@@ -6,7 +6,6 @@ import android.util.TypedValue
 import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
-import java.security.MessageDigest
 import java.util.zip.ZipFile
 
 interface BuiltInAssetResolver {
@@ -122,16 +121,7 @@ internal class AndroidBuiltInAssetResolver(
 
     private fun hashLocator(locator: String): String? =
         try {
-            openLocator(locator)?.use { source ->
-                val digest = MessageDigest.getInstance("SHA-256")
-                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                while (true) {
-                    val count = source.read(buffer)
-                    if (count < 0) break
-                    digest.update(buffer, 0, count)
-                }
-                digest.digest().joinToString("") { "%02x".format(it) }
-            }
+            openLocator(locator)?.use(HashUtils::calculateSHA256)
         } catch (_: Exception) {
             null
         }
@@ -246,19 +236,7 @@ internal class AndroidBuiltInAssetResolver(
         val tempFile = File(destination.parentFile, "${destination.name}.builtin.tmp")
         return try {
             destination.parentFile?.mkdirs()
-            val digest = MessageDigest.getInstance("SHA-256")
-            input.use { source ->
-                tempFile.outputStream().use { output ->
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    while (true) {
-                        val count = source.read(buffer)
-                        if (count < 0) break
-                        digest.update(buffer, 0, count)
-                        output.write(buffer, 0, count)
-                    }
-                }
-            }
-            val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
+            val actualHash = input.use { source -> HashUtils.copyAndHash(source, tempFile) }
             if (!accepts(actualHash)) {
                 tempFile.delete()
                 null
