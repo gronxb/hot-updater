@@ -1480,10 +1480,28 @@ export async function prepareDeployFixtureAssets(
   return fixtureImageHashes;
 }
 
-// An update for another native build depends on the packages the target
-// names, and every other update on the example's own.
+// An update for another native build changes the resolved framework packages
+// (Nitro UI 0.8+ resolves full-surface specifiers from node_modules, so hiding
+// a hoisted framework package produces a distinct static framework ID).
+async function restoreHiddenFrameworkPackages() {
+  const dependencies = appFixture.otherNativeCompatibilityKeyDependencies;
+  if (!dependencies) return;
+  const nodeModules = path.join(fixtureSession.exampleDir, "node_modules");
+  for (const name of Object.keys(dependencies)) {
+    const target = path.join(nodeModules, name);
+    const hidden = path.join(nodeModules, `.${name}.e2e-hidden`);
+    try {
+      await fsPromises.access(hidden);
+      await fsPromises.rename(hidden, target);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
+}
+
 async function applyAppDependencies(profile: BundleProfile) {
   if (profile !== "otherNativeCompatibilityKey") {
+    await restoreHiddenFrameworkPackages();
     if (fixtureSession.manifestBackupPath)
       await restoreFile(
         fixtureSession.manifestBackupPath,
@@ -1508,6 +1526,17 @@ async function applyAppDependencies(profile: BundleProfile) {
     fixtureSession.manifestFile,
     `${JSON.stringify(manifest, null, 2)}\n`,
   );
+  const nodeModules = path.join(fixtureSession.exampleDir, "node_modules");
+  for (const name of Object.keys(dependencies)) {
+    const target = path.join(nodeModules, name);
+    const hidden = path.join(nodeModules, `.${name}.e2e-hidden`);
+    try {
+      await fsPromises.access(target);
+      await fsPromises.rename(target, hidden);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
 }
 
 function resolveBundleProfile(value: BundleProfile | undefined): BundleProfile {
@@ -8907,6 +8936,7 @@ async function cleanup() {
         fixtureSession.envSourceFile,
       );
     }
+    await restoreHiddenFrameworkPackages();
     if (fixtureSession.manifestBackupPath) {
       await restoreFile(
         fixtureSession.manifestBackupPath,

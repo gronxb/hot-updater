@@ -12,20 +12,14 @@
   "dependencies": {
     "@hot-updater/nitro-ui": "file:./.qa-packages/nitro-ui.tgz",
     "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
-    "nitro-ui-cli": "0.3.0",
-    "nitro-ui-core": "0.3.0",
-    "nitro-ui-renderer": "0.3.0",
+    "nitro-ui-cli": "0.8.0",
+    "nitro-ui-core": "0.8.0",
+    "nitro-ui-renderer": "0.8.0",
     "react": "19.3.0"
   },
   "devDependencies": {
     "@types/react": "19.3.0",
     "typescript": "7.0.2"
-  },
-  "patchedDependencies": {
-    "nitro-ui-bundler@0.3.0": ".qa-packages/nitro-ui-bundler-0.3.0.patch",
-    "nitro-ui-cli@0.3.0": ".qa-packages/nitro-ui-cli-0.3.0.patch",
-    "nitro-ui-renderer@0.3.0": ".qa-packages/nitro-ui-renderer-0.3.0.patch",
-    "nitro-ui-runtime@0.3.0": ".qa-packages/nitro-ui-runtime-0.3.0.patch"
   },
   "overrides": {
     "@hot-updater/native-core": "file:./.qa-packages/native-core.tgz",

@@ -694,6 +694,7 @@ final class NativeUpdateChecker {
 
     private let host: NativeUpdateHost
     private let transport: NativeUpdateTransport
+    private let backgroundExecution: BackgroundExecution
     /// The wall clock, for the times events record.
     private let now: () -> Date
     private let gate = NativeUpdateGate()
@@ -728,10 +729,12 @@ final class NativeUpdateChecker {
     init(
         host: NativeUpdateHost,
         transport: NativeUpdateTransport = URLSessionUpdateTransport(),
+        backgroundExecution: BackgroundExecution = SystemBackgroundExecution(),
         now: @escaping () -> Date = Date.init
     ) {
         self.host = host
         self.transport = transport
+        self.backgroundExecution = backgroundExecution
         self.now = now
     }
 
@@ -931,6 +934,8 @@ final class NativeUpdateChecker {
         requestCohort = cohort
 
         let update: NativeUpdateResult?
+        let backgroundTask = backgroundExecution.begin(name: "HotUpdaterCheckForUpdate") {}
+        defer { backgroundTask.end() }
         do {
             // Invalid options fail the check as a failed request does in
             // JavaScript, so they are reported too.
@@ -1156,7 +1161,10 @@ final class NativeUpdateChecker {
             targetReleaseId: desired.releaseId
         )
 
-        let installSelection = { [self] (progress: @escaping (Double) -> Void) async throws -> Bool in
+        let installSelection = { [self] (
+            progress: @escaping (Double) -> Void,
+            hasBackgroundExpired: @escaping () -> Bool
+        ) async throws -> Bool in
             requestChannel = targetChannel
             requestCohort = cohort
             guard host.isReleaseSelectionCurrent(guardParams) else {
@@ -1186,12 +1194,18 @@ final class NativeUpdateChecker {
                 return committed
             }
 
+            if hasBackgroundExpired() {
+                throw URLError(.cancelled)
+            }
             let artifact = try await resolveArtifact(
                 baseURL: baseURL,
                 currentBundleId: currentBundleId,
                 targetBundleId: desired.bundleId,
                 options: options
             )
+            if hasBackgroundExpired() {
+                throw URLError(.cancelled)
+            }
             guard host.isReleaseSelectionCurrent(guardParams) else {
                 throw NativeUpdateCheckError.staleReleaseCatalog
             }
@@ -1248,8 +1262,26 @@ final class NativeUpdateChecker {
             return true
         }
         let updateBundleForSelection = { [self] (progress: @escaping (Double) -> Void) async throws -> Bool in
+            // Keep the process alive from artifact resolution through staging
+            // (matching React Native's withBackgroundTask) so iOS does not suspend
+            // the app between /artifacts/v2 and the background URLSession download.
+            // If background time expires before staging starts, abort rather than
+            // handing potentially stale signed artifact URLs to updateBundle later.
+            let expiredLock = NSLock()
+            var backgroundExpired = false
+            let backgroundTask = backgroundExecution.begin(name: "HotUpdaterInstallSelection") {
+                expiredLock.lock()
+                backgroundExpired = true
+                expiredLock.unlock()
+            }
+            defer { backgroundTask.end() }
+            let hasBackgroundExpired = { () -> Bool in
+                expiredLock.lock()
+                defer { expiredLock.unlock() }
+                return backgroundExpired
+            }
             do {
-                return try await installSelection(progress)
+                return try await installSelection(progress, hasBackgroundExpired)
             } catch {
                 reportUpdateError(error, stage: "download", resource: "artifact", scope: errorScope)
                 throw error

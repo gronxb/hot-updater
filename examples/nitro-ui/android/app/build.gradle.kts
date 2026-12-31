@@ -30,6 +30,4 @@ android {
 
 dependencies {
   implementation(project(":runtime"))
-  // The QA harness imports native-core types directly. Regular apps don't.
-  implementation(project(":hot-updater-core"))
 }

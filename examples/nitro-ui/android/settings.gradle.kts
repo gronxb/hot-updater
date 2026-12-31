@@ -26,9 +26,3 @@ val configDirectory = nitro.getProperty("configDirectory")
 gradle.beforeProject {
   extensions.extraProperties.set("nitroUIConfigDirectory", configDirectory)
 }
-
-val hotUpdaterSdk = providers.exec {
-  workingDir(settingsDir.parentFile)
-  commandLine("bun", "-p", "require('node:path').dirname(require.resolve('@hot-updater/nitro-ui/package.json'))")
-}.standardOutput.asText.get().trim()
-apply(from = File(hotUpdaterSdk, "android/nitro-ui.settings.gradle"))

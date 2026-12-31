@@ -113,6 +113,13 @@ interface BundleStorageService {
      */
     fun prepareLaunch(pendingRecovery: PendingCrashRecovery?): LaunchSelection
 
+    fun recoverToEmbedded(failedBundleId: String?): LaunchSelection =
+        LaunchSelection(
+            bundleUrl = "",
+            launchedBundleId = null,
+            shouldRollbackOnCrash = false,
+        )
+
     /**
      * Settles what the previous process left once per process, before the
      * first read of the selection: interrupted promotions, a crash rollback,
@@ -2196,6 +2203,71 @@ class BundleFileStorageService(
         )
         return selection
     }
+
+    override fun recoverToEmbedded(failedBundleId: String?): LaunchSelection =
+        synchronized(releaseStateLock) {
+            val metadata = loadMetadataOrNull()
+            val previousReport = loadLaunchReport()
+            val crashedId = failedBundleId ?: runningBundleId ?: metadata?.stagingBundleId
+            val crashedReleaseId =
+                if (crashedId != null) {
+                    (
+                        if (metadata?.stagingBundleId == crashedId) metadata.pendingTransition?.toReleaseId else null
+                    )
+                        ?: runningSelection?.takeIf { it.bundleId == crashedId }?.releaseId
+                        ?: listOfNotNull(metadata?.stagingSelection, metadata?.stableSelection)
+                            .firstOrNull { it.kind == "BUNDLE" && it.bundleId == crashedId }
+                            ?.releaseId
+                        ?: previousReport?.fromReleaseId
+                } else {
+                    previousReport?.fromReleaseId
+                }
+
+            if (crashedId != null) {
+                recordFailedLaunch(crashedId, unfinishedLaunch = false)
+                File(getBundleStoreDir(), crashedId).deleteRecursively()
+            }
+
+            if (metadata != null) {
+                saveMetadata(
+                    metadata.copy(
+                        stableBundleId = null,
+                        stagingBundleId = null,
+                        stableSelection = null,
+                        stagingSelection = null,
+                        pendingUpdateStrategy = null,
+                        pendingTransition = null,
+                        verificationPending = false,
+                        launchInProgress = false,
+                        updatedAt = System.currentTimeMillis(),
+                    ),
+                )
+            }
+            setBundleURL(null)
+
+            if (crashedId != null || previousReport?.status == "RECOVERED") {
+                saveLaunchReport(
+                    LaunchReport(
+                        status = "RECOVERED",
+                        fromReleaseId = crashedReleaseId,
+                        fromBundleId = crashedId ?: previousReport?.fromBundleId ?: minBundleIdProvider(),
+                        toReleaseId = null,
+                        toBundleId = minBundleIdProvider(),
+                        updateStrategy = metadata?.pendingUpdateStrategy ?: previousReport?.updateStrategy ?: resolveUpdateStrategy(),
+                    ),
+                )
+            }
+
+            pendingLaunchBundleId = null
+            runningBundleId = null
+            hasRunningSelection = true
+            runningSelection = null
+            LaunchSelection(
+                bundleUrl = getFallbackBundleURL(),
+                launchedBundleId = null,
+                shouldRollbackOnCrash = false,
+            )
+        }
 
     /**
      * The bundles an install's cleanup keeps for the JavaScript this process

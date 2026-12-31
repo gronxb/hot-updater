@@ -2,7 +2,6 @@
 title: "Verify a Nitro UI OTA and rollback"
 description: "Stage a release from JavaScript, run it on the next cold launch and restore the embedded bundle."
 icon: TestTube
-unlisted: true
 ---
 
 ## Before you start
@@ -11,7 +10,7 @@ Use the app-version strategy and the empty `nitro-qa` test channel from [Configu
 
 ## Install the baseline
 
-In the app's home screen, show `OTA baseline` and a button that calls [the JS update function](/docs/get-started/nitro-ui#check-from-javascript) and displays its result. Build and install the Release binary once. For iOS supply the [per-build ID](/docs/get-started/nitro-ui#ios) to the Xcode build or archive. For Android install the release variant from Gradle or Android Studio.
+In the app's home screen, show `OTA baseline` and a button that calls [the JS update function](/docs/get-started/nitro-ui#configure-the-update-client) and displays its result. Build and install the Release binary once with `bun run ios --release` (or Xcode) on iOS, or `bun run android --release` (or Android Studio) on Android—both platforms embed a fresh build ID automatically during the build.
 
 Open the installed app. It should display **OTA baseline**. On the empty channel, tapping **Check for updates** should display **Up to date**. A rejected request means the check failed; verify the base URL, client credential and device connectivity.
 
@@ -29,7 +28,7 @@ Use `-p android` for an Android build and substitute its installed app version. 
 
 1. Tap **Check for updates** in the installed app and wait for **Update ready for the next launch**. The screen still shows **OTA baseline**.
 2. Terminate the process and reopen the same app. The screen should now show **OTA updated**.
-3. To confirm the exact release, compare `HotUpdater.getRuntimeState().releaseId` with the deploy ID. A check on the first updated launch can adopt the existing artifact's release receipt. After applying that selection, a subsequent unchanged check returns `null`.
+3. To confirm the exact release, compare `hotUpdater.getRuntimeState().releaseId` with the deploy ID. A check on the first updated launch can adopt the existing artifact's release receipt. After applying that selection, a subsequent unchanged check returns `null`.
 
 ## Roll back
 

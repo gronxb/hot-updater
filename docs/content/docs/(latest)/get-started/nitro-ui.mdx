@@ -1,140 +1,79 @@
 ---
 title: "Connect Nitro UI"
-description: "Connect a Nitro UI app to your update server and verify a JavaScript-initiated update on its next launch."
+description: "Configure the authenticated update client, enable OTA in app.json, and verify native auto-registration before testing an OTA update."
 icon: nitro-ui
-unlisted: true
 ---
+
+import { Callout } from "fumadocs-ui/components/callout";
+import { Tabs, Tab } from "fumadocs-ui/components/tabs";
 
 ## Before connecting
 
-Connect a Nitro UI host on iOS or Android. Use the deployed server URL and registered client key from [Configure Nitro UI hosting](/docs/get-started/nitro/configure). The examples below use the `nitro-qa` channel.
+This page covers **Nitro UI 0.8.0 or newer** apps on iOS and Android.
 
-## Install the SDK
+Before editing, have:
 
-Complete [Install Nitro UI packages](/docs/get-started/nitro/installation) before wiring the release loader. The app imports JS methods from `@hot-updater/nitro-ui` and the deployment config uses `@hot-updater/nitro-ui/adapter`.
+- the [required packages](/docs/get-started/nitro/installation) installed;
+- a deployed update server **base URL** from [Configure Nitro UI hosting](/docs/get-started/nitro/configure);
+- its registered **client API key** when authentication is enabled. Managed providers require this key.
 
-### Enable release bundle selection
+The steps on this page:
 
-The integration uses Nitro UI’s Release bundle loader, bitmap delivery, and static framework ID. For Nitro UI 0.3.0, install the SDK’s four backport patches below. When your Nitro UI release includes those APIs and the Android bitmap density fix, skip the backports and [connect the native host](#connect-the-native-host).
+1. [Configure the update client](#configure-the-update-client)
+2. [Enable OTA in `app.json`](#enable-ota-in-appjson)
+3. [Native code setup](#native-code-setup)
+4. [Choose the native test channel](#choose-the-native-test-channel)
+5. [Prepare signing and compatibility](#prepare-signing-and-compatibility)
+6. [Verify the integration](#verify-the-integration)
 
-Run this from the app directory. Set `BUN_WORKSPACE_ROOT` to the directory containing `bun.lock` if the app is part of a workspace.
+<a id="check-from-javascript" />
 
-```sh
-(
-  set -eu
-  root="${BUN_WORKSPACE_ROOT:-$PWD}"
-  sdk_dir="$(bun -p 'require("node:path").dirname(require.resolve("@hot-updater/nitro-ui/package.json"))')"
-  cli_dir="$(bun -p 'require("node:path").dirname(require.resolve("nitro-ui-cli/package.json"))')"
-  set --
-  for package in nitro-ui-runtime nitro-ui-bundler nitro-ui-cli nitro-ui-renderer; do
-    version="$(cd "$cli_dir" && bun -p "require('$package/package.json').version")"
-    patch="$package-$version.patch"
-    if [ ! -f "$sdk_dir/patches/$patch" ]; then
-      printf 'The SDK has no patch for %s %s. Use the toolchain in the tested app manifest.\n' "$package" "$version" >&2
-      exit 1
-    fi
-    set -- "$@" "$package@$version" "$patch"
-  done
-  mkdir -p "$root/patches"
-  while [ "$#" -gt 0 ]; do
-    cp "$sdk_dir/patches/$2" "$root/patches/$2"
-    printf '"%s": "patches/%s",\n' "$1" "$2"
-    shift 2
-  done
-)
+## Configure the update client
+
+Use `HotUpdater.init()` once in its own module and export the returned instance.
+
+<Callout>
+Initialization configures the client and handles native startup verification; it does **not** check for or download an update.
+</Callout>
+
+```ts title="src/hotUpdater.ts"
+import { HotUpdater } from "@hot-updater/nitro-ui";
+
+export const hotUpdater = HotUpdater.init({
+  baseURL: "https://your-update-server-url",
+  requestHeaders: {
+    "x-api-key": "<your-registered-client-api-key>",
+  },
+});
 ```
 
-Add the printed entries to `patchedDependencies` in the workspace root’s `package.json`, then run `bun install`. Commit the patch and lockfile. Run `bun run nitro-ui prepare` from the app directory to generate its native bindings.
+- For a public server without client authentication, omit `requestHeaders`.
+- To report launches and updates to [Insights](/docs/guides/insights), add `plugins: [insights()]` from `@hot-updater/nitro-ui`.
+- Use the same `updateStrategy` in `checkForUpdate` and `hot-updater.config.ts` (`appVersion` by default for new Nitro UI configs).
 
-## Connect the native host
-
-Each platform returns `HotUpdater.bundle` from one release loader method. The SDK creates the process's client from the native build settings, confirms each launch once Nitro UI shows its root window, and when a new bundle throws while it starts, rejects it and reloads Nitro UI with the previous one in the same process. JavaScript passes the update server to `HotUpdater.init`.
-
-Set the build-time channel in the native project so a preview build can embed its own channel:
-
-```sh
-bunx hot-updater channel set nitro-qa
-```
-
-The SDK reads `HOT_UPDATER_CHANNEL` from Info.plist and `com.hotupdater.CHANNEL` from AndroidManifest.xml.
-
-### iOS
-
-Nitro UI's generated Swift package links the Hot Updater SDK and its native core. The app target does not need to add or link `HotUpdaterCore` separately.
-
-The minimum eligible OTA ID must advance with each native build. In the app target's Info.plist, add a string key named `HOT_UPDATER_MIN_BUNDLE_ID` with the value `$(HOT_UPDATER_MIN_BUNDLE_ID)`. Supply a fresh UUIDv7 as the corresponding Xcode build setting each time you build. For example, in the generated template, run this from the app directory with `SIMULATOR_UDID` set to an installed simulator's UDID:
-
-```sh
-xcodebuild -project ios/NitroUI.xcodeproj -scheme NitroUI -configuration Release \
-  -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" \
-  HOT_UPDATER_MIN_BUNDLE_ID="$(bun -p 'Bun.randomUUIDv7()')" build
-```
-
-With fingerprint targeting, also add the Info.plist string `HOT_UPDATER_FINGERPRINT_HASH` with the value `$(HOT_UPDATER_FINGERPRINT_HASH)`. Resolve the Swift packages in Xcode, commit `Package.resolved`, then run `bunx hot-updater fingerprint create` and commit `fingerprint.json`. For a direct Xcode build or archive, set `HOT_UPDATER_FINGERPRINT_HASH="$(bunx hot-updater fingerprint hash -p ios)"`. The Hot Updater native-build command passes both Xcode settings. Android's core Gradle build step reads the fingerprint from the app project.
-
-Pass the same settings to archive jobs. Generating the UUID when the app launches would put the floor ahead of previously deployed updates.
-
-Keep the template's **Bundle JavaScript** script: Hot Updater ships updates for Nitro UI's default Release build. Register the exact store build to use its embedded bundle as the [patch base for the first update](/docs/build-adapters/nitro-ui#the-first-update-after-a-store-build).
-
-In the template's `AppDelegate.swift`, add `import HotUpdaterNitro` and return the SDK's bundle:
-
-```swift
-override func releaseBundleURL() -> URL { HotUpdater.bundle() }
-```
-
-iOS can launch the app in the background, for a silent push, a background fetch or a background URL session. The SDK counts that launch once the app comes to the foreground, as React Native does, so a background launch that ends without showing the app doesn't roll back the installed bundle. Keep calling `super` in `didFinishLaunchingWithOptions`.
-
-### Android
-
-In `android/settings.gradle.kts`, apply the SDK's settings script. It registers the core project from the SDK's own dependency, even when Bun doesn't hoist it to the app's `node_modules`.
-
-```kotlin
-val hotUpdaterSdk = providers.exec {
-    workingDir(settingsDir.parentFile)
-    commandLine("bun", "-p", "require('node:path').dirname(require.resolve('@hot-updater/nitro-ui/package.json'))")
-}.standardOutput.asText.get().trim()
-apply(from = File(hotUpdaterSdk, "android/nitro-ui.settings.gradle"))
-```
-
-The Nitro SDK links this Gradle project and the core generates the built-in bundle ID during the native build. The app module does not need a separate `implementation` dependency. In `MainActivity.kt`, return the SDK's bundle. It returns null when no update is installed, and Nitro UI then runs the embedded one:
-
-```kotlin
-import com.margelo.nitro.hotupdater.HotUpdater
-
-class MainActivity : NitroActivity() {
-    override fun releaseBundleFile() = HotUpdater.bundle(this)
-}
-```
-
-## Check from JavaScript
-
-Pass the update server to `HotUpdater.init` once, before the first check. For a public server, omit `requestHeaders`; otherwise send only the server's client credential.
-
-For the first OTA test, use this screen in the template's `src/App.tsx`. Tapping the label checks the app-version catalog, stages the selected release and displays the result. The running JS stays active until the next launch.
+For the first OTA test, wire a check button in `src/App.tsx`. Tapping **Check for updates** downloads and stages the update for the next cold launch (or call `await hotUpdater.reload()` to apply it immediately):
 
 ```tsx title="src/App.tsx"
-import { HotUpdater } from "@hot-updater/nitro-ui";
 import { useMemo, useState } from "react";
 import { TapGestureRecognizer, Text, View } from "nitro-ui-renderer";
 
-HotUpdater.init({
-  baseURL: "https://updates.example.com/hot-updater",
-  requestHeaders: { "x-api-key": "<registered client API key>" },
-});
+import { hotUpdater } from "./hotUpdater"; // [!code ++]
 
 export function App() {
   const [status, setStatus] = useState("Ready");
+
   const check = useMemo(() => {
     const tap = new TapGestureRecognizer();
     tap.onTap = () => {
       async function checkForUpdates() {
-        const update = await HotUpdater.checkForUpdate({
+        const update = await hotUpdater.checkForUpdate({
           updateStrategy: "appVersion",
         });
         if (!update) return "Up to date";
         if (!(await update.updateBundle())) return "Update selection changed";
         return "Update ready for the next launch";
       }
+
       setStatus("Checking");
       void checkForUpdates()
         .then(setStatus)
@@ -142,6 +81,7 @@ export function App() {
     };
     return [tap];
   }, []);
+
   return (
     <View layout={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
       <Text>OTA baseline</Text>
@@ -154,6 +94,140 @@ export function App() {
 }
 ```
 
-## Verify the next launch
+<Callout type="warn" title="Only the client key goes in the app">
+The client key is intended for the app. Provider tokens, service-role keys, admin bearer tokens and signing private keys stay in the deployment environment or server.
+</Callout>
 
-[Verify a Nitro UI OTA and rollback](/docs/get-started/nitro/test-ota) walks through installing this baseline, deploying the text change, checking the running release and returning to the embedded bundle. See the [Nitro UI API](/docs/nitro-ui-api) for additional SDK methods.
+### Supply values with `.env` files
+
+Nitro UI reads `NITRO_PUBLIC_*` keys from `.env` files (`.env`, `.env.production`, `.env.production.local`) at build time. Keep provider credentials in `.env.hotupdater` out of the app, and pass only the server URL and client key through `NITRO_PUBLIC_*`:
+
+```ts title="src/hotUpdater.ts"
+import { HotUpdater } from "@hot-updater/nitro-ui";
+
+const baseURL = process.env.NITRO_PUBLIC_HOT_UPDATER_BASE_URL;
+const clientApiKey = process.env.NITRO_PUBLIC_HOT_UPDATER_API_KEY;
+
+if (!baseURL || !clientApiKey) {
+  throw new Error("Missing Hot Updater URL or client API key");
+}
+
+export const hotUpdater = HotUpdater.init({
+  baseURL,
+  requestHeaders: { "x-api-key": clientApiKey },
+});
+```
+
+## Enable OTA in `app.json`
+
+Enable Nitro UI's built-in OTA support in `app.json`:
+
+```json title="app.json"
+{
+  "name": "MyApp",
+  "ota": { // [!code ++:3]
+    "enabled": true
+  }
+}
+```
+
+Then prepare the native projects so Nitro UI auto-links `@hot-updater/nitro-ui` for both iOS and Android:
+
+```sh
+bun run nitro-ui prepare
+```
+
+<a id="connect-the-native-host" />
+
+## Native code setup
+
+Nitro UI 0.8.0+ auto-links `@hot-updater/nitro-ui` and automatically embeds each build's `MIN_BUNDLE_ID` and `FINGERPRINT_HASH` during every Xcode or Gradle build.
+
+<a id="ios" />
+
+<Tabs items={['iOS', 'Android']}>
+  <Tab value="iOS">
+
+<Callout type="info">
+No `Info.plist` keys, Podfile changes, or extra `xcodebuild` flags are required. Swift Package Manager build plugins generate `MIN_BUNDLE_ID` and `FINGERPRINT_HASH` automatically on every Xcode build and archive.
+</Callout>
+
+Ensure your `AppDelegate.swift` includes `.installed` in `runtimeModules` (the default in Nitro UI 0.8+):
+
+```swift title="ios/NitroUI/AppDelegate.swift"
+import NitroUIApp
+import NitroUIDev
+import NitroUIRuntime
+import UIKit
+
+@main
+final class AppDelegate: NitroUIAppDelegate {
+  override var runtimeModules: [RuntimeModule] { // [!code ++:3]
+    return .app + .installed
+  }
+
+  override func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+  ) -> Bool {
+    registerDevLoader()
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+}
+```
+
+With `.installed`, Nitro UI automatically invokes Hot Updater's `appInitializer` before resolving the startup bundle and registers both the OTA bundle provider and asset registry. If you use a custom app delegate that does not use `.installed`, `import HotUpdaterOTA` and call `HotUpdater.register()` before `super.application(...)`.
+
+  </Tab>
+  <Tab value="Android">
+
+<Callout type="info">
+No `settings.gradle.kts`, `build.gradle.kts`, or `MainActivity.kt` changes are required. `bun run nitro-ui prepare` auto-links Hot Updater and registers `HotUpdaterActivityInitializer` on every `NitroActivity`, and Gradle embeds `MIN_BUNDLE_ID` and `FINGERPRINT_HASH` automatically on every build.
+</Callout>
+
+Keep your activity extending `NitroActivity` (the default in Nitro UI 0.8+):
+
+```kotlin title="android/app/src/main/java/com/<your-app-name>/MainActivity.kt"
+package com.example.myapp
+
+import com.margelo.nitroui.runtime.NitroActivity
+
+class MainActivity : NitroActivity()
+```
+
+If you customize startup before `super.onCreate`, `import com.margelo.nitro.hotupdater.HotUpdater` and call `HotUpdater.register(this)` explicitly.
+
+  </Tab>
+</Tabs>
+
+## Choose the native test channel
+
+Set the build-time channel in the native project so a preview or QA build embeds its own channel:
+
+```sh
+bunx hot-updater channel set nitro-qa
+```
+
+- The SDK reads `HOT_UPDATER_CHANNEL` from `Info.plist` on iOS and `com.hotupdater.CHANNEL` from `AndroidManifest.xml` on Android.
+- Changing the embedded default channel requires a new native build.
+
+## Prepare signing and compatibility
+
+If this app uses [bundle signing](/docs/guides/bundle-signing), embed the matching public key before building.
+
+| Strategy | Before the native build |
+| --- | --- |
+| `appVersion` | Default for new Nitro UI configs. Record the native app version that `deploy -t` will target. |
+| `fingerprint` | Run `bunx hot-updater fingerprint create` and commit `fingerprint.json`. Both Xcode (SwiftPM plugin) and Gradle embed the matching fingerprint automatically at build time. |
+
+<a id="verify-the-next-launch" />
+
+## Verify the integration
+
+Run local and server diagnostics from the app directory:
+
+```sh
+bunx hot-updater doctor --json --server-base-url https://your-update-server-url
+```
+
+Resolve any reported issues, then continue to [Verify a Nitro UI OTA and rollback](/docs/get-started/nitro/test-ota). See the [Nitro UI API](/docs/nitro-ui-api) for additional SDK methods.

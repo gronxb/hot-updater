@@ -1,3 +1,91 @@
-dependencies {
+// Auto-links @hot-updater/native-core into Nitro UI's :runtime library so apps
+// need zero edits to android/settings.gradle.kts. Apps that already include
+// :hot-updater-core via android/nitro-ui.settings.gradle continue to work.
+
+abstract class GenerateHotUpdaterCoreBuildConfigTask extends DefaultTask {
+  @Input
+  abstract Property<Boolean> getDebugBuild()
+
+  @OutputDirectory
+  abstract DirectoryProperty getOutputDirectory()
+
+  @TaskAction
+  void generate() {
+    def source = getOutputDirectory().file("com/hotupdater/BuildConfig.java").get().asFile
+    source.parentFile.mkdirs()
+    source.text = """package com.hotupdater;
+
+public final class BuildConfig {
+  public static final boolean DEBUG = ${getDebugBuild().get()};
+
+  private BuildConfig() {}
+}
+"""
+  }
+}
+
+if (findProject(":hot-updater-core") != null) {
+  dependencies {
     implementation project(":hot-updater-core")
+  }
+} else {
+  def sdkDir = buildscript.sourceFile.canonicalFile.parentFile.parentFile
+  File nativeCoreAndroidDir = null
+  for (File dir = sdkDir; dir != null; dir = dir.parentFile) {
+    def candidate = new File(dir, "node_modules/@hot-updater/native-core/android")
+    if (new File(candidate, "build.gradle").isFile()) {
+      nativeCoreAndroidDir = candidate.canonicalFile
+      break
+    }
+  }
+  if (nativeCoreAndroidDir == null) {
+    def fallback = new File(rootProject.projectDir.parentFile, "node_modules/@hot-updater/native-core/android")
+    if (new File(fallback, "build.gradle").isFile()) {
+      nativeCoreAndroidDir = fallback.canonicalFile
+    }
+  }
+  if (nativeCoreAndroidDir == null) {
+    throw new GradleException("Cannot find @hot-updater/native-core. Run bun install in the Nitro UI app.")
+  }
+
+  def coreManifest = new File(nativeCoreAndroidDir, "src/main/AndroidManifest.xml")
+  android {
+    sourceSets {
+      main {
+        java.srcDir(new File(nativeCoreAndroidDir, "src/main/java"))
+      }
+    }
+    defaultConfig {
+      consumerProguardFiles(new File(nativeCoreAndroidDir, "consumer-rules.pro"))
+      externalNativeBuild {
+        cmake {
+          arguments += "-DHOT_UPDATER_CORE_DIR=${nativeCoreAndroidDir.canonicalPath}"
+        }
+      }
+    }
+  }
+
+  androidComponents {
+    onVariants(selector().all()) { variant ->
+      def isDebug = variant.buildType == "debug"
+      def task = tasks.register("generateHotUpdaterCoreBuildConfig${variant.name.capitalize()}", GenerateHotUpdaterCoreBuildConfigTask) {
+        debugBuild.set(isDebug)
+        outputDirectory.set(layout.buildDirectory.dir("generated/source/hotUpdaterCoreBuildConfig/${variant.name}"))
+      }
+      variant.sources.java.addGeneratedSourceDirectory(task) { it.outputDirectory }
+      if (coreManifest.isFile()) {
+        variant.sources.manifests.addStaticManifestFile(coreManifest.absolutePath)
+      }
+    }
+  }
+
+  apply from: new File(nativeCoreAndroidDir, "hot-updater-min-bundle-id.gradle")
+  apply from: new File(nativeCoreAndroidDir, "hot-updater-fingerprint.gradle")
+
+  dependencies {
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
+    implementation 'org.apache.commons:commons-compress:1.27.1'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+  }
 }

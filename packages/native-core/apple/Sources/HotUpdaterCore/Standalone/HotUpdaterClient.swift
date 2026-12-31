@@ -52,6 +52,12 @@ public final class HotUpdaterClient: @unchecked Sendable {
         host.rejectFailedLaunch(failedURL)
     }
 
+    /// Force-recovers the client state to the embedded bundle when the host
+    /// falls back directly to embedded after an unbootable OTA launch.
+    @MainActor public func recoverToEmbedded(embedded: URL, verifiesContent: Bool = true) -> URL {
+        host.recoverToEmbedded(embedded: embedded, verifiesContent: verifiesContent)
+    }
+
     @MainActor public func markLaunchCompleted() {
         host.markLaunchCompleted()
     }
@@ -287,6 +293,23 @@ private final class RuntimeUpdateHost: QueuedNativeUpdateHost {
             crashWatch.disarm()
             return true
         }
+    }
+
+    func recoverToEmbedded(embedded: URL, verifiesContent: Bool = true) -> URL {
+        lock.withLock {
+            let failedId = launch?.launchedBundleId
+            crashWatch.disarm()
+            let selection = storage.recoverToEmbedded(failedBundleId: failedId)
+            launch = selection
+            visibleLaunch = verifiesContent
+            firstContentShown = false
+            if verifiesContent {
+                storage.markLaunchStarted(bundleId: nil)
+                crashWatch.arm(nil, shouldRollback: false)
+            }
+        }
+        if verifiesContent { recovery?.startIfNeeded() }
+        return embedded
     }
 
     func markLaunchCompleted() {

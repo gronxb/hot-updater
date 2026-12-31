@@ -1,7 +1,7 @@
 /**
- * Prints the ID a static framework Release build gives the native framework
- * of the Nitro UI app in the working directory, from the bundler of its
- * nitro-ui CLI. Runs in Bun, as the bundler does.
+ * Prints the full-surface static framework ID for the Nitro UI app in the
+ * working directory, using Nitro UI 0.8+'s `buildFullSurfaceFramework`.
+ * Runs in Bun, as the bundler does.
  */
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -15,10 +15,11 @@ const cli = createRequire(path.join(root, "package.json")).resolve(
   "nitro-ui-cli/package.json",
 );
 const release = createRequire(cli).resolve("nitro-ui-bundler/release");
-const { staticFrameworkId } = await import(pathToFileURL(release).href);
-console.log(
-  await staticFrameworkId(entry, platform, config.reactCompiler ?? true, {
-    root,
-    entries: config.bundler?.plugins ?? [],
-  }),
-);
+const { buildFullSurfaceFramework } = await import(pathToFileURL(release).href);
+const { frameworkId } = await buildFullSurfaceFramework(entry, {
+  mode: "production",
+  platform,
+  reactCompiler: config.reactCompiler ?? true,
+  appPlugins: { root, entries: config.bundler?.plugins ?? [] },
+});
+console.log(frameworkId);

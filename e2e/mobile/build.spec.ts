@@ -494,7 +494,11 @@ done
     await fs.mkdir(bin);
     await fs.copyFile(source, script);
     await fs.mkdir(path.join(root, "e2e/shared"), { recursive: true });
-    for (const shared of ["targets.ts", "built-in-bundle-id.ts"]) {
+    for (const shared of [
+      "targets.ts",
+      "built-in-bundle-id.ts",
+      "process-group.ts",
+    ]) {
       await fs.copyFile(
         fileURLToPath(new URL(`../shared/${shared}`, import.meta.url)),
         path.join(root, "e2e/shared", shared),
@@ -630,7 +634,11 @@ done
       await fs.mkdir(bin);
       await fs.copyFile(source, script);
       await fs.mkdir(path.join(root, "e2e/shared"), { recursive: true });
-      for (const shared of ["targets.ts", "built-in-bundle-id.ts"]) {
+      for (const shared of [
+        "targets.ts",
+        "built-in-bundle-id.ts",
+        "process-group.ts",
+      ]) {
         await fs.copyFile(
           fileURLToPath(new URL(`../shared/${shared}`, import.meta.url)),
           path.join(root, "e2e/shared", shared),

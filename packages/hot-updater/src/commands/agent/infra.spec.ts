@@ -100,8 +100,7 @@ describe("published agent infrastructure commands", () => {
     expect(result.status).toBe(0);
     expect(result.data).toMatchObject({
       status: "needs-input",
-      // Nitro UI is hidden from listings but still accepted by --build.
-      builds: builds.filter((build) => build !== "nitro-ui"),
+      builds,
       operation: "setup",
       providers: expect.arrayContaining([...providers]),
     });
@@ -149,7 +148,11 @@ describe("published agent infrastructure commands", () => {
             'import { HotUpdater, insights } from "@hot-updater/nitro-ui";',
           );
           expect(common).toContain(
-            "HotUpdater.init({ plugins: [insights()] });",
+            "export const hotUpdater = HotUpdater.init({",
+          );
+          expect(common).toContain("plugins: [insights()],");
+          expect(common).toContain(
+            'hotUpdater.checkForUpdate({ updateStrategy: "appVersion" })',
           );
           expect(common).not.toMatch(
             /@hot-updater\/react-native|fingerprint create|<!-- runtime/,

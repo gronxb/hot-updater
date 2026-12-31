@@ -362,7 +362,25 @@ export class MobileAppDriver implements ScenarioAppDriver {
       if (this.backgrounded) await this.openApp({ relaunch: false });
       const diagnostics = screen.getByText("Diagnostics", { exact: true });
       const select = screen.getByText("Open control", { exact: true });
-      await diagnostics.tap();
+      try {
+        await diagnostics.tap();
+      } catch (error) {
+        // After a long cold Xcode build, agent-device's first iOS XCTest runner
+        // connection can drain or time out before reconnecting cleanly on the next tap.
+        if (
+          this.options.platform !== "ios" ||
+          !(error instanceof Error) ||
+          !/Runner session became terminal during connect|Daemon request timed out/i.test(
+            error.message,
+          )
+        )
+          throw error;
+        console.warn(
+          `[e2e-driver:ios-tap-reconnect] reconnecting Diagnostics tap after transient runner error: ${error.message}`,
+        );
+        this.options.signal.throwIfAborted();
+        await diagnostics.tap();
+      }
       // Opening the selector is idempotent. A focus change can consume the
       // first tap while Android dismisses the previous field's keyboard.
       await expect

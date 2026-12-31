@@ -53,8 +53,8 @@ The prompt only needs to specify the desired app behavior and outcome:
 
 <Callout title="Nitro UI">
 For a Nitro UI app, select `--build nitro-ui` in the infrastructure setup
-command. Complete the runtime patch and native host registration in
-[Connect Nitro UI](/docs/get-started/nitro-ui).
+command, enable `"ota": { "enabled": true }` in `app.json`, and configure
+`HotUpdater.init()` in [Connect Nitro UI](/docs/get-started/nitro-ui).
 </Callout>
 
 ## What the agent should complete
@@ -91,7 +91,7 @@ as completion gates. Both target the exact generated directory:
 Follow the integration and verification path for the runtime:
 
 - [React Native](/docs/get-started/app-setup) configures the returned SDK instance in JS. Verify its [check, apply and rollback flow](/docs/get-started/test-ota).
-- [Nitro UI](/docs/get-started/nitro-ui) registers the client in the native host. Verify the [JS-triggered install and cold launch](/docs/get-started/nitro-ui#verify-the-next-launch). Imported images and fonts are packaged with the native binary.
+- [Nitro UI](/docs/get-started/nitro-ui) auto-registers the native OTA providers and configures the update server in `HotUpdater.init()`. Verify the [JS-triggered install and cold launch](/docs/get-started/nitro/test-ota). Bitmap images and fonts ship with OTA updates; SVGs are compiled into the native binary.
 
 Record:
 

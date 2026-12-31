@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { expect, it } from "vitest";
 
-it("passes the app's Release plugin configuration to the public Nitro UI bundler API", async () => {
+it("passes the app's Release plugin configuration to Nitro UI 0.8's buildFullSurfaceFramework API", async () => {
   const app = await realpath(
     await mkdtemp(path.join(tmpdir(), "nitro-framework-config-")),
   );
@@ -25,7 +25,7 @@ it("passes the app's Release plugin configuration to the public Nitro UI bundler
       ),
       writeFile(
         path.join(bundler, "release.mjs"),
-        "export const staticFrameworkId = (...args) => JSON.stringify(args);",
+        "export const buildFullSurfaceFramework = (...args) => ({ frameworkId: JSON.stringify(args) });",
       ),
       writeFile(
         path.join(app, "app.json"),
@@ -58,9 +58,12 @@ it("passes the app's Release plugin configuration to the public Nitro UI bundler
 
     expect(JSON.parse(stdout)).toEqual([
       path.join(app, "src/app.tsx"),
-      "android",
-      false,
-      { root: app, entries: plugins },
+      {
+        mode: "production",
+        platform: "android",
+        reactCompiler: false,
+        appPlugins: { root: app, entries: plugins },
+      },
     ]);
   } finally {
     await rm(app, { recursive: true, force: true });

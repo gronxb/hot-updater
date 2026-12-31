@@ -5,6 +5,7 @@ import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
+import { signalProcessGroup } from "../process-group.ts";
 import {
   buildControlServerEnv,
   resolveControlBaseUrl,
@@ -72,11 +73,7 @@ async function stopChild(child: ChildProcess, detached = false): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) return;
   const signal = (value: NodeJS.Signals) => {
     if (detached && child.pid) {
-      try {
-        process.kill(-child.pid, value);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
-      }
+      signalProcessGroup(child, value);
     } else child.kill(value);
   };
   let forced = false;

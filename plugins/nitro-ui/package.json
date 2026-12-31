@@ -1,9 +1,11 @@
 {
   "name": "@hot-updater/nitro-ui",
-  "private": true,
   "type": "module",
   "version": "1.2.15",
   "nitroUI": {
+    "ios": {
+      "appInitializer": "hotUpdaterNitroInstallOTA"
+    },
     "android": {
       "activityInitializer": "com.margelo.nitro.hotupdater.HotUpdaterActivityInitializer"
     }
@@ -24,11 +26,12 @@
   },
   "files": [
     "dist",
-    "patches",
+    "scripts/bundle-ota.mjs",
     "scripts/fingerprint-inputs.mjs",
     "scripts/framework-id.mjs",
     "metadata.json",
     "package.json",
+    "android/nitro-ui.cmake",
     "android/nitro-ui.gradle",
     "android/nitro-ui.settings.gradle",
     "android/src",

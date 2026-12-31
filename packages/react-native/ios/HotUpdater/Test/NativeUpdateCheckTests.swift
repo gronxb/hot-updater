@@ -1371,6 +1371,46 @@ struct NativeUpdateCheckTests {
     func encodesURIComponentsAsJavaScript() {
         #expect(NativeUpdateChecker.encodeURIComponent("a b/c?d=e&f+g!~*'()") == "a%20b%2Fc%3Fd%3De%26f%2Bg!~*'()")
     }
+
+    @Test
+    func checkAndInstallHoldBackgroundTimeAndAbortStagingOnExpiration() async throws {
+        let host = FakeUpdateHost()
+        let background = CheckerBackgroundExecution()
+        let responses = Responses([
+            NativeUpdateResponse(status: 200, headers: [:], body: catalog(releases: [descriptor(release1, bundle1)])),
+            NativeUpdateResponse(status: 200, headers: [:], body: artifactBody),
+        ])
+        let transport = FakeUpdateTransport { url, _ in
+            #expect(background.isHeld)
+            if url.path.contains("/artifacts/") {
+                background.expire()
+            }
+            return responses.next()
+        }
+        let checker = NativeUpdateChecker(
+            host: host,
+            transport: transport,
+            backgroundExecution: background,
+            now: { frozenNow }
+        )
+
+        let checked = try await checker.checkForUpdate(options())
+        let update = try #require(checked)
+        #expect(background.names == ["HotUpdaterCheckForUpdate"])
+        #expect(background.begun == 1)
+        #expect(background.ended == 1)
+
+        do {
+            _ = try await checker.updateBundle(update, onProgress: nil)
+            Issue.record("Expected URLError.cancelled after background expiration during resolveArtifact")
+        } catch let error as URLError {
+            #expect(error.code == .cancelled)
+        }
+        #expect(host.stagedParams.isEmpty)
+        #expect(background.names == ["HotUpdaterCheckForUpdate", "HotUpdaterInstallSelection"])
+        #expect(background.begun == 2)
+        #expect(background.ended == 2)
+    }
 }
 
 // MARK: - Fixtures
@@ -1477,6 +1517,61 @@ private func parseEvents(_ value: String?) -> [[String: Any]] {
 }
 
 // MARK: - Fakes
+
+private final class CheckerBackgroundExecution: BackgroundExecution, @unchecked Sendable {
+    private let lock = NSLock()
+    private var entries: [(expiration: () -> Void, token: BackgroundExecutionToken)] = []
+    private var begunNames: [String] = []
+    private var endedCount = 0
+
+    var names: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return begunNames
+    }
+
+    var begun: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return begunNames.count
+    }
+
+    var ended: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return endedCount
+    }
+
+    var isHeld: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return begunNames.count > endedCount
+    }
+
+    func begin(name: String, expiration: @escaping () -> Void) -> BackgroundExecutionToken {
+        let token = BackgroundExecutionToken { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            self.endedCount += 1
+            self.lock.unlock()
+        }
+        lock.lock()
+        begunNames.append(name)
+        entries.append((expiration, token))
+        lock.unlock()
+        return token
+    }
+
+    func expire() {
+        lock.lock()
+        let current = entries
+        lock.unlock()
+        for entry in current {
+            entry.expiration()
+            entry.token.end()
+        }
+    }
+}
 
 private final class Flag: @unchecked Sendable {
     private let lock = NSLock()

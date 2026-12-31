@@ -155,7 +155,7 @@ export async function fingerprintNitroInputs(
 ): Promise<NativeFingerprint> {
   const { platform } = options;
   const otherPlatform =
-    platform === "ios" ? /^android$/u : /^(?:ios|apple|macos)$/u;
+    platform === "ios" ? /^android$/u : /^(?:ios(?:-.*)?|apple|macos)$/u;
   const sources: NativeFingerprintSource[] = [];
   const contents = (id: string, value: string) =>
     sources.push({
