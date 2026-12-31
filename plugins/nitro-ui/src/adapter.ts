@@ -53,16 +53,34 @@ const parseFrameworkId = (stdout: string): string | undefined => {
   }
 };
 
+export interface NitroUIConfig extends BuildAdapterConfig {
+  /**
+   * Emit a composed Hermes source map (`index.ios.bundle.map` /
+   * `index.android.bundle.map`) beside the bytecode in the build directory.
+   * Source maps stay out of the OTA archive shipped to devices so crash
+   * reporting plugins (Sentry, Datadog, Bugsnag) can upload them.
+   * @default false
+   */
+  sourcemap?: boolean;
+}
+
 /**
  * Builds each update as the app bytecode a Release build of these sources runs
  * on Nitro UI 0.8+'s full-surface static framework (`ota.enabled: true`), and
  * returns a compatibility key so only a binary with the same framework selects it.
  */
 export const nitroUI =
-  ({ outDir = ".hot-updater/nitro-ui" }: BuildAdapterConfig = {}) =>
+  ({
+    outDir = ".hot-updater/nitro-ui",
+    sourcemap = false,
+  }: NitroUIConfig = {}) =>
   ({ cwd }: BuildAdapterArgs): BuildAdapter => ({
     name: "nitro-ui",
     runtime: nitroUIRuntime,
+    archiveFiles: (paths) =>
+      paths
+        .filter((file) => !file.endsWith(".map"))
+        .map((source) => ({ source, name: source })),
     nativeBuild: {
       fingerprintPackage: "@hot-updater/nitro-ui",
       fingerprint: (options) => nitroUIFingerprint(cwd, options),
@@ -81,12 +99,15 @@ export const nitroUI =
       const buildPath = path.resolve(cwd, outDir, platform, bundleId);
       const bytecode = path.join(buildPath, artifactEntry[platform]);
       const assetsDir = path.join(buildPath, "assets");
+      const args = [
+        bundleOtaScript,
+        platform,
+        bytecode,
+        assetsDir,
+        ...(sourcemap ? ["--sourcemap"] : []),
+      ];
       try {
-        const { stdout } = await run(
-          "bun",
-          [bundleOtaScript, platform, bytecode, assetsDir],
-          { cwd },
-        ).catch((error: unknown) => {
+        const { stdout } = await run("bun", args, { cwd }).catch((error: unknown) => {
           throw new Error(
             `The Nitro UI bundler couldn't build the OTA bundle. ${RELEASE_TOOLCHAIN_HINT}`,
             { cause: error },

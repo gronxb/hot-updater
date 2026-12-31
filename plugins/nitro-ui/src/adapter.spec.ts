@@ -102,6 +102,31 @@ describe("nitroUI build", () => {
     },
   );
 
+  it("passes --sourcemap when sourcemap is enabled and excludes .map files from the device archive", async () => {
+    const stdout = `${JSON.stringify({ frameworkId })}\n`;
+    answer({ stdout });
+
+    const adapter = nitroUI({ sourcemap: true })({ cwd });
+    const result = await adapter.build({ platform: "ios" });
+    const [bundle] = commands();
+    expect(bundle?.slice(2)).toEqual([
+      "ios",
+      path.join(result.buildPath, "index.ios.bundle"),
+      path.join(result.buildPath, "assets"),
+      "--sourcemap",
+    ]);
+    expect(
+      adapter.archiveFiles?.([
+        "index.ios.bundle",
+        "index.ios.bundle.map",
+        "assets/logo@2x.png",
+      ]),
+    ).toEqual([
+      { source: "index.ios.bundle", name: "index.ios.bundle" },
+      { source: "assets/logo@2x.png", name: "assets/logo@2x.png" },
+    ]);
+  });
+
   it("removes the build directory when bundling fails", async () => {
     answer({ error: new Error("compile error") });
 
