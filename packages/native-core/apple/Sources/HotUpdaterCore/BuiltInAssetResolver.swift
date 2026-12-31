@@ -3,6 +3,15 @@ import Foundation
 protocol BuiltInAssetResolver: AnyObject {
     func use(bundle: Bundle, embedded: URL?)
     func copyIfMatches(assetPath: String, expectedHash: String, destination: String) -> Bool
+    /// Until `endBatch`, copies share one index write.
+    func beginBatch()
+    /// Does nothing when no batch is open.
+    func endBatch()
+}
+
+extension BuiltInAssetResolver {
+    func beginBatch() {}
+    func endBatch() {}
 }
 
 final class IOSBuiltInAssetResolver: BuiltInAssetResolver {
@@ -27,6 +36,9 @@ final class IOSBuiltInAssetResolver: BuiltInAssetResolver {
     // written: one OTA's copies share one lookup and one read of the index.
     private var cachedPackageIdentity: (bundlePath: String, identity: String)?
     private var cachedIndex: CachedIndex?
+    // Inside a batch, the index is written once, at its end.
+    private var isBatching = false
+    private var hasUnwrittenIndex = false
 
     init(cacheURL: URL, defaultBundle: @escaping () -> Bundle = { RuntimeConfiguration.shared.bundle },
          artifactEntryPath: String,
@@ -77,8 +89,27 @@ final class IOSBuiltInAssetResolver: BuiltInAssetResolver {
         }
 
         index.locators[assetPath] = locator
-        writeIndex(index)
+        if isBatching {
+            cachedIndex = index
+            hasUnwrittenIndex = true
+        } else {
+            writeIndex(index)
+        }
         return true
+    }
+
+    func beginBatch() {
+        lock.lock()
+        defer { lock.unlock() }
+        isBatching = true
+    }
+
+    func endBatch() {
+        lock.lock()
+        defer { lock.unlock() }
+        isBatching = false
+        if hasUnwrittenIndex, let cachedIndex { writeIndex(cachedIndex) }
+        hasUnwrittenIndex = false
     }
 
     private func resolveLocator(assetPath: String) -> String? {

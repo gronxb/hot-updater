@@ -40,6 +40,12 @@ interface BuiltInAssetResolver {
         assetPath: String,
         expectedHash: String,
     ): String? = null
+
+    /** Until [endBatch], copies share the APKs they open and one index write. */
+    fun beginBatch() = Unit
+
+    /** Does nothing when no batch is open. */
+    fun endBatch() = Unit
 }
 
 internal class AndroidBuiltInAssetResolver(
@@ -55,6 +61,9 @@ internal class AndroidBuiltInAssetResolver(
     )
 
     private val lock = Any()
+    private var isBatching = false
+    private var hasUnwrittenIndex = false
+    private val sharedApks = mutableMapOf<String, ZipFile>()
 
     // Both are fixed for this process, which an update of the package ends,
     // so one OTA's copies share one lookup and one read of the index.
@@ -85,7 +94,7 @@ internal class AndroidBuiltInAssetResolver(
             if (!copyLocatorIfMatches(locator, expectedHash, destination)) return@synchronized false
 
             index.locators[normalizedPath] = locator
-            writeIndex(index)
+            saveIndex(index)
             true
         }
 
@@ -105,7 +114,7 @@ internal class AndroidBuiltInAssetResolver(
 
             val index = readIndex(packageIdentity)
             index.locators[normalizedPath] = locator
-            writeIndex(index)
+            saveIndex(index)
             packagedHash
         }
 
@@ -156,7 +165,34 @@ internal class AndroidBuiltInAssetResolver(
             emptyMap()
         }
 
-    override fun readAsset(assetPath: String): ByteArray? = resolveLocator(assetPath)?.let(::openLocator)?.use { it.readBytes() }
+    override fun readAsset(assetPath: String): ByteArray? =
+        synchronized(lock) { resolveLocator(assetPath)?.let(::openLocator)?.use { it.readBytes() } }
+
+    override fun beginBatch() = synchronized(lock) { isBatching = true }
+
+    override fun endBatch() =
+        synchronized(lock) {
+            isBatching = false
+            sharedApks.values.forEach { runCatching { it.close() } }
+            sharedApks.clear()
+            if (hasUnwrittenIndex) cachedIndex?.let(::writeIndex)
+            hasUnwrittenIndex = false
+        }
+
+    private fun saveIndex(index: CachedIndex) {
+        if (isBatching) hasUnwrittenIndex = true else writeIndex(index)
+    }
+
+    /**
+     * An opened [apk] and whether the caller closes it. Opening one reads the
+     * whole table of its entries, so a batch opens each APK once.
+     */
+    private fun openApk(apk: File): Pair<ZipFile, Boolean> =
+        if (isBatching) {
+            sharedApks.getOrPut(apk.absolutePath) { ZipFile(apk) } to false
+        } else {
+            ZipFile(apk) to true
+        }
 
     private fun resolveLocator(assetPath: String): String? {
         if (assetPath == artifactEntryPath) {
@@ -205,8 +241,11 @@ internal class AndroidBuiltInAssetResolver(
             val entry = value.string?.toString() ?: return null
             installedApks().firstNotNullOfOrNull { apk ->
                 try {
-                    ZipFile(apk).use { zip ->
+                    val (zip, isOwned) = openApk(apk)
+                    try {
                         if (zip.getEntry(entry) == null) null else "zip:${apk.absolutePath}!$entry"
+                    } finally {
+                        if (isOwned) zip.close()
                     }
                 } catch (_: Exception) {
                     null
@@ -288,10 +327,10 @@ internal class AndroidBuiltInAssetResolver(
                     if (separator < 0) return null
                     val apk = File(locator.substring(4, separator))
                     if (installedApks().none { it.absolutePath == apk.absolutePath }) return null
-                    val zip = ZipFile(apk)
+                    val (zip, isOwned) = openApk(apk)
                     val entry =
                         zip.getEntry(locator.substring(separator + 1)) ?: run {
-                            zip.close()
+                            if (isOwned) zip.close()
                             return null
                         }
                     val stream = zip.getInputStream(entry)
@@ -306,7 +345,7 @@ internal class AndroidBuiltInAssetResolver(
 
                         override fun close() {
                             stream.close()
-                            zip.close()
+                            if (isOwned) zip.close()
                         }
                     }
                 }
