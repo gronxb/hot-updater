@@ -280,6 +280,44 @@ The Console's [Native builds](/docs/guides/native-build#native-builds-in-the-con
 page shows a build's built-in bundle and the patches from it, and whether a
 served OTA downloads as a patch or as the full bundle.
 
+#### Image densities on Android
+
+By default, Google Play installs only the images for the device's screen density
+from an App Bundle. The OTA manifest lists every density in the build, so the
+first OTA downloads the rest, even when only JavaScript changed. In an app with
+many images, that makes the first OTA slower and adds traffic to your storage,
+plus a request for each image on the per-file route. Later OTAs can reuse the
+downloaded images.
+
+To avoid it, turn off the density split:
+
+```groovy title="android/app/build.gradle"
+android {
+  bundle {
+    density {
+      enableSplit = false // [!code ++]
+    }
+  }
+}
+```
+
+With Expo, when `expo prebuild` generates `android/`, make this change in a
+[config plugin](https://docs.expo.dev/config-plugins/plugins/) instead.
+
+| Density split | Store download | First OTA |
+| --- | --- | --- |
+| On (default) | Images for the device's density | Downloads the images for the other densities |
+| Off | Images for every density, so the app is larger | Reuses the unchanged images |
+
+The setting takes effect with the next store build. To see how much larger the
+app gets, build the `.aab` both ways, make an APK set from each with
+`bundletool build-apks`, and compare the estimated downloads for one device with
+[`bundletool get-size total`](https://developer.android.com/tools/bundletool#measure_size):
+
+```bash
+bundletool get-size total --apks=app.apks --device-spec=device.json
+```
+
 ### Later OTA updates
 
 On the per-file route, later updates can be assembled from smaller pieces:
