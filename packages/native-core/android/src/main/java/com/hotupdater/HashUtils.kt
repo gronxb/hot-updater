@@ -2,6 +2,7 @@ package com.hotupdater
 
 import android.util.Log
 import java.io.File
+import java.io.InputStream
 import java.security.MessageDigest
 
 /**
@@ -20,6 +21,26 @@ object HashUtils {
             var bytesRead: Int
             while (input.read(buffer).also { bytesRead = it } != -1) {
                 digest.update(buffer, 0, bytesRead)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * Copies [input] to [destination] and returns the SHA-256 of the bytes it
+     * wrote. A failure leaves whatever was written, for the caller to delete.
+     */
+    internal fun copyAndHash(
+        input: InputStream,
+        destination: File,
+    ): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        destination.outputStream().use { output ->
+            val buffer = ByteArray(8192)
+            var bytesRead: Int
+            while (input.read(buffer).also { bytesRead = it } != -1) {
+                digest.update(buffer, 0, bytesRead)
+                output.write(buffer, 0, bytesRead)
             }
         }
         return digest.digest().joinToString("") { "%02x".format(it) }

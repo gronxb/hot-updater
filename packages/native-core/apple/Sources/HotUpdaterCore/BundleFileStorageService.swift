@@ -962,6 +962,21 @@ class BundleFileStorageService: BundleStorageService {
         }
     }
 
+    /// Whether the file at `path`, from a bundle whose manifest lists `listed`
+    /// for it, may hold the bytes of `asset`. Told without reading the file, so
+    /// the copy still has to be checked.
+    private func mayHoldAsset(
+        _ asset: ParsedManifestAsset,
+        atPath path: String,
+        listed: ParsedManifestAsset?
+    ) -> Bool {
+        if let listed, listed.fileHash.caseInsensitiveCompare(asset.fileHash) != .orderedSame { return false }
+        guard let attributes = try? fileSystem.attributesOfItem(atPath: path),
+              attributes[.type] as? FileAttributeType == .typeRegular else { return false }
+        guard let expectedByteSize = asset.byteSize else { return true }
+        return (attributes[.size] as? NSNumber)?.int64Value == expectedByteSize
+    }
+
     private func verifyManifestAssetFile(
         atPath path: String,
         asset: ParsedManifestAsset
@@ -3437,6 +3452,7 @@ class BundleFileStorageService: BundleStorageService {
             try pruneStagingDirectory(tmpDir, assets: Set(targetManifest.assets.keys))
             let sortedAssets = targetManifest.assets.sorted { $0.key < $1.key }
             let localDirectories = [currentBundleDir, realDir].compactMap { $0 }.filter { fileSystem.fileExists(atPath: $0) }
+            let localManifests = localDirectories.map { readManifest(in: $0).flatMap(parseBundleManifest(from:)) }
             var downloads: [String: ChangedAssetDescriptor] = [:]
             for (index, asset) in sortedAssets.enumerated() {
                 // Local preparation has its own progress interval, with no download files.
@@ -3459,10 +3475,9 @@ class BundleFileStorageService: BundleStorageService {
 
                 var reused = false
                 // The cached target is only a candidate, just like the active OTA.
-                for directory in localDirectories {
+                for (directory, manifest) in zip(localDirectories, localManifests) {
                     guard let sourcePath = try? FileUtilities.fileURL(for: assetPath, destinationRoot: directory).path,
-                          (try? fileSystem.attributesOfItem(atPath: sourcePath)[.type] as? FileAttributeType) == .typeRegular,
-                          (try? verifyManifestAssetFile(atPath: sourcePath, asset: expectedAsset)) != nil else { continue }
+                          mayHoldAsset(expectedAsset, atPath: sourcePath, listed: manifest?.assets[assetPath]) else { continue }
                     do {
                         try self.fileSystem.copyItem(atPath: sourcePath, toPath: destinationPath)
                         try verifyManifestAssetFile(atPath: destinationPath, asset: expectedAsset)

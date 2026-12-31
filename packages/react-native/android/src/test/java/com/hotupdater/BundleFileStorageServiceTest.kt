@@ -2494,6 +2494,39 @@ class BundleFileStorageServiceTest {
         }
 
     @Test
+    fun `the running bundle's manifest picks the files to copy`() =
+        runBlocking {
+            val root = temporaryFolder.newFolder("candidates")
+            val target = mapOf("index.android.bundle" to "bundle-2", "assets/same.png" to "same")
+            val hashes = target.mapValues { sha256(root, it.value) }
+            val manifest = manifestJson("target", hashes, byteSizes = target.mapValues { it.value.length.toLong() })
+            val current = createBundleDir(root, "current")
+            // Holds the target's bytes, so a copy of it would pass: only the
+            // manifest beside it tells it apart.
+            target.forEach { (path, content) -> writeFile(current, path, content) }
+            writeFile(current, "manifest.json", manifestJson("current", hashes + ("index.android.bundle" to sha256(root, "bundle-1"))))
+            writeMetadata(root, BundleMetadata(isolationKey = TEST_ISOLATION_KEY, stableBundleId = "current"))
+            val downloads =
+                MappingDownloadService(
+                    mapOf(
+                        "https://example.com/manifest.json" to manifest,
+                        "https://example.com/index.android.bundle" to "bundle-2",
+                    ),
+                )
+            val service = createService(root, downloadService = downloads, builtInAssetResolver = MappingBuiltInAssetResolver(emptyMap()))
+
+            service.updateBundle(
+                "target",
+                "https://example.com/manifest.json",
+                sha256(root, manifest),
+                hashes.mapValues { (path, hash) -> ChangedAssetDescriptor("https://example.com/$path", hash) },
+            ) {}
+
+            assertEquals(listOf("https://example.com/manifest.json", "https://example.com/index.android.bundle"), downloads.calls)
+            assertEquals("same", File(bundleStoreDir(root), "target/assets/same.png").readText())
+        }
+
+    @Test
     fun `independent downloads overlap with at most sixteen active requests`() =
         runBlocking {
             val root = temporaryFolder.newFolder("parallel-originals")

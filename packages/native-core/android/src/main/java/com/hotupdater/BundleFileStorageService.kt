@@ -1223,13 +1223,32 @@ class BundleFileStorageService(
         return bundleDir.takeIf { it.exists() }
     }
 
-    private fun copyBundleFile(
+    /**
+     * Copies [source] to [destination] and checks the bytes it wrote against
+     * [asset], so the file is read once.
+     */
+    private fun copyVerifiedAsset(
         source: File,
         destination: File,
+        asset: ParsedManifestAsset,
     ) {
-        destination.parentFile?.mkdirs()
-        source.copyTo(destination, overwrite = true)
+        val copiedHash = source.inputStream().use { HashUtils.copyAndHash(it, destination) }
+        verifyManifestAssetHash(copiedHash, asset)
     }
+
+    /**
+     * Whether [file], from a bundle whose manifest lists [listed] for it, may
+     * hold the bytes of [asset]. Told without reading the file, so the copy
+     * still has to be checked.
+     */
+    private fun mayHoldAsset(
+        file: File,
+        listed: ParsedManifestAsset?,
+        asset: ParsedManifestAsset,
+    ): Boolean =
+        file.isFile &&
+            (listed == null || listed.fileHash.equals(asset.fileHash, ignoreCase = true)) &&
+            (asset.byteSize == null || asset.byteSize == file.length())
 
     private fun verifyManifestAssetFile(
         file: File,
@@ -1239,6 +1258,13 @@ class BundleFileStorageService(
             HashUtils.calculateSHA256(file)
                 ?: throw SignatureVerificationException.FileReadFailed()
 
+        verifyManifestAssetHash(actualHash, asset)
+    }
+
+    private fun verifyManifestAssetHash(
+        actualHash: String,
+        asset: ParsedManifestAsset,
+    ) {
         if (!actualHash.equals(asset.fileHash, ignoreCase = true)) {
             throw SignatureVerificationException.FileHashMismatch()
         }
@@ -2915,6 +2941,7 @@ class BundleFileStorageService(
                 updateStep(UpdateFailureStage.INSTALL, UpdateFailureResource.FILE) {
                     val targetEntries = targetManifest.assets.entries.sortedBy { it.key }
                     val localDirectories = listOfNotNull(activeBundleDir, finalBundleDir).distinct().filter { it.isDirectory }
+                    val localManifests = localDirectories.associateWith { parseBundleManifestFromFile(File(it, "manifest.json")) }
                     val downloads = mutableMapOf<String, ChangedAssetDescriptor>()
                     targetEntries.forEachIndexed { index, (assetPath, expectedAsset) ->
                         progressCallback(
@@ -2933,14 +2960,8 @@ class BundleFileStorageService(
                         var reused = false
                         for (directory in localDirectories) {
                             val sourceFile = RelativePathResolver.resolveInside(directory, assetPath) ?: continue
-                            val sourceMatches =
-                                sourceFile.isFile && runCatching { verifyManifestAssetFileOrThrow(sourceFile, expectedAsset) }.isSuccess
-                            if (!sourceMatches) continue
-                            if (runCatching {
-                                    copyBundleFile(sourceFile, targetFile)
-                                    verifyManifestAssetFileOrThrow(targetFile, expectedAsset)
-                                }.isSuccess
-                            ) {
+                            if (!mayHoldAsset(sourceFile, localManifests[directory]?.assets?.get(assetPath), expectedAsset)) continue
+                            if (runCatching { copyVerifiedAsset(sourceFile, targetFile, expectedAsset) }.isSuccess) {
                                 reused = true
                                 break
                             }

@@ -2500,6 +2500,48 @@ struct BundleFileStorageServiceTests {
             "cached target bytes must be verified/repaired before staging")
     }
 
+    /// The running bundle's file holds the target's bytes, so a copy of it would
+    /// pass: only the manifest beside it tells it apart.
+    @Test
+    func theRunningBundlesManifestPicksTheFilesToCopy() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let target = ["index.ios.bundle": Data("bundle-2".utf8), "assets/same.png": Data("same".utf8)]
+        let hashes = try target.mapValues { try #require(sha256($0, in: root)) }
+        let manifest = try makeManifestData(bundleId: "target", assets: hashes)
+        let current = try createBundleDirectory(documentsDirectory: root, bundleId: "current")
+        try FileManager.default.createDirectory(
+            at: current.appendingPathComponent("assets"), withIntermediateDirectories: true
+        )
+        for (path, bytes) in target { try bytes.write(to: current.appendingPathComponent(path)) }
+        let oldHash = try #require(sha256(Data("bundle-1".utf8), in: root))
+        try makeManifestData(bundleId: "current", assets: hashes.merging(["index.ios.bundle": oldHash]) { $1 })
+            .write(to: current.appendingPathComponent("manifest.json"))
+        try writeMetadata(documentsDirectory: root,
+            BundleMetadata(isolationKey: testIsolationKey, stableBundleId: "current"))
+        let preferences = InMemoryPreferencesService()
+        try preferences.setItem(current.appendingPathComponent("index.ios.bundle").path, forKey: "HotUpdaterBundleURL")
+        let manifestURL = URL(string: "https://example.com/manifest.json")!
+        let bundleURL = URL(string: "https://example.com/index.ios.bundle")!
+        let downloads = MappingDownloadService(contents: [
+            manifestURL: manifest, bundleURL: target["index.ios.bundle"]!,
+        ])
+        let service = makeStorageService(documentsDirectory: root,
+            preferences: preferences, downloadService: downloads,
+            builtInAssetResolver: MappingBuiltInAssetResolver(contents: [:]))
+
+        let result = updateBundle(service, bundleId: "target", manifestURL: manifestURL,
+            manifestHash: try #require(sha256(manifest, in: root)),
+            assets: hashes.reduce(into: [:]) {
+                $0[$1.key] = ChangedAssetDescriptor(
+                    fileUrl: URL(string: "https://example.com/\($1.key)")!, fileHash: $1.value
+                )
+            })
+
+        #expect(result.failureError == nil)
+        #expect(downloads.requestedURLs == [manifestURL, bundleURL])
+    }
+
     @Test
     func progressCountsOnlyNetworkAssets() throws {
         let root = try makeWorkingDirectory()
