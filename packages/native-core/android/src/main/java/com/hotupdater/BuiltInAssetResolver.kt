@@ -12,6 +12,11 @@ interface BuiltInAssetResolver {
     /** Read bytes retained by the native target for the initial app. */
     fun readAsset(assetPath: String): ByteArray? = null
 
+    /**
+     * Copies the built-in asset at [assetPath] when its SHA-256 is
+     * [expectedHash]. True means the bytes in [destination] have that hash:
+     * the caller does not hash them again.
+     */
     fun copyIfMatches(
         assetPath: String,
         expectedHash: String,

@@ -19,6 +19,8 @@ import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
+import java.security.KeyPairGenerator
+import java.security.Signature
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -1638,6 +1640,7 @@ class BundleFileStorageServiceTest {
         runBlocking {
             val rootDir = temporaryFolder.newFolder("corrupt-current-asset")
             val preferences = InMemoryPreferencesService()
+            writeMetadata(rootDir, BundleMetadata(isolationKey = TEST_ISOLATION_KEY, stableBundleId = "active-bundle"))
             val targetContent = "verified-target-bundle"
             val targetHash = sha256(rootDir, targetContent)
             val activeDir = createBundleDir(rootDir, "active-bundle")
@@ -3863,6 +3866,98 @@ class BundleFileStorageServiceTest {
         }
     }
 
+    /** A file needs its own signature, however it got into the new bundle. */
+    @Test
+    fun `a signed app refuses a file with another file's signature`() =
+        runBlocking {
+            for (source in listOf("downloaded", "built in", "current bundle", "patched")) {
+                for (isOwnSignature in listOf(true, false)) {
+                    val name = "$source ${if (isOwnSignature) "own" else "other"}"
+                    val root = temporaryFolder.newFolder(name)
+                    val hash = sha256(root, PATCHED_CONTENT)
+                    val manifest = signedManifestJson(hash, signedHash = if (isOwnSignature) hash else sha256(root, "other"))
+                    val patchBytes = Base64.getDecoder().decode(BsdiffPatchTest.BSDIFF_PATCH_FIXTURE_BASE64)
+                    val preferences = InMemoryPreferencesService()
+                    if (source == "current bundle" || source == "patched") {
+                        val content = if (source == "patched") BASE_CONTENT else PATCHED_CONTENT
+                        val base = createCompleteBundle(root, "base-bundle", content)
+                        writeMetadata(root, BundleMetadata(isolationKey = TEST_ISOLATION_KEY, stagingBundleId = "base-bundle"))
+                        preferences.setItem("HotUpdaterBundleURL", File(base, "index.android.bundle").absolutePath)
+                    }
+                    val patch =
+                        BsdiffPatchDescriptor(
+                            algorithm = "bsdiff",
+                            baseBundleId = "base-bundle",
+                            baseFileHash = sha256(root, BASE_CONTENT),
+                            patchFileHash = sha256(root, patchBytes),
+                            patchUrl = PATCH_URL,
+                        )
+                    val downloads =
+                        BinaryMappingDownloadService(
+                            mapOf(
+                                MANIFEST_URL to manifest.toByteArray(),
+                                BUNDLE_URL to PATCHED_CONTENT.toByteArray(),
+                                PATCH_URL to patchBytes,
+                            ),
+                        )
+                    val service =
+                        createService(
+                            root,
+                            preferences = preferences,
+                            downloadService = downloads,
+                            builtInAssetResolver =
+                                MappingBuiltInAssetResolver(
+                                    if (source == "built in") mapOf("index.android.bundle" to PATCHED_CONTENT) else emptyMap(),
+                                ),
+                            publicKey = signingPublicKey,
+                        )
+
+                    val result =
+                        runCatching {
+                            service.updateBundle(
+                                "target",
+                                MANIFEST_URL,
+                                "sig:" + sign(sha256(root, manifest)),
+                                mapOf(
+                                    "index.android.bundle" to
+                                        ChangedAssetDescriptor(BUNDLE_URL, hash, patch = patch.takeIf { source == "patched" }),
+                                ),
+                            ) {}
+                        }
+
+                    val installed = File(bundleStoreDir(root), "target/index.android.bundle")
+                    if (isOwnSignature) {
+                        result.getOrThrow()
+                        assertEquals(name, PATCHED_CONTENT, installed.readText())
+                        val fileUrl = mapOf("downloaded" to BUNDLE_URL, "patched" to PATCH_URL)[source]
+                        assertEquals(name, listOfNotNull(MANIFEST_URL, fileUrl), downloads.calls)
+                    } else {
+                        val failure = (result.exceptionOrNull() as HotUpdaterException).failure
+                        assertEquals(name, UpdateFailureReason.SIGNATURE, failure?.reason)
+                        assertEquals(name, UpdateFailureResource.FILE, failure?.resource)
+                        assertFalse(name, installed.exists())
+                    }
+                }
+            }
+        }
+
+    @Test
+    fun `recovering an interrupted install still checks each file's signature`() {
+        for (isOwnSignature in listOf(true, false)) {
+            val root = temporaryFolder.newFolder()
+            val interrupted = createCompleteBundle(root, "target", "new")
+            val hash = sha256(root, "new")
+            File(interrupted, "manifest.json").writeText(
+                signedManifestJson(hash, signedHash = if (isOwnSignature) hash else sha256(root, "other")),
+            )
+            createCompleteBundle(root, "target.install-backup", "old", manifestBundleId = "target")
+
+            createService(root, builtInAssetResolver = MappingBuiltInAssetResolver(emptyMap()), publicKey = signingPublicKey)
+
+            assertEquals(if (isOwnSignature) "new" else "old", File(interrupted, "index.android.bundle").readText())
+        }
+    }
+
     /**
      * Updates "target" twice and says whether the first failure was remembered:
      * a remembered bundle is refused before the second makes any request.
@@ -5066,6 +5161,23 @@ class BundleFileStorageServiceTest {
                 archive?.let { put("archive", it) }
             }.toString()
 
+    /** A manifest of the platform bundle alone, whose entry has the signature of [signedHash]. */
+    private fun signedManifestJson(
+        fileHash: String,
+        signedHash: String = fileHash,
+    ): String =
+        JSONObject(manifestJson("target", mapOf("index.android.bundle" to fileHash)))
+            .apply { getJSONObject("assets").getJSONObject("index.android.bundle").put("signature", sign(signedHash)) }
+            .toString()
+
+    /** Signs a file's hash as deploy does. */
+    private fun sign(fileHash: String): String {
+        val signer = Signature.getInstance("SHA256withRSA")
+        signer.initSign(signingKeys.private)
+        signer.update(fileHash.chunked(2).map { it.toInt(16).toByte() }.toByteArray())
+        return Base64.getEncoder().encodeToString(signer.sign())
+    }
+
     private fun archiveJson(
         rootDir: File,
         bytes: ByteArray,
@@ -5103,6 +5215,10 @@ class BundleFileStorageServiceTest {
     }
 
     companion object {
+        private val signingKeys by lazy { KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair() }
+        private val signingPublicKey by lazy {
+            "-----BEGIN PUBLIC KEY-----\n${Base64.getEncoder().encodeToString(signingKeys.public.encoded)}\n-----END PUBLIC KEY-----"
+        }
         private const val TEST_ISOLATION_KEY = "test-isolation-key"
         private const val MIN_BUNDLE_ID = "0190a1b2-c3d4-7000-8000-000000000000"
         private const val NIL_UUID = "00000000-0000-0000-0000-000000000000"
