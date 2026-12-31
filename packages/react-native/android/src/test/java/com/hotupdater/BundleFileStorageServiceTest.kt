@@ -3813,6 +3813,27 @@ class BundleFileStorageServiceTest {
         }
 
     @Test
+    fun `a deferred files request returning an invalid URL after a corrupt patch reports downloading phase`() =
+        runBlocking {
+            val update = PatchUpdate(temporaryFolder.newFolder("ask-invalid-after-corrupt-patch"))
+            val resolver =
+                object : ArtifactFileResolver {
+                    override suspend fun resolve(paths: List<String>): Map<String, ResolvedArtifactFile> =
+                        paths.associateWith { ResolvedArtifactFile("file:///tmp/payload", null) }
+                }
+
+            val result = update.run(servedPatch = "not a bsdiff patch".toByteArray(), resolver = resolver)
+
+            val failure = result.exceptionOrNull() as HotUpdaterException
+            assertEquals(UpdateFailureReason.INVALID_RESPONSE, failure.failure?.reason)
+            assertEquals(UpdateFailureResource.FILE, failure.failure?.resource)
+            val report = JSONObject(createService(update.root).getLastInstallReport()!!)
+            val error = report.getJSONObject("error")
+            assertEquals("downloading", error.getString("phase"))
+            assertEquals("INVALID_RESPONSE", error.getString("code"))
+        }
+
+    @Test
     fun `a patch that cannot produce its file falls back to the file`() =
         runBlocking {
             val corruptPatch = PatchUpdate(temporaryFolder.newFolder("patch-fallback-corrupt"))
