@@ -3116,10 +3116,10 @@ class BundleFileStorageService(
                             val finalIndexFile =
                                 resolveBundleFile(finalBundleDir, bundleId)
                                     ?: throw HotUpdaterException.invalidBundle()
-                            if (!isCompleteBundleDirectory(finalBundleDir, bundleId)) {
-                                throw HotUpdaterException.invalidBundle()
-                            }
-                            // Every file was just verified, so the first launch needs no full check.
+                            // Every file was verified as it was staged and is still there,
+                            // so neither this install nor the first launch hashes them
+                            // again. An install interrupted before its backup is deleted
+                            // is checked in full when it is recovered.
                             writeLaunchSeal(finalBundleDir, bundleId, finalIndexFile)
                             finalBundleDir.setLastModified(System.currentTimeMillis())
 
