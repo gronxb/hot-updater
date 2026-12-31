@@ -1,5 +1,19 @@
 # @hot-updater/nitro-ui
 
+## 1.2.15
+
+### Patch Changes
+
+- Updated dependencies [7dd51e4]
+- Updated dependencies [af0cc9d]
+- Updated dependencies [6692959]
+- Updated dependencies [7dd51e4]
+- Updated dependencies [d2c6eaa]
+  - @hot-updater/native-core@1.2.15
+  - @hot-updater/protocol@1.2.15
+  - @hot-updater/plugin-insights@1.2.15
+  - @hot-updater/plugin-remote-config@1.2.15
+
 ## 1.2.14
 
 ### Patch Changes

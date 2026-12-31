@@ -1,5 +1,15 @@
 # @hot-updater/native-core
 
+## 1.2.15
+
+### Patch Changes
+
+- 7dd51e4: An install that downloads more than 100 files asks for their URLs in up to four requests at a time instead of one after another, on Android and iOS.
+- af0cc9d: Preparing the files an install already has does less work for each, on Android and iOS. With 40 files or more, progress in that step is reported 20 to 30 times instead of once per file. The index of built-in files is written at most once per install, and Android opens each APK at most once for all the files it copies.
+- 6692959: Keep install reports in the downloading phase during deferred file URL fallback requests, check cancellation after acquiring an Android files-request permit, and ensure unbatched Android APK streams always close their `ZipFile`.
+- 7dd51e4: An install that downloads nothing but the patch of the JS bundle asks for the whole bundle's URL only when the patch cannot be used, on Android and iOS.
+- d2c6eaa: An install hashes each file it keeps once, on Android and iOS. A file it copies from an installed bundle, takes from the app, or patches is checked once, when it is staged. Android no longer hashes the whole bundle again after moving it into place.
+
 ## 1.2.14
 
 ## 1.2.13
