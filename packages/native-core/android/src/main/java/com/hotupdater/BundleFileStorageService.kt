@@ -300,6 +300,12 @@ class BundleFileStorageService(
         private const val TAG = "BundleStorage"
         private const val MAX_SAFE_INTEGER = 9_007_199_254_740_991L
         private const val NIL_UUID = "00000000-0000-0000-0000-000000000000"
+
+        /**
+         * How often staging local files reports progress. Each report crosses
+         * to JavaScript, which can take longer than staging a small file.
+         */
+        private const val LOCAL_STAGING_PROGRESS_STEPS = 20
         private val SHA256_PATTERN = Regex("^[0-9a-f]{64}$")
 
         /** Names the bundle a channel reset or built-in commit kept for its running JavaScript, for the next launch to remove. */
@@ -2911,19 +2917,23 @@ class BundleFileStorageService(
                 if (!tmpDir.isDirectory && !tmpDir.mkdirs()) throw HotUpdaterException.directoryCreationFailed()
                 pruneStagingDirectory(tmpDir, targetManifest.assets.keys)
             }
+            builtInAssetResolver.beginBatch()
             val downloads =
                 updateStep(UpdateFailureStage.INSTALL, UpdateFailureResource.FILE) {
                     val targetEntries = targetManifest.assets.entries.sortedBy { it.key }
                     val localDirectories = listOfNotNull(activeBundleDir, finalBundleDir).distinct().filter { it.isDirectory }
                     val downloads = mutableMapOf<String, ChangedAssetDescriptor>()
+                    val reportEvery = (targetEntries.size / LOCAL_STAGING_PROGRESS_STEPS).coerceAtLeast(1)
                     targetEntries.forEachIndexed { index, (assetPath, expectedAsset) ->
-                        progressCallback(
-                            UpdateProgressPayload(
-                                progress = 0.15 + 0.05 * index / targetEntries.size.coerceAtLeast(1),
-                                artifactType = "diff",
-                                details = DiffProgressDetails(totalFilesCount = 0, completedFilesCount = 0),
-                            ),
-                        )
+                        if (index % reportEvery == 0) {
+                            progressCallback(
+                                UpdateProgressPayload(
+                                    progress = 0.15 + 0.05 * index / targetEntries.size.coerceAtLeast(1),
+                                    artifactType = "diff",
+                                    details = DiffProgressDetails(totalFilesCount = 0, completedFilesCount = 0),
+                                ),
+                            )
+                        }
                         val targetFile = RelativePathResolver.resolveInside(tmpDir, assetPath) ?: throw HotUpdaterException.invalidBundle()
                         targetFile.parentFile?.mkdirs()
                         if (targetFile.isFile && runCatching { verifyManifestAssetFileOrThrow(targetFile, expectedAsset) }.isSuccess) {
@@ -2966,6 +2976,7 @@ class BundleFileStorageService(
                 updateStep(UpdateFailureStage.INSTALL, UpdateFailureResource.FILE) {
                     prepareBuiltInPatchBases(downloads, currentBundleId, tempDir)
                 }
+            builtInAssetResolver.endBatch()
             val selectedArchive = selectArchive(targetManifest, downloads, archiveUrl, currentBundleId, builtInPatchBases)
             val archiveProgress =
                 if (selectedArchive != null) {
@@ -3172,6 +3183,7 @@ class BundleFileStorageService(
             synchronized(releaseStateLock) {
                 if (activeStagingBundleId == bundleId) activeStagingBundleId = null
             }
+            builtInAssetResolver.endBatch()
         }
     }
 

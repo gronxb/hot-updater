@@ -1681,6 +1681,89 @@ struct BundleFileStorageServiceTests {
         #expect((cachedPayload["packageIdentity"] as? String)?.contains("|2|") == true)
     }
 
+    /// The index is written after the last copy and before the first download,
+    /// also when staging fails half way.
+    @Test(arguments: [false, true])
+    func anInstallWritesTheIndexOfBuiltInFilesOnce(stagingFails: Bool) throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let image = Data("built-in-image".utf8)
+        let bundle = try makeFixtureBundle(in: root, name: "Host.bundle", version: "1", assetData: image)
+        try image.write(to: bundle.bundleURL.appendingPathComponent("assets/other.png"))
+        let imageHash = try #require(sha256(image, in: root))
+        let js = Data("new bundle".utf8)
+        var assets = [
+            "assets/image.png": imageHash, "assets/other.png": imageHash,
+            "index.ios.bundle": try #require(sha256(js, in: root)),
+        ]
+        // A file cannot be staged below another file.
+        if stagingFails { assets["assets/other.png/below.png"] = imageHash }
+        let manifest = try makeManifestData(bundleId: "target", assets: assets)
+        let manifestURL = URL(string: "https://example.com/manifest.json")!
+        let cacheURL = root.appendingPathComponent("index.json")
+        let resolver = RecordingArtifactFileResolver { path in
+            // Asked for once the local files are staged.
+            let index = try? String(data: Data(contentsOf: cacheURL), encoding: .utf8)
+            #expect(index?.contains("image.png") == true && index?.contains("other.png") == true)
+            return URL(string: "https://cdn.example.com/\(path)")!
+        }
+        let service = makeStorageService(
+            documentsDirectory: root,
+            downloadService: MappingDownloadService(contents: [
+                manifestURL: manifest, URL(string: "https://cdn.example.com/index.ios.bundle")!: js,
+            ]),
+            builtInAssetResolver: IOSBuiltInAssetResolver(
+                cacheURL: cacheURL, defaultBundle: { bundle }, artifactEntryPath: ArtifactEntry.reactNative.path
+            )
+        )
+        var writtenWhileStaging = false
+
+        let result = updateBundle(service, bundleId: "target", manifestURL: manifestURL,
+            manifestHash: try #require(sha256(manifest, in: root)), assets: [:], fileResolver: resolver,
+            progressHandler: {
+                guard $0.progress > 0.15, $0.progress < 0.2 else { return }
+                writtenWhileStaging = writtenWhileStaging || FileManager.default.fileExists(atPath: cacheURL.path)
+            })
+
+        #expect((result.failureError != nil) == stagingFails)
+        #expect(!writtenWhileStaging)
+        #expect(resolver.requests == (stagingFails ? [] : [["index.ios.bundle"]]))
+        let index = try #require(String(data: Data(contentsOf: cacheURL), encoding: .utf8))
+        #expect(index.contains("image.png") && index.contains("other.png"))
+    }
+
+    @Test(arguments: [(files: 39, reports: 39), (files: 40, reports: 20), (files: 59, reports: 30)])
+    func stagingManyLocalFilesReportsProgressTwentyToThirtyTimes(files: Int, reports: Int) throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let data = Data("content".utf8)
+        let hash = try #require(sha256(data, in: root))
+        let paths = ["index.ios.bundle"] + (1..<files).map { "assets/\($0).png" }
+        let manifest = try makeManifestData(
+            bundleId: "target", assets: Dictionary(uniqueKeysWithValues: paths.map { ($0, hash) })
+        )
+        let manifestURL = URL(string: "https://example.com/manifest.json")!
+        let service = makeStorageService(
+            documentsDirectory: root, downloadService: MappingDownloadService(contents: [manifestURL: manifest]),
+            builtInAssetResolver: MappingBuiltInAssetResolver(
+                contents: Dictionary(uniqueKeysWithValues: paths.map { ($0, data) })
+            )
+        )
+        var progress: [Double] = []
+
+        let result = updateBundle(service, bundleId: "target", manifestURL: manifestURL,
+            manifestHash: try #require(sha256(manifest, in: root)),
+            assets: Dictionary(uniqueKeysWithValues: paths.map {
+                ($0, ChangedAssetDescriptor(fileUrl: URL(string: "https://example.com/\($0)")!, fileHash: hash))
+            }), progressHandler: { progress.append($0.progress) })
+
+        #expect(result.failureError == nil)
+        // The manifest's own download also ends at 0.15, so the first report is left out.
+        let staging = progress.filter { $0 > 0.15 && $0 < 0.2 }
+        #expect(staging.count == reports - 1)
+        #expect(staging == staging.sorted())
+    }
+
     @Test
     func builtInResolverUsesTheRegisteredBundleBeforeALaunch() throws {
         // A brownfield framework's native update check stages an update
@@ -6432,7 +6515,8 @@ private func updateBundle(
     assets: [String: ChangedAssetDescriptor],
     fileResolver: ArtifactFileResolver? = nil,
     selection: PersistedSelection? = nil,
-    nativeCompatibilityKey: String? = nil
+    nativeCompatibilityKey: String? = nil,
+    progressHandler: @escaping (UpdateProgressPayload) -> Void = { _ in }
 ) -> Result<UpdateDelivery, Error> {
     let completed = DispatchSemaphore(value: 0)
     var result: Result<UpdateDelivery, Error> = .failure(BundleStorageError.unknown(nil))
@@ -6445,7 +6529,7 @@ private func updateBundle(
         fileResolver: fileResolver,
         selection: selection,
         nativeCompatibilityKey: nativeCompatibilityKey,
-        progressHandler: { _ in }
+        progressHandler: progressHandler
     ) {
         result = $0
         completed.signal()

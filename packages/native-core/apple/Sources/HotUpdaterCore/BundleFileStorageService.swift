@@ -442,6 +442,9 @@ struct InstallTemporaryDirectory {
 
 class BundleFileStorageService: BundleStorageService {
     private static let maximumSafeByteSize: Int64 = 9_007_199_254_740_991
+    /// How often staging local files reports progress. Each report crosses to
+    /// JavaScript, which can take longer than staging a small file.
+    private static let localStagingProgressSteps = 20
     private static let nilUUID = "00000000-0000-0000-0000-000000000000"
     /// Files downloaded at once when the archive is not used.
     static let parallelFileDownloads = 16
@@ -3435,16 +3438,21 @@ class BundleFileStorageService: BundleStorageService {
                 throw BundleStorageError.directoryCreationFailed
             }
             try pruneStagingDirectory(tmpDir, assets: Set(targetManifest.assets.keys))
+            builtInAssetResolver.beginBatch()
+            defer { builtInAssetResolver.endBatch() }
             let sortedAssets = targetManifest.assets.sorted { $0.key < $1.key }
             let localDirectories = [currentBundleDir, realDir].compactMap { $0 }.filter { fileSystem.fileExists(atPath: $0) }
             var downloads: [String: ChangedAssetDescriptor] = [:]
+            let reportEvery = max(1, sortedAssets.count / Self.localStagingProgressSteps)
             for (index, asset) in sortedAssets.enumerated() {
                 // Local preparation has its own progress interval, with no download files.
-                progressHandler(UpdateProgressPayload(
-                    progress: 0.15 + 0.05 * Double(index) / Double(max(1, sortedAssets.count)),
-                    artifactType: "diff",
-                    details: .init(totalFilesCount: 0, completedFilesCount: 0)
-                ))
+                if index % reportEvery == 0 {
+                    progressHandler(UpdateProgressPayload(
+                        progress: 0.15 + 0.05 * Double(index) / Double(max(1, sortedAssets.count)),
+                        artifactType: "diff",
+                        details: .init(totalFilesCount: 0, completedFilesCount: 0)
+                    ))
+                }
                 let assetPath = asset.key
                 let expectedAsset = asset.value
                 let destinationPath = try FileUtilities.fileURL(for: assetPath, destinationRoot: tmpDir).path
@@ -3492,6 +3500,7 @@ class BundleFileStorageService: BundleStorageService {
                 currentBundleId: currentBundleId,
                 tempDirectory: tempDirectory
             )
+            builtInAssetResolver.endBatch()
             if shouldUseArchive(
                 archive: targetManifest.archive,
                 archiveUrl: archiveUrl,

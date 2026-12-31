@@ -1634,6 +1634,92 @@ class BundleFileStorageServiceTest {
         }
 
     @Test
+    fun `staging many local files reports progress twenty to thirty times`() =
+        runBlocking {
+            for ((files, reports) in listOf(39 to 39, 40 to 20, 59 to 30)) {
+                val root = temporaryFolder.newFolder("staging-progress-$files")
+                val builtIn = (listOf("index.android.bundle") + (1 until files).map { "assets/$it.png" }).associateWith { "content" }
+                val hash = sha256(root, "content")
+                val manifest = manifestJson("target", builtIn.mapValues { hash })
+                val downloads = MappingDownloadService(mapOf("https://example.com/manifest.json" to manifest))
+                val service = createService(root, downloadService = downloads, builtInAssetResolver = MappingBuiltInAssetResolver(builtIn))
+                val progress = CopyOnWriteArrayList<UpdateProgressPayload>()
+
+                service.updateBundle(
+                    "target",
+                    "https://example.com/manifest.json",
+                    sha256(root, manifest),
+                    builtIn.mapValues { (path, _) -> ChangedAssetDescriptor("https://example.com/$path", hash) },
+                ) { progress.add(it) }
+
+                // The manifest's own download also ends at 0.15, so the first report is left out.
+                val staging = progress.map { it.progress }.filter { it > 0.15 && it < 0.2 }
+                assertEquals("$files files", reports - 1, staging.size)
+                assertEquals(staging.sorted(), staging)
+                assertEquals("content", File(bundleStoreDir(root), "target/assets/${files - 1}.png").readText())
+            }
+        }
+
+    @Test
+    fun `an install copies built-in files in one batch that ends before the downloads`() =
+        runBlocking {
+            val manifestUrl = "https://example.com/manifest.json"
+            for (copyFails in listOf(false, true)) {
+                val root = temporaryFolder.newFolder()
+                val hashes = mapOf("assets/image.png" to "image", "index.android.bundle" to "new").mapValues { sha256(root, it.value) }
+                val manifest = manifestJson("target", hashes)
+                val events = CopyOnWriteArrayList<String>()
+                val builtIn =
+                    object : BuiltInAssetResolver {
+                        override fun copyIfMatches(
+                            assetPath: String,
+                            expectedHash: String,
+                            destination: File,
+                        ): Boolean {
+                            events += "copy"
+                            check(!copyFails) { "unreadable" }
+                            return MappingBuiltInAssetResolver(mapOf("assets/image.png" to "image"))
+                                .copyIfMatches(assetPath, expectedHash, destination)
+                        }
+
+                        override fun beginBatch() {
+                            events += "begin"
+                        }
+
+                        override fun endBatch() {
+                            events += "end"
+                        }
+                    }
+                val resolver =
+                    RecordingArtifactFileResolver {
+                        events += "ask"
+                        "https://example.com/$it"
+                    }
+
+                val downloads =
+                    MappingDownloadService(mapOf(manifestUrl to manifest, "https://example.com/index.android.bundle" to "new"))
+
+                val result =
+                    runCatching {
+                        createService(root, downloadService = downloads, builtInAssetResolver = builtIn).updateBundle(
+                            "target",
+                            manifestUrl,
+                            sha256(root, manifest),
+                            emptyMap(),
+                            fileResolver = resolver,
+                        ) {}
+                    }
+
+                assertEquals("$result", copyFails, result.isFailure)
+                assertEquals(
+                    // The install ends the batch again when it is over, which does nothing.
+                    if (copyFails) listOf("begin", "copy", "end") else listOf("begin", "copy", "copy", "end", "ask", "end"),
+                    events,
+                )
+            }
+        }
+
+    @Test
     fun `manifest driven install downloads original when matching current asset is corrupt`() =
         runBlocking {
             val rootDir = temporaryFolder.newFolder("corrupt-current-asset")
