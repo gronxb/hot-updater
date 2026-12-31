@@ -1,3 +1,5 @@
+mod bsdiff;
+
 const MIN_HEADER_LEN: u32 = 128;
 const EXEC_MAGIC_LO: u32 = 0x03BC_1FC6;
 const EXEC_MAGIC_HI: u32 = 0x1F19_03C1;
@@ -193,7 +195,7 @@ fn generate_raw_endsley_bsdiff43_patch(old: &[u8], new: &[u8]) -> Result<Vec<u8>
     let mut patch = Vec::with_capacity(24);
     patch.extend_from_slice(b"ENDSLEY/BSDIFF43");
     write_offt(new.len() as i64, &mut patch)?;
-    bsdiff::diff(old, new, &mut patch).map_err(|_| ())?;
+    bsdiff::diff(old, new, &mut patch);
     Ok(patch)
 }
 
@@ -208,10 +210,9 @@ fn apply_raw_endsley_bsdiff43_patch(old: &[u8], patch: &[u8]) -> Result<Vec<u8>,
     }
 
     let new_size = usize::try_from(new_size).map_err(|_| ())?;
-    let mut patch_reader = &patch[24..];
     let mut output = Vec::with_capacity(new_size);
 
-    bsdiff::patch(old, &mut patch_reader, &mut output).map_err(|_| ())?;
+    bsdiff::patch(old, &patch[24..], &mut output)?;
 
     if output.len() != new_size {
         return Err(());

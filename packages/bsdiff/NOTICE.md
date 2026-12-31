@@ -11,7 +11,7 @@ that incorporates a third-party bsdiff implementation.
 
 ## bsdiff
 
-- Crate: `bsdiff` 0.2.1
+- Derived from: `bsdiff` 0.2.1 (inlined into `rust/hdiff-wasm/src/bsdiff.rs`)
 - Source: https://github.com/space-wizards/bsdiff-rs
 - Crates.io: https://crates.io/crates/bsdiff
 - License: BSD-2-Clause
