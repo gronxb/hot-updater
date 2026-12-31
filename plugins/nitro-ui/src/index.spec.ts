@@ -416,6 +416,43 @@ describe("Nitro UI app SDK", () => {
     ).rejects.toThrow("Rebuild the native app");
     expect(getHybridClass).not.toHaveBeenCalled();
   });
+
+  it("configures manualLaunchConfirmation and confirms launch while clearing cached runtime state", () => {
+    const setManualLaunchConfirmation = vi.fn();
+    const confirmLaunch = vi.fn();
+    const getRuntimeState = vi
+      .fn()
+      .mockReturnValueOnce({ ...runtimeState, launchStatus: "PENDING" })
+      .mockReturnValueOnce({ ...runtimeState, launchStatus: "UPDATE_APPLIED" });
+    getHybridClass.mockReturnValue({
+      setManualLaunchConfirmation,
+      confirmLaunch,
+      getRuntimeState,
+    });
+
+    const updater = HotUpdater.init({ manualLaunchConfirmation: true });
+    expect(setManualLaunchConfirmation).toHaveBeenCalledWith(true);
+
+    expect(updater.getRuntimeState().launchStatus).toBe("PENDING");
+    updater.confirmLaunch();
+    expect(confirmLaunch).toHaveBeenCalledOnce();
+    // Cached snapshot was cleared so the next getter reads fresh native state.
+    expect(updater.getBundleId()).toBe("staged-release");
+    expect(getRuntimeState).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects manualLaunchConfirmation: true on older binaries while keeping false and confirmLaunch safe", () => {
+    getHybridClass.mockReturnValue({ checkForUpdate });
+
+    expect(() => HotUpdater.init({ manualLaunchConfirmation: true })).toThrow(
+      /Rebuild the native app.*manualLaunchConfirmation/,
+    );
+    expect(() =>
+      HotUpdater.init({ manualLaunchConfirmation: false }),
+    ).not.toThrow();
+    expect(() => HotUpdater.confirmLaunch()).not.toThrow();
+  });
+
   // Runs last: init keeps the server for the rest of the module's life, as in an app.
   it("sends the server from init with every check", async () => {
     expect(() => HotUpdater.init({ baseURL: "updates.example.com" })).toThrow(

@@ -329,7 +329,7 @@ client API key. Keep provider tokens, service-role credentials, admin keys and
 private signing keys in the CLI or server environment.
 
 - **React Native:** [Connect the app](/docs/get-started/app-setup) with the URL and client headers in `HotUpdater.init()`. Use the returned instance to check and stage an update, then complete the [React Native OTA and rollback test](/docs/get-started/test-ota).
-- **Nitro UI:** [Connect the native host](/docs/get-started/nitro-ui) with the URL and client headers in `HotUpdaterOptions`. Run the [JavaScript check and cold-launch test](/docs/get-started/nitro/test-ota) in the installed Release app.
+- **Nitro UI:** [Connect Nitro UI](/docs/get-started/nitro-ui) with `"ota": { "enabled": true }` in `app.json` and pass the URL and client headers to `HotUpdater.init()`. Run the [JavaScript check and cold-launch test](/docs/get-started/nitro/test-ota) in the installed Release app.
 
 If the server runs Insights, connect the
 [client plugin for the app’s runtime](/docs/guides/insights#add-the-client-plugin).

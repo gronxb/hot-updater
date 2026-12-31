@@ -80,12 +80,14 @@ export const hotUpdater = HotUpdater.init({
 </Tab>
 <Tab value="Nitro UI">
 
-Set the URL and client headers on the [native host](/docs/get-started/nitro-ui#connect-the-native-host). Register the plugin in JS.
+Pass the server URL, client request headers, and `remoteConfig()` to `HotUpdater.init`:
 
 ```ts title="src/hotUpdater.ts"
 import { HotUpdater, remoteConfig } from "@hot-updater/nitro-ui";
 
 export const hotUpdater = HotUpdater.init({
+  baseURL: "https://updates.example.com/hot-updater",
+  requestHeaders: { "x-api-key": "<registered client API key>" },
   plugins: [remoteConfig({
     defaults: { welcome_message: "Welcome back", max_items: 20, new_checkout: false },
   })],

@@ -1,8 +1,14 @@
-// iOS AppDelegate (NitroUIAppDelegate)
-override func releaseBundleURL() -> URL { HotUpdater.bundle() }
+// app.json
+// { "name": "MyApp", "ota": { "enabled": true } }
 
-// Android MainActivity (NitroActivity)
-override fun releaseBundleFile() = HotUpdater.bundle(this)
+// iOS AppDelegate (NitroUIAppDelegate)
+// Auto-registered by Nitro UI 0.8+ when runtimeModules includes `.installed`:
+override var runtimeModules: [RuntimeModule] {
+  return .app + .installed
+}
+
+// Android
+// Auto-linked by `bun run nitro-ui prepare`; HotUpdaterActivityInitializer auto-registers on NitroActivity.
 
 // src/hotUpdater.ts
 {{APP_IMPORTS}}

@@ -5,26 +5,40 @@ const hosts = {
     // Includes app-owned helpers as well as the template's two delegates.
     files: ["**/*.swift", "!**/*Tests*/**", "!**/Tests/**"],
     entry: /:\s*(?:[\w.]+\.)?NitroUIAppDelegate\b/u,
-    loader: /\boverride\s+func\s+releaseBundleURL\s*\(/u,
-    // HotUpdater.bundle() confirms a launch when a scene shows its main window.
-    selection: /\bHotUpdater\s*\.\s*bundle\s*\(/u,
-    loadHint: "Return HotUpdater.bundle() from releaseBundleURL().",
+    // Nitro UI 0.8+ auto-runs hotUpdaterNitroInstallOTA when runtimeModules
+    // includes .installed or .hotUpdaterNitro; apps may also call HotUpdater.register() explicitly.
+    registration:
+      /\bHotUpdater\s*\.\s*register\s*\(|\bvar\s+runtimeModules\b[\s\S]*?\.\s*(?:installed|hotUpdaterNitro)\b/u,
+    loadHint:
+      "Override `runtimeModules` to include `.installed` (auto-registers Hot Updater via Nitro UI 0.8+ appInitializer) or call `HotUpdater.register()` in AppDelegate.",
   },
   android: {
-    files: ["**/src/{main,release}/**/*.{kt,java}"],
+    files: [
+      "**/src/{main,release}/**/*.{kt,java}",
+      "settings.gradle",
+      "settings.gradle.kts",
+    ],
     entry: /(?:[:]|\bextends)\s*(?:[\w.]+\.)?NitroActivity\b/u,
-    loader: /\b(?:fun|File)\s+releaseBundleFile\s*\(/u,
-    selection: /\bHotUpdater\s*\.\s*bundle\s*\(/u,
-    loadHint: "Return HotUpdater.bundle(this) from releaseBundleFile().",
+    // Nitro UI 0.8+ auto-links nitro-ui.gradle and auto-runs
+    // HotUpdaterActivityInitializer on every NitroActivity; legacy configs
+    // apply android/nitro-ui.settings.gradle, and custom hosts may call
+    // HotUpdater.register(this).
+    registration:
+      /\bHotUpdater\s*\.\s*register\s*\(|nitroUIConfigDirectory|android\/nitro-ui\.settings\.gradle/u,
+    loadHint:
+      "Run `bun run nitro-ui prepare` so Android auto-registers HotUpdaterActivityInitializer on NitroActivity, or call `HotUpdater.register(this)` in MainActivity.onCreate.",
   },
 };
 
 // Ignore examples in comments and strings, including URLs containing //.
-const nativeCode = (source: string) =>
-  source.replace(
-    /"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/gu,
-    " ",
-  );
+// Keep settings.gradle(.kts) string literals intact so nitro-ui.settings.gradle matches.
+const nativeCode = (filePath: string, source: string) =>
+  /settings\.gradle(?:\.kts)?$/u.test(filePath)
+    ? source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/gu, " ")
+    : source.replace(
+        /"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/gu,
+        " ",
+      );
 
 export const nitroUIHost: RuntimeHostChecks = {
   files: { ios: hosts.ios.files, android: hosts.android.files },
@@ -34,7 +48,8 @@ export const nitroUIHost: RuntimeHostChecks = {
     code: "NITRO_UI_HOST_UNCHECKED",
     message:
       "No ios or android source directory was found for the Nitro UI app.",
-    resolution: "Check the release loader in the app's native projects.",
+    resolution:
+      "Check the OTA provider registration in the app's native projects.",
   },
   devOnlySdk: {
     type: "error",
@@ -47,7 +62,9 @@ export const nitroUIHost: RuntimeHostChecks = {
   },
   inspect(platform, hostFiles) {
     const host = hosts[platform];
-    const sources = hostFiles.map(({ source }) => nativeCode(source));
+    const sources = hostFiles.map(({ path, source }) =>
+      nativeCode(path, source),
+    );
     const files = hostFiles.map(({ path }) => path);
     const has = (pattern: RegExp) =>
       sources.some((source) => pattern.test(source));
@@ -60,17 +77,17 @@ export const nitroUIHost: RuntimeHostChecks = {
             code: "NITRO_UI_HOST_UNCHECKED",
             message: "Couldn't identify the Nitro UI release host.",
             resolution:
-              "Verify bundle selection and launch completion in the installed Release app.",
+              "Verify OTA bundle provider registration in the installed Release app.",
             paths: files,
           },
         ],
       };
     }
 
-    const loader = has(host.loader) && has(host.selection);
+    const configured = has(host.registration);
     return {
-      bundleProviderConfigured: loader,
-      issues: loader
+      bundleProviderConfigured: configured,
+      issues: configured
         ? []
         : [
             {

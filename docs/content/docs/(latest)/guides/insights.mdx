@@ -79,12 +79,16 @@ export const hotUpdater = HotUpdater.init({
 </Tab>
 <Tab value="Nitro UI">
 
-Configure the server URL and client request headers in the [native host](/docs/get-started/nitro-ui#connect-the-native-host). The JS plugin uses those settings.
+Pass the server URL, client request headers, and `insights()` to `HotUpdater.init`:
 
 ```ts title="src/hotUpdater.ts"
 import { HotUpdater, insights } from "@hot-updater/nitro-ui";
 
-export const hotUpdater = HotUpdater.init({ plugins: [insights()] });
+export const hotUpdater = HotUpdater.init({
+  baseURL: "https://updates.example.com/hot-updater",
+  requestHeaders: { "x-api-key": "<registered client API key>" },
+  plugins: [insights()],
+});
 ```
 
 </Tab>

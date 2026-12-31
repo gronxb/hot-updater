@@ -14,10 +14,9 @@ class MainActivity : NitroActivity() {
     QALaunch.isHeadless = false
     QALaunch.runtimeConfigURL = intent.getStringExtra("HOT_UPDATER_E2E_RUNTIME_CONFIG_URL")
     HotUpdaterBridge.configure(ExampleUpdater.client(applicationContext, intent))
+    HotUpdater.register(this)
     super.onCreate(savedInstanceState)
   }
-
-  override fun releaseBundleFile() = HotUpdater.bundle(this)
 
   override fun onPause() {
     super.onPause()

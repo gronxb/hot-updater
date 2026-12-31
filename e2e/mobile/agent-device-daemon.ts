@@ -6,6 +6,8 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 
+import { signalProcessGroup } from "../shared/process-group.ts";
+
 const execFileAsync = promisify(execFile);
 const pinnedVersion = "0.21.44";
 const startupTimeoutMs = 60_000;
@@ -189,11 +191,7 @@ async function stopOwnedProcess(
   if (hasExited(child) || !child.pid) return;
   child.kill("SIGTERM");
   if (await waitForExit(child, Math.floor(timeoutMs / 2))) return;
-  try {
-    process.kill(-child.pid, "SIGKILL");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
-  }
+  signalProcessGroup(child, "SIGKILL");
   if (!(await waitForExit(child, Math.ceil(timeoutMs / 2))))
     throw new Error("Owned agent-device daemon did not exit");
 }

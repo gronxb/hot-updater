@@ -1,5 +1,6 @@
 import HotUpdaterCore
 @_spi(Testing) import HotUpdaterNitro
+import HotUpdaterOTA
 import NitroUIApp
 import NitroUIDev
 import NitroUIRuntime
@@ -8,23 +9,23 @@ import UIKit
 
 @main
 final class AppDelegate: NitroUIAppDelegate {
+  override var runtimeModules: [RuntimeModule] {
+    return .app + .installed
+  }
+
   private var hasForegroundRuntime = false
   /// True once the deferred runtime has run its JavaScript and mounted the connected scenes.
   private(set) var hasMountedRuntime = false
 
   // QA only: the controller picks each launch's channel and signing key. An app
-  // leaves the client to HotUpdater.bundle(), which reads Info.plist.
+  // leaves the client to HotUpdater.register(), which uses build-time defaults.
   lazy var updater: HotUpdaterBridge.Client = {
     let arguments = UserDefaults.standard
     let suppliedChannel = arguments.string(forKey: "NITRO_QA_DEFAULT_CHANNEL")
     if !QALaunch.shared.isHeadless { arguments.set(suppliedChannel, forKey: "lastQAChannel") }
-    guard let value = Bundle.main.object(forInfoDictionaryKey: "HOT_UPDATER_MIN_BUNDLE_ID") as? String,
-          let floor = UUID(uuidString: value) else {
-      preconditionFailure("Pass a fresh UUIDv7 as HOT_UPDATER_MIN_BUNDLE_ID when building the example.")
-    }
     return try! HotUpdaterBridge.makeClient(
       // JavaScript passes the server to HotUpdater.init.
-      builtInBundleId: floor,
+      builtInBundleId: HotUpdaterBridge.builtInBundleId(),
       channel: suppliedChannel ?? arguments.string(forKey: "lastQAChannel"),
       publicKey: arguments.string(forKey: "NITRO_QA_PUBLIC_KEY")
     )
@@ -34,18 +35,18 @@ final class AppDelegate: NitroUIAppDelegate {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    nitroUIRegisterAppModules()
     registerDevLoader()
     // A Debug build runs the dev server's JavaScript at launch.
     guard Self.devLoader == nil else {
       hasForegroundRuntime = true
       hasMountedRuntime = true
       HotUpdaterBridge.configure(updater)
+      HotUpdater.register()
       return super.application(application, didFinishLaunchingWithOptions: launchOptions)
     }
     // QA only: a background launch runs runHeadlessBundle()'s separate runtime,
-    // so the UI runtime waits for startForegroundRuntime(). An app calls super;
-    // HotUpdater.bundle() counts a background launch once the app comes to the foreground.
+    // so the UI runtime waits for startForegroundRuntime(). An app calls
+    // HotUpdater.register() and super.application(...).
     return true
   }
 
@@ -55,6 +56,7 @@ final class AppDelegate: NitroUIAppDelegate {
     guard !hasForegroundRuntime else { return }
     hasForegroundRuntime = true
     HotUpdaterBridge.configure(updater)
+    HotUpdater.register()
     // Runs the JavaScript in a new runtime, then mounts every connected scene.
     // Both run in one main-queue block, which this one follows.
     reloadRuntime()
@@ -87,15 +89,15 @@ final class AppDelegate: NitroUIAppDelegate {
     QALaunch.shared.isHeadless = true
     defer { QALaunch.shared.isHeadless = false }
     HotUpdaterBridge.configure(updater)
-    let selected = updater.beginRuntime(embedded: super.releaseBundleURL(), verifiesContent: false)
+    let embedded = Bundle.main.bundleURL.appendingPathComponent("main.hbc")
+    let selected = updater.beginRuntime(embedded: embedded, verifiesContent: false)
+    let sourceURL = URL(string: "app:///main.hbc") ?? selected
     do {
-      let runtime = JSRuntime()
-      _ = try runtime.runJavaScript(fromFileURL: selected, sourceURL: selected)
+      let runtime = JSRuntime(modules: runtimeModules)
+      _ = try runtime.runJavaScript(fromFileURL: selected, sourceURL: sourceURL)
       return true
     } catch {
       return false
     }
   }
-
-  override func releaseBundleURL() -> URL { HotUpdater.bundle() }
 }

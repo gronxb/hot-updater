@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFile, readdir, writeFile } from "node:fs/promises";
+import { readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const frameworkPackages = [
@@ -17,9 +17,6 @@ const requiredArchives = [
   "nitro-ui-runtime",
   "nitro-ui-navigation",
 ];
-
-const isFrameworkPatch = (key) =>
-  requiredArchives.some((name) => key.startsWith(`${name}@`));
 
 async function localPackages(directory) {
   const packages = {};
@@ -51,24 +48,8 @@ async function localPackages(directory) {
   return { packages, version: [...versions][0] };
 }
 
-export async function installFramework({
-  manifest,
-  repo,
-  packs,
-  bun,
-  release,
-}) {
-  const patches = Object.entries(manifest.patchedDependencies ?? {});
-  if (!release) {
-    for (const [key, patch] of patches) {
-      if (!isFrameworkPatch(key)) continue;
-      const file = path.basename(patch);
-      await copyFile(
-        path.join(repo, "plugins/nitro-ui/patches", file),
-        path.join(packs, file),
-      );
-    }
-  } else {
+export async function installFramework({ manifest, bun, release }) {
+  if (release) {
     const local = path.isAbsolute(release);
     if (!local && !/^\d+\.\d+\.\d+(?:-[\da-z.-]+)?$/iu.test(release))
       throw new Error(
@@ -80,12 +61,8 @@ export async function installFramework({
     for (const name of frameworkPackages)
       manifest.dependencies[name] = packages[name] ?? version;
     manifest.overrides = { ...manifest.overrides, ...packages };
-    const appPatches = patches.filter(([key]) => !isFrameworkPatch(key));
-    if (appPatches.length > 0)
-      manifest.patchedDependencies = Object.fromEntries(appPatches);
-    else delete manifest.patchedDependencies;
     await writeFile("package.json", `${JSON.stringify(manifest, null, 2)}\n`);
-    console.log(`Nitro UI release QA: ${version} without SDK patches`);
+    console.log(`Nitro UI release QA: ${version}`);
   }
 
   execFileSync(

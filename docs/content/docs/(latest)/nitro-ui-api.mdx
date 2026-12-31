@@ -2,35 +2,39 @@
 title: "Nitro UI API"
 description: "Check for a release and stage it for the next launch from Nitro UI JavaScript."
 icon: Smartphone
-unlisted: true
 ---
 
-Import `HotUpdater` from `@hot-updater/nitro-ui` in the app. The native release loader returns `HotUpdater.bundle()` on iOS and `HotUpdater.bundle(this)` on Android; follow [Connect Nitro UI](/docs/get-started/nitro-ui) to add it. JavaScript passes the update server to `HotUpdater.init` once, before the first check.
+Import `HotUpdater` from `@hot-updater/nitro-ui` and call `HotUpdater.init` once at module scope, just like `@hot-updater/react-native`. Every SDK method and configured client plugin API lives on the returned `hotUpdater` instance. On Nitro UI 0.8.0+, Hot Updater auto-registers its native OTA bundle and asset providers via `appInitializer` on iOS (`runtimeModules = .app + .installed`) and `HotUpdaterActivityInitializer` on Android; follow [Connect Nitro UI](/docs/get-started/nitro-ui) to set it up.
 
-```ts
+```ts title="src/hotUpdater.ts"
 import { HotUpdater } from "@hot-updater/nitro-ui";
 
-HotUpdater.init({
+export const hotUpdater = HotUpdater.init({
   baseURL: "https://updates.example.com/hot-updater",
   requestHeaders: { "x-api-key": "<registered client API key>" },
 });
+```
 
-const update = await HotUpdater.checkForUpdate({
+```ts
+import { hotUpdater } from "./hotUpdater";
+
+const update = await hotUpdater.checkForUpdate({
   updateStrategy: "appVersion",
 });
-if (update && await update.updateBundle()) {
+if (update && (await update.updateBundle())) {
   console.log("Ready for the next launch", update.id);
 }
 ```
 
 ## checkForUpdate
 
-`HotUpdater.checkForUpdate(options)` returns a promise. It resolves to `null` when the current selection needs no change, or to a `HotUpdaterUpdate` for the selected update or rollback. A failed check rejects by default. Supply `onError(error)` to handle a rejected native check, such as an unavailable server. When the handler returns, the check resolves to `null`. A missing native binding and an error thrown by the handler still reject.
+`hotUpdater.checkForUpdate(options)` returns a promise. It resolves to `null` when the current selection needs no change, or to a `HotUpdaterUpdate` for the selected update or rollback. A failed check rejects by default. Supply `onError(error)` to handle a rejected native check, such as an unavailable server. When the handler returns, the check resolves to `null`. A missing native binding and an error thrown by the handler still reject.
 
 | Option | Meaning |
 | --- | --- |
 | `updateStrategy` | Required. Use the strategy selected in the Nitro UI build configuration, `"appVersion"` or `"fingerprint"`. |
 | `channel` | Optional channel to check. A switch takes effect after successfully staging the selection. Call `resetChannel()` before checking a different channel again. |
+| `onError` | Optional error handler for a rejected native check, such as an unavailable server. When it returns, `checkForUpdate` resolves to `null`. |
 
 A check selects only releases this binary can run. The adapter and SDK both prefix the static framework ID with `nitro-ui.static-framework.v1:` to produce the compatibility key. The SDK gets the installed Release framework's ID from `globalThis.__nitroUIFramework.id`. The device selects a release only if it has no requirement or its key matches exactly. A Debug build has no framework ID and selects only releases without a key. The device checks the key in the signed manifest before downloading update files. A rejected key does not add the update to crash history.
 
@@ -48,16 +52,16 @@ A check selects only releases this binary can run. The adapter and SDK both pref
 
 A receipt-only selection can appear on the first check after starting a staged bundle. Apply it with `updateBundle()` to record the current selection without downloading the same artifact again.
 
-A successful install leaves the current JS runtime active, and `HotUpdater.isUpdateDownloaded()` returns `true`. The native loader selects the staged file on the next launch. To apply it now, call `await HotUpdater.reload()`: Nitro UI starts a new JavaScript runtime in the same process, which runs the staged bundle.
+A successful install leaves the current JS runtime active, and `hotUpdater.isUpdateDownloaded()` returns `true`. The native loader selects the staged file on the next launch. To apply it now, call `await hotUpdater.reload()`: Nitro UI starts a new JavaScript runtime in the same process, which runs the staged bundle.
 
 ## Wrap the app
 
-`HotUpdater.wrap(options)(App)` runs the update flow when the wrapped root mounts, as in React Native. It checks with the server from `HotUpdater.init`, installs an optional update in the background, and for a forced update downloads it and reloads. A failed check or forced download goes to `HotUpdater.init`'s `onError`, and the app renders.
+`hotUpdater.wrap(options)(App)` runs the update flow when the wrapped root mounts, as in React Native. It checks with the server from `HotUpdater.init`, installs an optional update in the background, and for a forced update downloads it and reloads. A failed check or forced download goes to `HotUpdater.init`'s `onError`, and the app renders.
 
-```tsx
-import { HotUpdater } from "@hot-updater/nitro-ui";
+```tsx title="src/App.tsx"
+import { hotUpdater } from "./hotUpdater";
 
-export default HotUpdater.wrap({
+export default hotUpdater.wrap({
   updateStrategy: "appVersion",
   fallbackComponent: ({ status, progress }) => (
     <Splash label={status === "UPDATING" ? `${Math.round(progress * 100)}%` : "Checking"} />
@@ -70,7 +74,7 @@ export default HotUpdater.wrap({
 | `updateStrategy` | Required. `"appVersion"` or `"fingerprint"`. |
 | `fallbackComponent` | Optional. Replaces the root until the check and a forced update finish. It receives `status` (`"CHECK_FOR_UPDATE"` or `"UPDATING"`), `progress` from 0 to 1, and the release `message`. |
 | `onProgress` | Optional. Receives the download's progress from 0 to 1. |
-| `reloadOnForceUpdate` | Defaults to `true`. With `false`, a forced update stays staged until the app calls `HotUpdater.reload()`. |
+| `reloadOnForceUpdate` | Defaults to `true`. With `false`, a forced update stays staged until the app calls `hotUpdater.reload()`. |
 | `onUpdateProcessCompleted` | Optional. Receives `{ status, shouldForceUpdate, message, id }` once the flow finishes. `status` is `"UP_TO_DATE"` when no update applies. |
 
 ## Inspect an installation
@@ -78,13 +82,13 @@ export default HotUpdater.wrap({
 Subscribe before calling `updateBundle()`. The listener receives sampled native install progress. Read the [install report](/docs/guides/install-reports) to get the final outcome and the actual payloads downloaded, including a patch that fell back to a full file.
 
 ```ts
-import { HotUpdater } from "@hot-updater/nitro-ui";
+import { hotUpdater } from "./hotUpdater";
 
 export async function installAvailableUpdate() {
-  const update = await HotUpdater.checkForUpdate({ updateStrategy: "appVersion" });
+  const update = await hotUpdater.checkForUpdate({ updateStrategy: "appVersion" });
   if (!update) return "Up to date";
 
-  const unsubscribe = HotUpdater.addListener("onInstallProgress", (event) => {
+  const unsubscribe = hotUpdater.addListener("onInstallProgress", (event) => {
     console.log(event.phase, event.downloadedBytes, event.totalBytes);
   });
   try {
@@ -95,7 +99,7 @@ export async function installAvailableUpdate() {
 }
 ```
 
-Use `await HotUpdater.getLastInstallReport()` from a support screen, including after reload. A failed artifact installation records its error phase and code. A check that finds no update leaves the previous report in place. The method resolves to `null` on a fresh install or a binary without native reporting, and older binaries emit no install progress. Read [the running release](#read-the-running-release) to identify the code currently executing.
+Use `await hotUpdater.getLastInstallReport()` from a support screen, including after reload. A failed artifact installation records its error phase and code. A check that finds no update leaves the previous report in place. The method resolves to `null` on a fresh install or a binary without native reporting, and older binaries emit no install progress. Read [the running release](#read-the-running-release) to identify the code currently executing.
 
 ## Client plugins
 
@@ -104,7 +108,7 @@ Configure the plugins in the same `HotUpdater.init` call, once per JavaScript ru
 ```ts title="src/hotUpdater.ts"
 import { HotUpdater, insights, remoteConfig } from "@hot-updater/nitro-ui";
 
-export const updater = HotUpdater.init({
+export const hotUpdater = HotUpdater.init({
   baseURL: "https://updates.example.com/hot-updater",
   requestHeaders: { "x-api-key": "<registered client API key>" },
   plugins: [insights(), remoteConfig({ defaults: { greeting: "Hello" } })],
@@ -113,10 +117,10 @@ export const updater = HotUpdater.init({
 
 ### Insights
 
-The [server plugin and Console](/docs/guides/insights) collect reports from both app SDKs. The Nitro UI client receives the native launch result and replays recorded checks, HTTP responses, downloads and failures. Attach an application user ID at sign-in and clear it with `updater.insights.setUser(null)` on sign-out:
+The [server plugin and Console](/docs/guides/insights) collect reports from both app SDKs. The Nitro UI client receives the native launch result and replays recorded checks, HTTP responses, downloads and failures. Attach an application user ID at sign-in and clear it with `hotUpdater.insights.setUser(null)` on sign-out:
 
 ```ts
-updater.insights.setUser({ userId: "example-user" });
+hotUpdater.insights.setUser({ userId: "example-user" });
 ```
 
 Open **Insights → All events** and search for the user ID after the device sends another report. A downloaded update produces a **Launched** event after it runs and the native host confirms the launch.
@@ -126,16 +130,16 @@ Open **Insights → All events** and search for the user ID after the device sen
 Publish parameters with the [Remote Config server plugin and Console](/docs/guides/remote-config). Read the values through the client on the instance returned by `init`. Defaults are available synchronously, including on a first launch offline.
 
 ```ts
-const initialGreeting = updater.remoteConfig.getString("greeting");
-await updater.remoteConfig.fetchAndActivate();
-const activeGreeting = updater.remoteConfig.getString("greeting");
+const initialGreeting = hotUpdater.remoteConfig.getString("greeting");
+await hotUpdater.remoteConfig.fetchAndActivate();
+const activeGreeting = hotUpdater.remoteConfig.getString("greeting");
 ```
 
 Use `fetch()` and `activate()` separately when you want to apply fetched values later. `subscribe(listener)` returns an unsubscribe function for observing changes to active values. A failed fetch rejects and keeps the current values.
 
 ## resetChannel
 
-`await HotUpdater.resetChannel()` clears the selected OTA and any runtime channel override, even on the default channel. It waits for an in-progress check or install and resolves to `true` when the reset succeeds. A native SDK without the reset method returns `false`. The next runtime starts from the embedded bundle unless the app stages another selection first.
+`await hotUpdater.resetChannel()` clears the selected OTA and any runtime channel override, even on the default channel. It waits for an in-progress check or install and resolves to `true` when the reset succeeds. A native SDK without the reset method returns `false`. The next runtime starts from the embedded bundle unless the app stages another selection first.
 
 Use this when leaving a preview channel. After the reset succeeds, omit `channel` in the next check to use the channel configured in the installed binary.
 
@@ -155,28 +159,67 @@ The getters match React Native's and return synchronously, including during JS s
 | `getInstallId()` | The ID of this installation. |
 | `getCrashHistory()` | The bundles this device refuses to install. |
 
-`HotUpdater.getRuntimeState()` returns all of it in one snapshot, with the running artifact ID (`bundleId`), the running `releaseId`, the selected `activeReleaseId` and the launch status. A staged update can change `activeReleaseId` while the current runtime keeps reporting its own release. A fresh launch reads its receipt offline.
+`hotUpdater.getRuntimeState()` returns all of it in one snapshot, with the running artifact ID (`bundleId`), the running `releaseId`, the selected `activeReleaseId` and the launch status. A staged update can change `activeReleaseId` while the current runtime keeps reporting its own release. A fresh launch reads its receipt offline.
 
-`HotUpdater.notifyAppReady()` reports what this launch applied or recovered, as in React Native: `{ status: "UNCHANGED" }`, or `"UPDATE_APPLIED"` and `"RECOVERED"` with `fromBundleId` and `toBundleId`. The SDK confirms the launch itself when the main window appears, so read it after the first screen shows.
+`hotUpdater.notifyAppReady()` reports what this launch applied or recovered, as in React Native: `{ status: "UNCHANGED" }`, or `"UPDATE_APPLIED"` and `"RECOVERED"` with `fromBundleId` and `toBundleId`. For an OTA launch, the native host waits past the first frame and a short startup settle window (~500 ms) before confirming the launch so uncaught initial-render errors can roll back first; calls made before confirmation return `{ status: "UNCHANGED" }` (client plugin `onAppReady` hooks wait for confirmation automatically).
 
-`HotUpdater.clearCrashHistory()` lets the bundles in the crash history install again.
+`hotUpdater.clearCrashHistory()` lets the bundles in the crash history install again.
 
-`HotUpdater.getManifest()` returns the running bundle's manifest, as in React Native: its artifact ID (`bundleId`) and each file's `fileHash` and optional `signature`. A bundle without a manifest returns no assets.
+`hotUpdater.getManifest()` returns the running bundle's manifest, as in React Native: its artifact ID (`bundleId`) and each file's `fileHash` and optional `signature`. A bundle without a manifest returns no assets.
 
-`await HotUpdater.getActiveUpdateState()` returns the selections, as in React Native: `activeSelection`, the release the next launch runs; `stableSelection`, the last release that launched successfully; and `verificationPending`, whether the active one still awaits its first successful launch. Each selection has `kind`, `releaseId`, `bundleId` and `channel`, or is `null` for none.
+`await hotUpdater.getActiveUpdateState()` returns the selections, as in React Native: `activeSelection`, the release the next launch runs; `stableSelection`, the last release that launched successfully; and `verificationPending`, whether the active one still awaits its first successful launch. Each selection has `kind`, `releaseId`, `bundleId` and `channel`, or is `null` for none.
 
 ## Set the rollout cohort
 
-`HotUpdater.setCohort("qa")` persists the app-wide cohort used for later checks. Pass a numeric cohort from 1 to 1000 or a valid custom slug. An invalid value throws. To restore the device's previous cohort, save `HotUpdater.getCohort()` before changing it.
+`hotUpdater.setCohort("qa")` persists the app-wide cohort used for later checks. Pass a numeric cohort from 1 to 1000 or a valid custom slug. An invalid value throws. To restore the device's previous cohort, save `hotUpdater.getCohort()` before changing it.
 
 ## Recover a release
 
-On iOS and Android, when an unverified release throws while it starts, the SDK rejects it and Nitro UI starts a new runtime in the same process with the previous bundle. The core checks the failed file against the running selection before it rolls back.
+On iOS and Android, when an unverified release throws while evaluating, mounting its root window, or rendering its initial React tree (via Nitro UI's `UncaughtErrorReporter`), the SDK rejects it and Nitro UI recovers to the previous stable OTA bundle—or directly to the embedded bundle if the fallback also fails—in the same process.
 
-A foreground runtime records fatal process failures against its selected bundle. Before first content, a fatal crash allows the next launch to roll back the staged bundle. After first content, a crash leaves the verified bundle in place. If a previous check reached the update server, the next foreground launch checks the current channel natively and stages an eligible fix or rollback for the following launch. It uses the previous check's strategy, server and request headers.
+A foreground runtime records fatal process failures against its selected bundle. Before first content is confirmed, a fatal crash allows the next launch to roll back the staged bundle. After first content is confirmed, a crash leaves the verified bundle in place. If a previous check reached the update server, the next foreground launch checks the current channel natively and stages an eligible fix or rollback for the following launch. It uses the previous check's strategy, server and request headers.
 
 On iOS, a launch in the background, such as for a silent push, counts once the app comes to the foreground, as in React Native. A background launch that ends without showing the app doesn't roll back the installed bundle.
 
-Crash recovery observes native loader failures and fatal process exits. A timer exception handled by the runtime does not trigger a native rollback.
+After launch confirmation completes, uncaught runtime errors do not roll back the verified bundle automatically—roll it back or replace it on the server.
 
-Rolling back a release that throws while React renders is not supported. The SDK confirms a launch when the main window appears, so a release whose bundle starts and then fails to render stays selected. Roll it back or replace it on the server.
+### Explicit launch confirmation
+
+By default, the native host confirms an OTA launch automatically ~500 ms after the first foreground frame so uncaught initial-render errors roll back while keeping setup zero-config. If your app performs async bootstrap work (such as auth hydration, database migration, or initial route setup) and should keep rollback protection armed until that work finishes, opt in to manual confirmation:
+
+```ts title="src/hotUpdater.ts"
+import { HotUpdater } from "@hot-updater/nitro-ui";
+
+export const hotUpdater = HotUpdater.init({
+  baseURL: "https://updates.example.com/hot-updater",
+  requestHeaders: { "x-api-key": "<registered client API key>" },
+  manualLaunchConfirmation: true,
+});
+```
+
+Call `hotUpdater.confirmLaunch()` once your app is ready to serve users:
+
+```ts
+await hydrateSession();
+hotUpdater.confirmLaunch();
+```
+
+You can also configure manual confirmation natively before JavaScript runs on both iOS and Android:
+
+```swift title="ios/NitroUI/AppDelegate.swift"
+import HotUpdaterOTA
+
+HotUpdater.manualLaunchConfirmation = true
+// Later, once native + JS startup is ready:
+HotUpdater.confirmLaunch()
+```
+
+```kotlin title="android/app/src/main/java/com/<your-app-name>/MainActivity.kt"
+import com.margelo.nitro.hotupdater.HotUpdater
+
+HotUpdater.manualLaunchConfirmation = true
+// Later, once native + JS startup is ready:
+HotUpdater.confirmLaunch()
+```
+
+Calling `confirmLaunch()` multiple times or on an embedded bundle is a safe no-op.

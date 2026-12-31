@@ -12,7 +12,7 @@ import com.margelo.nitro.app.qahost.QALaunch
 
 /**
  * QA only: the controller picks each launch's channel and signing key. An app
- * leaves the client to HotUpdater.bundle(this), which reads the manifest.
+ * leaves the client to HotUpdater.register(this), which reads the manifest.
  * The Activity and the background entry point use the same bundle store.
  */
 object ExampleUpdater {

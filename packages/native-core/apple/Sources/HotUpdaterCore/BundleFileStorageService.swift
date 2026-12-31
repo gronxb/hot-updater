@@ -305,6 +305,7 @@ public protocol BundleStorageService {
     func getCachedBundleURL() -> URL?
     func getFallbackBundleURL(bundle: Bundle) -> URL? // Synchronous as it's lightweight
     func prepareLaunch(bundle: Bundle, pendingRecovery: PendingCrashRecovery?) -> LaunchSelection
+    func recoverToEmbedded(failedBundleId: String?) -> LaunchSelection
     /// Settles what the previous process left once per process, before the
     /// first read of the selection: a crash rollback and a launch that never
     /// finished. `prepareLaunch` runs it first; a native update check that runs
@@ -395,6 +396,9 @@ public extension BundleStorageService {
     func isReleaseSelectionCurrent(catalogId _: String, scopeKey _: String, generation _: Int64, catalogHash _: String, channel _: String, selectionContextHash _: String) -> Bool { false }
     func commitReleaseSelection(_: PersistedSelection) -> Bool { false }
     func resetChannelIfSelectionCurrent(catalogId _: String, scopeKey _: String, generation _: Int64, catalogHash _: String, channel _: String, selectionContextHash _: String) -> Result<Bool, Error> { .success(false) }
+    func recoverToEmbedded(failedBundleId _: String?) -> LaunchSelection {
+        LaunchSelection(bundleURL: nil, launchedBundleId: nil, shouldRollbackOnCrash: false)
+    }
 }
 
 /// Whether an update may still start downloads. Once its background time ran
@@ -2097,13 +2101,19 @@ class BundleFileStorageService: BundleStorageService {
         from url: URL,
         to destination: String,
         retrying: Bool = true,
+        inProcessOnly: Bool = false,
         transfer: (path: String, method: InstallReports.Method)? = nil,
         progressHandler: @escaping (DownloadProgress) -> Void
     ) -> Result<URL, Error> {
         var attempt = 1
         while true {
             let index = transfer.flatMap { installs.beginTransfer(path: $0.path, method: $0.method) }
-            let result = downloadFileOnce(from: url, to: destination, transferIndex: index) { progress in
+            let result = downloadFileOnce(
+                from: url,
+                to: destination,
+                inProcessOnly: inProcessOnly,
+                transferIndex: index
+            ) { progress in
                 if let index {
                     self.installs.received(index, bytes: progress.downloadedBytes, total: progress.totalBytes)
                 }
@@ -2139,6 +2149,7 @@ class BundleFileStorageService: BundleStorageService {
     private func downloadFileOnce(
         from url: URL,
         to destination: String,
+        inProcessOnly: Bool = false,
         transferIndex: Int?,
         progressHandler: @escaping (DownloadProgress) -> Void
     ) -> Result<URL, Error> {
@@ -2156,6 +2167,7 @@ class BundleFileStorageService: BundleStorageService {
         let task = downloadService.downloadFile(
             from: url,
             to: destination,
+            inProcessOnly: inProcessOnly,
             fileSizeHandler: nil,
             progressHandler: progressHandler
         ) { result in
@@ -2681,6 +2693,80 @@ class BundleFileStorageService: BundleStorageService {
             .compactMap { $0 }
             .first { $0.kind == "BUNDLE" && $0.bundleId == selection.launchedBundleId }
         return selection
+    }
+
+    /// Forces recovery to the embedded bundle when a host cannot boot the
+    /// selected OTA bundle (for example, a second-hop fallback or a corrupted
+    /// previously verified bundle). Records the failed bundle in crash history,
+    /// clears staged/stable OTA pointers, preserves/records a RECOVERED launch
+    /// report pointing to the built-in bundle, and aligns running state with
+    /// the embedded bundle.
+    func recoverToEmbedded(failedBundleId: String?) -> LaunchSelection {
+        releaseStateLock.lock()
+        defer { releaseStateLock.unlock() }
+        let metadata = loadMetadataOrNull()
+        let previousReport = loadLaunchReport()
+        let crashedId = failedBundleId ?? runningBundleId ?? metadata?.stagingBundleId
+        let crashedReleaseId: String? = {
+            guard let crashedId else { return previousReport?.fromReleaseId }
+            if metadata?.stagingBundleId == crashedId,
+               let transitionRelease = metadata?.pendingSelectionTransition?.toReleaseId {
+                return transitionRelease
+            }
+            if runningSelection?.bundleId == crashedId, let releaseId = runningSelection?.releaseId {
+                return releaseId
+            }
+            return [metadata?.stagingSelection, metadata?.stableSelection]
+                .compactMap { $0 }
+                .first { $0.kind == "BUNDLE" && $0.bundleId == crashedId }?
+                .releaseId
+                ?? previousReport?.fromReleaseId
+        }()
+
+        if let crashedId {
+            recordFailedLaunch(crashedId, unfinishedLaunch: false)
+            if case .success(let storeDir) = bundleStoreDir() {
+                let failedDir = (storeDir as NSString).appendingPathComponent(crashedId)
+                try? fileSystem.removeItem(atPath: failedDir)
+            }
+        }
+
+        if let metadata {
+            let cleared = BundleMetadata(
+                isolationKey: isolationKey,
+                stableBundleId: nil,
+                stagingBundleId: nil,
+                stableSelection: nil,
+                stagingSelection: nil,
+                verificationPending: false,
+                pendingTransition: nil,
+                pendingSelectionTransition: nil,
+                highestSeenCatalogs: metadata.highestSeenCatalogs,
+                currentSelectionContexts: metadata.currentSelectionContexts,
+                updatedAt: Date().timeIntervalSince1970 * 1000
+            )
+            _ = saveMetadata(cleared)
+        }
+        _ = setBundleURL(localPath: nil)
+
+        if crashedId != nil || previousReport?.status == .recovered {
+            saveLaunchReport(
+                LaunchReport(
+                    status: .recovered,
+                    fromReleaseId: crashedReleaseId,
+                    fromBundleId: crashedId ?? previousReport?.fromBundleId ?? resolveBuiltInBundleId(),
+                    toReleaseId: nil,
+                    toBundleId: resolveBuiltInBundleId(),
+                    updateStrategy: metadata?.pendingTransition?.updateStrategy ?? previousReport?.updateStrategy ?? updateStrategyProvider()
+                )
+            )
+        }
+
+        pendingLaunchBundleId = nil
+        runningBundleId = nil
+        hasRunningSelection = true
+        runningSelection = nil
+        return LaunchSelection(bundleURL: nil, launchedBundleId: nil, shouldRollbackOnCrash: false)
     }
 
     /// The bundles an install's cleanup keeps for the JavaScript this process
@@ -3412,9 +3498,13 @@ class BundleFileStorageService: BundleStorageService {
                 files: diffFiles,
                 manifestProgress: 0
             )
+            // Fetch the tiny manifest in-process (under the update's background task)
+            // so nsurlsessiond XPC latency does not burn the brief .inactive window
+            // before the archive download starts on the background URLSession.
             switch self.downloadFileSynchronously(
                 from: manifestUrl,
                 to: tempManifestPath,
+                inProcessOnly: true,
                 progressHandler: { progress in
                     self.emitDiffProgress(
                         progressHandler: progressHandler,

@@ -6,6 +6,8 @@ import { parseEnv, promisify } from "node:util";
 
 import { defineService } from "e2e";
 
+import { signalProcessGroup } from "../shared/process-group.ts";
+
 const exec = promisify(execFile);
 
 function parseProfileService(value: unknown) {
@@ -38,15 +40,6 @@ function parseProfileService(value: unknown) {
         ? value.readyUrl
         : undefined,
   };
-}
-
-function killGroup(pid: number | undefined, sig: NodeJS.Signals) {
-  if (!pid) return;
-  try {
-    process.kill(-pid, sig);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
-  }
 }
 
 export const profileServiceCleanupReceipt = "profile-service-cleanup";
@@ -169,13 +162,13 @@ export function profileService(
       } finally {
         stopping.abort();
         const earlyExit = child.exitCode !== null || child.signalCode !== null;
-        killGroup(child.pid, "SIGTERM");
+        signalProcessGroup(child, "SIGTERM");
         const stopped = await Promise.race([
           exited.then(() => true),
           sleep(5000, undefined, { ref: false }).then(() => false),
         ]);
         if (!stopped) {
-          killGroup(child.pid, "SIGKILL");
+          signalProcessGroup(child, "SIGKILL");
           await Promise.race([exited, sleep(2000, undefined, { ref: false })]);
         }
         await cleanup(signal.aborted ? undefined : signal);

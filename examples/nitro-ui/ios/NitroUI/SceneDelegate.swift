@@ -18,8 +18,9 @@ final class SceneDelegate: NitroUISceneDelegate {
     super.scene(scene, willConnectTo: session, options: connectionOptions)
   }
 
-  func sceneWillEnterForeground(_ scene: UIScene) {
+  override func sceneWillEnterForeground(_ scene: UIScene) {
     startForegroundRuntime()
+    super.sceneWillEnterForeground(scene)
   }
 
   override func sceneDidBecomeActive(_ scene: UIScene) {

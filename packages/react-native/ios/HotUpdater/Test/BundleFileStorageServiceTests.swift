@@ -204,6 +204,35 @@ struct BundleFileStorageServiceTests {
     }
 
     @Test
+    func updateBundleFetchesManifestInProcessOnlyAndAssetsNormally() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let bytes = Data("new verified hermes".utf8)
+        let fileHash = try #require(sha256(bytes, in: root))
+        let manifest = try makeManifestData(bundleId: "target", assets: ["index.ios.bundle": fileHash])
+        let manifestURL = URL(string: "https://example.com/manifest.json")!
+        let fileURL = URL(string: "https://example.com/index.ios.bundle")!
+        let downloads = MappingDownloadService(contents: [manifestURL: manifest, fileURL: bytes])
+        let service = makeStorageService(
+            documentsDirectory: root,
+            downloadService: downloads,
+            builtInAssetResolver: MappingBuiltInAssetResolver(contents: [:])
+        )
+
+        let result = updateBundle(
+            service,
+            bundleId: "target",
+            manifestURL: manifestURL,
+            manifestHash: try #require(sha256(manifest, in: root)),
+            assets: ["index.ios.bundle": ChangedAssetDescriptor(fileUrl: fileURL, fileHash: fileHash)]
+        )
+
+        #expect(result.failureError == nil)
+        #expect(downloads.requestedURLs == [manifestURL, fileURL])
+        #expect(downloads.requestedInProcessFlags == [true, false])
+    }
+
+    @Test
     func patchForAnotherBaseIsNotAFallback() throws {
         let root = try makeWorkingDirectory()
         defer { cleanupWorkingDirectory(root) }
@@ -6634,6 +6663,7 @@ private final class MappingDownloadService: DownloadService {
     private var transientFailures: [URL: [Error]]
     private let lock = NSLock()
     private var urls: [URL] = []
+    private var requests: [(url: URL, inProcessOnly: Bool)] = []
 
     init(
         contents: [URL: Data],
@@ -6651,6 +6681,12 @@ private final class MappingDownloadService: DownloadService {
         return urls
     }
 
+    var requestedInProcessFlags: [Bool] {
+        lock.lock()
+        defer { lock.unlock() }
+        return requests.map(\.inProcessOnly)
+    }
+
     func downloadFile(
         from url: URL,
         to destination: String,
@@ -6658,8 +6694,27 @@ private final class MappingDownloadService: DownloadService {
         progressHandler: @escaping (DownloadProgress) -> Void,
         completion: @escaping (Result<URL, Error>) -> Void
     ) -> URLSessionDownloadTask? {
+        downloadFile(
+            from: url,
+            to: destination,
+            inProcessOnly: false,
+            fileSizeHandler: fileSizeHandler,
+            progressHandler: progressHandler,
+            completion: completion
+        )
+    }
+
+    func downloadFile(
+        from url: URL,
+        to destination: String,
+        inProcessOnly: Bool,
+        fileSizeHandler: ((Int64) -> Void)?,
+        progressHandler: @escaping (DownloadProgress) -> Void,
+        completion: @escaping (Result<URL, Error>) -> Void
+    ) -> URLSessionDownloadTask? {
         lock.lock()
         urls.append(url)
+        requests.append((url, inProcessOnly))
         let transientFailure = transientFailures[url]?.isEmpty == false
             ? transientFailures[url]?.removeFirst()
             : nil

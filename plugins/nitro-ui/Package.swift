@@ -15,7 +15,7 @@ let cxxSettings: [CXXSetting] = [
   .define("NDEBUG", .when(configuration: .release)),
   .disableWarning("nullability-extension"),
 ]
-let swiftSources = ["ios", "\(generated)/apple/swift"]
+let swiftSources = ["ios/HybridUpdater.swift", "\(generated)/apple/swift"]
 let bridgeSources = ["c++", "HotUpdaterNitro-Swift-Cxx-Bridge.cpp", "HotUpdaterNitroAutolinking.cpp"]
 
 // Bare-host integration. Nitrogen generates the bindings; this manifest owns the targets.
@@ -23,10 +23,12 @@ let package = Package(
   name: name,
   platforms: [.iOS(.v16), .macOS(.v13)],
   products: [
-    .library(name: name, targets: ["\(name)Cxx", name, "\(name)SwiftBridge"])
+    .library(name: name, targets: ["\(name)Cxx", name, "\(name)SwiftBridge", "HotUpdaterOTA"])
   ],
   dependencies: [
     .package(path: "../nitro-core"),
+    .package(path: "../nitro-ui-runtime"),
+    .package(path: "../nitro-ui-renderer"),
     .package(path: nativeCorePath()),
   ],
   targets: [
@@ -46,7 +48,10 @@ let package = Package(
     ),
     .target(
       name: name,
-      dependencies: [.target(name: "\(name)AppleCxx"), .product(name: "HotUpdaterCore", package: "apple")] + nitroDependencies,
+      dependencies: [
+        .target(name: "\(name)AppleCxx"),
+        .product(name: "HotUpdaterCore", package: "apple"),
+      ] + nitroDependencies,
       path: ".",
       exclude: excludes(in: ".", keeping: swiftSources),
       sources: swiftSources,
@@ -63,6 +68,10 @@ let package = Package(
           "-Xfrontend", "-clang-header-expose-module",
           "-Xfrontend", "NitroModules=NitroModules-Swift.h",
         ]),
+      ],
+      plugins: [
+        .plugin(name: "HotUpdaterMinBundleIdPlugin"),
+        .plugin(name: "HotUpdaterFingerprintPlugin"),
       ]
     ),
     .target(
@@ -75,6 +84,32 @@ let package = Package(
       cxxSettings: cxxSettings + [
         .unsafeFlags(["-I${GENERATED_MODULEMAP_DIR}", "-fno-modules"])
       ]
+    ),
+    .target(
+      name: "HotUpdaterOTA",
+      dependencies: [
+        .target(name: name),
+        .product(name: "HotUpdaterCore", package: "apple"),
+        .product(name: "NitroUIRuntime", package: "nitro-ui-runtime"),
+        .product(name: "NitroUIRenderer", package: "nitro-ui-renderer"),
+      ],
+      path: "ios/ota",
+      cxxSettings: cxxSettings,
+      swiftSettings: [
+        .enableUpcomingFeature("InternalImportsByDefault"),
+        .enableUpcomingFeature("MemberImportVisibility"),
+        .interoperabilityMode(.Cxx),
+      ]
+    ),
+    .plugin(
+      name: "HotUpdaterMinBundleIdPlugin",
+      capability: .buildTool(),
+      path: "ios/Plugins/HotUpdaterMinBundleIdPlugin"
+    ),
+    .plugin(
+      name: "HotUpdaterFingerprintPlugin",
+      capability: .buildTool(),
+      path: "ios/Plugins/HotUpdaterFingerprintPlugin"
     ),
   ],
   cxxLanguageStandard: .cxx20
