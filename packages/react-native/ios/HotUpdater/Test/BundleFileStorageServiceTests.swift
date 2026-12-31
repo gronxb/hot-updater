@@ -118,6 +118,34 @@ struct BundleFileStorageServiceTests {
         #expect(backgroundTime.ended == 1)
     }
 
+    @Test
+    func updateAsksForNoURLAfterItsBackgroundTimeRanOut() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let fixture = try makePatchFixture(in: root)
+        let patch = try #require(fixture.assets["index.ios.bundle"]?.patch)
+        let backgroundTime = RecordingBackgroundExecution()
+        // The stop cancels the patch's download, as if the patch had failed.
+        let downloads = MappingDownloadService(contents: [fixture.manifestURL: fixture.manifest])
+        let resolver = RecordingArtifactFileResolver()
+        let service = makeStorageService(
+            documentsDirectory: root, preferences: fixture.preferences,
+            downloadService: ExpiringDownloadService(downloads, expiresDuring: fixture.patchURL, backgroundTime: backgroundTime),
+            builtInAssetResolver: MappingBuiltInAssetResolver(contents: [:]), backgroundExecution: backgroundTime
+        )
+
+        let result = updateBundle(service, bundleId: "target", manifestURL: fixture.manifestURL,
+            manifestHash: fixture.manifestHash,
+            assets: ["index.ios.bundle": ChangedAssetDescriptor(fileUrl: nil, fileHash: "", patch: patch)],
+            fileResolver: resolver)
+
+        #expect(resolver.requests.isEmpty)
+        #expect(downloads.requestedURLs == [fixture.manifestURL, fixture.patchURL])
+        let failure = (result.failureError as? UpdateFailureError)?.failure
+        #expect(failure?.reason == .network)
+        #expect(failure?.transport == .cancelled)
+    }
+
     // UIKit ends background time on the main thread, which a download that
     // is starting may be waiting for (it reads the app state there), so the
     // end must not wait for that download.
@@ -2828,7 +2856,7 @@ struct BundleFileStorageServiceTests {
         )
 
         if case .failure(let error) = result { Issue.record("install failed: \(error)") }
-        #expect(resolver.requests.map(\.count) == [100, 50])
+        #expect(resolver.requests.map(\.count).sorted() == [50, 100])
         #expect(Set(resolver.requests.flatMap { $0 }) == Set(changed.keys))
         #expect(Set(downloads.requestedURLs) == Set([manifestURL] + changed.keys.map {
             URL(string: "https://cdn.example.com/\($0)")!
@@ -2836,6 +2864,180 @@ struct BundleFileStorageServiceTests {
         let installed = root.appendingPathComponent("bundle-store/target")
         #expect(try Data(contentsOf: installed.appendingPathComponent("assets/changed148.png")) == changed["assets/changed148.png"])
         #expect(try Data(contentsOf: installed.appendingPathComponent("assets/reused3.png")) == reused["assets/reused3.png"])
+    }
+
+    @Test
+    func artifactProtocolV2SendsFourFilesRequestsAtATime() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        var files: [String: Data] = ["index.ios.bundle": Data("bundle".utf8)]
+        for index in 0..<549 {
+            files["assets/changed\(index).png"] = Data("changed\(index)".utf8)
+        }
+        let manifest = try makeManifestData(
+            bundleId: "target",
+            assets: try files.mapValues { try #require(sha256($0, in: root)) }
+        )
+        let manifestURL = URL(string: "https://example.com/manifest.json")!
+        var contents = [manifestURL: manifest]
+        for (path, data) in files {
+            contents[URL(string: "https://cdn.example.com/\(path)")!] = data
+        }
+        let resolver = MeetingArtifactFileResolver(expected: 4)
+        let service = makeStorageService(
+            documentsDirectory: root,
+            downloadService: MappingDownloadService(contents: contents),
+            builtInAssetResolver: MappingBuiltInAssetResolver(contents: [:])
+        )
+
+        let result = updateBundle(
+            service,
+            bundleId: "target",
+            manifestURL: manifestURL,
+            manifestHash: try #require(sha256(manifest, in: root)),
+            assets: [:],
+            fileResolver: resolver
+        )
+
+        if case .failure(let error) = result { Issue.record("install failed: \(error)") }
+        #expect(resolver.mostOpen == 4)
+    }
+
+    @Test(arguments: [nil, "file:///tmp/payload"])
+    func artifactProtocolV2SendsNoMoreFilesRequestsAfterOneFails(badURL: String?) throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        var assets = ["index.ios.bundle": String(repeating: "b", count: 64)]
+        for index in 0..<599 {
+            assets["assets/changed\(index).png"] = String(repeating: "a", count: 64)
+        }
+        let manifest = try makeManifestData(bundleId: "target", assets: assets)
+        let manifestURL = URL(string: "https://example.com/manifest.json")!
+        let resolver = FirstFailingArtifactFileResolver(badURL: badURL)
+        let service = makeStorageService(
+            documentsDirectory: root,
+            downloadService: MappingDownloadService(contents: [manifestURL: manifest]),
+            builtInAssetResolver: MappingBuiltInAssetResolver(contents: [:])
+        )
+
+        let result = updateBundle(
+            service,
+            bundleId: "target",
+            manifestURL: manifestURL,
+            manifestHash: try #require(sha256(manifest, in: root)),
+            assets: [:],
+            fileResolver: resolver
+        )
+
+        let failure = (result.failureError as? UpdateFailureError)?.failure
+        #expect(failure?.reason == .invalidResponse)
+        #expect(failure?.resource == .file)
+        #expect(resolver.requests == 4)
+    }
+
+    @Test(arguments: [
+        (hasImage: false, patchWorks: true, base: "base", asked: []),
+        (hasImage: false, patchWorks: false, base: "base", asked: [["index.ios.bundle"]]),
+        (hasImage: false, patchWorks: true, base: "other", asked: [["index.ios.bundle"]]),
+        // The image needs a request anyway, so the bundle's URL comes with it.
+        (hasImage: true, patchWorks: true, base: "base", asked: [["assets/image.png", "index.ios.bundle"]]),
+        (hasImage: true, patchWorks: false, base: "base", asked: [["assets/image.png", "index.ios.bundle"]]),
+    ] as [(Bool, Bool, String, [[String]])])
+    func artifactProtocolV2WithOnlyAPatchAsksForAURLOnlyWhenThePatchCannotBeUsed(
+        hasImage: Bool, patchWorks: Bool, base: String, asked: [[String]]
+    ) throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let imagePath = "assets/image.png"
+        let image = Data("image".utf8)
+        let fixture = try makePatchFixture(in: root, extraTargetFiles: hasImage ? [imagePath: image] : [:])
+        let patch = patchWorks ? fixture.patch : Data("not a bsdiff patch".utf8)
+        let offered = try #require(fixture.assets["index.ios.bundle"]?.patch)
+        let resolver = RecordingArtifactFileResolver()
+        let service = makeStorageService(
+            documentsDirectory: root,
+            preferences: fixture.preferences,
+            downloadService: MappingDownloadService(contents: [
+                fixture.manifestURL: fixture.manifest,
+                fixture.patchURL: patch,
+                URL(string: "https://cdn.example.com/assets/image.png")!: image,
+                URL(string: "https://cdn.example.com/index.ios.bundle")!: fixture.target,
+            ]),
+            builtInAssetResolver: MappingBuiltInAssetResolver(contents: [:])
+        )
+
+        let result = updateBundle(
+            service,
+            bundleId: "target",
+            manifestURL: fixture.manifestURL,
+            manifestHash: fixture.manifestHash,
+            assets: ["index.ios.bundle": ChangedAssetDescriptor(fileUrl: nil, fileHash: "", patch: BsdiffPatchDescriptor(
+                algorithm: offered.algorithm, baseBundleId: base, baseFileHash: offered.baseFileHash,
+                patchFileHash: try #require(sha256(patch, in: root)), patchUrl: offered.patchUrl
+            ))],
+            fileResolver: resolver
+        )
+
+        let isPatched = patchWorks && base == "base"
+        #expect((try? result.get()) == UpdateDelivery(method: isPatched ? .patch : .manifest, patchFallback: !patchWorks))
+        #expect(resolver.requests == asked)
+        let installed = root.appendingPathComponent("bundle-store/target")
+        #expect(try Data(contentsOf: installed.appendingPathComponent("index.ios.bundle")) == fixture.target)
+        #expect((try? Data(contentsOf: installed.appendingPathComponent(imagePath))) == (hasImage ? image : nil))
+    }
+
+    @Test
+    func artifactProtocolV2ReportsAFilesRequestThatFailsAfterAPatch() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let fixture = try makePatchFixture(in: root)
+        let patch = try #require(fixture.assets["index.ios.bundle"]?.patch)
+        let downloads = MappingDownloadService(contents: [fixture.manifestURL: fixture.manifest])
+        let service = makeStorageService(
+            documentsDirectory: root, preferences: fixture.preferences, downloadService: downloads,
+            builtInAssetResolver: MappingBuiltInAssetResolver(contents: [:])
+        )
+        var statuses: [String] = []
+
+        let result = updateBundle(service, bundleId: "target", manifestURL: fixture.manifestURL,
+            manifestHash: fixture.manifestHash,
+            assets: ["index.ios.bundle": ChangedAssetDescriptor(fileUrl: nil, fileHash: "", patch: patch)],
+            fileResolver: FailingArtifactFileResolver(),
+            progressHandler: { statuses += $0.details?.files.map(\.status) ?? [] })
+
+        #expect(updateFailure(of: result)?.reason == .invalidResponse)
+        #expect(updateFailure(of: result)?.resource == .file)
+        #expect(downloads.requestedURLs == [fixture.manifestURL, fixture.patchURL])
+        #expect(statuses.last == "failed")
+    }
+
+    /// Without the built-in file its patch was made from, the patch is not tried.
+    @Test(arguments: [(true, true), (true, false), (false, true)])
+    func artifactProtocolV2AsksForABuiltInPatchsFileOnlyWhenThePatchCannotBeUsed(
+        hasBase: Bool, isPatchServed: Bool
+    ) throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let fixture = try makeBuiltInPatchFixture(in: root)
+        let patch = try #require(fixture.assets["index.ios.bundle"]?.patch)
+        let fileURL = URL(string: "https://cdn.example.com/index.ios.bundle")!
+        var contents = fixture.responses.merging([fileURL: fixture.target]) { $1 }
+        if !isPatchServed { contents[fixture.patchURL] = nil }
+        let downloads = MappingDownloadService(contents: contents)
+        let resolver = RecordingArtifactFileResolver()
+        let service = makeStorageService(documentsDirectory: root, downloadService: downloads,
+            builtInAssetResolver: MappingBuiltInAssetResolver(contents: hasBase ? ["index.ios.bundle": fixture.base] : [:]),
+            builtInBundleId: builtInPatchBaseBundleId)
+
+        let result = updateBundle(service, bundleId: "target", manifestURL: fixture.manifestURL,
+            manifestHash: fixture.manifestHash,
+            assets: ["index.ios.bundle": ChangedAssetDescriptor(fileUrl: nil, fileHash: "", patch: patch)],
+            fileResolver: resolver)
+
+        if case .failure(let error) = result { Issue.record("install failed: \(error)") }
+        #expect(resolver.requests == (hasBase && isPatchServed ? [] : [["index.ios.bundle"]]))
+        #expect(downloads.requestedURLs == [fixture.manifestURL] + (hasBase ? [fixture.patchURL] : [])
+            + (hasBase && isPatchServed ? [] : [fileURL]))
     }
 
     @Test
@@ -6237,6 +6439,81 @@ private final class MappingDownloadService: DownloadService {
             completion(.failure(error))
         }
         return nil
+    }
+}
+
+/// Answers once `expected` requests are open at the same time, or fails.
+private final class MeetingArtifactFileResolver: ArtifactFileResolver {
+    private let condition = NSCondition()
+    private let expected: Int
+    private var open = 0
+    private var most = 0
+
+    init(expected: Int) {
+        self.expected = expected
+    }
+
+    var mostOpen: Int {
+        condition.lock()
+        defer { condition.unlock() }
+        return most
+    }
+
+    func resolve(paths: [String]) throws -> [String: ResolvedArtifactFile] {
+        condition.lock()
+        open += 1
+        most = max(most, open)
+        condition.broadcast()
+        let deadline = Date(timeIntervalSinceNow: 5)
+        while most < expected {
+            guard condition.wait(until: deadline) else {
+                condition.unlock()
+                throw ArtifactFileResolverError.invalidResponse
+            }
+        }
+        condition.unlock()
+        // Leaves time for one request too many to open.
+        Thread.sleep(forTimeInterval: 0.05)
+        condition.lock()
+        open -= 1
+        condition.unlock()
+        return Dictionary(uniqueKeysWithValues: paths.map {
+            ($0, ResolvedArtifactFile(url: URL(string: "https://cdn.example.com/\($0)")!, compression: nil))
+        })
+    }
+}
+
+/// Once four requests are open, fails the first, with an error or by answering
+/// `badURL`, and answers the others late.
+private final class FirstFailingArtifactFileResolver: ArtifactFileResolver {
+    private let condition = NSCondition()
+    private let badURL: String?
+    private var count = 0
+
+    init(badURL: String?) {
+        self.badURL = badURL
+    }
+
+    var requests: Int {
+        condition.lock()
+        defer { condition.unlock() }
+        return count
+    }
+
+    func resolve(paths: [String]) throws -> [String: ResolvedArtifactFile] {
+        condition.lock()
+        count += 1
+        let isFirst = count == 1
+        condition.broadcast()
+        let deadline = Date(timeIntervalSinceNow: 5)
+        while count < 4, condition.wait(until: deadline) {}
+        condition.unlock()
+        if isFirst, badURL == nil { throw ArtifactFileResolverError.invalidResponse }
+        if !isFirst { Thread.sleep(forTimeInterval: 0.2) }
+        return Dictionary(uniqueKeysWithValues: paths.map {
+            let url = isFirst ? badURL! : "https://cdn.example.com/\($0)"
+            return ($0, ResolvedArtifactFile(url: URL(string: url)!, compression: nil))
+        })
     }
 }
 

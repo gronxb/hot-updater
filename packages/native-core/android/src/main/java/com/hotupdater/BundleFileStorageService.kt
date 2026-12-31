@@ -322,6 +322,9 @@ class BundleFileStorageService(
         /** Files downloaded at once when the archive is not used. */
         private const val PARALLEL_FILE_DOWNLOADS = 16
 
+        /** Files requests sent at once; each has the server read a manifest and sign its URLs. */
+        private const val PARALLEL_FILES_REQUESTS = 4
+
         /**
          * What one request costs beyond the first [PARALLEL_FILE_DOWNLOADS], in
          * bytes: each waits a round trip for a free slot, about 100 ms, which
@@ -2350,35 +2353,58 @@ class BundleFileStorageService(
 
     /**
      * Asks [fileResolver] for the URLs of [downloads], in requests of at most
-     * [ArtifactFileResolver.ARTIFACT_FILES_REQUEST_LIMIT] paths.
+     * [ArtifactFileResolver.ARTIFACT_FILES_REQUEST_LIMIT] paths,
+     * [PARALLEL_FILES_REQUESTS] at a time.
      */
     private suspend fun resolveFileUrls(
         fileResolver: ArtifactFileResolver,
         downloads: MutableMap<String, ChangedAssetDescriptor>,
     ) {
-        for (paths in downloads.keys.sorted().chunked(ArtifactFileResolver.ARTIFACT_FILES_REQUEST_LIMIT)) {
-            val files =
+        val requests = downloads.keys.sorted().chunked(ArtifactFileResolver.ARTIFACT_FILES_REQUEST_LIMIT)
+        val responses =
+            coroutineScope {
+                val permits = Semaphore(PARALLEL_FILES_REQUESTS)
+                requests
+                    .map { paths ->
+                        async {
+                            permits.acquire()
+                            // A failed request keeps its permit, so it makes no
+                            // room for another before this scope cancels them.
+                            requestFileUrls(fileResolver, paths).also { permits.release() }
+                        }
+                    }.awaitAll()
+            }
+        for ((path, file) in responses.flatMap { it.entries }) {
+            downloads[path] = downloads.getValue(path).copy(fileUrl = file.url, fileCompression = file.compression)
+        }
+    }
+
+    /** One files request, whose answer must hold a usable URL for each of [paths]. */
+    private suspend fun requestFileUrls(
+        fileResolver: ArtifactFileResolver,
+        paths: List<String>,
+    ): Map<String, ResolvedArtifactFile> {
+        val files =
+            try {
+                fileResolver.resolve(paths)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                throw downloadError(error)
+            }
+        return paths.associateWith { path ->
+            val file = files[path] ?: throw HotUpdaterException.invalidBundle()
+            val url =
                 try {
-                    fileResolver.resolve(paths)
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    throw downloadError(error)
-                }
-            for (path in paths) {
-                val file = files[path] ?: throw HotUpdaterException.invalidBundle()
-                val url =
-                    try {
-                        URL(file.url)
-                    } catch (error: java.net.MalformedURLException) {
-                        throw HotUpdaterException.invalidFileUrl(path, file.url, UpdateFailureResource.FILE)
-                    }
-                // java.net.URL also takes file: URLs and a hostless "https://"; a download needs neither.
-                if (url.protocol.lowercase() !in setOf("http", "https") || url.host.isNullOrEmpty()) {
+                    URL(file.url)
+                } catch (error: java.net.MalformedURLException) {
                     throw HotUpdaterException.invalidFileUrl(path, file.url, UpdateFailureResource.FILE)
                 }
-                downloads[path] = downloads.getValue(path).copy(fileUrl = file.url, fileCompression = file.compression)
+            // java.net.URL also takes file: URLs and a hostless "https://"; a download needs neither.
+            if (url.protocol.lowercase() !in setOf("http", "https") || url.host.isNullOrEmpty()) {
+                throw HotUpdaterException.invalidFileUrl(path, file.url, UpdateFailureResource.FILE)
             }
+            file
         }
     }
 
@@ -2396,10 +2422,11 @@ class BundleFileStorageService(
     private suspend fun downloadManifestAsset(
         assetPath: String,
         expectedAsset: ParsedManifestAsset,
-        changedAsset: ChangedAssetDescriptor,
+        plannedAsset: ChangedAssetDescriptor,
         currentBundleId: String?,
         activeBundleDir: File?,
         builtInBaseFile: File?,
+        fileResolver: ArtifactFileResolver?,
         targetFile: File,
         tempDir: File,
         progressFile: DiffProgressFileSnapshot,
@@ -2410,7 +2437,7 @@ class BundleFileStorageService(
         val patchOutcome =
             applyPatchAssetIfPossible(
                 assetPath = assetPath,
-                changedAsset = changedAsset,
+                changedAsset = plannedAsset,
                 currentBundleId = currentBundleId,
                 activeBundleDir = activeBundleDir,
                 builtInBaseFile = builtInBaseFile,
@@ -2448,6 +2475,19 @@ class BundleFileStorageService(
             return FileDelivery.PATCHED
         }
 
+        // An install with only a patch to download asked for no URL.
+        val changedAsset =
+            if (plannedAsset.fileUrl == null && fileResolver != null) {
+                try {
+                    mutableMapOf(assetPath to plannedAsset).also { resolveFileUrls(fileResolver, it) }.getValue(assetPath)
+                } catch (error: HotUpdaterException) {
+                    updateDiffProgressFile(files = diffFiles, assetPath = assetPath, status = "failed", progress = 0.0)
+                    emitDiffProgress(progressCallback = progressCallback, phase = "downloading", files = diffFiles)
+                    throw error
+                }
+            } else {
+                plannedAsset
+            }
         val changedAssetFileUrl =
             changedAsset.fileUrl
                 ?: run {
@@ -3003,7 +3043,9 @@ class BundleFileStorageService(
                 } else {
                     if (fileResolver != null) {
                         updateStep(UpdateFailureStage.DOWNLOAD, UpdateFailureResource.FILE) {
-                            resolveFileUrls(fileResolver, downloads)
+                            // With only a patch to download, a URL is needed only if it cannot be used.
+                            val hasOnlyAPatch = downloads.values.singleOrNull()?.patch != null
+                            if (!hasOnlyAPatch) resolveFileUrls(fileResolver, downloads)
                         }
                     }
                     installAttempt?.plan(downloads.keys)
@@ -3025,10 +3067,11 @@ class BundleFileStorageService(
                                                 downloadManifestAsset(
                                                     assetPath = path,
                                                     expectedAsset = targetManifest.assets.getValue(path),
-                                                    changedAsset = downloads.getValue(path),
+                                                    plannedAsset = downloads.getValue(path),
                                                     currentBundleId = currentBundleId,
                                                     activeBundleDir = activeBundleDir,
                                                     builtInBaseFile = builtInPatchBases[path],
+                                                    fileResolver = fileResolver,
                                                     targetFile =
                                                         RelativePathResolver.resolveInside(tmpDir, path)
                                                             ?: throw HotUpdaterException.invalidBundle(),

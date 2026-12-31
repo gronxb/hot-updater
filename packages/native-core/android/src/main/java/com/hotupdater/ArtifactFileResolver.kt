@@ -21,7 +21,7 @@ data class ResolvedArtifactFile(
  * one by one, after reusing local files and choosing the archive.
  */
 interface ArtifactFileResolver {
-    /** Download URLs for [paths], at most [ARTIFACT_FILES_REQUEST_LIMIT]. */
+    /** Download URLs for [paths], at most [ARTIFACT_FILES_REQUEST_LIMIT]. Several calls can run at once. */
     suspend fun resolve(paths: List<String>): Map<String, ResolvedArtifactFile>
 
     companion object {
