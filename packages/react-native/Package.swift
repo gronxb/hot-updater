@@ -99,7 +99,7 @@ let package = Package(
             name: "HotUpdaterBsdiffPatch",
             path: "ios/HotUpdater/Internal/Bsdiff",
             publicHeadersPath: "include",
-            linkerSettings: [.linkedLibrary("bz2")]
+            linkerSettings: [.linkedLibrary("bz2"), .linkedLibrary("compression")]
         ),
         // Writes this build's MIN_BUNDLE_ID before every build, as the
         // podspec's script phase does for CocoaPods.

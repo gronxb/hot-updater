@@ -261,7 +261,7 @@ describe("createBundleDiff", () => {
       { core, storageAdapter },
     );
     expect(updated.patches?.[0]?.patchStorageUri).toMatch(
-      /\/app\/main\.hbc\.bsdiff$/u,
+      /\/app\/main\.hbc\.bsdiff\.br$/u,
     );
   });
 

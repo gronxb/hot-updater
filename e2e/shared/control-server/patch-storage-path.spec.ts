@@ -14,6 +14,13 @@ describe("patch storage path", () => {
         patchStorageUri: `s3://bucket/bundles/target/patches/${baseBundleId}/${patchFileHash}/nested/index.ios.bundle.bsdiff`,
       }),
     ).toBe("nested/index.ios.bundle");
+    expect(
+      inferPatchAssetPathFromStorageUri({
+        baseBundleId,
+        patchFileHash,
+        patchStorageUri: `s3://bucket/bundles/target/patches/${baseBundleId}/${patchFileHash}/nested/index.ios.bundle.bsdiff.br`,
+      }),
+    ).toBe("nested/index.ios.bundle");
   });
 
   it("decodes the asset path of an https storage URI", () => {

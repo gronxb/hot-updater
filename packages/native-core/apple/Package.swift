@@ -8,6 +8,6 @@ let package = Package(
     targets: [
         .target(name: "HotUpdaterCore", dependencies: ["HotUpdaterBsdiffPatch", "HotUpdaterCrashMarker"]),
         .target(name: "HotUpdaterCrashMarker"),
-        .target(name: "HotUpdaterBsdiffPatch", linkerSettings: [.linkedLibrary("bz2")]),
+        .target(name: "HotUpdaterBsdiffPatch", linkerSettings: [.linkedLibrary("bz2"), .linkedLibrary("compression")]),
     ]
 )

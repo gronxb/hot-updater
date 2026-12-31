@@ -1,5 +1,12 @@
 import { HdiffError, type HdiffErrorCode } from "./errors.js";
-import { hdiff } from "./hdiff.js";
+import {
+  compressBsdiffBrotli,
+  DEFAULT_BSDIFF_BROTLI_LGWIN,
+  DEFAULT_BSDIFF_BROTLI_QUALITY,
+  hdiff,
+  hdiffRaw,
+  type HdiffOptions,
+} from "./hdiff.js";
 import { toUint8Array } from "./internal/bytes.js";
 import { installPrecompiledWasm } from "./precompiled.js";
 
@@ -34,4 +41,13 @@ function loadDenoWasmModule(): WebAssembly.Module {
   }
 }
 
-export { hdiff, HdiffError, type HdiffErrorCode };
+export {
+  compressBsdiffBrotli,
+  DEFAULT_BSDIFF_BROTLI_LGWIN,
+  DEFAULT_BSDIFF_BROTLI_QUALITY,
+  hdiff,
+  hdiffRaw,
+  HdiffError,
+  type HdiffErrorCode,
+  type HdiffOptions,
+};

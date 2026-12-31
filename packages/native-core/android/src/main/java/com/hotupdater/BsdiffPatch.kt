@@ -1,5 +1,6 @@
 package com.hotupdater
 
+import com.hotupdater.vendor.brotli.dec.BrotliInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -14,6 +15,22 @@ import java.io.OutputStream
 import java.io.RandomAccessFile
 import kotlin.math.min
 
+/**
+ * The patches this SDK can apply, by the `algorithm` the server names. Both are
+ * `ENDSLEY/BSDIFF43` and differ in how the blocks after the header are compressed.
+ */
+internal enum class BsdiffPatchAlgorithm(
+    val wireName: String,
+) {
+    BZIP2("bsdiff"),
+    BROTLI("bsdiff-brotli"),
+    ;
+
+    companion object {
+        fun of(wireName: String): BsdiffPatchAlgorithm? = entries.find { it.wireName == wireName }
+    }
+}
+
 object BsdiffPatch {
     private const val HEADER = "ENDSLEY/BSDIFF43"
     private val HEADER_BYTES = HEADER.toByteArray(Charsets.US_ASCII)
@@ -24,6 +41,13 @@ object BsdiffPatch {
         baseFile: File,
         patchFile: File,
         outputFile: File,
+    ) = apply(baseFile, patchFile, outputFile, BsdiffPatchAlgorithm.BZIP2)
+
+    internal fun apply(
+        baseFile: File,
+        patchFile: File,
+        outputFile: File,
+        algorithm: BsdiffPatchAlgorithm,
     ) {
         outputFile.parentFile?.mkdirs()
         val tempOutputFile =
@@ -41,7 +65,7 @@ object BsdiffPatch {
                 // The bzip2 decoder reads its input a byte at a time.
                 BufferedInputStream(FileInputStream(patchFile), STREAM_BUFFER_SIZE).use { patchStream ->
                     BufferedOutputStream(FileOutputStream(tempOutputFile), STREAM_BUFFER_SIZE).use { outputStream ->
-                        apply(baseReader, patchStream, outputStream)
+                        apply(baseReader, patchStream, outputStream, algorithm)
                     }
                 }
             }
@@ -62,11 +86,17 @@ object BsdiffPatch {
     fun apply(
         baseBytes: ByteArray,
         patchBytes: ByteArray,
+    ): ByteArray = apply(baseBytes, patchBytes, BsdiffPatchAlgorithm.BZIP2)
+
+    internal fun apply(
+        baseBytes: ByteArray,
+        patchBytes: ByteArray,
+        algorithm: BsdiffPatchAlgorithm,
     ): ByteArray {
         RandomAccessByteArray(baseBytes).use { baseReader ->
             ByteArrayInputStream(patchBytes).use { patchStream ->
                 ByteArrayOutputStream().use { outputStream ->
-                    apply(baseReader, patchStream, outputStream)
+                    apply(baseReader, patchStream, outputStream, algorithm)
                     return outputStream.toByteArray()
                 }
             }
@@ -77,6 +107,7 @@ object BsdiffPatch {
         baseReader: BaseReader,
         patchStream: InputStream,
         outputStream: OutputStream,
+        algorithm: BsdiffPatchAlgorithm,
     ) {
         val header = ByteArray(HEADER_SIZE)
         readExactly(patchStream, header)
@@ -96,7 +127,7 @@ object BsdiffPatch {
         var oldPos = 0L
         var outputSize = 0L
 
-        BZip2CompressorInputStream(patchStream, true).use { patchReader ->
+        decompress(patchStream, algorithm).use { patchReader ->
             while (outputSize < newSize) {
                 val controlBytes = ByteArray(24)
                 readExactly(patchReader, controlBytes)
@@ -155,6 +186,15 @@ object BsdiffPatch {
             throw IllegalArgumentException("Patch output length mismatch")
         }
     }
+
+    private fun decompress(
+        patchStream: InputStream,
+        algorithm: BsdiffPatchAlgorithm,
+    ): InputStream =
+        when (algorithm) {
+            BsdiffPatchAlgorithm.BZIP2 -> BZip2CompressorInputStream(patchStream, true)
+            BsdiffPatchAlgorithm.BROTLI -> BrotliInputStream(patchStream)
+        }
 
     private fun checkedInt(
         value: Long,

@@ -7,13 +7,15 @@ import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { hdiff } from "../src/node.js";
-import { readFixtureHbc } from "./test-helpers.js";
+import { applyBspatch, equalsBytes, readFixtureHbc } from "./test-helpers.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, "..");
 
 type EndpointExpectation = {
+  base: Uint8Array<ArrayBuffer>;
+  next: Uint8Array<ArrayBuffer>;
   patch: Uint8Array<ArrayBuffer>;
   patchSize: number;
   patchSha256: string;
@@ -55,6 +57,8 @@ beforeAll(async () => {
   ]);
   const patch = await hdiff(base, next);
   expected = {
+    base,
+    next,
     patch,
     patchSize: patch.byteLength,
     patchSha256: await sha256Hex(patch),
@@ -154,16 +158,30 @@ async function assertEndpointRuntime(
 
       const patch = new Uint8Array(await response.arrayBuffer());
       expect(
-        Buffer.from(patch),
+        Buffer.from(patch.subarray(0, 16)).toString("ascii"),
         formatLogs(commandSpec.runtime, processResult.logs),
-      ).toEqual(Buffer.from(expected.patch));
+      ).toBe("ENDSLEY/BSDIFF43");
 
+      const restored = await applyBspatch(expected.base, patch);
+      expect(
+        equalsBytes(restored, expected.next),
+        formatLogs(commandSpec.runtime, processResult.logs),
+      ).toBe(true);
+
+      const actualSha256 = await sha256Hex(patch);
       expect(response.headers.get("x-hdiff-patch-bytes")).toBe(
-        String(expected.patchSize),
+        String(patch.byteLength),
       );
-      expect(response.headers.get("x-hdiff-patch-sha256")).toBe(
-        expected.patchSha256,
-      );
+      expect(response.headers.get("x-hdiff-patch-sha256")).toBe(actualSha256);
+
+      // Node, Bun, and Cloudflare Workers all link Google libbrotli and match
+      // byte-for-byte; Deno uses its own Rust brotli encoder.
+      if (commandSpec.runtime !== "deno") {
+        expect(
+          Buffer.from(patch),
+          formatLogs(commandSpec.runtime, processResult.logs),
+        ).toEqual(Buffer.from(expected.patch));
+      }
       return;
     } catch (error) {
       lastError = error;

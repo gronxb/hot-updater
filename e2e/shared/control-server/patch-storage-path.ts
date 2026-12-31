@@ -32,11 +32,14 @@ export function inferPatchAssetPathFromStorageUri({
     return null;
   }
 
-  // patches/<baseBundleId>/<patchFileHash>/<asset path>.bsdiff
+  // patches/<baseBundleId>/<patchFileHash>/<asset path>.bsdiff[.br]
   if (segments[patchesIndex + 2] !== patchFileHash) {
     return null;
   }
   const patchPath = segments.slice(patchesIndex + 3).join("/");
+  if (patchPath.endsWith(".bsdiff.br")) {
+    return patchPath.slice(0, -".bsdiff.br".length);
+  }
   return patchPath.endsWith(".bsdiff")
     ? patchPath.slice(0, -".bsdiff".length)
     : null;
