@@ -100,8 +100,7 @@ describe("published agent infrastructure commands", () => {
     expect(result.status).toBe(0);
     expect(result.data).toMatchObject({
       status: "needs-input",
-      // Nitro UI is hidden from listings but still accepted by --build.
-      builds: builds.filter((build) => build !== "nitro-ui"),
+      builds,
       operation: "setup",
       providers: expect.arrayContaining([...providers]),
     });
