@@ -441,8 +441,7 @@ object HotUpdaterBridge {
     @Volatile
     private var applicationContext: Context? = null
 
-    internal fun configuredClientOrNull(): HotUpdaterClient? =
-        client ?: applicationContext?.let(::processClient)
+    internal fun configuredClientOrNull(): HotUpdaterClient? = client ?: applicationContext?.let(::processClient)
 
     internal fun configuredClient(): HotUpdaterClient =
         configuredClientOrNull()
