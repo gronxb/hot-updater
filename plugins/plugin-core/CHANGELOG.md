@@ -1,5 +1,12 @@
 # @hot-updater/plugin-core
 
+## 1.3.0
+
+### Patch Changes
+
+- Updated dependencies [fd519a4]
+  - @hot-updater/protocol@1.3.0
+
 ## 1.2.15
 
 ### Patch Changes

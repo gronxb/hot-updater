@@ -1,5 +1,15 @@
 # @hot-updater/cli-tools
 
+## 1.3.0
+
+### Patch Changes
+
+- ead3f20: Support Nitro UI 0.8.0+ official OTA hooks (`OTABundleProvider`, `OTAAssetRegistry`, `UncaughtErrorReporter`, `appInitializer`, `activityInitializer`, and full-surface static framework bundling with `"ota": { "enabled": true }`) and publish `@hot-updater/nitro-ui` publicly.
+- Updated dependencies [fd519a4]
+  - @hot-updater/protocol@1.3.0
+  - @hot-updater/server@1.3.0
+  - @hot-updater/plugin-core@1.3.0
+
 ## 1.2.15
 
 ### Patch Changes

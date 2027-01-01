@@ -1,5 +1,13 @@
 # @hot-updater/rnef
 
+## 1.3.0
+
+### Patch Changes
+
+- Updated dependencies [ead3f20]
+  - @hot-updater/cli-tools@1.3.0
+  - @hot-updater/plugin-core@1.3.0
+
 ## 1.2.15
 
 ### Patch Changes
