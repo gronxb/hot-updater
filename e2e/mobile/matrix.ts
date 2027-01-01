@@ -337,8 +337,8 @@ export function createOtaMatrix(deps: OtaMatrixDeps = {}) {
   // same reverse-order teardown in `finally`.
   const ota = defineService({
     // Cold RN 0.74 iOS builds compile React Native C++ from source across
-    // multiple Release variants on CI macOS runners, needing >45m.
-    startupTimeout: 3_600_000,
+    // four Release variants on CI macOS runners, taking ~60-65m.
+    startupTimeout: 5_400_000,
     shutdownTimeout: 180_000,
     async *start({ signal }) {
       const contexts: Record<string, OtaContext> = {};
