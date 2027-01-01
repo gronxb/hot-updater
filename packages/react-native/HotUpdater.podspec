@@ -31,7 +31,7 @@ Pod::Spec.new do |s|
     "ios/HotUpdater/Internal/HotUpdaterInterface.swift",
     "ios/Plugins/**/*"
   ]
-  s.libraries = "bz2"
+  s.libraries = "bz2", "compression"
 
   s.pod_target_xcconfig = {
     "DEFINES_MODULE" => "YES",

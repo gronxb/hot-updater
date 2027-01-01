@@ -3878,6 +3878,56 @@ class BundleFileStorageServiceTest {
         }
 
     @Test
+    fun `a Brotli patch produces its file`() =
+        runBlocking {
+            val update = PatchUpdate(temporaryFolder.newFolder("brotli-patch"))
+            val patch = Base64.getDecoder().decode(BsdiffPatchTest.BROTLI_PATCH_FIXTURE_BASE64)
+
+            val result = update.run(servedPatch = patch, algorithm = "bsdiff-brotli")
+
+            assertEquals(UpdateBundleResult(BundleDelivery.PATCH, patchFallback = false), result.getOrThrow())
+            assertEquals(listOf(MANIFEST_URL, PATCH_URL), update.downloads.calls)
+            assertEquals(PATCHED_CONTENT, File(bundleStoreDir(update.root), "target/index.android.bundle").readText())
+        }
+
+    @Test
+    fun `a Brotli patch that cannot produce its file falls back to the file`() =
+        runBlocking {
+            val brotliPatch = Base64.getDecoder().decode(BsdiffPatchTest.BROTLI_PATCH_FIXTURE_BASE64)
+            val bzip2Patch = Base64.getDecoder().decode(BsdiffPatchTest.BSDIFF_PATCH_FIXTURE_BASE64)
+            // Applies, but its output is not what the manifest names.
+            val otherOutput = Base64.getDecoder().decode(BsdiffPatchTest.OTHER_OUTPUT_BROTLI_PATCH_BASE64)
+            // Each is served with the hash it has, so only applying it finds the fault.
+            for ((name, algorithm, patch) in listOf(
+                Triple("corrupt", "bsdiff-brotli", brotliPatch.copyOf(24) + ByteArray(40) { 0xFF.toByte() }),
+                Triple("truncated", "bsdiff-brotli", brotliPatch.copyOf(brotliPatch.size / 2)),
+                Triple("another-output", "bsdiff-brotli", otherOutput),
+                Triple("bzip2-named-brotli", "bsdiff-brotli", bzip2Patch),
+                Triple("brotli-named-bzip2", "bsdiff", brotliPatch),
+            )) {
+                val update = PatchUpdate(temporaryFolder.newFolder(name))
+                assertEquals(
+                    name,
+                    UpdateBundleResult(BundleDelivery.MANIFEST, patchFallback = true),
+                    update.run(servedPatch = patch, algorithm = algorithm).getOrThrow(),
+                )
+                assertEquals(name, listOf(MANIFEST_URL, PATCH_URL, BUNDLE_URL), update.downloads.calls)
+                assertEquals(name, PATCHED_CONTENT, File(bundleStoreDir(update.root), "target/index.android.bundle").readText())
+            }
+        }
+
+    @Test
+    fun `a patch of an unknown algorithm is never requested`() =
+        runBlocking {
+            val update = PatchUpdate(temporaryFolder.newFolder("unknown-algorithm"))
+
+            val result = update.run(servedPatch = update.patchBytes, algorithm = "bsdiff-unknown")
+
+            assertEquals(UpdateBundleResult(BundleDelivery.MANIFEST, patchFallback = false), result.getOrThrow())
+            assertEquals(listOf(MANIFEST_URL, BUNDLE_URL), update.downloads.calls)
+        }
+
+    @Test
     fun `with no OTA bundle, a patch for the built-in bundle applies to its packaged file`() =
         runBlocking {
             val builtInPatch = BuiltInPatchUpdate(temporaryFolder.newFolder("built-in-patch"))
@@ -4123,6 +4173,7 @@ class BundleFileStorageServiceTest {
         suspend fun run(
             servedPatch: ByteArray?,
             patchBaseBundleId: String = "base-bundle",
+            algorithm: String = "bsdiff",
             resolver: ArtifactFileResolver? = null,
             otherFiles: Map<String, String> = emptyMap(),
             progressCallback: (UpdateProgressPayload) -> Unit = {},
@@ -4154,7 +4205,7 @@ class BundleFileStorageServiceTest {
                     fileHash = targetHash,
                     patch =
                         BsdiffPatchDescriptor(
-                            algorithm = "bsdiff",
+                            algorithm = algorithm,
                             baseBundleId = patchBaseBundleId,
                             baseFileHash = sha256(root, BASE_CONTENT),
                             patchFileHash = sha256(root, servedPatch ?: ByteArray(0)),

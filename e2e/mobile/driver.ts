@@ -321,7 +321,23 @@ export class MobileAppDriver implements ScenarioAppDriver {
       const resolved = String(this.resolve(text));
       const target = await this.findVisible(testID);
       this.options.signal.throwIfAborted();
-      await target.fill(resolved);
+      try {
+        await target.fill(resolved);
+      } catch (error) {
+        // React Native 0.74's Android ReactEditText overrides requestFocus() to
+        // return isFocused() without taking focus, so AccessibilityNodeInfo
+        // ACTION_FOCUS returns false until the field is tapped first.
+        if (
+          this.options.platform !== "android" ||
+          !(error instanceof Error) ||
+          !/Field focus was refused/i.test(error.message)
+        ) {
+          throw error;
+        }
+        await target.tap();
+        this.options.signal.throwIfAborted();
+        await target.fill(resolved);
+      }
       const field = inputFields[testID];
       if (field && this.usesControlSelector) {
         await this.options.client.waitForScreenStateField(

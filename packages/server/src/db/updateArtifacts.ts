@@ -13,12 +13,14 @@ import {
   getBundlePatch,
   getManifestFileHash,
   getManifestStorageUri,
+  getPatchAlgorithm,
   type ArtifactAssetFile,
   type ArtifactFiles,
   type ArtifactInfo,
   type ArtifactInfoV2,
   type ArtifactAsset,
   type Bundle,
+  type PatchAlgorithm,
 } from "@hot-updater/protocol";
 
 type BundleManifestAsset = {
@@ -46,6 +48,7 @@ type PlannedFile = {
 };
 
 type PlannedPatch = {
+  algorithm: PatchAlgorithm;
   baseBundleId: string;
   baseFileHash: string;
   byteSize: number | null;
@@ -166,6 +169,7 @@ function resolveHbcPatchPlan({
   return {
     assetPath: patchAssetPath,
     patch: {
+      algorithm: getPatchAlgorithm(matchingPatch),
       baseBundleId: matchingPatch.baseBundleId,
       baseFileHash: matchingPatch.baseFileHash,
       byteSize: asByteSize(matchingPatch.byteSize),
@@ -246,7 +250,7 @@ async function resolveAssets(
       resolvedPatch = {
         assetPath: patchAsset.assetPath,
         patch: {
-          algorithm: "bsdiff",
+          algorithm: patchAsset.patch.algorithm,
           baseBundleId: patchAsset.patch.baseBundleId,
           baseFileHash: patchAsset.patch.baseFileHash,
           patchFileHash: patchAsset.patch.patchFileHash,
@@ -492,7 +496,7 @@ export async function resolveManifestArtifactsV2({
       const patchUrl = await resolveFileUrl(patched.patch.storageUri);
       if (patchUrl) {
         patch = {
-          algorithm: "bsdiff",
+          algorithm: patched.patch.algorithm,
           assetPath: patched.assetPath,
           baseBundleId: patched.patch.baseBundleId,
           baseFileHash: patched.patch.baseFileHash,

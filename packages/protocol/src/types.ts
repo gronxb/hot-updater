@@ -6,7 +6,26 @@ export type BundleMetadata = {
   build_adapter?: string;
 };
 
+/**
+ * How a patch is compressed. Both are `ENDSLEY/BSDIFF43`: `bsdiff` compresses
+ * what follows the 24-byte header with bzip2, `bsdiff-brotli` with Brotli.
+ * An SDK downloads the whole file when it does not know the algorithm.
+ */
+export type PatchAlgorithm = "bsdiff" | "bsdiff-brotli";
+
+export const DEFAULT_PATCH_ALGORITHM: PatchAlgorithm = "bsdiff";
+
+export const SUPPORTED_PATCH_ALGORITHMS = [
+  "bsdiff",
+  "bsdiff-brotli",
+] as const satisfies readonly PatchAlgorithm[];
+
 export interface BundlePatchArtifact {
+  /**
+   * Optional algorithm override. When omitted, inferred from `patchStorageUri`
+   * (`*.bsdiff.br` -> `"bsdiff-brotli"`, otherwise `"bsdiff"`).
+   */
+  algorithm?: PatchAlgorithm;
   baseBundleId: string;
   baseFileHash: string;
   byteSize: number;
@@ -15,7 +34,7 @@ export interface BundlePatchArtifact {
 }
 
 export interface ChangedAssetPatch {
-  algorithm: "bsdiff";
+  algorithm: PatchAlgorithm;
   baseBundleId: string;
   baseFileHash: string;
   patchFileHash: string;

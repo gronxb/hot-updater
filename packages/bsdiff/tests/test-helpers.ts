@@ -1,9 +1,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { brotliDecompress } from "node:zlib";
 
-import { applyBsdiffPatch } from "../src/internal/bsdiff.js";
+import { applyRawBsdiffPatch } from "../src/internal/bsdiff.js";
 import type { Bytes } from "../src/internal/bytes.js";
+
+const decompressBrotliAsync = promisify(brotliDecompress);
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -35,7 +39,13 @@ export async function readLargeFixtureHbc(
 }
 
 export async function applyBspatch(base: Bytes, patch: Bytes): Promise<Bytes> {
-  return await applyBsdiffPatch(base, patch);
+  const blocks = new Uint8Array(
+    await decompressBrotliAsync(patch.subarray(24)),
+  );
+  const raw = new Uint8Array(24 + blocks.byteLength);
+  raw.set(patch.subarray(0, 24), 0);
+  raw.set(blocks, 24);
+  return await applyRawBsdiffPatch(base, raw);
 }
 
 export function toDeltaMagic(input: Uint8Array): Uint8Array {

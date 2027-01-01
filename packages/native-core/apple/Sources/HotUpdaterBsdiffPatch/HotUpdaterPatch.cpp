@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <bzlib.h>
 #include <cerrno>
+#include <compression.h>
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
@@ -15,7 +16,7 @@
 #include <vector>
 
 namespace {
-constexpr size_t kBzipChunkSize = 64 * 1024;
+constexpr size_t kChunkSize = 64 * 1024;
 
 int64_t ReadOfft(const uint8_t *bytes) {
   uint64_t value = 0;
@@ -39,43 +40,168 @@ bool CheckedAddInt64(int64_t left, int64_t right, int64_t *result) {
   return true;
 }
 
-bool ReadBzipExactly(BZFILE *bz2,
-                     void *buffer,
-                     size_t length,
-                     const char **error) {
-  auto *bytes = reinterpret_cast<uint8_t *>(buffer);
-  size_t offset = 0;
+// Reads the decompressed control, diff and extra bytes that follow the header.
+class PatchReader {
+ public:
+  virtual ~PatchReader() = default;
+  // The caller closes `file` once it has read all it needs.
+  virtual bool Open(FILE *file, const char **error) = 0;
+  virtual bool ReadExactly(void *buffer, size_t length, const char **error) = 0;
+};
 
-  while (offset < length) {
-    int bz2err = BZ_OK;
-    int request = static_cast<int>(
-        std::min<size_t>(length - offset, static_cast<size_t>(INT_MAX)));
-    int read = BZ2_bzRead(&bz2err, bz2, bytes + offset, request);
-    if (bz2err != BZ_OK && bz2err != BZ_STREAM_END) {
-      if (error) {
-        *error = "Failed to read bzip stream";
-      }
-      return false;
-    }
-
-    if (read <= 0) {
-      if (error) {
-        *error = "Unexpected end of ENDSLEY/BSDIFF43 stream";
-      }
-      return false;
-    }
-
-    offset += static_cast<size_t>(read);
-    if (bz2err == BZ_STREAM_END && offset < length) {
-      if (error) {
-        *error = "Unexpected end of ENDSLEY/BSDIFF43 stream";
-      }
-      return false;
+class BzipPatchReader final : public PatchReader {
+ public:
+  ~BzipPatchReader() override {
+    if (bz2_ != nullptr) {
+      int bz2err = BZ_OK;
+      BZ2_bzReadClose(&bz2err, bz2_);
     }
   }
 
-  return true;
-}
+  bool Open(FILE *file, const char **error) override {
+    int bz2err = BZ_OK;
+    bz2_ = BZ2_bzReadOpen(&bz2err, file, 0, 0, nullptr, 0);
+    if (bz2_ == nullptr || bz2err != BZ_OK) {
+      if (error) {
+        *error = "Failed to initialize bzip stream";
+      }
+      return false;
+    }
+    return true;
+  }
+
+  bool ReadExactly(void *buffer, size_t length, const char **error) override {
+    auto *bytes = reinterpret_cast<uint8_t *>(buffer);
+    size_t offset = 0;
+
+    while (offset < length) {
+      int bz2err = BZ_OK;
+      int request = static_cast<int>(
+          std::min<size_t>(length - offset, static_cast<size_t>(INT_MAX)));
+      int read = BZ2_bzRead(&bz2err, bz2_, bytes + offset, request);
+      if (bz2err != BZ_OK && bz2err != BZ_STREAM_END) {
+        if (error) {
+          *error = "Failed to read bzip stream";
+        }
+        return false;
+      }
+
+      if (read <= 0) {
+        if (error) {
+          *error = "Unexpected end of ENDSLEY/BSDIFF43 stream";
+        }
+        return false;
+      }
+
+      offset += static_cast<size_t>(read);
+      if (bz2err == BZ_STREAM_END && offset < length) {
+        if (error) {
+          *error = "Unexpected end of ENDSLEY/BSDIFF43 stream";
+        }
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+ private:
+  BZFILE *bz2_ = nullptr;
+};
+
+// The system decoder, as BrotliFileDecompressor uses. Where the system has no
+// Brotli decoder, Open fails and the file is downloaded instead.
+class BrotliPatchReader final : public PatchReader {
+ public:
+  ~BrotliPatchReader() override {
+    if (isOpen_) {
+      compression_stream_destroy(&stream_);
+    }
+  }
+
+  bool Open(FILE *file, const char **error) override {
+    if (compression_stream_init(&stream_, COMPRESSION_STREAM_DECODE,
+                                COMPRESSION_BROTLI) != COMPRESSION_STATUS_OK) {
+      if (error) {
+        *error = "Failed to initialize Brotli stream";
+      }
+      return false;
+    }
+    isOpen_ = true;
+    file_ = file;
+    input_.resize(kChunkSize);
+    output_.resize(kChunkSize);
+    stream_.src_ptr = input_.data();
+    stream_.src_size = 0;
+    return true;
+  }
+
+  bool ReadExactly(void *buffer, size_t length, const char **error) override {
+    auto *bytes = reinterpret_cast<uint8_t *>(buffer);
+    while (length > 0) {
+      if (position_ == available_ && !Decode(error)) {
+        return false;
+      }
+      size_t count = std::min(length, available_ - position_);
+      memcpy(bytes, output_.data() + position_, count);
+      position_ += count;
+      bytes += count;
+      length -= count;
+    }
+    return true;
+  }
+
+ private:
+  // Refills output_ with at least one byte.
+  bool Decode(const char **error) {
+    position_ = 0;
+    available_ = 0;
+    while (!reachedEnd_) {
+      if (stream_.src_size == 0 && !inputEnded_) {
+        size_t read = fread(input_.data(), 1, input_.size(), file_);
+        if (read == 0 && ferror(file_) != 0) {
+          return Fail(error, "Failed to read Brotli stream");
+        }
+        inputEnded_ = read == 0;
+        stream_.src_ptr = input_.data();
+        stream_.src_size = read;
+      }
+      stream_.dst_ptr = output_.data();
+      stream_.dst_size = output_.size();
+      compression_status status = compression_stream_process(
+          &stream_, inputEnded_ ? COMPRESSION_STREAM_FINALIZE : 0);
+      if (status == COMPRESSION_STATUS_ERROR) {
+        return Fail(error, "Failed to read Brotli stream");
+      }
+      reachedEnd_ = status == COMPRESSION_STATUS_END;
+      available_ = output_.size() - stream_.dst_size;
+      if (available_ > 0) {
+        return true;
+      }
+      if (inputEnded_) {
+        break;
+      }
+    }
+    return Fail(error, "Unexpected end of ENDSLEY/BSDIFF43 stream");
+  }
+
+  static bool Fail(const char **error, const char *message) {
+    if (error) {
+      *error = message;
+    }
+    return false;
+  }
+
+  compression_stream stream_{};
+  bool isOpen_ = false;
+  FILE *file_ = nullptr;
+  std::vector<uint8_t> input_;
+  std::vector<uint8_t> output_;
+  size_t position_ = 0;
+  size_t available_ = 0;
+  bool inputEnded_ = false;
+  bool reachedEnd_ = false;
+};
 
 bool WriteAll(FILE *file, const uint8_t *buffer, size_t length, const char **error) {
   size_t written = 0;
@@ -132,23 +258,16 @@ bool ReadBaseAt(int baseFd,
   }
   return true;
 }
-}  // namespace
 
-extern "C" int HotUpdaterApplyPatch(const char *patchPath, const char *basePath,
-                                   const char *outputPath, const char **error) {
+int ApplyPatch(PatchReader &reader, const char *patchPath, const char *basePath,
+               const char *outputPath, const char **error) {
   FILE *patchFile = nullptr;
   FILE *outputFile = nullptr;
-  BZFILE *bz2 = nullptr;
   int baseFd = -1;
   bool success = false;
   const std::string tempOutputPath = std::string(outputPath) + ".tmp";
 
   auto cleanup = [&]() {
-    if (bz2 != nullptr) {
-      int bz2err = BZ_OK;
-      BZ2_bzReadClose(&bz2err, bz2);
-      bz2 = nullptr;
-    }
     if (patchFile != nullptr) {
       fclose(patchFile);
       patchFile = nullptr;
@@ -214,21 +333,20 @@ extern "C" int HotUpdaterApplyPatch(const char *patchPath, const char *basePath,
     return fail("Failed to open patch output file");
   }
 
-  int bz2err = BZ_OK;
-  bz2 = BZ2_bzReadOpen(&bz2err, patchFile, 0, 0, nullptr, 0);
-  if (bz2 == nullptr || bz2err != BZ_OK) {
-    return fail("Failed to initialize bzip stream");
+  if (!reader.Open(patchFile, error)) {
+    cleanup();
+    return 0;
   }
 
-  std::vector<uint8_t> diffBuffer(kBzipChunkSize);
-  std::vector<uint8_t> baseBuffer(kBzipChunkSize);
-  std::vector<uint8_t> outputBuffer(kBzipChunkSize);
+  std::vector<uint8_t> diffBuffer(kChunkSize);
+  std::vector<uint8_t> baseBuffer(kChunkSize);
+  std::vector<uint8_t> outputBuffer(kChunkSize);
   int64_t outputPos = 0;
   int64_t oldPos = 0;
 
   while (outputPos < newSize) {
     uint8_t controlBytes[24];
-    if (!ReadBzipExactly(bz2, controlBytes, sizeof(controlBytes), error)) {
+    if (!reader.ReadExactly(controlBytes, sizeof(controlBytes), error)) {
       cleanup();
       return 0;
     }
@@ -249,8 +367,8 @@ extern "C" int HotUpdaterApplyPatch(const char *patchPath, const char *basePath,
 
     size_t remainingAdd = static_cast<size_t>(addLen);
     while (remainingAdd > 0) {
-      size_t chunkSize = std::min<size_t>(remainingAdd, kBzipChunkSize);
-      if (!ReadBzipExactly(bz2, diffBuffer.data(), chunkSize, error) ||
+      size_t chunkSize = std::min<size_t>(remainingAdd, kChunkSize);
+      if (!reader.ReadExactly(diffBuffer.data(), chunkSize, error) ||
           !ReadBaseAt(baseFd, baseStat.st_size, oldPos, baseBuffer.data(), chunkSize, error)) {
         cleanup();
         return 0;
@@ -277,8 +395,8 @@ extern "C" int HotUpdaterApplyPatch(const char *patchPath, const char *basePath,
 
     size_t remainingCopy = static_cast<size_t>(copyLen);
     while (remainingCopy > 0) {
-      size_t chunkSize = std::min<size_t>(remainingCopy, kBzipChunkSize);
-      if (!ReadBzipExactly(bz2, diffBuffer.data(), chunkSize, error) ||
+      size_t chunkSize = std::min<size_t>(remainingCopy, kChunkSize);
+      if (!reader.ReadExactly(diffBuffer.data(), chunkSize, error) ||
           !WriteAll(outputFile, diffBuffer.data(), chunkSize, error)) {
         cleanup();
         return 0;
@@ -308,4 +426,17 @@ extern "C" int HotUpdaterApplyPatch(const char *patchPath, const char *basePath,
   success = true;
   cleanup();
   return 1;
+}
+}  // namespace
+
+extern "C" int HotUpdaterApplyPatch(const char *patchPath, const char *basePath,
+                                   const char *outputPath, const char **error) {
+  BzipPatchReader reader;
+  return ApplyPatch(reader, patchPath, basePath, outputPath, error);
+}
+
+extern "C" int HotUpdaterApplyBrotliPatch(const char *patchPath, const char *basePath,
+                                         const char *outputPath, const char **error) {
+  BrotliPatchReader reader;
+  return ApplyPatch(reader, patchPath, basePath, outputPath, error);
 }

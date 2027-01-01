@@ -415,7 +415,7 @@ export async function createBundleDiff(
 
   const patchBytes = await hdiff(baseBytes, targetBytes);
   const patchFileHash = sha256(patchBytes);
-  const patchFilename = `${path.posix.basename(targetAssetPath)}.bsdiff`;
+  const patchFilename = `${path.posix.basename(targetAssetPath)}.bsdiff.br`;
   const previousPatch = getBundlePatch(targetBundle, baseBundle.id);
 
   const uploadKey = createBundleStorageKey(

@@ -2545,6 +2545,48 @@ struct BundleFileStorageServiceTests {
     }
 
     @Test
+    func appliesBrotliPatch() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        // Both the patch and its decompressed blocks exceed the reader's 64 KB buffers.
+        let base = deterministicNoise(count: 200_000, seed: 1)
+        let largeTarget = Data(base.prefix(150_000).map { $0 &+ 1 }) + deterministicNoise(count: 170_000, seed: 2)
+        for (base, target) in [
+            (Data("base bundle".utf8), Data("patched bundle".utf8)),
+            (Data("base bundle".utf8), Data()),
+            (base, largeTarget),
+        ] {
+            let patch = try makeBrotliPatch(from: base, to: target)
+            #expect(try applyPatch(patch, to: base, algorithm: .brotli, in: root) == target)
+        }
+    }
+
+    @Test
+    func rejectsDamagedBrotliPatch() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let base = deterministicNoise(count: 100_000, seed: 1)
+        let patch = try makeBrotliPatch(from: base, to: deterministicNoise(count: 200_000, seed: 2))
+        let header = patch.prefix(24)
+        let bzip2Patch = try #require(Data(base64Encoded: bsdiffPatchFixtureBase64))
+
+        for damaged in [
+            Data(),
+            patch.prefix(10),
+            header,
+            patch.prefix(patch.count / 2),
+            header + Data(repeating: 0xFF, count: 1000),
+            // The blocks end before the size in the header is reached.
+            header + (try brotliCompress(Data(count: 24))),
+            Data("ENDSLEY/BSDIFF42".utf8) + patch.dropFirst(16),
+            bzip2Patch,
+        ] {
+            #expect(try applyPatch(Data(damaged), to: base, algorithm: .brotli, in: root) == nil)
+        }
+        #expect(try applyPatch(patch, to: base, algorithm: .bzip2, in: root) == nil)
+    }
+
+    @Test
     func rejectsInvalidBsdiffPatchThroughSwiftPackageBridge() throws {
         let workingDirectory = try makeWorkingDirectory()
         defer {
@@ -4343,6 +4385,58 @@ struct BundleFileStorageServiceTests {
         #expect(downloads.requestedURLs == [fixture.manifestURL, fixture.patchURL])
         #expect(try Data(contentsOf: root.appendingPathComponent("bundle-store/target/index.ios.bundle"))
             == fixture.target)
+    }
+
+    @Test
+    func brotliPatchProducesItsFile() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let fixture = try makePatchFixture(in: root, algorithm: "bsdiff-brotli",
+            patch: try makeBrotliPatch(from: patchFixtureBase, to: patchFixtureTarget))
+
+        let (result, requestedURLs) = install(fixture, in: root)
+
+        #expect((try? result.get()) == UpdateDelivery(method: .patch, patchFallback: false))
+        #expect(requestedURLs == [fixture.manifestURL, fixture.patchURL])
+        #expect(try Data(contentsOf: root.appendingPathComponent("bundle-store/target/index.ios.bundle"))
+            == fixture.target)
+    }
+
+    @Test(arguments: ["corrupt", "truncated", "another-output", "bzip2-named-brotli", "brotli-named-bzip2"])
+    func brotliPatchThatCannotProduceItsFileFallsBackToTheFile(kind: String) throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let brotliPatch = try makeBrotliPatch(from: patchFixtureBase, to: patchFixtureTarget)
+        // Each is served with the hash it has, so only applying it finds the fault.
+        let patch: Data = switch kind {
+        case "corrupt": brotliPatch.prefix(24) + Data(repeating: 0xFF, count: 40)
+        case "truncated": Data(brotliPatch.prefix(brotliPatch.count / 2))
+        // Applies, but its output is not what the manifest names.
+        case "another-output": try makeBrotliPatch(from: patchFixtureBase, to: Data("another bundle".utf8))
+        case "bzip2-named-brotli": try #require(Data(base64Encoded: bsdiffPatchFixtureBase64))
+        default: brotliPatch
+        }
+        let fixture = try makePatchFixture(in: root,
+            algorithm: kind == "brotli-named-bzip2" ? "bsdiff" : "bsdiff-brotli", patch: patch)
+
+        let (result, requestedURLs) = install(fixture, in: root)
+
+        #expect((try? result.get()) == UpdateDelivery(method: .manifest, patchFallback: true))
+        #expect(requestedURLs == [fixture.manifestURL, fixture.patchURL, fixture.fileURL])
+        #expect(try Data(contentsOf: root.appendingPathComponent("bundle-store/target/index.ios.bundle"))
+            == fixture.target)
+    }
+
+    @Test
+    func patchOfAnUnknownAlgorithmIsNeverRequested() throws {
+        let root = try makeWorkingDirectory()
+        defer { cleanupWorkingDirectory(root) }
+        let fixture = try makePatchFixture(in: root, algorithm: "bsdiff-unknown")
+
+        let (result, requestedURLs) = install(fixture, in: root)
+
+        #expect((try? result.get()) == UpdateDelivery(method: .manifest, patchFallback: false))
+        #expect(requestedURLs == [fixture.manifestURL, fixture.fileURL])
     }
 
     @Test
@@ -6993,6 +7087,41 @@ private func brotliCompress(_ input: Data) throws -> Data {
     throw NSError(domain: "BrotliTest", code: 1)
 }
 
+/// An `ENDSLEY/BSDIFF43` patch whose blocks are compressed with Brotli.
+private func makeBrotliPatch(from base: Data, to target: Data) throws -> Data {
+    func offset(_ value: Int) -> Data { withUnsafeBytes(of: UInt64(value).littleEndian) { Data($0) } }
+    let addCount = min(base.count, target.count)
+    let difference = Data(zip(target, base).map { $0 &- $1 })
+    let blocks = offset(addCount) + offset(target.count - addCount) + offset(0)
+        + difference + target.dropFirst(addCount)
+    return Data("ENDSLEY/BSDIFF43".utf8) + offset(target.count) + (try brotliCompress(blocks))
+}
+
+/// The patched bytes, or nil when the patch is refused and leaves no output.
+private func applyPatch(
+    _ patch: Data,
+    to base: Data,
+    algorithm: BsdiffPatchAlgorithm,
+    in root: URL
+) throws -> Data? {
+    let directory = root.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let baseURL = directory.appendingPathComponent("base")
+    let patchURL = directory.appendingPathComponent("patch")
+    let outputURL = directory.appendingPathComponent("output")
+    try base.write(to: baseURL)
+    try patch.write(to: patchURL)
+    let applied = hotUpdaterApplyBsdiffPatch(
+        patchPath: patchURL.path,
+        basePath: baseURL.path,
+        outputPath: outputURL.path,
+        algorithm: algorithm
+    )
+    if applied { return try Data(contentsOf: outputURL) }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted() == ["base", "patch"])
+    return nil
+}
+
 private func deterministicNoise(count: Int, seed: UInt64) -> Data {
     var state = seed
     return Data((0..<count).map { _ in
@@ -7062,15 +7191,21 @@ private struct PatchFixture {
     let assets: [String: ChangedAssetDescriptor]
 }
 
-/// A running "base" bundle and a "target" whose bundle file has a working patch.
+private let patchFixtureBase = Data("console.log(\"base bundle\");\n".utf8)
+private let patchFixtureTarget = Data("console.log(\"patched bundle\");\n".utf8)
+
+/// A running "base" bundle and a "target" whose bundle file has a patch, by
+/// default a working one.
 private func makePatchFixture(
     in root: URL,
+    algorithm: String = "bsdiff",
+    patch: Data? = nil,
     extraBaseFiles: [String: Data] = [:],
     extraTargetFiles: [String: Data] = [:]
 ) throws -> PatchFixture {
-    let baseBytes = Data("console.log(\"base bundle\");\n".utf8)
-    let targetBytes = Data("console.log(\"patched bundle\");\n".utf8)
-    let patchBytes = try #require(Data(base64Encoded: bsdiffPatchFixtureBase64))
+    let baseBytes = patchFixtureBase
+    let targetBytes = patchFixtureTarget
+    let patchBytes = try patch ?? #require(Data(base64Encoded: bsdiffPatchFixtureBase64))
     let baseHash = try #require(sha256(baseBytes, in: root))
     let targetHash = try #require(sha256(targetBytes, in: root))
     let base = try createBundleDirectory(documentsDirectory: root, bundleId: "base")
@@ -7106,10 +7241,27 @@ private func makePatchFixture(
         assets: ["index.ios.bundle": ChangedAssetDescriptor(
             fileUrl: URL(string: "https://example.com/index.ios.bundle")!,
             fileHash: targetHash,
-            patch: BsdiffPatchDescriptor(algorithm: "bsdiff", baseBundleId: "base", baseFileHash: baseHash,
+            patch: BsdiffPatchDescriptor(algorithm: algorithm, baseBundleId: "base", baseFileHash: baseHash,
                 patchFileHash: try #require(sha256(patchBytes, in: root)), patchUrl: patchURL)
         )]
     )
+}
+
+/// Installs the fixture's "target", and says what was requested to do so.
+private func install(
+    _ fixture: PatchFixture,
+    in root: URL
+) -> (result: Result<UpdateDelivery, Error>, requestedURLs: [URL]) {
+    let downloads = MappingDownloadService(contents: [
+        fixture.manifestURL: fixture.manifest,
+        fixture.patchURL: fixture.patch,
+        fixture.fileURL: fixture.target,
+    ])
+    let service = makeStorageService(documentsDirectory: root, preferences: fixture.preferences,
+        downloadService: downloads, builtInAssetResolver: MappingBuiltInAssetResolver(contents: [:]))
+    let result = updateBundle(service, bundleId: "target", manifestURL: fixture.manifestURL,
+        manifestHash: fixture.manifestHash, assets: fixture.assets)
+    return (result, downloads.requestedURLs)
 }
 
 private let builtInPatchBaseBundleId = "0190a1b2-c3d4-7000-8000-000000000000"

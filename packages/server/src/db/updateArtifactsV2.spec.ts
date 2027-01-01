@@ -161,6 +161,42 @@ describe("resolveManifestArtifactsV2", () => {
 
     expect(info?.patch).toBeUndefined();
   });
+
+  it("reports bsdiff-brotli for .bsdiff.br patches and keeps bsdiff for legacy .bsdiff patches", async () => {
+    const { readStorageText, resolveFileUrl } = setup();
+    const brotliPatchUri = `s3://bucket/bundles/${TARGET_ID}/index.android.bundle.bsdiff.br`;
+    const targetBundle = createBundle(TARGET_ID, {
+      patches: [
+        {
+          baseBundleId: CURRENT_ID,
+          baseFileHash: "current-hash",
+          byteSize: 3,
+          patchFileHash: "brotli-patch-hash",
+          patchStorageUri: brotliPatchUri,
+        },
+      ],
+    });
+    const args = {
+      currentBundle: createBundle(CURRENT_ID),
+      readStorageText,
+      resolveFileUrl,
+      targetBundle,
+    };
+
+    const [v1, v2] = await Promise.all([
+      resolveManifestArtifacts(args),
+      resolveManifestArtifactsV2(args),
+    ]);
+
+    expect(v1?.assets["index.android.bundle"]?.patch?.algorithm).toBe(
+      "bsdiff-brotli",
+    );
+    expect(v2?.patch).toMatchObject({
+      algorithm: "bsdiff-brotli",
+      patchFileHash: "brotli-patch-hash",
+      patchUrl: `https://download.test/${encodeURIComponent(brotliPatchUri)}`,
+    });
+  });
 });
 
 describe("resolveManifestArtifactFiles", () => {

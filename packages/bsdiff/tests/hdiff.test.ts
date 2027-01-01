@@ -2,7 +2,13 @@ import crypto from "node:crypto";
 
 import { describe, expect, it } from "vitest";
 
-import { type HdiffError, hdiff } from "../src/index.js";
+import {
+  compressBsdiffBrotli,
+  DEFAULT_BSDIFF_BROTLI_LGWIN,
+  type HdiffError,
+  hdiff,
+  hdiffRaw,
+} from "../src/index.js";
 import {
   applyBspatch,
   equalsBytes,
@@ -14,14 +20,20 @@ import {
 } from "./test-helpers.js";
 
 describe("hdiff", () => {
-  it("generates a BSPATCH-compatible ENDSLEY BSDIFF43 patch for fixture one -> two", async () => {
+  it("generates a Brotli-compressed ENDSLEY/BSDIFF43 patch with a 4 MB window for fixture one -> two", async () => {
     const base = await readFixtureHbc("one");
     const next = await readFixtureHbc("two");
 
     const patch = await hdiff(base, next);
     const restored = await applyBspatch(base, patch);
 
-    expect(patch.byteLength).toBeGreaterThan(0);
+    expect(patch.byteLength).toBeGreaterThan(24);
+    expect(new TextDecoder().decode(patch.subarray(0, 16))).toBe(
+      "ENDSLEY/BSDIFF43",
+    );
+    expect(readBrotliWindowBits(patch.subarray(24))).toBeLessThanOrEqual(
+      DEFAULT_BSDIFF_BROTLI_LGWIN,
+    );
     expect(equalsBytes(restored, next)).toBe(true);
   });
 
@@ -103,7 +115,7 @@ describe("hdiff", () => {
   });
 
   it.each(["android", "ios"] as const)(
-    "applies a large %s patch from the v0.85.0 fixture and preserves target fileHash integrity",
+    "applies a large %s Brotli patch from the v0.85.0 fixture with a 4 MB window",
     async (platform) => {
       const base = await readLargeFixtureHbc(platform, "base");
       const next = await readLargeFixtureHbc(platform, "target");
@@ -113,6 +125,9 @@ describe("hdiff", () => {
 
       expect(next.byteLength).toBeGreaterThan(base.byteLength);
       expect(patch.byteLength).toBeGreaterThan(1024 * 1024);
+      expect(readBrotliWindowBits(patch.subarray(24))).toBe(
+        DEFAULT_BSDIFF_BROTLI_LGWIN,
+      );
       expect(sha256(restored)).toBe(sha256(next));
     },
   );
@@ -123,11 +138,31 @@ describe("hdiff", () => {
 
     const patchA = await hdiff(base, next);
     const patchB = await hdiff(base, next);
+    const raw = await hdiffRaw(base, next);
+    const fromRaw = await compressBsdiffBrotli(raw);
 
     expect(equalsBytes(patchA, patchB)).toBe(true);
+    expect(equalsBytes(patchA, fromRaw)).toBe(true);
   });
 });
 
 function sha256(bytes: Uint8Array): string {
   return crypto.createHash("sha256").update(bytes).digest("hex");
+}
+
+/** Reads RFC 7932 WBITS from the first byte of a Brotli stream. */
+function readBrotliWindowBits(stream: Uint8Array): number {
+  const first = stream[0] ?? 0;
+  if ((first & 1) === 0) {
+    return 16;
+  }
+  const n = (first >> 1) & 0x07;
+  if (n !== 0) {
+    return 17 + n;
+  }
+  const m = (first >> 4) & 0x07;
+  if (m === 0) {
+    return 17;
+  }
+  return 8 + m;
 }

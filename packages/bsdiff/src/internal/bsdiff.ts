@@ -5,13 +5,13 @@ type BsdiffExports = {
   memory: WebAssembly.Memory;
   alloc: (len: number) => number;
   dealloc: (ptr: number, len: number) => void;
-  create_patch: (
+  create_raw_patch: (
     basePtr: number,
     baseLen: number,
     nextPtr: number,
     nextLen: number,
   ) => number;
-  apply_patch: (
+  apply_raw_patch: (
     basePtr: number,
     baseLen: number,
     patchPtr: number,
@@ -31,7 +31,7 @@ enum BsdiffStatus {
 
 let wasmPromise: Promise<BsdiffExports> | undefined;
 
-export async function createBsdiffPatch(
+export async function createRawBsdiffPatch(
   base: Bytes,
   next: Bytes,
 ): Promise<Bytes> {
@@ -42,7 +42,7 @@ export async function createBsdiffPatch(
     base,
     next,
     (basePtr, baseLen, nextPtr, nextLen) =>
-      wasm.create_patch(basePtr, baseLen, nextPtr, nextLen),
+      wasm.create_raw_patch(basePtr, baseLen, nextPtr, nextLen),
   );
 
   if (status !== BsdiffStatus.OK) {
@@ -52,7 +52,7 @@ export async function createBsdiffPatch(
   return readAndFreeOutput(wasm);
 }
 
-export async function applyBsdiffPatch(
+export async function applyRawBsdiffPatch(
   base: Bytes,
   patch: Bytes,
 ): Promise<Bytes> {
@@ -63,7 +63,7 @@ export async function applyBsdiffPatch(
     base,
     patch,
     (basePtr, baseLen, patchPtr, patchLen) =>
-      wasm.apply_patch(basePtr, baseLen, patchPtr, patchLen),
+      wasm.apply_raw_patch(basePtr, baseLen, patchPtr, patchLen),
   );
 
   if (status !== BsdiffStatus.OK) {
@@ -247,8 +247,8 @@ function asBsdiffExports(source: unknown): BsdiffExports | undefined {
       isWasmMemoryLike(maybe.memory) &&
       typeof maybe.alloc === "function" &&
       typeof maybe.dealloc === "function" &&
-      typeof maybe.create_patch === "function" &&
-      typeof maybe.apply_patch === "function" &&
+      typeof maybe.create_raw_patch === "function" &&
+      typeof maybe.apply_raw_patch === "function" &&
       typeof maybe.output_ptr === "function" &&
       typeof maybe.output_len === "function" &&
       typeof maybe.free_output === "function"

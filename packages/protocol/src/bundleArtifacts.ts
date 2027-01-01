@@ -1,4 +1,12 @@
-import type { Bundle, BundlePatchArtifact } from "./types";
+import {
+  DEFAULT_PATCH_ALGORITHM,
+  SUPPORTED_PATCH_ALGORITHMS,
+  type Bundle,
+  type BundlePatchArtifact,
+  type PatchAlgorithm,
+} from "./types";
+
+const BROTLI_PATCH_URI_SUFFIX = ".bsdiff.br";
 
 export const getManifestStorageUri = (
   bundle: Pick<Bundle, "manifestStorageUri">,
@@ -11,6 +19,36 @@ export const getAssetBaseStorageUri = (
   bundle: Pick<Bundle, "assetBaseStorageUri">,
 ) => bundle.assetBaseStorageUri;
 
+export const isPatchAlgorithm = (value: unknown): value is PatchAlgorithm =>
+  typeof value === "string" &&
+  (SUPPORTED_PATCH_ALGORITHMS as readonly string[]).includes(value);
+
+/**
+ * Infers the patch algorithm from a storage URI when no explicit algorithm is
+ * stored on the row: `*.bsdiff.br` is Brotli (`bsdiff-brotli`), everything else
+ * is legacy bzip2 (`bsdiff`).
+ */
+export const inferPatchAlgorithmFromUri = (
+  patchStorageUri: string,
+): PatchAlgorithm => {
+  let pathname = patchStorageUri;
+  try {
+    pathname = new URL(patchStorageUri).pathname;
+  } catch {
+    pathname = patchStorageUri.split(/[?#]/, 1)[0] ?? patchStorageUri;
+  }
+  return pathname.toLowerCase().endsWith(BROTLI_PATCH_URI_SUFFIX)
+    ? "bsdiff-brotli"
+    : DEFAULT_PATCH_ALGORITHM;
+};
+
+export const getPatchAlgorithm = (
+  patch: Pick<BundlePatchArtifact, "algorithm" | "patchStorageUri">,
+): PatchAlgorithm =>
+  isPatchAlgorithm(patch.algorithm)
+    ? patch.algorithm
+    : inferPatchAlgorithmFromUri(patch.patchStorageUri);
+
 const isBundlePatchArtifact = (
   value: unknown,
 ): value is BundlePatchArtifact => {
@@ -21,6 +59,8 @@ const isBundlePatchArtifact = (
   const candidate = value as Record<string, unknown>;
 
   return (
+    (candidate.algorithm === undefined ||
+      isPatchAlgorithm(candidate.algorithm)) &&
     typeof candidate.baseBundleId === "string" &&
     typeof candidate.baseFileHash === "string" &&
     typeof candidate.patchFileHash === "string" &&

@@ -56,6 +56,7 @@ let package = Package(
             linkerSettings: [
                 .linkedFramework("Foundation"),
                 .linkedLibrary("bz2"),
+                .linkedLibrary("compression"),
             ]
         ),
         // React Native's full native module cannot be built through SPM yet,

@@ -336,7 +336,9 @@ export function createOtaMatrix(deps: OtaMatrixDeps = {}) {
   // device, so sessions call `ensureContext(deviceId)` on demand and share the
   // same reverse-order teardown in `finally`.
   const ota = defineService({
-    startupTimeout: 2_700_000,
+    // Cold RN 0.74 iOS builds compile React Native C++ from source across
+    // four Release variants on CI macOS runners, taking ~60-65m.
+    startupTimeout: 5_400_000,
     shutdownTimeout: 180_000,
     async *start({ signal }) {
       const contexts: Record<string, OtaContext> = {};

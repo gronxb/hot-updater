@@ -622,7 +622,7 @@ class BundleFileStorageService(
         patch: BsdiffPatchDescriptor,
         currentBundleId: String?,
     ): Boolean {
-        if (patch.algorithm != "bsdiff") return false
+        if (BsdiffPatchAlgorithm.of(patch.algorithm) == null) return false
         if (currentBundleId != null) return currentBundleId == patch.baseBundleId
         val builtInBundleId = minBundleIdProvider()
         return builtInBundleId != NIL_UUID && builtInBundleId == patch.baseBundleId
@@ -646,7 +646,8 @@ class BundleFileStorageService(
         progressCallback: (UpdateProgressPayload) -> Unit,
     ): PatchOutcome {
         val patch = changedAsset.patch ?: return PatchOutcome.NOT_ATTEMPTED
-        if (!isPatchForRunningBundle(patch, currentBundleId)) {
+        val algorithm = BsdiffPatchAlgorithm.of(patch.algorithm)
+        if (algorithm == null || !isPatchForRunningBundle(patch, currentBundleId)) {
             return PatchOutcome.NOT_ATTEMPTED
         }
 
@@ -702,7 +703,7 @@ class BundleFileStorageService(
                             false
                         } else {
                             withContext(Dispatchers.IO) {
-                                BsdiffPatch.apply(sourceFile, patchDownloadResult.file, targetFile)
+                                BsdiffPatch.apply(sourceFile, patchDownloadResult.file, targetFile, algorithm)
                             }
                             outputMatches = HashUtils.verifyHash(targetFile, expectedHash)
                             if (outputMatches) {

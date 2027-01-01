@@ -1,8 +1,4 @@
-use bzip2::read::BzDecoder;
-use bzip2::write::BzEncoder;
-use bzip2::Compression;
-use std::io::Cursor;
-use std::io::Write;
+mod bsdiff;
 
 const MIN_HEADER_LEN: u32 = 128;
 const EXEC_MAGIC_LO: u32 = 0x03BC_1FC6;
@@ -84,52 +80,52 @@ pub unsafe extern "C" fn dealloc(ptr: u32, len: u32) {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn create_patch(
+pub unsafe extern "C" fn create_raw_patch(
     base_ptr: u32,
     base_len: u32,
     next_ptr: u32,
     next_len: u32,
 ) -> u32 {
-    let base = match copy_input(base_ptr, base_len) {
+    let base = match borrow_input(base_ptr, base_len) {
         Ok(base) => base,
-        Err(_) => return STATUS_INVALID_INPUT,
+        Err(()) => return STATUS_INVALID_INPUT,
     };
-    let next = match copy_input(next_ptr, next_len) {
+    let next = match borrow_input(next_ptr, next_len) {
         Ok(next) => next,
-        Err(_) => return STATUS_INVALID_INPUT,
+        Err(()) => return STATUS_INVALID_INPUT,
     };
 
-    match generate_endsley_bsdiff43_patch(&base, &next) {
+    match generate_raw_endsley_bsdiff43_patch(base, next) {
         Ok(patch) => {
             store_output(patch);
             STATUS_OK
         }
-        Err(_) => STATUS_PATCH_FAILED,
+        Err(()) => STATUS_PATCH_FAILED,
     }
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn apply_patch(
+pub unsafe extern "C" fn apply_raw_patch(
     base_ptr: u32,
     base_len: u32,
     patch_ptr: u32,
     patch_len: u32,
 ) -> u32 {
-    let base = match copy_input(base_ptr, base_len) {
+    let base = match borrow_input(base_ptr, base_len) {
         Ok(base) => base,
-        Err(_) => return STATUS_INVALID_INPUT,
+        Err(()) => return STATUS_INVALID_INPUT,
     };
-    let patch = match copy_input(patch_ptr, patch_len) {
+    let patch = match borrow_input(patch_ptr, patch_len) {
         Ok(patch) => patch,
-        Err(_) => return STATUS_INVALID_INPUT,
+        Err(()) => return STATUS_INVALID_INPUT,
     };
 
-    match apply_endsley_bsdiff43_patch(&base, &patch) {
+    match apply_raw_endsley_bsdiff43_patch(base, patch) {
         Ok(next) => {
             store_output(next);
             STATUS_OK
         }
-        Err(_) => STATUS_INVALID_PATCH,
+        Err(()) => STATUS_INVALID_PATCH,
     }
 }
 
@@ -155,16 +151,15 @@ unsafe fn read_u32(ptr: u32) -> u32 {
     std::ptr::read_unaligned(ptr as *const u32)
 }
 
-unsafe fn copy_input(ptr: u32, len: u32) -> Result<Vec<u8>, ()> {
+unsafe fn borrow_input<'a>(ptr: u32, len: u32) -> Result<&'a [u8], ()> {
     if len == 0 {
-        return Ok(Vec::new());
+        return Ok(&[]);
     }
     if ptr == 0 {
         return Err(());
     }
 
-    let bytes = std::slice::from_raw_parts(ptr as *const u8, len as usize);
-    Ok(bytes.to_vec())
+    Ok(std::slice::from_raw_parts(ptr as *const u8, len as usize))
 }
 
 fn store_output(bytes: Vec<u8>) {
@@ -196,54 +191,39 @@ unsafe fn free_output_buffer() {
     LAST_OUTPUT_CAP = 0;
 }
 
-fn generate_endsley_bsdiff43_patch(old: &[u8], new: &[u8]) -> Result<Vec<u8>, String> {
-    let mut legacy_patch = Vec::new();
-    bsdiff::diff(old, new, &mut legacy_patch).map_err(|error| format!("{error}"))?;
-
-    let compressed_patch = bzip2_compress(&legacy_patch)?;
-
-    let mut patch = Vec::with_capacity(24 + compressed_patch.len());
+fn generate_raw_endsley_bsdiff43_patch(old: &[u8], new: &[u8]) -> Result<Vec<u8>, ()> {
+    let mut patch = Vec::with_capacity(24);
     patch.extend_from_slice(b"ENDSLEY/BSDIFF43");
     write_offt(new.len() as i64, &mut patch)?;
-    patch.extend_from_slice(&compressed_patch);
-
+    bsdiff::diff(old, new, &mut patch);
     Ok(patch)
 }
 
-fn apply_endsley_bsdiff43_patch(old: &[u8], patch: &[u8]) -> Result<Vec<u8>, String> {
+fn apply_raw_endsley_bsdiff43_patch(old: &[u8], patch: &[u8]) -> Result<Vec<u8>, ()> {
     if patch.len() < 24 || &patch[0..16] != b"ENDSLEY/BSDIFF43" {
-        return Err("invalid ENDSLEY/BSDIFF43 header".to_string());
+        return Err(());
     }
 
     let new_size = read_offt(&patch[16..24])?;
     if new_size < 0 {
-        return Err("negative ENDSLEY/BSDIFF43 target size".to_string());
+        return Err(());
     }
 
-    let new_size = usize::try_from(new_size).map_err(|_| "new size overflow".to_string())?;
-    let mut patch_reader = BzDecoder::new(Cursor::new(&patch[24..]));
+    let new_size = usize::try_from(new_size).map_err(|_| ())?;
     let mut output = Vec::with_capacity(new_size);
 
-    bsdiff::patch(old, &mut patch_reader, &mut output).map_err(|error| format!("{error}"))?;
+    bsdiff::patch(old, &patch[24..], &mut output)?;
 
     if output.len() != new_size {
-        return Err("patch output length mismatch".to_string());
+        return Err(());
     }
 
     Ok(output)
 }
 
-fn bzip2_compress(input: &[u8]) -> Result<Vec<u8>, String> {
-    let mut encoder = BzEncoder::new(Vec::new(), Compression::new(6));
-    encoder
-        .write_all(input)
-        .map_err(|error| format!("{error}"))?;
-    encoder.finish().map_err(|error| format!("{error}"))
-}
-
-fn read_offt(bytes: &[u8]) -> Result<i64, String> {
+fn read_offt(bytes: &[u8]) -> Result<i64, ()> {
     if bytes.len() < 8 {
-        return Err("offset bytes too short".to_string());
+        return Err(());
     }
 
     let mut raw = [0u8; 8];
@@ -256,12 +236,12 @@ fn read_offt(bytes: &[u8]) -> Result<i64, String> {
     }
 }
 
-fn write_offt(value: i64, out: &mut Vec<u8>) -> Result<(), String> {
+fn write_offt(value: i64, out: &mut Vec<u8>) -> Result<(), ()> {
     if value < 0 {
-        return Err("negative header value".to_string());
+        return Err(());
     }
 
-    let encoded = u64::try_from(value).map_err(|_| "header value overflow".to_string())?;
+    let encoded = u64::try_from(value).map_err(|_| ())?;
     out.extend_from_slice(&encoded.to_le_bytes());
     Ok(())
 }

@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   getBundlePatch,
   getBundlePatches,
+  getPatchAlgorithm,
   getPatchBaseBundleId,
   getPatchBaseFileHash,
   getPatchFileHash,
   getPatchStorageUri,
+  inferPatchAlgorithmFromUri,
 } from "./bundleArtifacts";
 
 const patches = [
@@ -48,6 +50,36 @@ describe("bundle patch artifacts", () => {
     expect(getBundlePatches({ patches: [...patches, duplicate] })).toEqual(
       patches,
     );
+  });
+
+  it("infers bsdiff vs bsdiff-brotli from the patch storage URI or explicit algorithm", () => {
+    expect(
+      inferPatchAlgorithmFromUri(
+        "s3://bucket/bundles/a/index.android.bundle.bsdiff",
+      ),
+    ).toBe("bsdiff");
+    expect(
+      inferPatchAlgorithmFromUri(
+        "s3://bucket/bundles/a/index.android.bundle.bsdiff.br",
+      ),
+    ).toBe("bsdiff-brotli");
+    expect(
+      inferPatchAlgorithmFromUri(
+        "https://cdn.example.com/index.ios.bundle.bsdiff.br?signature=abc",
+      ),
+    ).toBe("bsdiff-brotli");
+    expect(getPatchAlgorithm(patches[0])).toBe("bsdiff");
+    expect(
+      getPatchAlgorithm({
+        patchStorageUri: "s3://bucket/index.ios.bundle.bsdiff.br",
+      }),
+    ).toBe("bsdiff-brotli");
+    expect(
+      getPatchAlgorithm({
+        algorithm: "bsdiff-brotli",
+        patchStorageUri: "s3://bucket/custom-name",
+      }),
+    ).toBe("bsdiff-brotli");
   });
 
   it("returns null patch views when no artifacts exist", () => {

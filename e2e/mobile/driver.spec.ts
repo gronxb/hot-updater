@@ -711,6 +711,41 @@ describe("MobileAppDriver", () => {
     );
   });
 
+  it("taps and retries fill on Android when React Native refuses ACTION_FOCUS", async () => {
+    const f = fixture("android");
+    f.locator.fill
+      .mockRejectedValueOnce(
+        new Error(
+          "ENGINE_FAILURE: perform fill failed: Field focus was refused",
+        ),
+      )
+      .mockResolvedValueOnce(undefined);
+
+    await f.app.typeText("channel", "runtime-channel-input", "beta");
+
+    expect(f.locator.tap).toHaveBeenCalledTimes(1);
+    expect(f.locator.fill).toHaveBeenCalledTimes(2);
+    expect(f.locator.fill).toHaveBeenNthCalledWith(1, "beta");
+    expect(f.locator.fill).toHaveBeenNthCalledWith(2, "beta");
+    expect(f.client.postJson).toHaveBeenLastCalledWith(
+      "channel: patch runtimeChannelInput",
+      "/e2e/screen-state",
+      { runtimeChannelInput: "beta" },
+    );
+  });
+
+  it("rethrows Field focus was refused on iOS without tapping", async () => {
+    const f = fixture("ios");
+    f.locator.fill.mockRejectedValueOnce(
+      new Error("ENGINE_FAILURE: perform fill failed: Field focus was refused"),
+    );
+
+    await expect(
+      f.app.typeText("channel", "runtime-channel-input", "beta"),
+    ).rejects.toThrow("Field focus was refused");
+    expect(f.locator.tap).not.toHaveBeenCalled();
+  });
+
   it("retains controller reset and relaunches the pinned app without reinstalling", async () => {
     const f = fixture();
     await f.app.launch("launch");
